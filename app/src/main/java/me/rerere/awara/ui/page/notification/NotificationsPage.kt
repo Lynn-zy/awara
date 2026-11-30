@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -87,6 +88,7 @@ fun NotificationsPage(vm: NotificationsVM = koinViewModel()) {
             )
         }
     ) { padding ->
+        val listState = rememberLazyListState()
         SwipeRefresh(
             state =
                 rememberSwipeRefreshState(
@@ -94,6 +96,7 @@ fun NotificationsPage(vm: NotificationsVM = koinViewModel()) {
                     isError = vm.state.uiState is UiState.Error,
                 ),
             onRefresh = { vm.load(refresh = true)?.await() ?: RefreshResult.Ignored },
+            onRefreshSuccess = { listState.scrollToItem(0) },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             UiStateBox(
@@ -102,6 +105,7 @@ fun NotificationsPage(vm: NotificationsVM = koinViewModel()) {
                 onErrorRetry = { vm.load(force = true) },
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

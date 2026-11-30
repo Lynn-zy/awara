@@ -91,6 +91,7 @@ fun <Item> PagedStaggeredGridPage(
                         isError = feed.uiState is UiState.Error,
                     ),
                 onRefresh = onRefresh,
+                onRefreshSuccess = { gridState.scrollToItem(0) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 body()

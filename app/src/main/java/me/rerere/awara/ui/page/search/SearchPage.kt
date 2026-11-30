@@ -134,6 +134,7 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                         isError = vm.state.uiState is UiState.Error,
                     ),
                 onRefresh = { vm.search(refresh = true)?.await() ?: RefreshResult.Ignored },
+                onRefreshSuccess = { gridState.scrollToItem(0) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 UiStateBox(

@@ -74,6 +74,7 @@ fun ConversationsPage(vm: ConversationsVM = koinViewModel()) {
                     isError = vm.state.feed.uiState is UiState.Error,
                 ),
             onRefresh = { vm.loadConversations(refresh = true)?.await() ?: RefreshResult.Ignored },
+            onRefreshSuccess = { listState.scrollToItem(0) },
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
         ) {
             UiStateBox(

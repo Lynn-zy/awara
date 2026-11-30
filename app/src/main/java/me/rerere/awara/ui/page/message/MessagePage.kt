@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +77,7 @@ fun MessagePage(vm: MessageVM = koinViewModel()) {
         },
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+            val listState = rememberLazyListState()
             SwipeRefresh(
                 state =
                     rememberSwipeRefreshState(
@@ -83,6 +85,7 @@ fun MessagePage(vm: MessageVM = koinViewModel()) {
                         isError = vm.state.uiState is UiState.Error,
                     ),
                 onRefresh = { vm.loadMessages(refresh = true)?.await() ?: RefreshResult.Ignored },
+                onRefreshSuccess = { listState.scrollToItem(0) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 UiStateBox(
@@ -139,6 +142,7 @@ fun MessagePage(vm: MessageVM = koinViewModel()) {
                             result.reversed()
                         }
                     LazyColumn(
+                        state = listState,
                         reverseLayout = true,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),

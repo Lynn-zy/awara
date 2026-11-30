@@ -13,11 +13,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -100,6 +102,7 @@ class SwipeRefreshState(isRefreshing: Boolean) {
     internal suspend fun performRefresh(
         request: suspend () -> RefreshResult,
         onFailure: (RefreshResult.Failure) -> Unit,
+        onSuccess: () -> Unit = {},
         waitForSuccess: suspend (Long) -> Unit = { delay(it) },
     ) {
         if (isIndicatorPinned) return
@@ -108,6 +111,7 @@ class SwipeRefreshState(isRefreshing: Boolean) {
         try {
             when (val result = request()) {
                 RefreshResult.Success -> {
+                    onSuccess()
                     phase = RefreshPhase.Success
                     waitForSuccess(RefreshSuccessDurationMillis)
                 }
@@ -257,6 +261,8 @@ private class SwipeRefreshNestedScrollConnection(
  *   [SwipeRefreshIndicator].
  * @param clipIndicatorToPadding Whether to clip the indicator to [indicatorPadding]. If false is
  *   provided the indicator will be clipped to the [content] bounds. Defaults to true.
+ * @param onRefreshSuccess 下拉刷新返回 [RefreshResult.Success] 且携带新数据的本帧完成布局后的回调，
+ *   常用于将绑定稳定 `key` 的列表复位至首项，避免 Compose 沿旧首项 `key` 锚点下移。
  * @param content The content containing a scroll composable.
  */
 @Composable
@@ -264,6 +270,7 @@ fun SwipeRefresh(
     state: SwipeRefreshState,
     onRefresh: suspend () -> RefreshResult,
     modifier: Modifier = Modifier,
+    onRefreshSuccess: (suspend () -> Unit)? = null,
     swipeEnabled: Boolean = true,
     refreshTriggerDistance: Dp = 80.dp,
     indicatorAlignment: Alignment = Alignment.TopCenter,
@@ -276,7 +283,18 @@ fun SwipeRefresh(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val updatedOnRefresh = rememberUpdatedState(onRefresh)
+    val updatedOnRefreshSuccess by rememberUpdatedState(onRefreshSuccess)
+    var refreshSuccessVersion by remember { mutableIntStateOf(0) }
     val messageHolder = LocalMessageProvider.current
+
+    LaunchedEffect(refreshSuccessVersion) {
+        if (refreshSuccessVersion > 0) {
+            val callback = updatedOnRefreshSuccess ?: return@LaunchedEffect
+            // 等待携带新列表数据的本帧完成 measure/layout，避免旧 layoutInfo 在 index==0 时短路跳过回顶。
+            withFrameNanos {}
+            callback()
+        }
+    }
 
     // Our LaunchedEffect, which animates the indicator to its resting position
     LaunchedEffect(state.isSwipeInProgress) {
@@ -298,6 +316,7 @@ fun SwipeRefresh(
                             onFailure = { failure ->
                                 messageHolder.error(content = failure.message)
                             },
+                            onSuccess = { refreshSuccessVersion++ },
                         )
                     }
                 }

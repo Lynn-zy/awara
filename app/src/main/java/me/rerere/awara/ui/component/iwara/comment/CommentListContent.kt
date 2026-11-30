@@ -128,6 +128,7 @@ internal fun CommentThreadList(
             SwipeRefresh(
                 state = rememberSwipeRefreshState(false),
                 onRefresh = onRefresh,
+                onRefreshSuccess = { listState.scrollToItem(0) },
                 swipeEnabled = swipeEnabled,
                 modifier = modifier,
                 content = listContent,
