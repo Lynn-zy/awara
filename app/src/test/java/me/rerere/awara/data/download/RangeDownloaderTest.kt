@@ -182,12 +182,14 @@ class RangeDownloaderTest {
     fun dualConnectionsRecordActiveSnapshotAndZeroAtEnd() =
         runBlocking<Unit> {
             withTimeout(7000) {
-                val maxConnectionCount = AtomicInteger(0)
+                val peakLock = Any()
                 var snapshotAtPeak: CdnConnectionSnapshot? = null
                 val tracker = CdnConnectionTracker { snapshot ->
-                    if (snapshot.connectionCount > maxConnectionCount.get()) {
-                        maxConnectionCount.set(snapshot.connectionCount)
-                        snapshotAtPeak = snapshot
+                    // onSnapshotChanged 在 tracker 锁外触发，需同步保护避免并发低值快照覆写峰值。
+                    synchronized(peakLock) {
+                        if (snapshot.connectionCount > (snapshotAtPeak?.connectionCount ?: 0)) {
+                            snapshotAtPeak = snapshot
+                        }
                     }
                 }
 
@@ -195,14 +197,16 @@ class RangeDownloaderTest {
                 val activeRequests = AtomicInteger()
                 dispatch { request ->
                     val isChunk = request.getHeader("Range") != "bytes=0-0"
-                    if (isChunk && activeRequests.incrementAndGet() <= 2) {
+                    val isConcurrentPair = isChunk && activeRequests.incrementAndGet() <= 2
+                    if (isConcurrentPair) {
                         arrived.countDown()
                         if (!arrived.await(2, TimeUnit.SECONDS))
                             return@dispatch MockResponse().setResponseCode(503)
                     }
                     responseFor(request).apply {
-                        if (isChunk && request.getHeader("Range") == "bytes=0-15") {
-                            setBodyDelay(100, TimeUnit.MILLISECONDS)
+                        // 双连接均在响应头发送后延迟正文，保证两条分块均已完成 register 且同时处于活跃态。
+                        if (isConcurrentPair) {
+                            setBodyDelay(150, TimeUnit.MILLISECONDS)
                         }
                     }
                 }
@@ -211,12 +215,13 @@ class RangeDownloaderTest {
                     .download(url, file, null, connections = 2, onProgress = { _, _ -> })
                 assertArrayEquals(payload, file.readBytes())
 
-                assertNotNull(snapshotAtPeak)
-                assertEquals(2, snapshotAtPeak!!.connectionCount)
-                assertEquals(1, snapshotAtPeak!!.nodeCount)
+                val peak = synchronized(peakLock) { snapshotAtPeak }
+                assertNotNull(peak)
+                assertEquals(2, peak!!.connectionCount)
+                assertEquals(1, peak.nodeCount)
                 // 请求 URL 已显式固定主机，直接取其 host 避免受系统反向解析将 127.0.0.1 映成 localhost
                 val expectedHost = url.toHttpUrl().host
-                assertEquals(listOf(expectedHost, expectedHost), snapshotAtPeak!!.hosts)
+                assertEquals(listOf(expectedHost, expectedHost), peak.hosts)
 
                 val finalSnapshot = tracker.snapshot.value
                 assertEquals(0, finalSnapshot.connectionCount)
