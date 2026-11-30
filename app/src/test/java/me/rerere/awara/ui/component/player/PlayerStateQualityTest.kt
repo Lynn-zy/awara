@@ -530,7 +530,7 @@ class PlayerStateQualityTest {
     }
 
     /**
-     * 验证 [resolveInitialPlayInteractionState] 在加载、首帧就绪待播、起播、暂停、同视频切清晰度与切换新视频全流程的状态迁移。
+     * 验证 [resolvePlayerTapInteractionState] 在加载、首帧就绪待播、起播、暂停、同视频切清晰度与切换新视频全流程的状态迁移。
      */
     @Test
     fun initialPlayInteractionStateTracksLifecycleAndQualitySwitch() {
@@ -546,7 +546,7 @@ class PlayerStateQualityTest {
         // 1. IDLE 初始态：仅顶栏可见，隐藏待播按钮并拦截点击及双击
         assertTrue(state.controllerState.topVisible)
         assertFalse(state.controllerState.bottomVisible)
-        val idle = resolveInitialPlayInteractionState(state)
+        val idle = resolvePlayerTapInteractionState(state)
         assertFalse(idle.showPlayPrompt)
         assertTrue(idle.blockLoadingInteraction)
         assertFalse(idle.enableDoubleTapGesture)
@@ -557,7 +557,7 @@ class PlayerStateQualityTest {
         state.playbackListener.onRenderedFirstFrame()
         assertTrue(state.renderedFirstFrame)
         assertTrue(state.showLoading)
-        val buffering = resolveInitialPlayInteractionState(state)
+        val buffering = resolvePlayerTapInteractionState(state)
         assertFalse(buffering.showPlayPrompt)
         assertTrue(buffering.blockLoadingInteraction)
         assertFalse(buffering.enableDoubleTapGesture)
@@ -566,7 +566,7 @@ class PlayerStateQualityTest {
         handler.playbackStateValue = Player.STATE_READY
         state.playbackListener.onPlaybackStateChanged(Player.STATE_READY)
         assertFalse(state.showLoading)
-        val ready = resolveInitialPlayInteractionState(state)
+        val ready = resolvePlayerTapInteractionState(state)
         assertTrue(ready.showPlayPrompt)
         assertFalse(ready.blockLoadingInteraction)
         assertFalse(ready.enableDoubleTapGesture)
@@ -576,7 +576,7 @@ class PlayerStateQualityTest {
         handler.isPlayingValue = true
         state.playbackListener.onIsPlayingChanged(true)
         assertTrue(state.hasStartedPlayback)
-        val playing = resolveInitialPlayInteractionState(state)
+        val playing = resolvePlayerTapInteractionState(state)
         assertFalse(playing.showPlayPrompt)
         assertFalse(playing.blockLoadingInteraction)
         assertTrue(playing.enableDoubleTapGesture)
@@ -586,7 +586,7 @@ class PlayerStateQualityTest {
         handler.isPlayingValue = false
         state.playbackListener.onIsPlayingChanged(false)
         assertTrue(state.hasStartedPlayback)
-        val paused = resolveInitialPlayInteractionState(state)
+        val paused = resolvePlayerTapInteractionState(state)
         assertFalse(paused.showPlayPrompt)
         assertFalse(paused.blockLoadingInteraction)
         assertTrue(paused.enableDoubleTapGesture)
@@ -606,7 +606,7 @@ class PlayerStateQualityTest {
         assertFalse(state.hasStartedPlayback)
         assertTrue(state.controllerState.topVisible)
         assertFalse(state.controllerState.bottomVisible)
-        val nextBuffering = resolveInitialPlayInteractionState(state)
+        val nextBuffering = resolvePlayerTapInteractionState(state)
         assertFalse(nextBuffering.showPlayPrompt)
         assertTrue(nextBuffering.blockLoadingInteraction)
         assertFalse(nextBuffering.enableDoubleTapGesture)
@@ -621,7 +621,7 @@ class PlayerStateQualityTest {
         handler.playbackStateValue = Player.STATE_READY
         state.playbackListener.onPlaybackStateChanged(Player.STATE_READY)
         assertFalse(state.renderedFirstFrame)
-        val ready = resolveInitialPlayInteractionState(state)
+        val ready = resolvePlayerTapInteractionState(state)
         assertTrue("READY 且非自动播放时无需等待首帧渲染即展示待播按钮", ready.showPlayPrompt)
         assertFalse("READY 待播阶段不应阻断点击", ready.blockLoadingInteraction)
         assertFalse("READY 待播阶段仍禁用双击", ready.enableDoubleTapGesture)
@@ -636,7 +636,7 @@ class PlayerStateQualityTest {
             )
         )
         assertNotNull(state.playbackError)
-        val errorInteraction = resolveInitialPlayInteractionState(state)
+        val errorInteraction = resolvePlayerTapInteractionState(state)
         assertFalse("错误态下不展示待播按钮", errorInteraction.showPlayPrompt)
         assertFalse("错误态必须放开控件交互，允许点击重试或顶部切清晰度", errorInteraction.blockLoadingInteraction)
         assertFalse("错误态不启用双击检测", errorInteraction.enableDoubleTapGesture)
@@ -762,5 +762,59 @@ class PlayerStateQualityTest {
         assertNull(state.currentMediaItem)
         assertFalse(state.renderedFirstFrame)
         assertTrue(state.playerItems.isEmpty())
+    }
+
+    /** 验证播放完毕暂停态开启单击即时重播并关闭双击超时等待，以及 replay() 从片头重新起播。 */
+    @Test
+    fun endedStateEnablesImmediateSingleTapReplayAndReplayResetsToZero() {
+        val (player, handler) = createMockPlayer(currentPositionValue = 60_000L, durationValue = 60_000L)
+        val state = PlayerState(player = player, initialQuality = "Source", saveQualityPreference = {})
+        val item =
+            PlayerState.PlayerItem(
+                quality = "Source",
+                mediaItem = MediaItem.Builder().setMediaId("v_ended").build(),
+            )
+        state.updatePlayerItems(listOf(item), targetPlayWhenReady = true)
+        handler.playbackStateValue = Player.STATE_READY
+        handler.isPlayingValue = true
+        state.playbackListener.onPlaybackStateChanged(Player.STATE_READY)
+        state.playbackListener.onIsPlayingChanged(true)
+
+        // 模拟播放完毕停在片尾
+        handler.playbackStateValue = Player.STATE_ENDED
+        handler.isPlayingValue = false
+        state.playbackListener.onPlaybackStateChanged(Player.STATE_ENDED)
+        state.playbackListener.onIsPlayingChanged(false)
+
+        val endedInteraction = resolvePlayerTapInteractionState(state)
+        assertFalse(endedInteraction.showPlayPrompt)
+        assertTrue("播完暂停态应支持单击画面直接重播", endedInteraction.replayOnSingleTap)
+        assertFalse(endedInteraction.blockLoadingInteraction)
+        assertFalse("播完待重播态应禁用双击超时，保证 0ms 响应单击", endedInteraction.enableDoubleTapGesture)
+
+        // 无有效时长或处于错误态时不启用播完单击重播
+        assertFalse(
+            shouldReplayOnSingleTap(
+                playing = false,
+                playbackState = PlayerState.State.ENDED,
+                duration = 0L,
+            )
+        )
+        assertFalse(
+            shouldReplayOnSingleTap(
+                playing = false,
+                playbackState = PlayerState.State.ENDED,
+                duration = 60_000L,
+                playbackError = PlayerState.PlaybackError(errorCode = 1, message = "err"),
+            )
+        )
+
+        // 调用 replay() 回到片头并触发播放
+        handler.playWhenReadyValue = false
+        handler.lastSeekPositionMs = null
+        state.replay()
+        assertEquals(0L, handler.lastSeekPositionMs)
+        assertTrue(state.playWhenReady)
+        assertTrue(handler.playWhenReadyValue)
     }
 }

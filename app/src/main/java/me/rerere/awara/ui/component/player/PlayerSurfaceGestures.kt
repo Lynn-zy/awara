@@ -16,7 +16,7 @@ internal fun Modifier.playerControllerSurfaceGestures(
     session: PlayerFeedbackSessionState,
     previewState: SeekPreviewState,
     controls: PlayerGestureControlState,
-    initialInteractionState: State<InitialPlayInteractionState>,
+    initialInteractionState: State<PlayerTapInteractionState>,
     fullscreen: Boolean,
     inputEnabled: Boolean,
     doubleTapSeekEnabled: Boolean,

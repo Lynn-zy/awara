@@ -54,7 +54,7 @@ internal fun PlayerTopControlBar(
     fullscreen: Boolean,
     topVisible: Boolean,
     controlDimensions: PlayerControlDimensions,
-    initialInteraction: InitialPlayInteractionState,
+    initialInteraction: PlayerTapInteractionState,
     abLoop: PlayerAbLoopState,
     loopMenuExpanded: Boolean,
     connections: CdnConnectionSnapshot?,
@@ -235,7 +235,13 @@ internal fun PlayerBottomControlBar(
                 contentDescription = if (state.playing) "Pause" else "Play",
                 iconSize = controlDimensions.playIconSize,
                 slotWidth = transportSlotWidth,
-                onClick = { if (state.playing) state.pause() else state.play() },
+                onClick = {
+                    when {
+                        state.playing -> state.pause()
+                        state.state == PlayerState.State.ENDED -> state.replay()
+                        else -> state.play()
+                    }
+                },
                 modifier = Modifier.testTag("player_play_pause"),
             )
 
@@ -363,6 +369,7 @@ internal fun PlayerCenterStatusOverlay(
     state: PlayerState,
     delayedLoading: Boolean,
     suppressCenterStatus: Boolean,
+    onReplay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -390,10 +397,8 @@ internal fun PlayerCenterStatusOverlay(
                 !suppressCenterStatus
         ) {
             IconButton(
-                onClick = {
-                    state.seekTo(0)
-                    state.play()
-                }
+                onClick = onReplay,
+                modifier = Modifier.testTag("player_center_replay_button"),
             ) {
                 Icon(Icons.Outlined.Replay, "Replay")
             }

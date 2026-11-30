@@ -183,7 +183,7 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
 
     fun handleSingleTap(
         state: PlayerState,
-        interaction: InitialPlayInteractionState,
+        interaction: PlayerTapInteractionState,
         coroutineScope: CoroutineScope,
         tapOffset: Offset,
     ) {
@@ -195,15 +195,16 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
             // 初始 loading 转圈期间（即使首帧已提前显示）点击播放器区域不显示底部进度条。
             return
         }
-        doubleTapSeekFeedback = null
-        markInteraction()
-        if (interaction.showPlayPrompt) {
-            // 初始缓冲已停止且首帧就绪：触发轻微柔白蒙层反馈，立即开始播放并收起全部控件。
-            triggerInitialPlayTapVeil(coroutineScope, tapOffset)
-            state.play()
-            state.controllerState.hide()
-        } else {
-            state.controllerState.toggle()
+        when {
+            interaction.showPlayPrompt ->
+                triggerImmediatePlay(state, coroutineScope, tapOffset, replay = false)
+            interaction.replayOnSingleTap ->
+                triggerImmediatePlay(state, coroutineScope, tapOffset, replay = true)
+            else -> {
+                doubleTapSeekFeedback = null
+                markInteraction()
+                state.controllerState.toggle()
+            }
         }
     }
 
@@ -212,15 +213,40 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         coroutineScope: CoroutineScope,
         playerSize: IntSize,
     ) {
-        markInteraction()
         val fallbackCenter =
             if (playerSize.width > 0 && playerSize.height > 0) {
                 Offset(playerSize.width * 0.85f, playerSize.height * 0.82f)
             } else {
                 Offset.Zero
             }
-        triggerInitialPlayTapVeil(coroutineScope, fallbackCenter)
-        state.play()
+        triggerImmediatePlay(state, coroutineScope, fallbackCenter, replay = false)
+    }
+
+    /** 响应画面中央重播按钮：保持与播完单击画面一致的柔白蒙层反馈、从头重播并收起控制栏。 */
+    fun triggerReplayFromCenterOverlay(
+        state: PlayerState,
+        coroutineScope: CoroutineScope,
+        playerSize: IntSize,
+    ) {
+        val center =
+            if (playerSize.width > 0 && playerSize.height > 0) {
+                Offset(playerSize.width * 0.5f, playerSize.height * 0.5f)
+            } else {
+                Offset.Zero
+            }
+        triggerImmediatePlay(state, coroutineScope, center, replay = true)
+    }
+
+    private fun triggerImmediatePlay(
+        state: PlayerState,
+        coroutineScope: CoroutineScope,
+        tapOffset: Offset,
+        replay: Boolean,
+    ) {
+        doubleTapSeekFeedback = null
+        markInteraction()
+        triggerInitialPlayTapVeil(coroutineScope, tapOffset)
+        if (replay) state.replay() else state.play()
         state.controllerState.hide()
     }
 

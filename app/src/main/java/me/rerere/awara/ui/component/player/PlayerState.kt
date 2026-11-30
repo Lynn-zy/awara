@@ -484,6 +484,17 @@ class PlayerState(
         player.play()
     }
 
+    /** 从头重新播放当前媒体；若当前处于失败态，则触发失败重试。 */
+    fun replay() {
+        if (playbackError != null) {
+            retry()
+            return
+        }
+        dismissResumedPositionNotice()
+        player.seekTo(0L)
+        play()
+    }
+
     /** 重试当前失败的媒体源；若为鉴权失败的线上链接且支持刷新回调，则先尝试刷新最新签名地址。 */
     fun retry() {
         recoveryCoordinator.retry()

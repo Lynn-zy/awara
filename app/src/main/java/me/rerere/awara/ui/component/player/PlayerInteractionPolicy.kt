@@ -12,11 +12,12 @@ internal const val PREFERENCE_KEY_PLAYER_MINIMAL_PROGRESS = "setting.player_mini
 private val HTTP_STREAMING_SCHEMES = setOf("http", "https")
 
 /**
- * 播放器初始加载与首帧待播交互派生状态。
- * 将单次重组与手势回调共用的待播提示、初始加载拦截与双击可用性收敛为单点计算，避免多次重复求值。
+ * 播放器初始加载、首帧待播与播完待重播单击交互派生状态。
+ * 将单次重组与手势回调共用的待播提示、播完单击重播、初始加载拦截与双击可用性收敛为单点计算，避免多次重复求值。
  */
-internal data class InitialPlayInteractionState(
+internal data class PlayerTapInteractionState(
     val showPlayPrompt: Boolean,
+    val replayOnSingleTap: Boolean,
     val blockLoadingInteraction: Boolean,
     val enableDoubleTapGesture: Boolean,
 )
@@ -75,23 +76,43 @@ internal fun shouldBlockInitialLoadingInteraction(
         playbackState != PlayerState.State.ENDED
 
 /**
+ * 判断播放器当前是否处于「播放完毕暂停、待单击画面直接重播」状态。
+ *
+ * 当未发生播放错误（`playbackError == null`）、底层处于 [PlayerState.State.ENDED] 且非播放态、
+ * 且存在有效时长（`duration > 0L`）时，允许单击画面任意位置立即回到开头重新播放。
+ */
+internal fun shouldReplayOnSingleTap(
+    playing: Boolean,
+    playbackState: PlayerState.State,
+    duration: Long,
+    playbackError: PlayerState.PlaybackError? = null,
+): Boolean =
+    playbackError == null &&
+        playbackState == PlayerState.State.ENDED &&
+        !playing &&
+        duration > 0L
+
+/**
  * 判断当前是否应挂载双击暂停/播放手势回调。
  *
  * Compose 的 `detectTapGestures` 在传入非空 `onDoubleTap` 时，手指抬起后必须等待系统双击超时窗口
  * （`ViewConfiguration.doubleTapTimeoutMillis`，约 300ms）才能确认不是双击并回调 `onTap`。
- * 在「初始加载阶段」与「首帧就绪待单击起播阶段」下返回 `false`（将 `onDoubleTap` 置为 `null`），
- * 使手指抬起瞬间（0ms 等待）即可立刻触发蒙层动效并开始播放；进入正常播放阶段后再启用双击暂停/播放。
+ * 在「初始加载阶段」、「首帧就绪待单击起播阶段」与「播完暂停待单击重播阶段」下返回 `false`
+ * （将 `onDoubleTap` 置为 `null`），使手指抬起瞬间（0ms 等待）即可立刻触发蒙层动效并开始/重新播放；
+ * 进入正常播放阶段后再启用双击暂停/播放。
  */
 internal fun shouldEnableDoubleTapGesture(
     hasStartedPlayback: Boolean,
     playing: Boolean,
     initialPlayPromptReady: Boolean,
+    replayOnSingleTap: Boolean,
     playbackState: PlayerState.State,
     playbackError: PlayerState.PlaybackError? = null,
 ): Boolean =
     playbackError == null &&
         playbackState != PlayerState.State.IDLE &&
         !initialPlayPromptReady &&
+        !replayOnSingleTap &&
         !shouldBlockInitialLoadingInteraction(
             hasStartedPlayback = hasStartedPlayback,
             playing = playing,
@@ -100,8 +121,8 @@ internal fun shouldEnableDoubleTapGesture(
             playbackError = playbackError,
         )
 
-/** 根据当前 [PlayerState] 快照统一派生初始交互控制状态。 */
-internal fun resolveInitialPlayInteractionState(state: PlayerState): InitialPlayInteractionState {
+/** 根据当前 [PlayerState] 快照统一派生初始加载与单击起播/重播交互控制状态。 */
+internal fun resolvePlayerTapInteractionState(state: PlayerState): PlayerTapInteractionState {
     val showPrompt =
         shouldShowInitialPlayPrompt(
             playing = state.playing,
@@ -109,6 +130,13 @@ internal fun resolveInitialPlayInteractionState(state: PlayerState): InitialPlay
             hasStartedPlayback = state.hasStartedPlayback,
             showLoading = state.showLoading,
             playbackState = state.state,
+            playbackError = state.playbackError,
+        )
+    val replayOnSingleTap =
+        shouldReplayOnSingleTap(
+            playing = state.playing,
+            playbackState = state.state,
+            duration = state.duration,
             playbackError = state.playbackError,
         )
     val blockLoading =
@@ -124,11 +152,13 @@ internal fun resolveInitialPlayInteractionState(state: PlayerState): InitialPlay
             hasStartedPlayback = state.hasStartedPlayback,
             playing = state.playing,
             initialPlayPromptReady = showPrompt,
+            replayOnSingleTap = replayOnSingleTap,
             playbackState = state.state,
             playbackError = state.playbackError,
         )
-    return InitialPlayInteractionState(
+    return PlayerTapInteractionState(
         showPlayPrompt = showPrompt,
+        replayOnSingleTap = replayOnSingleTap,
         blockLoadingInteraction = blockLoading,
         enableDoubleTapGesture = enableDoubleTap,
     )

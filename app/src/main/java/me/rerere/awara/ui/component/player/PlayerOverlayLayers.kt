@@ -86,7 +86,7 @@ internal fun PlayerControlChromeLayer(
     session: PlayerFeedbackSessionState,
     previewState: SeekPreviewState,
     controls: PlayerGestureControlState,
-    initialInteraction: InitialPlayInteractionState,
+    initialInteraction: PlayerTapInteractionState,
     controlDimensions: PlayerControlDimensions,
     fullscreen: Boolean,
     useStackedBottomControls: Boolean,
@@ -303,7 +303,7 @@ internal fun BoxScope.PlayerFloatingOverlays(
     session: PlayerFeedbackSessionState,
     previewState: SeekPreviewState,
     controls: PlayerGestureControlState,
-    initialInteraction: InitialPlayInteractionState,
+    initialInteraction: PlayerTapInteractionState,
     fullscreen: Boolean,
     minimalProgressEnabled: Boolean,
     useStackedBottomControls: Boolean,
@@ -401,6 +401,7 @@ internal fun BoxScope.PlayerFloatingOverlays(
         state = state,
         delayedLoading = session.delayedLoading,
         suppressCenterStatus = previewState.isActive || controls.feedback != null,
+        onReplay = { session.triggerReplayFromCenterOverlay(state, coroutineScope, playerSize) },
         modifier = Modifier.align(Alignment.Center),
     )
 }

@@ -218,7 +218,7 @@ internal fun PlayerController(
         }
 
     val initialInteractionState =
-        remember(state) { derivedStateOf { resolveInitialPlayInteractionState(state) } }
+        remember(state) { derivedStateOf { resolvePlayerTapInteractionState(state) } }
     val initialInteraction = initialInteractionState.value
     val controlDimensions = resolvePlayerControlDimensions(fullscreen)
     val useStackedBottomControls =

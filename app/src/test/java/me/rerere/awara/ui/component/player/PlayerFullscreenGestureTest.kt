@@ -1184,4 +1184,108 @@ class PlayerFullscreenGestureTest {
         }
         return measuredHeights
     }
+
+    /**
+     * 验证播放完毕暂停后，单击播放器画面任意空白处（0ms 响应，不等待双击超时）可直接从头重播、
+     * 触发柔白蒙层反馈并收起控制栏；同时验证中心重播按钮与底栏播放按钮均可从头重播。
+     */
+    @Test
+    fun singleTapAfterPlaybackEndedReplaysImmediatelyWithVeilAndHidesControls() {
+        val (player, handler) = createSeekableMockPlayer()
+        val playerState =
+            PlayerState(
+                player = player,
+                initialQuality = "1080p",
+                saveQualityPreference = {},
+                savePlaybackSpeedPreference = {},
+            )
+        val item =
+            PlayerState.PlayerItem(
+                quality = "1080p",
+                mediaItem =
+                    MediaItem.Builder()
+                        .setMediaId("v_replay_tap")
+                        .setUri("https://example.com/replay.mp4")
+                        .build(),
+            )
+        playerState.updatePlayerItems(listOf(item), targetPlayWhenReady = true)
+        playerState.markPlaybackStarted()
+        playerState.duration = 120_000L
+        // 模拟播放结束暂停在片尾
+        handler.playbackStateValue = MediaPlayer.STATE_ENDED
+        handler.isPlayingValue = false
+        handler.playWhenReadyValue = false
+        handler.currentPositionValue = 120_000L
+        playerState.state = PlayerState.State.ENDED
+        playerState.playing = false
+        playerState.playWhenReady = false
+        playerState.controllerState.show()
+
+        val controls = PlayerGestureControlState(FakeGestureTarget())
+
+        runGestureHarness(
+            widthPx = 1080,
+            heightPx = 608,
+            content = {
+                PlayerController(
+                    modifier = Modifier.fillMaxSize(),
+                    state = playerState,
+                    fullscreen = false,
+                    controls = controls,
+                    thumbnailEnabled = false,
+                )
+            },
+        ) { pumpUi, dispatchTouch, _, rootSemantics ->
+            pumpUi()
+            assertTrue("播完时控制栏初始展示", playerState.controllerState.anyVisible)
+            assertNotNull(
+                "播完态应展示中心重播图标",
+                findSemanticsNodeByTag(rootSemantics(), "player_center_replay_button"),
+            )
+
+            // 1. 单击播放器左侧空白画面（避开中心重播按钮），不推进 300ms 双击超时即刻重播
+            handler.lastSeekPositionMs = null
+            dispatchTap(dispatchTouch, x = 220f, y = 304f)
+            pumpUi()
+
+            assertEquals("播完单击画面应立即回到片头", 0L, handler.lastSeekPositionMs)
+            assertTrue("播完单击画面应立即开始播放", playerState.playWhenReady)
+            assertTrue("底层播放器应收到 play 指令", handler.playWhenReadyValue)
+            assertFalse("播完单击重播后应收起顶栏", playerState.controllerState.topVisible)
+            assertFalse("播完单击重播后应收起底栏", playerState.controllerState.bottomVisible)
+            assertNotNull(
+                "播完单击重播应触发柔白蒙层反馈",
+                findSemanticsNodeByTag(rootSemantics(), "player_initial_play_veil"),
+            )
+
+            // 2. 再次回到播完态，点击中心重播按钮同样回到片头并收起控制栏
+            handler.lastSeekPositionMs = null
+            handler.playWhenReadyValue = false
+            playerState.playWhenReady = false
+            playerState.controllerState.show()
+            pumpUi()
+            val replayCenter =
+                findSemanticsNodeByTag(rootSemantics(), "player_center_replay_button")!!
+                    .boundsInWindow
+                    .center
+            dispatchTap(dispatchTouch, replayCenter.x, replayCenter.y)
+            pumpUi()
+            assertEquals("点击中心重播按钮应回到片头", 0L, handler.lastSeekPositionMs)
+            assertTrue(playerState.playWhenReady)
+            assertFalse(playerState.controllerState.anyVisible)
+
+            // 3. 再次回到播完态，点击底栏播放按钮同样回到片头重播
+            handler.lastSeekPositionMs = null
+            handler.playWhenReadyValue = false
+            playerState.playWhenReady = false
+            playerState.controllerState.show()
+            pumpUi()
+            val playButtonCenter =
+                findSemanticsNodeByTag(rootSemantics(), "player_play_pause")!!.boundsInWindow.center
+            dispatchTap(dispatchTouch, playButtonCenter.x, playButtonCenter.y)
+            pumpUi()
+            assertEquals("播完态点击底栏播放按钮应回到片头重播", 0L, handler.lastSeekPositionMs)
+            assertTrue(playerState.playWhenReady)
+        }
+    }
 }
