@@ -19,6 +19,8 @@ import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.history.HistoryRetention
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.data.source.onError
+import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.di.AppDatabase
@@ -45,17 +47,40 @@ class ImageVM(
         load()
     }
 
-    /** 关注或取消关注图片作者，并在完成后刷新图片详情。 */
+    /** 关注或取消关注图片作者，成功后直接局部翻转关注状态，不刷新整页。 */
     fun followOrUnfollow() {
+        if (state.followLoading) return
+        val author = state.state?.user?.takeIf { it.deletedAt == null } ?: return
+        val nextFollowing = !author.following
         viewModelScope.launch {
-            runAPICatching {
-                    if (state.state?.user?.following == true) {
-                        userRepo.unfollowUser(state.state?.user?.id ?: return@runAPICatching)
-                    } else {
-                        userRepo.followUser(state.state?.user?.id ?: return@runAPICatching)
+            state = state.copy(followLoading = true)
+            try {
+                runAPICatching {
+                        if (author.following) {
+                            userRepo.unfollowUser(author.id)
+                        } else {
+                            userRepo.followUser(author.id)
+                        }
                     }
-                }
-                .onSuccess { load() }
+                    .onSuccess {
+                        state =
+                            state.copy(
+                                state =
+                                    state.state?.let { currentImage ->
+                                        currentImage.copy(
+                                            user = currentImage.user.copy(following = nextFollowing)
+                                        )
+                                    }
+                            )
+                    }
+                    .onError { Log.w(TAG, "followOrUnfollow(error): $it") }
+                    .onException {
+                        if (it.exception is CancellationException) throw it.exception
+                        Log.w(TAG, "followOrUnfollow(exception)", it.exception)
+                    }
+            } finally {
+                state = state.copy(followLoading = false)
+            }
         }
     }
 
@@ -130,6 +155,7 @@ class ImageVM(
         val loading: Boolean = false,
         val error: UiText? = null,
         val likeLoading: Boolean = false,
+        val followLoading: Boolean = false,
         val state: Image? = null,
     )
 }

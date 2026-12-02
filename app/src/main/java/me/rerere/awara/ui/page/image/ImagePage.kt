@@ -177,7 +177,11 @@ fun ImagePage(vm: ImageVM = koinViewModel()) {
                         }
                     }
 
-                    AuthorCard(user = state.state?.user, onClickSub = { vm.followOrUnfollow() })
+                    AuthorCard(
+                        user = state.state?.user,
+                        onClickSub = { vm.followOrUnfollow() },
+                        followLoading = state.followLoading,
+                    )
                 }
             }
         },

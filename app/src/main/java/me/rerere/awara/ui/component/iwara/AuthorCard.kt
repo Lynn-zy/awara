@@ -23,7 +23,11 @@ import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
 
 @Composable
-fun AuthorCard(user: User?, onClickSub: (() -> Unit)?) {
+fun AuthorCard(
+    user: User?,
+    onClickSub: (() -> Unit)?,
+    followLoading: Boolean = false,
+) {
     val router = LocalRouterProvider.current
     if (user != null) {
         val profileId = user.profileIdentifier
@@ -58,6 +62,7 @@ fun AuthorCard(user: User?, onClickSub: (() -> Unit)?) {
                     Button(
                         onClick = onClickSub,
                         type = if (user.following) ButtonType.Outlined else ButtonType.Default,
+                        loading = followLoading,
                     ) {
                         Text(
                             if (user.following) stringResource(R.string.unfollow)
