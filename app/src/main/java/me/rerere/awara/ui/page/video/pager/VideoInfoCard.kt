@@ -7,13 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
@@ -53,6 +59,7 @@ internal fun VideoInfoCard(
     videoId: String,
     details: VideoDetailsState,
     likeLoading: Boolean,
+    addedPlaylistCount: Int = 0,
     onRequestOnlineUrls: (onSuccess: () -> Unit) -> Unit,
     onLikeClick: () -> Unit,
     playlistSheet: @Composable (onDismissRequest: () -> Unit) -> Unit,
@@ -102,9 +109,11 @@ internal fun VideoInfoCard(
             Spacer(modifier = Modifier.weight(1f))
 
             var showPlaylistSheet by remember { mutableStateOf(false) }
-            IconButton(onClick = { showPlaylistSheet = true }) {
-                Icon(Icons.Outlined.PlaylistAdd, null)
-            }
+            VideoPlaylistActionButton(
+                addedCount = addedPlaylistCount,
+                enabled = details.interactiveVideo != null,
+                onClick = { showPlaylistSheet = true },
+            )
             if (showPlaylistSheet) {
                 playlistSheet { showPlaylistSheet = false }
             }
@@ -121,6 +130,45 @@ internal fun VideoInfoCard(
             }
         },
     )
+}
+
+@Composable
+private fun VideoPlaylistActionButton(
+    addedCount: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val contentDesc = stringResource(R.string.playlist_entry_content_desc)
+    if (addedCount > 0) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PlaylistAddCheck,
+                    contentDescription = contentDesc,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = addedCount.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    } else {
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(imageVector = Icons.Outlined.PlaylistAdd, contentDescription = contentDesc)
+        }
+    }
 }
 
 @Composable

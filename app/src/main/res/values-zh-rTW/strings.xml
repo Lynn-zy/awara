@@ -451,4 +451,26 @@
     <string name="dlna_select_device">選擇投放裝置</string>
     <string name="dlna_no_device_found">找不到裝置</string>
     <string name="dlna_only_supported_note">注意：僅支援 DLNA 裝置</string>
+    <string name="playlist_sheet_title">儲存至播單</string>
+    <string name="playlist_sheet_subtitle_empty">點擊播單即可加入</string>
+    <string name="playlist_sheet_subtitle_added">已加入 %1$d 個播單</string>
+    <string name="playlist_create_action">新增</string>
+    <string name="playlist_create_collapse">收合</string>
+    <string name="playlist_create_hint">輸入新播單名稱</string>
+    <string name="playlist_create_submit">建立</string>
+    <string name="playlist_create_auto_add">建立後立即加入目前影片</string>
+    <string name="playlist_search_hint">搜尋播單</string>
+    <string name="playlist_search_empty">找不到相符的播單</string>
+    <string name="playlist_search_create_with_query">新增「%1$s」</string>
+    <string name="playlist_sheet_empty">還沒有播單</string>
+    <string name="playlist_sheet_done">完成</string>
+    <string name="playlist_load_failed">播單載入失敗：%1$s</string>
+    <string name="playlist_add_failed">加入「%1$s」失敗，已還原</string>
+    <string name="playlist_remove_failed">從「%1$s」移除失敗，已還原</string>
+    <string name="playlist_created_and_added">已建立「%1$s」並加入目前影片</string>
+    <string name="playlist_created">已建立播單「%1$s」</string>
+    <string name="playlist_created_add_failed">已建立「%1$s」，但自動加入失敗，請手動勾選</string>
+    <string name="playlist_create_failed">建立播單失敗：%1$s</string>
+    <string name="playlist_entry_content_desc">加入播單</string>
+    <string name="playlist_clear_search">清空搜尋</string>
 </resources>

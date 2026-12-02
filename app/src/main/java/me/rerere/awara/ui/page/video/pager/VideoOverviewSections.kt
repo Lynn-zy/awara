@@ -96,7 +96,11 @@ internal fun LocalVideoBadge(quality: String = "") {
  * 基于共享作者槽位渲染视频详情作者卡片，保持头像点击跳主页、角色标签与关注状态按钮交互。
  */
 @Composable
-internal fun VideoOverviewAuthorCard(user: User?, onClickSub: (() -> Unit)?) {
+internal fun VideoOverviewAuthorCard(
+    user: User?,
+    onClickSub: (() -> Unit)?,
+    followLoading: Boolean = false,
+) {
     if (user == null) return
     val router = LocalRouterProvider.current
     val profileId = user.profileIdentifier
@@ -119,6 +123,7 @@ internal fun VideoOverviewAuthorCard(user: User?, onClickSub: (() -> Unit)?) {
                     Button(
                         onClick = it,
                         type = if (user.following) ButtonType.Outlined else ButtonType.Default,
+                        loading = followLoading,
                     ) {
                         Text(
                             if (user.following) stringResource(R.string.unfollow)

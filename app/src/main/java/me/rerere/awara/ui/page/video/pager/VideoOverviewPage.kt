@@ -77,6 +77,7 @@ fun VideoOverviewPage(vm: VideoVM) {
             offlineFallbackSection(
                 details = details,
                 videoId = vm.id,
+                followLoading = state.followLoading,
                 onFollowClick = vm::followOrUnfollow,
             )
 
@@ -92,6 +93,7 @@ fun VideoOverviewPage(vm: VideoVM) {
                         videoId = vm.id,
                         details = details,
                         likeLoading = state.likeLoading,
+                        addedPlaylistCount = state.playlist.count { it.added == true },
                         onRequestOnlineUrls = { onSuccess -> vm.requestOnlineUrls(onSuccess) },
                         onLikeClick = vm::likeOrUnlike,
                         playlistSheet = { onDismiss ->
@@ -107,6 +109,7 @@ fun VideoOverviewPage(vm: VideoVM) {
                         VideoOverviewAuthorCard(
                             user = video.user,
                             onClickSub = vm::followOrUnfollow,
+                            followLoading = state.followLoading,
                         )
                     }
                 }
@@ -134,6 +137,7 @@ fun VideoOverviewPage(vm: VideoVM) {
 private fun LazyStaggeredGridScope.offlineFallbackSection(
     details: VideoDetailsState,
     videoId: String,
+    followLoading: Boolean,
     onFollowClick: () -> Unit,
 ) {
     val offlineMetadata =
@@ -145,7 +149,11 @@ private fun LazyStaggeredGridScope.offlineFallbackSection(
     }
     if (offlineStatus is LocalOfflineStatus.VideoDeleted) {
         item(span = StaggeredGridItemSpan.FullLine) {
-            VideoOverviewAuthorCard(user = offlineStatus.author, onClickSub = onFollowClick)
+            VideoOverviewAuthorCard(
+                user = offlineStatus.author,
+                onClickSub = onFollowClick,
+                followLoading = followLoading,
+            )
         }
     }
 }

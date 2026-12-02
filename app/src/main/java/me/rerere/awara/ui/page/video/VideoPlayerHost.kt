@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.page.video
 
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -12,9 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource as composeStringResource
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.thumbnailUrl
@@ -28,6 +29,8 @@ import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.layout.resolveEffectiveVideoSize
+import me.rerere.awara.ui.page.video.pager.PlaylistNoticeSeverity
+import me.rerere.awara.ui.page.video.pager.resolvePlaylistEventNotice
 import me.rerere.awara.ui.theme.DynamicThemeState
 import me.rerere.compose_setting.preference.rememberBooleanPreference
 
@@ -102,7 +105,7 @@ internal fun rememberVideoFullscreenController(
 }
 
 /**
- * 集中承载视频详情页的播放器副作用：动态主题取色、播放队列同步、本地文件失效提示与评论事件提示。
+ * 集中承载视频详情页的播放器副作用：动态主题取色、播放队列同步、本地文件失效提示及评论/播单事件提示。
  */
 @Composable
 internal fun VideoPlayerSideEffects(
@@ -111,12 +114,13 @@ internal fun VideoPlayerSideEffects(
     playerState: PlayerState,
     colorState: DynamicThemeState,
     events: Flow<VideoEvent>,
+    isPlaylistSheetOpen: () -> Boolean = { false },
 ) {
     val message = LocalMessageProvider.current
+    val context = LocalContext.current
 
-    LaunchedEffect(details.displayVideo) {
-        colorState.updateColorScheme(url = details.displayVideo?.thumbnailUrl() ?: "")
-    }
+    val thumbnailUrl = details.displayVideo?.thumbnailUrl().orEmpty()
+    LaunchedEffect(thumbnailUrl) { colorState.updateColorScheme(url = thumbnailUrl) }
 
     // 状态驱动播放器内容更新，本地播放加载本地URI，在线清晰度加载网络源，切换保持播放位置与播放状态
     LaunchedEffect(
@@ -137,7 +141,21 @@ internal fun VideoPlayerSideEffects(
     }
 
     LaunchedEffect(events) {
-        events.collectLatest { event ->
+        events.collect { event ->
+            val playlistNotice = resolvePlaylistEventNotice(context, event)
+            if (playlistNotice != null) {
+                if (!isPlaylistSheetOpen()) {
+                    when (playlistNotice.severity) {
+                        PlaylistNoticeSeverity.SUCCESS ->
+                            message.success { Text(playlistNotice.message) }
+                        PlaylistNoticeSeverity.WARNING ->
+                            message.warning { Text(playlistNotice.message) }
+                        PlaylistNoticeSeverity.ERROR ->
+                            message.error { Text(playlistNotice.message) }
+                    }
+                }
+                return@collect
+            }
             when (event) {
                 is VideoEvent.CommentPostException -> {
                     message.error {
@@ -159,6 +177,7 @@ internal fun VideoPlayerSideEffects(
                 VideoEvent.CommentPosted -> {
                     message.success { Text(composeStringResource(R.string.comment_success)) }
                 }
+                else -> Unit
             }
         }
     }

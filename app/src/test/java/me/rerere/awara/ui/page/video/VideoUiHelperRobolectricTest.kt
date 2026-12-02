@@ -3,13 +3,18 @@ package me.rerere.awara.ui.page.video
 import android.os.Looper
 import java.lang.reflect.Proxy
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import me.rerere.awara.data.dto.PlaylistCreationDto
 import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
@@ -27,8 +32,11 @@ import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
+import me.rerere.awara.ui.page.video.pager.calculatePlaylistSheetContentHeightDp
 import me.rerere.awara.ui.page.video.pager.parseExternalDownloadUri
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -142,11 +150,28 @@ class VideoUiHelperRobolectricTest {
     }
 
     @Test
-    fun socialActionDelegateUpdatesPlaylistLikeAndOfflineFollowState() {
+    fun playlistSheetHeightAlignsTopEdgeWithLandscapeVideoFirstTitleLine() {
+        // 412x840 竖屏手机：16:9 播放器 231.75dp + 64dp 顶距 + 48dp 拖把 => 内容高度 496.25dp
+        assertEquals(
+            496.25f,
+            calculatePlaylistSheetContentHeightDp(screenWidthDp = 412, screenHeightDp = 840),
+            0.01f,
+        )
+        // 横屏较矮视口下保底 220dp 且不超过扣除拖把后的最大高度
+        assertEquals(
+            220f,
+            calculatePlaylistSheetContentHeightDp(screenWidthDp = 840, screenHeightDp = 360),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun socialActionDelegateUpdatesPlaylistLikeAndFollowStateLocally() {
         val video = VideoPlaybackLoadTest.createDummyVideo("vid_social")
-        val addedState = AtomicReference(false)
-        val reloadCount = AtomicInteger(0)
+        val failNextPlaylistOp = AtomicBoolean(false)
         val playlistIdPassed = AtomicReference<String?>(null)
+        val createdTitles = mutableListOf<String>()
+        val emittedEvents = mutableListOf<VideoEvent>()
 
         val api =
             Proxy.newProxyInstance(
@@ -160,22 +185,39 @@ class VideoUiHelperRobolectricTest {
                     "unfollowUser" -> Response.success(Unit)
                     "addVideoToPlaylist" -> {
                         playlistIdPassed.set(args?.get(0) as? String)
-                        addedState.set(true)
-                        Response.success(Unit)
+                        if (failNextPlaylistOp.getAndSet(false)) {
+                            Response.error<Unit>(500, "err".toResponseBody("text/plain".toMediaType()))
+                        } else {
+                            Response.success(Unit)
+                        }
                     }
                     "removeVideoFromPlaylist" -> {
                         playlistIdPassed.set(args?.get(0) as? String)
-                        addedState.set(false)
-                        Response.success(Unit)
+                        if (failNextPlaylistOp.getAndSet(false)) {
+                            Response.error<Unit>(500, "err".toResponseBody("text/plain".toMediaType()))
+                        } else {
+                            Response.success(Unit)
+                        }
+                    }
+                    "createPlaylist" -> {
+                        val dto = args?.get(0) as PlaylistCreationDto
+                        createdTitles += dto.title
+                        Playlist(
+                            id = "pl_new",
+                            numVideos = 0,
+                            title = dto.title,
+                            user = null,
+                            added = false,
+                        )
                     }
                     "getLightPlaylists" ->
                         listOf(
                             Playlist(
                                 id = "pl_1",
-                                numVideos = 1,
+                                numVideos = 2,
                                 title = "Fav",
                                 user = null,
-                                added = addedState.get(),
+                                added = false,
                             )
                         )
                     else -> error("Unexpected API call: ${method.name}")
@@ -190,7 +232,17 @@ class VideoUiHelperRobolectricTest {
                             localFileUnavailable = false,
                             video = video,
                             onlineUrlsState = OnlineUrlsState.Idle,
-                        )
+                        ),
+                    playlist =
+                        listOf(
+                            Playlist(
+                                id = "pl_1",
+                                numVideos = 2,
+                                title = "Fav",
+                                user = null,
+                                added = false,
+                            )
+                        ),
                 )
             )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -203,6 +255,7 @@ class VideoUiHelperRobolectricTest {
                     scope = scope,
                     readState = { stateRef.get() },
                     updateState = { transform -> stateRef.set(transform(stateRef.get())) },
+                    emitEvent = { event -> emittedEvents += event },
                 )
 
             delegate.likeOrUnlike()
@@ -210,18 +263,49 @@ class VideoUiHelperRobolectricTest {
             assertTrue(stateRef.get().details.interactiveVideo?.liked == true)
             assertFalse(stateRef.get().likeLoading)
 
+            // 在线视频态关注与取消关注：直接局部翻转 following，不触发 getVideo 重载
+            delegate.followOrUnfollow()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(stateRef.get().details.interactiveVideo?.user?.following == true)
+            assertFalse(stateRef.get().followLoading)
+
+            delegate.followOrUnfollow()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(stateRef.get().details.interactiveVideo?.user?.following == true)
+            assertFalse(stateRef.get().followLoading)
+
+            // 播单单行乐观添加与移除
             delegate.updatePlaylistMembership("pl_1", add = true)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("pl_1", playlistIdPassed.get())
             assertEquals(true, stateRef.get().playlist.first().added)
-            assertFalse(stateRef.get().playlistLoading)
+            assertEquals(3, stateRef.get().playlist.first().numVideos)
+            assertTrue(stateRef.get().playlistPendingIds.isEmpty())
 
+            // 接口失败时精确回滚状态并发送失败事件
+            failNextPlaylistOp.set(true)
             delegate.updatePlaylistMembership("pl_1", add = false)
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(false, stateRef.get().playlist.first().added)
-            assertFalse(stateRef.get().playlistLoading)
+            assertEquals(true, stateRef.get().playlist.first().added)
+            assertEquals(3, stateRef.get().playlist.first().numVideos)
+            assertTrue(stateRef.get().playlistPendingIds.isEmpty())
+            assertTrue(emittedEvents.last() is VideoEvent.PlaylistToggleFailed)
 
-            // 离线视频已删但作者存活场景：关注成功后直接翻转本地作者关注态而不强制重载在线详情
+            // 新建播单默认自动加入当前视频，并置顶展示；空白标题会被拦截
+            runBlocking {
+                assertFalse(delegate.createPlaylist("   ", addCurrentVideo = true))
+                assertTrue(delegate.createPlaylist("  Dance 4K  ", addCurrentVideo = true))
+            }
+            assertEquals(listOf("Dance 4K"), createdTitles)
+            assertEquals("pl_new", stateRef.get().playlist.first().id)
+            assertEquals(true, stateRef.get().playlist.first().added)
+            assertEquals(1, stateRef.get().playlist.first().numVideos)
+            assertEquals(
+                listOf("pl_new"),
+                filterPlaylistsByQuery(stateRef.get().playlist, "dance").map { it.id },
+            )
+
+            // 离线视频已删但作者存活场景：关注成功后直接翻转本地作者关注态
             val offlineAuthor = video.user!!.copy(following = false)
             stateRef.set(
                 VideoState(
@@ -243,12 +327,79 @@ class VideoUiHelperRobolectricTest {
                         )
                 )
             )
-            delegate.followOrUnfollow(onReloadOnlineVideo = { reloadCount.incrementAndGet() })
+            delegate.followOrUnfollow()
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(0, reloadCount.get())
             assertEquals(true, stateRef.get().details.offlineDeletedAuthor?.following)
+            assertFalse(stateRef.get().followLoading)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun playlistRefreshIgnoresStaleResponseAfterConcurrentMutation() {
+        val video = VideoPlaybackLoadTest.createDummyVideo("vid_race")
+        val refreshStarted = CountDownLatch(1)
+        val refreshGate = CompletableDeferred<List<Playlist>>()
+        val addDone = CountDownLatch(1)
+        val api =
+            Proxy.newProxyInstance(
+                IwaraAPI::class.java.classLoader,
+                arrayOf(IwaraAPI::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getLightPlaylists" -> {
+                        refreshStarted.countDown()
+                        runBlocking { refreshGate.await() }
+                    }
+                    "addVideoToPlaylist" -> {
+                        addDone.countDown()
+                        Response.success(Unit)
+                    }
+                    else -> error("Unexpected API call: ${method.name}")
+                }
+            } as IwaraAPI
+
+        val initialPlaylist =
+            Playlist(id = "pl_1", numVideos = 1, title = "Later", user = null, added = false)
+        val stateRef =
+            AtomicReference(
+                VideoState(
+                    details =
+                        VideoDetailsState.Online.Loaded(
+                            localFileUnavailable = false,
+                            video = video,
+                            onlineUrlsState = OnlineUrlsState.Idle,
+                        ),
+                    playlist = listOf(initialPlaylist),
+                )
+            )
+        val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val delegate =
+                VideoSocialActionDelegate(
+                    videoId = "vid_race",
+                    mediaRepo = MediaRepo(OkHttpClient(), api),
+                    userRepo = UserRepo(api),
+                    scope = bgScope,
+                    readState = { stateRef.get() },
+                    updateState = { transform -> stateRef.set(transform(stateRef.get())) },
+                )
+            delegate.loadPlaylistForVideo()
+            assertTrue(refreshStarted.await(3, TimeUnit.SECONDS))
+
+            // 刷新尚未返回期间完成了勾选，晚到旧响应不得将其覆盖回 false
+            delegate.updatePlaylistMembership("pl_1", add = true)
+            assertTrue(addDone.await(3, TimeUnit.SECONDS))
+            refreshGate.complete(listOf(initialPlaylist))
+            // 等待刷新协程收尾后核验乐观勾选状态未被晚到响应覆盖
+            val deadline = System.currentTimeMillis() + 2000L
+            while (stateRef.get().playlistPendingIds.isNotEmpty() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10)
+            }
+            assertEquals(true, stateRef.get().playlist.first().added)
+        } finally {
+            bgScope.cancel()
         }
     }
 

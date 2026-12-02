@@ -40,6 +40,7 @@ fun VideoPage(vm: VideoVM = koinViewModel()) {
         playerState = playerState,
         colorState = colorState,
         events = vm.events,
+        isPlaylistSheetOpen = { vm.isPlaylistSheetOpen },
     )
 
     DynamicColorTheme(state = colorState) {

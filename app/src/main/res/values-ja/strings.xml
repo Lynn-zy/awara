@@ -451,4 +451,26 @@
     <string name="dlna_select_device">デバイスを選択</string>
     <string name="dlna_no_device_found">デバイスが見つかりません</string>
     <string name="dlna_only_supported_note">注意：DLNA デバイスのみ対応しています</string>
+    <string name="playlist_sheet_title">プレイリストに保存</string>
+    <string name="playlist_sheet_subtitle_empty">プレイリストをタップして追加</string>
+    <string name="playlist_sheet_subtitle_added">%1$d 件のプレイリストに追加済み</string>
+    <string name="playlist_create_action">新規作成</string>
+    <string name="playlist_create_collapse">閉じる</string>
+    <string name="playlist_create_hint">新しいプレイリスト名</string>
+    <string name="playlist_create_submit">作成</string>
+    <string name="playlist_create_auto_add">作成後にこの動画をすぐ追加</string>
+    <string name="playlist_search_hint">プレイリストを検索</string>
+    <string name="playlist_search_empty">一致するプレイリストがありません</string>
+    <string name="playlist_search_create_with_query">「%1$s」を作成</string>
+    <string name="playlist_sheet_empty">プレイリストがありません</string>
+    <string name="playlist_sheet_done">完了</string>
+    <string name="playlist_load_failed">プレイリストの読み込みに失敗しました：%1$s</string>
+    <string name="playlist_add_failed">「%1$s」への追加に失敗しました</string>
+    <string name="playlist_remove_failed">「%1$s」からの削除に失敗しました</string>
+    <string name="playlist_created_and_added">「%1$s」を作成し動画を追加しました</string>
+    <string name="playlist_created">プレイリスト「%1$s」を作成しました</string>
+    <string name="playlist_created_add_failed">「%1$s」を作成しましたが動画の追加に失敗しました</string>
+    <string name="playlist_create_failed">プレイリストの作成に失敗しました：%1$s</string>
+    <string name="playlist_entry_content_desc">プレイリストに保存</string>
+    <string name="playlist_clear_search">検索をクリア</string>
 </resources>

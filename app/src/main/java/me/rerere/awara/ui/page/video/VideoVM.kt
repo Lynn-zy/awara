@@ -37,6 +37,9 @@ class VideoVM(
 
     val events = MutableSharedFlow<VideoEvent>()
 
+    /** 记录播单抽屉是否处于打开态，用于避免抽屉内联提示与页面顶部消息重复弹出。 */
+    internal var isPlaylistSheetOpen: Boolean = false
+
     private val historyRecorder = VideoHistoryRecorder(appDatabase)
 
     private val playbackSession =
@@ -60,6 +63,7 @@ class VideoVM(
             scope = viewModelScope,
             readState = { state },
             updateState = { transform -> state = transform(state) },
+            emitEvent = { event -> events.emit(event) },
         )
 
     private val commentActions =
@@ -101,8 +105,9 @@ class VideoVM(
     /** 加载作者更多视频；仅在线完整详情可用时发起请求。 */
     fun loadUserMoreVideos() = socialActions.loadUserMoreVideos()
 
-    /** 创建新的播放列表并在成功后刷新当前视频的播单勾选状态。 */
-    fun createPlaylist(title: String) = socialActions.createPlaylist(title)
+    /** 创建新的播放列表，默认同时将当前视频加入新播单。 */
+    suspend fun createPlaylist(title: String, addCurrentVideo: Boolean = true): Boolean =
+        socialActions.createPlaylist(title = title, addCurrentVideo = addCurrentVideo)
 
     /** 加载当前视频所属的轻量播放列表信息。 */
     fun loadPlaylistForVideo() = socialActions.loadPlaylistForVideo()
@@ -110,8 +115,8 @@ class VideoVM(
     /** 点赞或取消点赞；依赖当前激活态存在可交互在线详情。 */
     fun likeOrUnlike() = socialActions.likeOrUnlike()
 
-    /** 关注或取消关注视频作者（兼容视频已删除但作者存活时的本地回退详情页）。 */
-    fun followOrUnfollow() = socialActions.followOrUnfollow(onReloadOnlineVideo = ::getVideo)
+    /** 关注或取消关注视频作者；局部翻转关注态，不触发整页重载。 */
+    fun followOrUnfollow() = socialActions.followOrUnfollow()
 
     /** 跳转到指定评论分页并重新加载当前评论层。 */
     fun jumpCommentPage(page: Int) = commentActions.jumpPage(page)
@@ -345,9 +350,13 @@ class VideoVM(
         val userMoreVideosLoading: Boolean = false,
         val userMoreVideosError: String? = null,
         val likeLoading: Boolean = false,
+        val followLoading: Boolean = false,
         val commentState: CommentState = CommentState(),
         val playlist: List<Playlist> = emptyList(),
-        val playlistLoading: Boolean = false,
+        val playlistInitialLoading: Boolean = false,
+        val playlistLoadError: String? = null,
+        val playlistPendingIds: Set<String> = emptySet(),
+        val playlistCreating: Boolean = false,
     ) {
         /**
          * 视频详情页评论选项卡展示的计数。
@@ -371,5 +380,13 @@ class VideoVM(
         class CommentPostFailed(val error: APIResult.Error) : VideoEvent()
 
         class CommentPostException(val throwable: Throwable) : VideoEvent()
+
+        data class PlaylistToggleFailed(val title: String, val added: Boolean) : VideoEvent()
+
+        data class PlaylistCreated(val title: String, val addedCurrentVideo: Boolean) : VideoEvent()
+
+        data class PlaylistCreatedButAddFailed(val title: String) : VideoEvent()
+
+        data class PlaylistCreateFailed(val reason: String?) : VideoEvent()
     }
 }

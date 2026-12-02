@@ -457,4 +457,26 @@
     <string name="dlna_select_device">Select a device</string>
     <string name="dlna_no_device_found">No device found</string>
     <string name="dlna_only_supported_note">Note: Only support DLNA devices</string>
+    <string name="playlist_sheet_title">Save to playlist</string>
+    <string name="playlist_sheet_subtitle_empty">Tap a playlist to add</string>
+    <string name="playlist_sheet_subtitle_added">In %1$d playlists</string>
+    <string name="playlist_create_action">New</string>
+    <string name="playlist_create_collapse">Collapse</string>
+    <string name="playlist_create_hint">New playlist name</string>
+    <string name="playlist_create_submit">Create</string>
+    <string name="playlist_create_auto_add">Add current video right away</string>
+    <string name="playlist_search_hint">Search playlists</string>
+    <string name="playlist_search_empty">No matching playlists</string>
+    <string name="playlist_search_create_with_query">Create \"%1$s\"</string>
+    <string name="playlist_sheet_empty">No playlists yet</string>
+    <string name="playlist_sheet_done">Done</string>
+    <string name="playlist_load_failed">Failed to load playlists: %1$s</string>
+    <string name="playlist_add_failed">Could not add to \"%1$s\"</string>
+    <string name="playlist_remove_failed">Could not remove from \"%1$s\"</string>
+    <string name="playlist_created_and_added">Created \"%1$s\" and added video</string>
+    <string name="playlist_created">Created playlist \"%1$s\"</string>
+    <string name="playlist_created_add_failed">Created \"%1$s\", but failed to add video</string>
+    <string name="playlist_create_failed">Failed to create playlist: %1$s</string>
+    <string name="playlist_entry_content_desc">Save to playlist</string>
+    <string name="playlist_clear_search">Clear search</string>
 </resources>
