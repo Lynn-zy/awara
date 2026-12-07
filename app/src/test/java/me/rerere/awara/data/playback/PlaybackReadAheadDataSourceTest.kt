@@ -13,7 +13,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -290,6 +292,74 @@ class PlaybackReadAheadDataSourceTest {
         } finally {
             factory.close()
             executor.shutdownNow()
+        }
+    }
+
+    /**
+     * 模拟 Android `com.android.okhttp` 非线程安全上游：在 `read()` 执行期间若其他线程并发进入 `close()`，
+     * 会立刻抛出 `IllegalStateException("Unbalanced enter/exit")`。
+     * 验证工厂关闭仅触发非阻塞 `cancel()`，而 `open/read/close` 始终由同一预读线程串行执行。
+     */
+    @Test
+    fun closingFactoryNeverConcurrentlyClosesUpstreamWhileReading() {
+        val inRead = AtomicBoolean(false)
+        val readEntered = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val ownerThread = AtomicReference<Thread?>()
+        val concurrentCloseError = AtomicReference<Throwable?>()
+
+        val upstream =
+            object : DataSource, PlaybackCancelable {
+                override fun addTransferListener(transferListener: TransferListener) {}
+
+                override fun open(dataSpec: DataSpec): Long {
+                    ownerThread.set(Thread.currentThread())
+                    return C.LENGTH_UNSET.toLong()
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    if (!inRead.compareAndSet(false, true)) {
+                        throw IllegalStateException("Unbalanced enter/exit")
+                    }
+                    try {
+                        readEntered.countDown()
+                        try {
+                            cancelled.await(2, TimeUnit.SECONDS)
+                        } catch (_: InterruptedException) {}
+                        throw IOException("读取已取消")
+                    } finally {
+                        inRead.set(false)
+                    }
+                }
+
+                override fun getUri(): Uri = spec.uri
+
+                override fun cancel() {
+                    cancelled.countDown()
+                }
+
+                override fun close() {
+                    if (inRead.get() || Thread.currentThread() !== ownerThread.get()) {
+                        val error = IllegalStateException("Unbalanced enter/exit")
+                        concurrentCloseError.compareAndSet(null, error)
+                        throw error
+                    }
+                    closed.countDown()
+                }
+            }
+
+        val factory = PlaybackReadAheadDataSource.Factory(DataSource.Factory { upstream })
+        val source = factory.createDataSource()
+        try {
+            source.open(spec)
+            assertTrue("预读线程应已进入 read()", readEntered.await(2, TimeUnit.SECONDS))
+            factory.close()
+            assertTrue("取消信号应立即送达可取消上游", cancelled.await(1, TimeUnit.SECONDS))
+            assertTrue("预读线程应在退出 read() 后串行执行 close()", closed.await(2, TimeUnit.SECONDS))
+            assertNull("不允许跨线程并发调用 upstream.close()", concurrentCloseError.get())
+        } finally {
+            factory.close()
         }
     }
 }

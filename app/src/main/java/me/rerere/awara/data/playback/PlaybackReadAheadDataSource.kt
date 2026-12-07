@@ -16,6 +16,11 @@ internal interface PlaybackReadModeAware {
     var isKeepAliveRead: Boolean
 }
 
+/** 支持从任意线程安全且非阻塞地取消在途网络 I/O（如 OkHttp Call.cancel），避免跨线程并发调用 close。 */
+internal interface PlaybackCancelable {
+    fun cancel()
+}
+
 /**
  * 将网络读取与 Media3 消费分开：无人等待时以 10 KiB/s 预读，有消费者等待时立即全速。
  *
@@ -126,7 +131,6 @@ internal class PlaybackReadAheadDataSource private constructor(private val owner
         private val keepAliveBytesPerSecond: Int,
     ) : AutoCloseable {
         private val lock = Object()
-        private val closeLock = Any()
         private val queue = ByteArray(capacityBytes)
         private var head = 0
         private var queuedBytes = 0
@@ -146,7 +150,7 @@ internal class PlaybackReadAheadDataSource private constructor(private val owner
         var headers: Map<String, List<String>> = emptyMap()
             private set
 
-        /** 网络操作只由此线程顺序执行，close 可从播放器线程打断阻塞的上游读取。 */
+        /** 网络读写与 upstream.close() 均只由此线程顺序执行；外部 close 仅做线程安全取消与唤醒。 */
         private val worker =
             Thread({ produce() }, "awara-playback-read-ahead").apply { isDaemon = true }
 
@@ -261,7 +265,7 @@ internal class PlaybackReadAheadDataSource private constructor(private val owner
             } finally {
                 snapshotResponse()
                 try {
-                    synchronized(closeLock) { upstream.close() }
+                    upstream.close()
                 } catch (error: Exception) {
                     synchronized(lock) {
                         if (!closed && failure == null)
@@ -288,7 +292,8 @@ internal class PlaybackReadAheadDataSource private constructor(private val owner
                 lock.notifyAll()
             }
             worker.interrupt()
-            synchronized(closeLock) { upstream.close() }
+            // 仅触发非阻塞取消，绝不在调用线程并发调用 upstream.close()，防止破坏非线程安全上游状态或主线程网络排空。
+            (upstream as? PlaybackCancelable)?.cancel()
         }
     }
 }

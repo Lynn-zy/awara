@@ -9,7 +9,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
@@ -25,6 +24,7 @@ import me.rerere.awara.data.cdn.CdnDirectory
 import me.rerere.awara.data.diagnostics.CdnConnectionTracker
 import me.rerere.awara.data.diagnostics.CdnTrackingDataSourceFactory
 import me.rerere.awara.data.playback.LocalDataSourceHttpProxy
+import me.rerere.awara.data.playback.OkHttpPlaybackDataSource
 import me.rerere.awara.data.playback.PlaybackBufferSample
 import me.rerere.awara.data.playback.PlaybackCdnController
 import me.rerere.awara.data.playback.PlaybackReadAheadDataSource
@@ -169,41 +169,40 @@ internal fun createPlayerPipelineRuntime(
 ): PlayerPipelineRuntime {
     val sourceRefresher = PlaybackSourceRefresher(refreshSource = refreshSource)
     val connectionTracker = CdnConnectionTracker()
-    val httpFactory =
-        if (enableOnlineStreaming) {
+    var httpFactory: DataSource.Factory? = null
+    var cdnController: PlaybackCdnController? = null
+    if (enableOnlineStreaming) {
+        // 优先复用 Koin 单例 OkHttpClient 连接池，清除应用层拦截器以保持流媒体传输纯净。
+        val baseClient = GlobalContext.getOrNull()?.getOrNull<OkHttpClient>() ?: OkHttpClient()
+        val trackedHttpFactory =
             CdnTrackingDataSourceFactory(
-                DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true),
+                OkHttpPlaybackDataSource.Factory(OkHttpPlaybackDataSource.createClient(baseClient)),
                 connectionTracker,
             )
-        } else {
-            null
-        }
-    val cdnController =
-        if (httpFactory != null && !useCustomBuilder && settings.multiCdnEnabled) {
-            val sharedClient = GlobalContext.getOrNull()?.getOrNull<OkHttpClient>()
-            // 优先复用 Koin 单例 OkHttpClient 连接池，清除应用层拦截器以保持流媒体传输纯净。
+        httpFactory = trackedHttpFactory
+        if (!useCustomBuilder && settings.multiCdnEnabled) {
             val client =
-                (sharedClient ?: OkHttpClient())
+                baseClient
                     .newBuilder()
                     .apply {
                         interceptors().clear()
                         networkInterceptors().clear()
                     }
                     .build()
-            PlaybackCdnController(
-                client = client,
-                directory =
-                    CdnDirectory(
-                        client = client,
-                        cacheFile = File(context.cacheDir, "playback-cdn-directory.json"),
-                    ),
-                sourceRefresher = sourceRefresher,
-                fallbackFactory = httpFactory,
-                connectionTracker = connectionTracker,
-            )
-        } else {
-            null
+            cdnController =
+                PlaybackCdnController(
+                    client = client,
+                    directory =
+                        CdnDirectory(
+                            client = client,
+                            cacheFile = File(context.cacheDir, "playback-cdn-directory.json"),
+                        ),
+                    sourceRefresher = sourceRefresher,
+                    fallbackFactory = trackedHttpFactory,
+                    connectionTracker = connectionTracker,
+                )
         }
+    }
     // 仅包装播放 HTTP 上游；本地文件、磁盘缓存命中和缩略图继续使用原有路径。
     val readAheadFactory =
         httpFactory?.let { PlaybackReadAheadDataSource.Factory(cdnController ?: it) }

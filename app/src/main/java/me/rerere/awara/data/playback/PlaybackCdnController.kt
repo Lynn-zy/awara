@@ -1,7 +1,6 @@
 package me.rerere.awara.data.playback
 
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +36,8 @@ internal class PlaybackCdnController(
     client: OkHttpClient,
     private val directory: CdnDirectory,
     private val sourceRefresher: PlaybackSourceRefresher,
-    private val fallbackFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
+    private val fallbackFactory: DataSource.Factory =
+        OkHttpPlaybackDataSource.Factory(OkHttpPlaybackDataSource.createClient(client)),
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val urlResolver: (HttpUrl) -> HttpUrl = { it },
     private val connectionTracker: CdnConnectionTracker? = null,
@@ -175,7 +175,8 @@ internal class PlaybackCdnController(
         scope.cancel()
         for (ds in closingSources) {
             try {
-                ds.close()
+                // 仅跨线程非阻塞取消在途网络调用，底层流关闭由拥有者线程在退出读写后顺序完成。
+                ds.cancel()
             } catch (_: Exception) {}
         }
         activeDataSources.clear()

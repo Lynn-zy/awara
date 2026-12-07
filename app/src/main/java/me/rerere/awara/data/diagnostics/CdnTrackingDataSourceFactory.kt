@@ -3,6 +3,7 @@ package me.rerere.awara.data.diagnostics
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import me.rerere.awara.data.playback.PlaybackCancelable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** 只包装媒体 HTTP 上游；缓存命中、本地文件和独立缩略图不会经过该工厂。 */
@@ -17,7 +18,7 @@ internal class CdnTrackingDataSourceFactory(
     private class TrackedSource(
         private val upstream: DataSource,
         private val tracker: CdnConnectionTracker,
-    ) : DataSource by upstream {
+    ) : DataSource by upstream, PlaybackCancelable {
         private var closed = true
 
         override fun open(dataSpec: DataSpec): Long {
@@ -47,11 +48,20 @@ internal class CdnTrackingDataSourceFactory(
                 throw error
             }
 
-        override fun close() {
+        private fun markClosedAndUnregister() {
             synchronized(this) {
                 closed = true
                 tracker.unregister(this)
             }
+        }
+
+        override fun cancel() {
+            markClosedAndUnregister()
+            (upstream as? PlaybackCancelable)?.cancel()
+        }
+
+        override fun close() {
+            markClosedAndUnregister()
             upstream.close()
         }
     }

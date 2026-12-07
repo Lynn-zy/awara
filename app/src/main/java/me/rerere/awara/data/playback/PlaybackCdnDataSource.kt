@@ -65,7 +65,7 @@ internal class PlaybackCdnDataSource(
     urlResolver: (HttpUrl) -> HttpUrl = { it },
     private val onOpening: (PlaybackCdnDataSource, DataSpec) -> Unit = { _, _ -> },
     private val connectionTracker: CdnConnectionTracker? = null,
-) : BaseDataSource(/* isNetwork= */ true), PlaybackReadModeAware {
+) : BaseDataSource(/* isNetwork= */ true), PlaybackReadModeAware, PlaybackCancelable {
 
     private val httpTransport =
         PlaybackCdnHttpTransport(
@@ -87,7 +87,7 @@ internal class PlaybackCdnDataSource(
     /** 由网络预读包装器标记的主动限速，不计入节点吞吐或慢源检测。 */
     @Volatile override var isKeepAliveRead: Boolean = false
 
-    private var fallbackDataSource: DataSource? = null
+    @Volatile private var fallbackDataSource: DataSource? = null
     private var currentSession: PlaybackCdnSession? = null
     private var openedDataSpec: DataSpec? = null
     @Volatile private var activeCall: Call? = null
@@ -110,6 +110,9 @@ internal class PlaybackCdnDataSource(
     /** 数据源是否已调用 close 关闭 */
     val isClosed = AtomicBoolean(false)
 
+    /** 跨线程非阻塞取消标记；仅打断网络调用，实际流关闭由拥有者线程在 [close] 中顺序执行。 */
+    private val isCancelled = AtomicBoolean(false)
+
     /** 当前是否有正在执行的底层 read 操作 */
     val isActiveRead = AtomicBoolean(false)
 
@@ -120,6 +123,9 @@ internal class PlaybackCdnDataSource(
 
     /** 打开媒体资源数据源；若期间发生异常，自动关闭并从控制器注销。 */
     override fun open(dataSpec: DataSpec): Long {
+        if (isCancelled.get()) {
+            throw IOException("PlaybackCdnDataSource 已取消")
+        }
         resetInstanceState(dataSpec.uri)
 
         try {
@@ -174,7 +180,7 @@ internal class PlaybackCdnDataSource(
             return bytesRead
         }
 
-        if (isClosed.get()) throw IOException("PlaybackCdnDataSource 已经关闭")
+        if (isCancelledOrClosed()) throw IOException("PlaybackCdnDataSource 已经关闭")
         if (length == 0) return 0
         if (bytesRemaining == 0L) {
             connectionTracker?.unregister(this)
@@ -186,7 +192,7 @@ internal class PlaybackCdnDataSource(
             trySwitchOrRecover(session = session, cause = null, isProactiveSwitch = true)
         }
 
-        while (!isClosed.get()) {
+        while (!isCancelledOrClosed()) {
             try {
                 val keepAliveRead = isKeepAliveRead
                 isActiveRead.set(!keepAliveRead)
@@ -203,7 +209,7 @@ internal class PlaybackCdnDataSource(
                 val durationMs = (now() - startTime).coerceAtLeast(1L)
                 isActiveRead.set(false)
 
-                if (isClosed.get()) throw IOException("读取已取消")
+                if (isCancelledOrClosed()) throw IOException("读取已取消")
 
                 if (bytesRead > 0) {
                     onBytesDelivered(session, bytesRead, durationMs, keepAliveRead)
@@ -217,7 +223,7 @@ internal class PlaybackCdnDataSource(
                 }
             } catch (e: Exception) {
                 isActiveRead.set(false)
-                if (isClosed.get() || isPlaybackCancellationException(e)) {
+                if (isCancelledOrClosed() || isPlaybackCancellationException(e)) {
                     throw (e as? IOException ?: IOException("读取被取消", e))
                 }
                 if (!trySwitchOrRecover(session = session, cause = e, isProactiveSwitch = false)) {
@@ -235,8 +241,20 @@ internal class PlaybackCdnDataSource(
     override fun getResponseHeaders(): Map<String, List<String>> =
         fallbackDataSource?.responseHeaders ?: responseHeaders
 
+    /** 从任意线程安全且非阻塞地取消当前在途网络请求，不直接关闭底层非线程安全流。 */
+    override fun cancel() {
+        isCancelled.set(true)
+        synchronized(this) { connectionTracker?.unregister(this) }
+        onDataSourceClosed(this)
+        try {
+            activeCall?.cancel()
+        } catch (_: Exception) {}
+        (fallbackDataSource as? PlaybackCancelable)?.cancel()
+    }
+
     /** 关闭数据源并注销生命周期登记，不取消可能仍在后台运行的多源探测。 */
     override fun close() {
+        isCancelled.set(true)
         if (!isClosed.compareAndSet(false, true)) return
         synchronized(this) { connectionTracker?.unregister(this) }
         onDataSourceClosed(this)
@@ -254,7 +272,10 @@ internal class PlaybackCdnDataSource(
             transferEnded()
             isOpened = false
         }
+        isCancelled.set(false)
     }
+
+    private fun isCancelledOrClosed(): Boolean = isCancelled.get() || isClosed.get()
 
     /** 响应外部缓冲感知调度器的主动换源请求。 */
     fun requestSwitchSource() {
@@ -264,7 +285,7 @@ internal class PlaybackCdnDataSource(
     /** 网络变化只重验候选，不重建媒体或清空已缓冲数据。 */
     fun revalidateSources() {
         val session = currentSession ?: return
-        if (!isClosed.get() && session.allowsCrossCdn()) {
+        if (!isCancelledOrClosed() && session.allowsCrossCdn()) {
             prober.startIfEligible(session)
         }
     }
@@ -290,6 +311,10 @@ internal class PlaybackCdnDataSource(
     private fun openFallbackDataSource(dataSpec: DataSpec): Long {
         val fallback = defaultHttpDataSourceFactory.createDataSource()
         fallbackDataSource = fallback
+        if (isCancelledOrClosed()) {
+            (fallback as? PlaybackCancelable)?.cancel()
+            throw IOException("PlaybackCdnDataSource 已取消")
+        }
         val openResult = fallback.open(dataSpec)
         currentUri = fallback.uri ?: dataSpec.uri
         responseHeaders = fallback.responseHeaders
@@ -334,7 +359,7 @@ internal class PlaybackCdnDataSource(
                 position = position,
                 length = length,
                 dataSpec = dataSpec,
-                isClosed = { isClosed.get() },
+                isClosed = { isCancelledOrClosed() },
                 onCallStarted = { activeCall = it },
                 onCallCleared = { call -> if (activeCall === call) activeCall = null },
             )
@@ -343,7 +368,7 @@ internal class PlaybackCdnDataSource(
 
     private fun installOpenedStream(opened: OpenedMediaStream): Long {
         synchronized(this) {
-            if (isClosed.get()) {
+            if (isCancelledOrClosed()) {
                 opened.closeQuietly()
                 if (activeCall === opened.call) activeCall = null
                 throw IOException("PlaybackCdnDataSource 已经关闭")
@@ -369,7 +394,7 @@ internal class PlaybackCdnDataSource(
         dataSpec: DataSpec,
     ): Long {
         var currentAttemptHost = targetHost
-        while (!isClosed.get()) {
+        while (!isCancelledOrClosed()) {
             try {
                 return connectStream(
                     session = session,
@@ -379,7 +404,7 @@ internal class PlaybackCdnDataSource(
                     dataSpec = dataSpec,
                 )
             } catch (e: Exception) {
-                if (isClosed.get() || isPlaybackCancellationException(e)) {
+                if (isCancelledOrClosed() || isPlaybackCancellationException(e)) {
                     throw (e as? IOException ?: IOException(e))
                 }
                 if (isNonSwitchableHttpFailure(e)) {
@@ -414,7 +439,7 @@ internal class PlaybackCdnDataSource(
         var proactive = isProactiveSwitch
         var lastCause = cause
 
-        while (!isClosed.get()) {
+        while (!isCancelledOrClosed()) {
             if (!proactive && !consumeRetryBudget(session, lastCause)) {
                 return false
             }
@@ -444,7 +469,7 @@ internal class PlaybackCdnDataSource(
                         if (isPlaybackCancellationException(e)) {
                             throw (e as? IOException ?: IOException(e))
                         }
-                        if (isClosed.get()) return false
+                        if (isCancelledOrClosed()) return false
                         session.retireHost(plan.host)
                         proactive = false
                         lastCause = e
