@@ -59,6 +59,7 @@ import coil.compose.AsyncImage
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.ui.component.common.Avatar
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
 import me.rerere.awara.util.formatDurationMs
 import me.rerere.awara.util.prettyFileSize
@@ -182,20 +183,22 @@ private fun DownloadItemThumbnail(
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        AsyncImage(
-            model = thumbnail.takeIf { it.isNotBlank() },
-            placeholder = painterResource(R.drawable.default_background),
-            error = painterResource(R.drawable.default_background),
-            fallback = painterResource(R.drawable.default_background),
-            onError = {
-                if (thumbnail.isNotBlank()) {
-                    onThumbnailLoadError()
-                }
-            },
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
+        WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = thumbnail.takeIf { it.isNotBlank() },
+                placeholder = painterResource(R.drawable.default_background),
+                error = painterResource(R.drawable.default_background),
+                fallback = painterResource(R.drawable.default_background),
+                onError = {
+                    if (thumbnail.isNotBlank()) {
+                        onThumbnailLoadError()
+                    }
+                },
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
 
         val durationText = formatDurationMs(durationMs)
         if (!durationText.isNullOrEmpty()) {

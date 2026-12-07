@@ -25,10 +25,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -45,14 +43,12 @@ import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.SkeletonBox
-import me.rerere.awara.ui.page.setting.SettingKeys
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.util.formatRelativeTimeText
-import me.rerere.compose_setting.preference.rememberBooleanPreference
 
 @Composable
 fun MediaCard(modifier: Modifier = Modifier, media: Media) {
     val router = LocalRouterProvider.current
-    val workMode by rememberBooleanPreference(key = SettingKeys.WORK_MODE, default = false)
     val painter = rememberAsyncImagePainter(model = media.thumbnailUrl())
     Card(
         modifier = modifier,
@@ -69,14 +65,14 @@ fun MediaCard(modifier: Modifier = Modifier, media: Media) {
                     show = painter.state is AsyncImagePainter.State.Loading,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Image(
-                        painter = painter,
-                        contentDescription = "Media Cover",
-                        contentScale = ContentScale.Crop,
-                        modifier =
-                            Modifier.fillMaxSize()
-                                .then(if (workMode) Modifier.blur(8.dp) else Modifier),
-                    )
+                    WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painter,
+                            contentDescription = "Media Cover",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
 
                 if (media is Video && media.private) {

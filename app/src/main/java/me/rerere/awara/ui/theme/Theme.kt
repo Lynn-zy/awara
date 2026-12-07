@@ -20,8 +20,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.page.setting.DarkModeOption
 import me.rerere.awara.ui.page.setting.SettingKeys
+import me.rerere.compose_setting.preference.rememberBooleanPreference
 import me.rerere.compose_setting.preference.rememberIntPreference
 
 private const val TAG = "Theme"
@@ -41,6 +43,10 @@ fun AwaraTheme(
     val darkMode by rememberIntPreference(
         key = SettingKeys.DARK_MODE,
         default = DarkModeOption.FOLLOW_SYSTEM.value
+    )
+    val workMode by rememberBooleanPreference(
+        key = SettingKeys.WORK_MODE,
+        default = false
     )
     val lightMode = when (DarkModeOption.fromValue(darkMode)) {
         DarkModeOption.FOLLOW_SYSTEM -> !isSystemInDarkTheme()
@@ -74,7 +80,8 @@ fun AwaraTheme(
     }
 
     CompositionLocalProvider(
-        LocalDarkMode provides !lightMode
+        LocalDarkMode provides !lightMode,
+        LocalWorkMode provides workMode,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

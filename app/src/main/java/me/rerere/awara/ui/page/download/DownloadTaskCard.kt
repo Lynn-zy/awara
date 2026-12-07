@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,7 @@ import me.rerere.awara.data.entity.DownloadTaskStatus
 import me.rerere.awara.data.entity.DownloadTaskType
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.CdnConnectionDebugText
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.util.prettyFileSize
 
 /** 下载任务进度条与百分比计算结果。 */
@@ -232,15 +234,19 @@ private fun DownloadTaskHeader(task: DownloadTask, thumbWidth: Dp) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (task.taskType == DownloadTaskType.VIDEO) {
-            AsyncImage(
-                model = task.thumbnail,
-                contentDescription = null,
+            WorkModeCoverBox(
                 modifier =
                     Modifier.width(thumbWidth)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(8.dp)),
-                contentScale = ContentScale.Crop,
-            )
+                        .clip(RoundedCornerShape(8.dp))
+            ) {
+                AsyncImage(
+                    model = task.thumbnail,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         } else {
             Box(
                 modifier =

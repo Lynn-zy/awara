@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import me.rerere.awara.data.entity.toHeaderUrl
 import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.UserStatus
@@ -120,12 +122,14 @@ internal fun UserHeaderContent(
     Column(modifier = Modifier.fillMaxWidth()) {
         if (expand) {
             // 展开简介时在可滚动头部内展示头图，随头部内容一同滚走
-            AsyncImage(
-                model = profileState.header.toHeaderUrl(),
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(150.dp),
-                contentScale = ContentScale.Crop,
-            )
+            WorkModeCoverBox(modifier = Modifier.fillMaxWidth().height(150.dp)) {
+                AsyncImage(
+                    model = profileState.header.toHeaderUrl(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         }
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             UserIdentityRow(user = profileState.user)

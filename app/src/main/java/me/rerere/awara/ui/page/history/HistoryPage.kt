@@ -70,6 +70,7 @@ import me.rerere.awara.ui.component.common.EmptyStatus
 import me.rerere.awara.ui.component.common.ErrorStatus
 import me.rerere.awara.ui.component.common.LocalSearchInput
 import me.rerere.awara.ui.component.common.Spin
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
 import me.rerere.awara.ui.component.ext.items
 import me.rerere.awara.ui.component.ext.plus
@@ -276,12 +277,14 @@ private fun HistoryItem(item: HistoryItem) {
     ) {
         Column {
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(220f / 160f)) {
-                AsyncImage(
-                    model = item.thumbnail,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(220f / 160f),
-                    contentScale = ContentScale.Crop,
-                )
+                WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = item.thumbnail,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 val durationText =
                     if (item.type == HistoryType.VIDEO) {
                         formatDurationSeconds(item.durationSeconds.toLong())

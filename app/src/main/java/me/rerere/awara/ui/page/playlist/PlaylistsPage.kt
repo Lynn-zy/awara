@@ -32,6 +32,7 @@ import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.coverUrl
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.BackButton
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.ext.excludeBottom
 import me.rerere.awara.ui.component.ext.onlyBottom
@@ -90,12 +91,14 @@ private fun PlaylistCard(playlist: Playlist, onNavigateToPlaylistDetail: () -> U
                 contentAlignment = Alignment.Center,
             ) {
                 if (coverUrl != null) {
-                    AsyncImage(
-                        model = coverUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            model = coverUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else {
                     Icon(
                         imageVector = Icons.Outlined.PlaylistPlay,

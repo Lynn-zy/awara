@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import me.rerere.awara.di.TagI18NResolver
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
+import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.UserStatus
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
@@ -258,15 +260,19 @@ internal fun LocalDownloadSummary(
                 verticalAlignment = Alignment.Top,
             ) {
                 if (item.thumbnail.isNotBlank()) {
-                    AsyncImage(
-                        model = item.thumbnail,
-                        contentDescription = null,
+                    WorkModeCoverBox(
                         modifier =
                             Modifier.width(120.dp)
                                 .aspectRatio(16f / 9f)
-                                .clip(MaterialTheme.shapes.small),
-                        contentScale = ContentScale.Crop,
-                    )
+                                .clip(MaterialTheme.shapes.small)
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnail,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier.weight(1f),
