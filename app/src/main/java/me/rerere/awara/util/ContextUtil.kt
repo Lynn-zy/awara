@@ -34,7 +34,13 @@ fun Context.openUrl(url: String) {
         return
     }
 
-    if (parseIwaraRoute(uri.toString()) != null) {
+    val internalRoute = parseIwaraRoute(uri.toString())
+    if (internalRoute != null) {
+        val routerActivity = findActivityOrNull() as? me.rerere.awara.ui.RouterActivity
+        if (routerActivity != null && !routerActivity.isFinishing && !routerActivity.isDestroyed) {
+            routerActivity.navigateToInternalRoute(internalRoute)
+            return
+        }
         val intent =
             Intent(Intent.ACTION_VIEW, uri).apply {
                 setClass(this@openUrl, me.rerere.awara.ui.RouterActivity::class.java)

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -72,12 +73,59 @@ import me.rerere.awara.util.parseIwaraRoute
 import org.koin.compose.koinInject
 
 private const val TAG = "RouterActivity"
+private val ROUTE_PLACEHOLDER_REGEX = Regex("\\{([^}]+)\\}")
+
+/**
+ * 将带占位参数的路由模板展开为当前栈顶真实路由，用于精确判断是否已在目标详情页。
+ *
+ * @param routePattern Navigation 路由模板（如 `video/{id}`）
+ * @param argumentLookup 按参数名查询当前页面实际参数值的回调
+ * @return 展开后的真实路由；模板为空或存在缺失参数时返回 null
+ */
+internal fun resolveRouteWithArguments(
+    routePattern: String?,
+    argumentLookup: (String) -> String?,
+): String? {
+    if (routePattern.isNullOrBlank()) return null
+    val basePattern = routePattern.substringBefore('?')
+    var missingRequiredArg = false
+    val resolved =
+        ROUTE_PLACEHOLDER_REGEX.replace(basePattern) { match ->
+            val key = match.groupValues[1]
+            val value = argumentLookup(key)
+            if (value == null) {
+                missingRequiredArg = true
+                match.value
+            } else {
+                value
+            }
+        }
+    return if (missingRequiredArg) null else resolved
+}
+
+private fun resolveBackStackEntryRoute(entry: NavBackStackEntry?): String? {
+    val routePattern = entry?.destination?.route ?: return null
+    val args = entry.arguments
+    return resolveRouteWithArguments(routePattern) { key -> args?.getString(key) }
+}
 
 class RouterActivity : ComponentActivity() {
+    private data class PendingRouteRequest(val token: Long, val route: String)
+
     private var pendingDownloadRoute by mutableStateOf<String?>(null)
     private var requestedDownloadResourceId by mutableStateOf<String?>(null)
     private var pendingInstallUpdate by mutableStateOf<CompletedAppUpdate?>(null)
-    private var pendingRoute by mutableStateOf<String?>(null)
+    private var pendingRoute by mutableStateOf<PendingRouteRequest?>(null)
+    private var nextRouteToken: Long = 0L
+
+    /**
+     * 提交站内 Iwara 路由跳转请求；通过自增令牌更新状态，触发 [Routes] 中的导航副作用且避免同值吞并。
+     *
+     * @param route 已通过安全校验的站内目标路由（如 `video/abc123`）
+     */
+    internal fun navigateToInternalRoute(route: String) {
+        pendingRoute = PendingRouteRequest(token = ++nextRouteToken, route = route)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -97,7 +145,7 @@ class RouterActivity : ComponentActivity() {
                         apkUriString = savedApkUri,
                     )
             }
-            pendingRoute = savedInstanceState.getString("pending_route")
+            savedInstanceState.getString("pending_route")?.let { navigateToInternalRoute(it) }
         }
         if (savedInstanceState == null) {
             readDownloadIntent(intent)
@@ -174,7 +222,7 @@ class RouterActivity : ComponentActivity() {
         val url = intent.data?.toString() ?: return
         val route = parseIwaraRoute(url)
         if (route != null) {
-            pendingRoute = route
+            navigateToInternalRoute(route)
         } else {
             openUrl(url)
             intent.data = null
@@ -186,7 +234,7 @@ class RouterActivity : ComponentActivity() {
         outState.putString("download_focus_resource", requestedDownloadResourceId)
         outState.putString("pending_install_apk_uri", pendingInstallUpdate?.apkUriString)
         outState.putString("pending_install_version", pendingInstallUpdate?.version)
-        outState.putString("pending_route", pendingRoute)
+        outState.putString("pending_route", pendingRoute?.route)
         super.onSaveInstanceState(outState)
     }
 
@@ -360,8 +408,12 @@ class RouterActivity : ComponentActivity() {
                 intent?.removeExtra(DownloadNotifications.EXTRA_RESOURCE_ID)
             }
             LaunchedEffect(pendingRoute) {
-                val route = pendingRoute ?: return@LaunchedEffect
-                navController.navigate(route) { launchSingleTop = true }
+                val request = pendingRoute ?: return@LaunchedEffect
+                val currentRoute = resolveBackStackEntryRoute(navController.currentBackStackEntry)
+                if (currentRoute != request.route) {
+                    // 不使用 launchSingleTop，避免同模板不同参数（如 video/A -> video/B）被命中而无反应
+                    navController.navigate(request.route)
+                }
                 pendingRoute = null
                 intent?.data = null
             }
