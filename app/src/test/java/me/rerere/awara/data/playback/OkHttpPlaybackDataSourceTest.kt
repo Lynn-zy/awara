@@ -17,7 +17,6 @@ import me.rerere.awara.data.diagnostics.CdnTrackingDataSourceFactory
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -172,14 +171,13 @@ class OkHttpPlaybackDataSourceTest {
     /** 验证完整单路在线管线（OkHttp -> CdnTracking -> ReadAhead）在流传输阻塞时可跨线程瞬时取消且不崩溃。 */
     @Test(timeout = 15_000)
     fun readAheadFactoryCloseCancelsBlockedOkHttpReadWithoutCrash() {
-        // 构造较大响应体并以 1 KiB / 5s 节流，模拟读取中途在慢连接上退出页面
-        val totalBytes = 8 * 1024
+        // 构造较长响应体并节流，模拟读取中途在慢连接上退出页面，同时保证 MockWebServer 卸载时不长睡超时
+        val totalBytes = 64 * 1024
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
                 .setBody(Buffer().write(ByteArray(totalBytes) { 1 }))
-                .throttleBody(1024, 5, TimeUnit.SECONDS)
-                .setSocketPolicy(SocketPolicy.KEEP_OPEN)
+                .throttleBody(1024, 200, TimeUnit.MILLISECONDS)
         )
         val tracker = CdnConnectionTracker()
         val trackedFactory =
