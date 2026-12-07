@@ -163,6 +163,7 @@
     <string name="setting_look_dynamic_color_text">Whether to dynamically adjust the color according to the video cover</string>
     <string name="setting_look_work_mode_title">Work Mode</string>
     <string name="setting_look_work_mode_text">The video cover will be blurred</string>
+    <string name="work_mode_player_mask_hint">Video hidden in work mode, tap to play</string>
     <string name="setting_player">Player Setting</string>
     <string name="setting_player_auto_play_title">Autoplay</string>
     <string name="setting_player_auto_play_text">Play automatically on the details page; when off, still prebuffer and display the first video frame</string>

@@ -54,6 +54,52 @@ internal fun shouldShowInitialPlayPrompt(
         !hasStartedPlayback
 
 /**
+ * 判断播放器当前是否应展示「工作模式未起播遮罩」。
+ *
+ * 仅在开启工作模式、未发生播放错误且当前视频会话尚未实际开始播放（且无自动起播意图）时返回 `true`；
+ * 点击播放或自动播放生效后立即撤下遮罩，后续暂停不再重新遮盖。
+ *
+ * @param workMode 是否已开启全局工作模式
+ * @param hasStartedPlayback 当前视频会话是否已经实际起播过
+ * @param playing 底层播放器当前是否正在播放
+ * @param playWhenReady 底层播放器当前是否存在起播意图
+ * @param playbackError 当前播放错误状态，非空时让位给错误重试浮层
+ * @return 需要遮挡未起播首帧时返回 true
+ */
+internal fun shouldShowPlayerWorkModeMask(
+    workMode: Boolean,
+    hasStartedPlayback: Boolean,
+    playing: Boolean,
+    playWhenReady: Boolean,
+    playbackError: PlayerState.PlaybackError? = null,
+): Boolean =
+    workMode &&
+        playbackError == null &&
+        !hasStartedPlayback &&
+        !playing &&
+        !playWhenReady
+
+/**
+ * 判断工作模式播放器遮罩内是否应展示「已隐藏画面，点击播放」提示。
+ *
+ * 仅在媒体进入就绪态、未处于加载中且无播放错误时返回 `true`，避免缓冲期与中心转圈重叠；
+ * 不绑定 `playWhenReady`/`hasStartedPlayback`，使点击起播时提示内容随遮罩整体平滑淡出。
+ *
+ * @param playbackState 播放器当前状态
+ * @param showLoading 当前是否正在展示加载态
+ * @param playbackError 当前播放错误状态
+ * @return 允许在遮罩内展示提示图标与文案时返回 true
+ */
+internal fun shouldShowPlayerWorkModeMaskHint(
+    playbackState: PlayerState.State,
+    showLoading: Boolean,
+    playbackError: PlayerState.PlaybackError? = null,
+): Boolean =
+    playbackError == null &&
+        playbackState == PlayerState.State.READY &&
+        !showLoading
+
+/**
  * 判断当前是否处于进入视频页后的「初始加载未就绪阶段」。
  *
  * 仅在未发生播放错误（`playbackError == null`）、视频尚未实际开始过播放（`!hasStartedPlayback`）、

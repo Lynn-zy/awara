@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import me.rerere.awara.data.diagnostics.PREFERENCE_KEY_CDN_CONNECTION_DEBUG
+import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.util.findActivityOrNull
 import me.rerere.compose_setting.preference.rememberBooleanPreference
@@ -75,6 +76,7 @@ fun Player(
     val doubleTapSeekEnabled by
         rememberBooleanPreference(key = SettingKeys.PLAYER_DOUBLE_TAP_SEEK, default = true)
     val cdnDebugEnabled by rememberBooleanPreference(PREFERENCE_KEY_CDN_CONNECTION_DEBUG, false)
+    val workMode = LocalWorkMode.current
     val previewPosition by
         rememberStringPreference(
             key = PREFERENCE_KEY_SEEK_PREVIEW_POSITION,
@@ -82,6 +84,11 @@ fun Player(
         )
     Box(modifier = modifier) {
         PlayerBase(state = state, fullscreen = fullscreen, modifier = Modifier.matchParentSize())
+        PlayerWorkModeMask(
+            state = state,
+            workMode = workMode,
+            modifier = Modifier.matchParentSize(),
+        )
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             PlayerController(
                 state = state,
