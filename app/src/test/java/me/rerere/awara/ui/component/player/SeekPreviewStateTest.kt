@@ -22,10 +22,19 @@ class SeekPreviewStateTest {
         assertEquals(1f, playerProgressFraction(Long.MAX_VALUE, Long.MAX_VALUE), 0f)
     }
 
-    /** 本地 file/content 视频完整可读，网络视频仍显示真实的 Media3 缓冲端点。 */
+    /** 本地 file/content 与已完整落盘缓存的网络视频均显示 100%，未完整缓存仍使用真实缓冲端点。 */
     @Test
     fun localSourceUsesFullBufferedTrackWhileNetworkSourceUsesBufferedPosition() {
         assertEquals(1f, playerBufferedProgressFraction(15_000L, 60_000L, "file:///video.mp4"), 0f)
+        assertEquals(
+            1f,
+            playerBufferedProgressFraction(
+                15_000L,
+                60_000L,
+                "file:///storage/emulated/0/Download/Awara/Iwara - 视频 [abc] [Source].mp4",
+            ),
+            0f,
+        )
         assertEquals(
             1f,
             playerBufferedProgressFraction(15_000L, 60_000L, "content://media/video/1"),
@@ -35,6 +44,26 @@ class SeekPreviewStateTest {
             0.25f,
             playerBufferedProgressFraction(15_000L, 60_000L, "https://example.com/video.mp4"),
             0.0001f,
+        )
+        assertEquals(
+            1f,
+            playerBufferedProgressFraction(
+                bufferedPositionMs = 15_000L,
+                durationMs = 60_000L,
+                sourceUri = "https://example.com/video.mp4",
+                isSourceFullyCached = true,
+            ),
+            0f,
+        )
+        assertEquals(
+            0f,
+            playerBufferedProgressFraction(
+                bufferedPositionMs = 0L,
+                durationMs = 0L,
+                sourceUri = "https://example.com/video.mp4",
+                isSourceFullyCached = true,
+            ),
+            0f,
         )
         assertEquals(0.25f, playerBufferedProgressFraction(15_000L, 60_000L, null), 0.0001f)
     }

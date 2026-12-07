@@ -11,13 +11,27 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 /**
@@ -55,6 +69,9 @@ object PlayerCache {
     @Volatile private var pendingCleanup: Boolean = false
 
     @Volatile private var cachedAppContext: Context? = null
+
+    /** 活跃的资源完整缓存状态订阅表；由 [lock] 保护，但向 [SimpleCache] 注册/注销监听一律在锁外执行以防 AB-BA 死锁。 */
+    private val fullCacheSubscriptions = LinkedHashSet<FullCacheSubscription>()
 
     /** 应用级清理协程作用域，运行在 IO 调度器上，不依赖已销毁的 Activity 生命周期。 */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -187,28 +204,42 @@ object PlayerCache {
         maxBytes: Long = MAX_CACHE_BYTES,
         customDir: File? = null,
     ): SimpleCache {
-        synchronized(lock) {
-            var current = cacheInstance
-            if (current == null) {
-                val cacheFolder = customDir ?: File(context.cacheDir, CACHE_DIR_NAME)
-                // 首次实例前兜底清理冷启动残留
-                if (cacheFolder.exists()) {
-                    try {
-                        SimpleCache.delete(cacheFolder, StandaloneDatabaseProvider(context))
-                    } catch (e: Exception) {
-                        logWarn("Failed to delete stale cache folder prior to instance creation", e)
+        var createdCache: SimpleCache? = null
+        var pendingSubscriptions: List<FullCacheSubscription> = emptyList()
+        val result =
+            synchronized(lock) {
+                var current = cacheInstance
+                if (current == null) {
+                    val cacheFolder = customDir ?: File(context.cacheDir, CACHE_DIR_NAME)
+                    // 首次实例前兜底清理冷启动残留
+                    if (cacheFolder.exists()) {
+                        try {
+                            SimpleCache.delete(cacheFolder, StandaloneDatabaseProvider(context))
+                        } catch (e: Exception) {
+                            logWarn(
+                                "Failed to delete stale cache folder prior to instance creation",
+                                e,
+                            )
+                        }
                     }
+                    current =
+                        SimpleCache(
+                            cacheFolder,
+                            LeastRecentlyUsedCacheEvictor(maxBytes),
+                            StandaloneDatabaseProvider(context),
+                        )
+                    cacheInstance = current
+                    createdCache = current
+                    pendingSubscriptions = fullCacheSubscriptions.toList()
                 }
-                current =
-                    SimpleCache(
-                        cacheFolder,
-                        LeastRecentlyUsedCacheEvictor(maxBytes),
-                        StandaloneDatabaseProvider(context),
-                    )
-                cacheInstance = current
+                current
             }
-            return current
+        createdCache?.let { cache ->
+            for (subscription in pendingSubscriptions) {
+                subscription.attachIfNeeded(cache)
+            }
         }
+        return result
     }
 
     private fun acquireInternalLease() {
@@ -303,6 +334,109 @@ object PlayerCache {
         }
     }
 
+    /**
+     * 事件驱动观察指定在线播放地址是否已完整缓存在本地磁盘播放缓存中。
+     *
+     * 仅在 `http`/`https` 地址上按 [playbackResourceKey] 订阅 [SimpleCache] 的分片增删事件，
+     * 平时零轮询、零线程切换、零锁竞争；若订阅时尚未初始化缓存实例，会在首次创建 [SimpleCache] 后自动挂载监听。
+     *
+     * @param sourceUri 当前播放媒体的业务 URI 字符串
+     * @return 持续推送当前资源是否已完整覆盖 `[0, contentLength)` 的去重 [Flow]
+     */
+    fun observeFullyCached(sourceUri: String?): Flow<Boolean> {
+        val raw = sourceUri?.trim()?.takeIf { it.isNotEmpty() } ?: return flowOf(false)
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return flowOf(false)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme != "http" && scheme != "https") return flowOf(false)
+        val key = playbackResourceKey(uri)
+        return callbackFlow {
+                val subscription = FullCacheSubscription(key = key) { fullyCached -> trySend(fullyCached) }
+                val existingCache =
+                    synchronized(lock) {
+                        fullCacheSubscriptions.add(subscription)
+                        cacheInstance
+                    }
+                if (existingCache != null) {
+                    subscription.attachIfNeeded(existingCache)
+                } else {
+                    trySend(false)
+                }
+                awaitClose {
+                    synchronized(lock) { fullCacheSubscriptions.remove(subscription) }
+                    subscription.detach()
+                }
+            }
+            .buffer(Channel.CONFLATED)
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
+    }
+
+    private fun isCacheResourceComplete(cache: Cache, key: String): Boolean =
+        runCatching {
+                val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+                contentLength > 0L && cache.isCached(key, 0L, contentLength)
+            }
+            .getOrDefault(false)
+
+    /** 在数据源抵达 EOF 或关闭提交元数据后，唤醒订阅同一缓存键的观察者重新评估完整度。 */
+    private fun notifyKeySubscriptions(key: String?) {
+        if (key.isNullOrEmpty()) return
+        val targets: List<FullCacheSubscription>
+        val currentCache: SimpleCache
+        synchronized(lock) {
+            currentCache = cacheInstance ?: return
+            targets = fullCacheSubscriptions.filter { it.key == key }
+        }
+        for (subscription in targets) {
+            subscription.refresh(currentCache)
+        }
+    }
+
+    private class FullCacheSubscription(
+        val key: String,
+        private val onStateChanged: (Boolean) -> Unit,
+    ) {
+        private val attachedCache = AtomicReference<SimpleCache?>()
+        private val disposed = AtomicBoolean(false)
+
+        private val listener =
+            object : Cache.Listener {
+                override fun onSpanAdded(cache: Cache, span: CacheSpan) {
+                    onStateChanged(isCacheResourceComplete(cache, key))
+                }
+
+                override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
+                    onStateChanged(isCacheResourceComplete(cache, key))
+                }
+
+                override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) =
+                    Unit
+            }
+
+        fun attachIfNeeded(cache: SimpleCache) {
+            if (disposed.get() || !attachedCache.compareAndSet(null, cache)) return
+            runCatching {
+                cache.addListener(key, listener)
+                onStateChanged(isCacheResourceComplete(cache, key))
+            }
+            if (disposed.get()) {
+                attachedCache.compareAndSet(cache, null)
+                runCatching { cache.removeListener(key, listener) }
+            }
+        }
+
+        fun refresh(cache: SimpleCache) {
+            if (disposed.get()) return
+            onStateChanged(isCacheResourceComplete(cache, key))
+        }
+
+        fun detach() {
+            disposed.set(true)
+            val cache = attachedCache.getAndSet(null) ?: return
+            runCatching { cache.removeListener(key, listener) }
+        }
+    }
+
     /** 供测试使用的自定义初始化（如小预算 LRU 夹具）。 */
     @VisibleForTesting
     internal fun initForTesting(
@@ -320,6 +454,14 @@ object PlayerCache {
     /** 供测试重置全局状态，避免不同测试用例与 Robolectric cacheDir 相互污染。 */
     @VisibleForTesting
     internal fun resetForTesting() {
+        val staleSubscriptions: List<FullCacheSubscription>
+        synchronized(lock) {
+            staleSubscriptions = fullCacheSubscriptions.toList()
+            fullCacheSubscriptions.clear()
+        }
+        for (subscription in staleSubscriptions) {
+            subscription.detach()
+        }
         synchronized(lock) {
             cacheInstance?.let {
                 try {
@@ -348,6 +490,7 @@ object PlayerCache {
         private var delegate: DataSource? = null
         private val pendingListeners = mutableListOf<TransferListener>()
         private var isOpened = false
+        private var activeCacheKey: String? = null
 
         private fun getOrCreateDelegate(): DataSource {
             synchronized(this) {
@@ -377,10 +520,14 @@ object PlayerCache {
 
         override fun open(dataSpec: DataSpec): Long {
             onOpen()
+            val cacheKey = dataSpec.key ?: playbackResourceKey(dataSpec.uri)
             try {
                 val d = getOrCreateDelegate()
                 val bytes = d.open(dataSpec)
-                synchronized(this) { isOpened = true }
+                synchronized(this) {
+                    isOpened = true
+                    activeCacheKey = cacheKey
+                }
                 return bytes
             } catch (openException: Throwable) {
                 try {
@@ -388,7 +535,10 @@ object PlayerCache {
                 } catch (closeException: Throwable) {
                     openException.addSuppressed(closeException)
                 } finally {
-                    synchronized(this) { delegate = null }
+                    synchronized(this) {
+                        delegate = null
+                        activeCacheKey = null
+                    }
                     onClose()
                 }
                 throw openException
@@ -400,7 +550,11 @@ object PlayerCache {
             val activeDelegate =
                 delegate
                     ?: throw IllegalStateException("LeasedDataSource read called before open")
-            return activeDelegate.read(buffer, offset, length)
+            val count = activeDelegate.read(buffer, offset, length)
+            if (count == androidx.media3.common.C.RESULT_END_OF_INPUT) {
+                notifyKeySubscriptions(synchronized(this) { activeCacheKey })
+            }
+            return count
         }
 
         override fun getUri(): Uri? = delegate?.uri
@@ -410,17 +564,21 @@ object PlayerCache {
 
         override fun close() {
             var needOnClose = false
+            var closedKey: String? = null
             try {
                 synchronized(this) { delegate?.close() }
             } finally {
                 synchronized(this) {
                     delegate = null
+                    closedKey = activeCacheKey
+                    activeCacheKey = null
                     if (isOpened) {
                         isOpened = false
                         needOnClose = true
                     }
                 }
                 if (needOnClose) {
+                    notifyKeySubscriptions(closedKey)
                     onClose()
                 }
             }

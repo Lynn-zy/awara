@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
@@ -12,6 +14,9 @@ import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -381,5 +386,81 @@ class PlayerCacheTest {
 
         assertTrue(PlayerCache.isPendingCleanup())
         PlayerCache.resetForTesting()
+    }
+
+    /** 场景 11：验证 observeFullyCached 事件驱动跟踪冷启动延迟挂载、部分/空洞读取、完整落盘、跨 CDN 共享键及清理回落。 */
+    @Test
+    fun observeFullyCachedPushesTransitionsOnDiskEventsWithoutPolling() = runBlocking {
+        val originalUrl =
+            "https://acheron.iwara.tv/view?filename=demo_Source.mp4&path=2026%2F01&expires=111&hash=aaa"
+        val switchedCdnUrl =
+            "https://nyx.iwara.tv/view?filename=demo_Source.mp4&path=2026%2F01&expires=222&hash=bbb"
+
+        // 非 HTTP(S) 地址直接返回 false，不触发缓存初始化
+        assertFalse(PlayerCache.observeFullyCached("file:///video.mp4").first())
+        assertFalse(PlayerCache.observeFullyCached(null).first())
+
+        // 在 SimpleCache 尚未创建时先订阅，验证首次建缓存后自动挂载监听
+        val latest = AtomicBoolean(false)
+        val receivedInitial = AtomicBoolean(false)
+        val collector =
+            launch(Dispatchers.Default) {
+                PlayerCache.observeFullyCached(originalUrl).collect { state ->
+                    latest.set(state)
+                    receivedInitial.set(true)
+                }
+            }
+        try {
+            waitUntil("冷启动订阅应先收到初始 false 状态") { receivedInitial.get() }
+            assertFalse(latest.get())
+
+            val payload = ByteArray(4096) { (it % 251).toByte() }
+            val upstreamFactory = DataSource.Factory { ByteArrayDataSource(payload) }
+            val dataSourceFactory = PlayerCache.get(context, upstreamFactory)
+
+            fun readAndClose(spec: DataSpec) {
+                val source = dataSourceFactory.createDataSource()
+                try {
+                    source.open(spec)
+                    val buffer = ByteArray(1024)
+                    while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) {}
+                } finally {
+                    source.close()
+                }
+            }
+
+            // 仅读取前半段，不构成完整缓存
+            readAndClose(
+                DataSpec.Builder()
+                    .setUri(Uri.parse(originalUrl))
+                    .setPosition(0L)
+                    .setLength(1024L)
+                    .build()
+            )
+            Thread.sleep(50)
+            assertFalse(latest.get())
+
+            // 跳读末尾留下中间空洞，仍不得误判为完整缓存
+            readAndClose(
+                DataSpec.Builder()
+                    .setUri(Uri.parse(originalUrl))
+                    .setPosition(3072L)
+                    .setLength(1024L)
+                    .build()
+            )
+            Thread.sleep(50)
+            assertFalse(latest.get())
+
+            // 补齐完整区间后，事件驱动推送 true；换 CDN / 刷新签名的新订阅也立即可见 true
+            readAndClose(DataSpec(Uri.parse(originalUrl)))
+            waitUntil("完整落盘后事件流应自动推送 true") { latest.get() }
+            assertTrue(PlayerCache.observeFullyCached(switchedCdnUrl).first())
+
+            // 清理缓存后，onSpanRemoved 立即推送 false
+            PlayerCache.performCleanup(context)
+            waitUntil("清空缓存后事件流应自动推送 false") { !latest.get() }
+        } finally {
+            collector.cancel()
+        }
     }
 }

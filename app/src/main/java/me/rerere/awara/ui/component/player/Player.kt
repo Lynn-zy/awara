@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import me.rerere.awara.data.diagnostics.PREFERENCE_KEY_CDN_CONNECTION_DEBUG
+import me.rerere.awara.data.playback.PlayerCache
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.util.findActivityOrNull
@@ -207,6 +208,9 @@ internal fun PlayerController(
                     ?: previewState.pendingSeekTarget
                     ?: timelineProgress.positionMs
         }.coerceIn(0L, state.duration.coerceAtLeast(0L))
+    val isSourceFullyCached by
+        remember(sourceUri) { PlayerCache.observeFullyCached(sourceUri) }
+            .collectAsState(initial = false)
     // 同一比例同时驱动滑块和预览位置，横滑与进度条拖动不会出现两套定位结果。
     val progressFraction = playerProgressFraction(displayPosition, state.duration)
     val bufferedFraction =
@@ -214,6 +218,7 @@ internal fun PlayerController(
             bufferedPositionMs = timelineProgress.bufferedPositionMs,
             durationMs = state.duration,
             sourceUri = sourceUri,
+            isSourceFullyCached = isSourceFullyCached,
         )
     val abLoopStartFraction =
         abLoop.startMs?.takeIf { state.duration > 0L }?.let {

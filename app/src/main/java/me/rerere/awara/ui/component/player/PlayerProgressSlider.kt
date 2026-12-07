@@ -35,22 +35,42 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import java.net.URI
+import java.util.Locale
 
 /** 使用浮点除法归一化时间，拒绝未知时长并夹紧内核可能报告的越界端点。 */
 internal fun playerProgressFraction(positionMs: Long, durationMs: Long): Float =
     if (durationMs <= 0L || positionMs <= 0L) 0f
     else (positionMs.toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
 
-/** 本地文件可随机读取完整时长，不能把解码器预读端点误当成下载缓存比例。 */
+/**
+ * 计算进度条已缓冲比例：本地文件或已完整写入磁盘缓存的在线视频直接返回 1f，
+ * 避免重播或回拖时把播放器有限的内存预读窗口误显示为未缓冲完全。
+ *
+ * @param bufferedPositionMs 播放器上报的内存缓冲终点（毫秒）
+ * @param durationMs 媒体总时长（毫秒）
+ * @param sourceUri 当前播放媒体 URI 字符串
+ * @param isSourceFullyCached 当前在线媒体是否已完整缓存在本地磁盘缓存中
+ * @return 归一化到 `[0f, 1f]` 的缓冲进度比例
+ */
 internal fun playerBufferedProgressFraction(
     bufferedPositionMs: Long,
     durationMs: Long,
     sourceUri: String?,
+    isSourceFullyCached: Boolean = false,
 ): Float {
-    val scheme = runCatching { sourceUri?.let(::URI)?.scheme?.lowercase() }.getOrNull()
-    return if (scheme == "file" || scheme == "content") 1f
-    else playerProgressFraction(bufferedPositionMs, durationMs)
+    val scheme = extractUriScheme(sourceUri)
+    if (scheme == "file" || scheme == "content") return 1f
+    if (isSourceFullyCached && durationMs > 0L) return 1f
+    return playerProgressFraction(bufferedPositionMs, durationMs)
+}
+
+private fun extractUriScheme(sourceUri: String?): String? {
+    val trimmed = sourceUri?.trim().orEmpty()
+    val colonIndex = trimmed.indexOf(':')
+    if (colonIndex <= 0) return null
+    val scheme = trimmed.substring(0, colonIndex)
+    if (scheme.any { !it.isLetterOrDigit() && it != '+' && it != '-' && it != '.' }) return null
+    return scheme.lowercase(Locale.ROOT)
 }
 
 /**
