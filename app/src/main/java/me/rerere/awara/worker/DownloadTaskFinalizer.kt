@@ -92,6 +92,9 @@ internal class DownloadTaskFinalizer(
                 resourceId = taskForSaving.resourceId,
                 quality = taskForSaving.quality,
                 directoryUri = taskForSaving.directoryUri,
+                authorName = taskForSaving.authorName,
+                authorId = taskForSaving.authorId,
+                publishedAtEpochSeconds = taskForSaving.publishedAtEpochSeconds,
             )
         state.destinationUri = createdUri
 

@@ -35,7 +35,7 @@ private class FolderScanImportPlan {
  * 视频下载文件夹扫描与后台元数据补全协调器。
  *
  * 职责：
- * 1. 同步扫描目标单层目录中符合 `Iwara - 标题 [视频ID] [画质].mp4` 规则的有效视频，按 `resourceId` 择优去重并立即写入本地保底记录；
+ * 1. 按当前命名模板与自定义扫描规则扫描目标目录（可选递归子文件夹），按 `resourceId` 择优去重并立即写入本地保底记录；
  * 2. 对需要补全封面、作者与完整标题的视频启动应用级后台任务，温和并发（默认上限 3）拉取在线信息；
  * 3. 通过 [metadataProgress] 向「已下载视频」页实时广播进度，并通过回调触发通知与日志记录。
  */
@@ -45,6 +45,7 @@ class DownloadFolderScanner(
     metadataConcurrency: Int = DEFAULT_METADATA_CONCURRENCY,
     onMetadataFeedback: (MetadataScanFeedback) -> Unit = {},
     logger: DownloadScanLogger = DownloadScanLogger { _, _, _ -> },
+    private val readNamingConfig: () -> DownloadNamingConfig = { DownloadNamingConfig() },
 ) {
     private val scanMutex = Mutex()
     private val metadataEnricher =
@@ -63,13 +64,24 @@ class DownloadFolderScanner(
      * 扫描指定目录并将有效 Iwara 视频导入「已下载视频」数据库，随后异步启动在线元数据补全。
      *
      * @param treeUriString 目标文件夹的 SAF Tree URI 字符串；为空或 null 时尝试扫描默认目录
+     * @param includeSubfolders 是否递归扫描目标目录下的子文件夹
      * @return 本地扫描阶段的统计摘要 [ScanFolderSummary]
      */
-    suspend fun scanAndImport(treeUriString: String?): ScanFolderSummary =
+    suspend fun scanAndImport(
+        treeUriString: String?,
+        includeSubfolders: Boolean = false,
+    ): ScanFolderSummary =
         withContext(Dispatchers.IO) {
             scanMutex.withLock {
-                val snapshot = dataSource.scanLocalDirectory(treeUriString)
-                val bestCandidateByResourceId = selectBestScannedCandidates(snapshot.files)
+                val snapshot = dataSource.scanLocalDirectory(treeUriString, includeSubfolders)
+                val config = readNamingConfig()
+                val ruleEngine =
+                    DownloadScanRuleEngine(
+                        downloadTemplate = config.downloadTemplate,
+                        customRules = config.customScanRules,
+                    )
+                val bestCandidateByResourceId =
+                    selectBestScannedCandidates(snapshot.files, ruleEngine)
                 if (bestCandidateByResourceId.isEmpty()) {
                     return@withLock ScanFolderSummary(
                         newlyImportedCount = 0,

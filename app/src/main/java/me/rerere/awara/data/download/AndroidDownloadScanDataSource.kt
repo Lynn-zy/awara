@@ -22,8 +22,11 @@ class AndroidDownloadScanDataSource(
     private val downloadDao: DownloadDao,
     private val mediaRepo: MediaRepo,
 ) : DownloadScanDataSource {
-    override suspend fun scanLocalDirectory(treeUriString: String?): LocalDirectoryScanSnapshot {
-        val files = downloadStorage.listSingleLevelFiles(treeUriString)
+    override suspend fun scanLocalDirectory(
+        treeUriString: String?,
+        includeSubfolders: Boolean,
+    ): LocalDirectoryScanSnapshot {
+        val files = downloadStorage.listFiles(treeUriString, includeSubfolders)
         if (files.isEmpty()) {
             return LocalDirectoryScanSnapshot(files = emptyList(), existingItems = emptyList())
         }

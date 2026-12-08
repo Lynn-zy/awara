@@ -44,7 +44,10 @@ private fun formatTreeDocumentIdLabel(treeDocumentId: String): String =
     }
 
 /** 下载存储管理类，负责解析存储目录配置、维护 SAF 权限、创建目标 URI 以及管理媒体文件生命周期。 */
-class DownloadStorage(private val context: Context) {
+class DownloadStorage(
+    private val context: Context,
+    private val readDownloadTemplate: () -> String = DownloadNamingPreferences::readDownloadTemplate,
+) {
     /** 获取持久化存储的自定义下载目录 URI 字符串 */
     fun directoryUri(): String {
         return mmkvPreference.getString(PREFERENCE_KEY_DIRECTORY, "").orEmpty()
@@ -191,12 +194,16 @@ class DownloadStorage(private val context: Context) {
     }
 
     /**
-     * 单层枚举指定文件夹中的普通文件（不递归子文件夹）。
+     * 枚举指定文件夹中的普通文件（可选递归扫描子文件夹）。
      *
      * @param treeUriString SAF 目录 Tree URI 字符串；为空时尝试使用已授权的默认目录或 Android 8-9 公共目录
-     * @return 当前层级下的文件候选列表
+     * @param includeSubfolders 是否递归扫描子文件夹
+     * @return 发现的文件候选列表
      */
-    fun listSingleLevelFiles(treeUriString: String?): List<ScannedFileCandidate> {
+    fun listFiles(
+        treeUriString: String?,
+        includeSubfolders: Boolean = false,
+    ): List<ScannedFileCandidate> {
         val targetTreeUri =
             treeUriString?.takeIf { it.isNotBlank() }?.let(Uri::parse)
                 ?: findPersistedDefaultAwaraTreeUri()
@@ -205,16 +212,21 @@ class DownloadStorage(private val context: Context) {
                 context = context,
                 treeUri = targetTreeUri,
                 isRestricted = ::isRestrictedUri,
+                includeSubfolders = includeSubfolders,
             )
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return DownloadDirectoryEnumerator.listLegacyPublicFiles(context, AWARA_FOLDER_NAME)
+            return DownloadDirectoryEnumerator.listLegacyPublicFiles(
+                context = context,
+                folderName = AWARA_FOLDER_NAME,
+                includeSubfolders = includeSubfolders,
+            )
         }
         return emptyList()
     }
 
     /**
-     * 根据视频标题、资源 ID 与画质创建目标下载文件的 URI。
+     * 根据视频元数据与当前生效的命名模板创建目标下载文件的 URI。
      *
      * 若未配置自定义目录（默认公共存储）：
      * - Android 10+ (API 29+)：向 MediaStore Downloads 集合插入待完成条目；
@@ -226,8 +238,21 @@ class DownloadStorage(private val context: Context) {
         resourceId: String,
         quality: String,
         directoryUri: String = directoryUri(),
+        authorName: String = "",
+        authorId: String = "",
+        publishedAtEpochSeconds: Long = 0L,
+        nameTemplate: String = readDownloadTemplate(),
     ): Uri {
-        val fileName = buildDownloadFileName(title, resourceId, quality)
+        val fileName =
+            buildDownloadFileName(
+                title = title,
+                resourceId = resourceId,
+                quality = quality,
+                authorName = authorName,
+                authorId = authorId,
+                publishedAtEpochSeconds = publishedAtEpochSeconds,
+                template = nameTemplate,
+            )
         return if (directoryUri.isBlank()) {
             createDefaultPublicDestination(fileName)
         } else {

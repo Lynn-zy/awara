@@ -1,6 +1,9 @@
 package me.rerere.awara.ui.page.download
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.common.LottieAnimation
 
@@ -16,21 +20,27 @@ import me.rerere.awara.ui.component.common.LottieAnimation
 internal fun Throwable.readableDownloadErrorReason(): String =
     localizedMessage?.takeIf { it.isNotBlank() } ?: javaClass.simpleName
 
-/** 下载模块统一的咖啡动画空状态视图。 */
+/** 下载模块统一的咖啡动画空状态视图，支持附加居中的操作按钮。 */
 @Composable
 internal fun DownloadCoffeeEmptyState(
     text: String,
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         LottieAnimation(resource = R.raw.coffee)
         Text(
             text = text,
             style = MaterialTheme.typography.titleLarge,
         )
+        if (action != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            action()
+        }
     }
 }
 

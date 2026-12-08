@@ -176,8 +176,11 @@ fun interface DownloadScanLogger {
  * 文件夹扫描与元数据补全的数据源抽象接口，以粗粒度语义隔离存储、视频探测、在线接口与数据库同步。
  */
 interface DownloadScanDataSource {
-    /** 扫描目标单层目录并获取库内现有记录快照 */
-    suspend fun scanLocalDirectory(treeUriString: String?): LocalDirectoryScanSnapshot
+    /** 扫描目标目录（可选递归子文件夹）并获取库内现有记录快照 */
+    suspend fun scanLocalDirectory(
+        treeUriString: String?,
+        includeSubfolders: Boolean = false,
+    ): LocalDirectoryScanSnapshot
 
     /** 校验本地视频 URI 是否存在可读，并按需探测视频时长与分辨率 */
     suspend fun inspectLocalVideo(

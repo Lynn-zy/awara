@@ -64,11 +64,27 @@ class DownloadFolderScannerTest {
             ),
             parseIwaraDownloadFileName("Iwara - Iwara Video [emojiSafe] [unknown](2).mp4"),
         )
+        assertEquals(
+            ParsedIwaraFileName(
+                title = "封装格式测试",
+                resourceId = "ox1pVQB5CC2Vxw",
+                quality = "source",
+            ),
+            parseIwaraDownloadFileName("Iwara - 封装格式测试 [ox1pVQB5CC2Vxw] [Source].mkv"),
+        )
+        assertEquals(
+            ParsedIwaraFileName(
+                title = "WebM 测试",
+                resourceId = "ox1pVQB5CC2Vxw",
+                quality = "540",
+            ),
+            parseIwaraDownloadFileName("Iwara - WebM 测试 [ox1pVQB5CC2Vxw] [540].webm"),
+        )
     }
 
     @Test
     fun parseIwaraDownloadFileNameRejectsLegacyAndInvalidNames() {
-        // 不再兼容旧版 标题_视频ID.mp4 格式
+        // 默认官网规则下不识别旧版 标题_视频ID.mp4 格式
         assertNull(parseIwaraDownloadFileName("标题_nqvHGnneN5OLbq.mp4"))
         assertNull(parseIwaraDownloadFileName("A_B_C_abc123XYZ (1).MP4"))
         assertNull(parseIwaraDownloadFileName("VID_20261114_123045.mp4"))
@@ -78,7 +94,8 @@ class DownloadFolderScannerTest {
         assertNull(parseIwaraDownloadFileName("Iwara - 占位ID [unknown] [Source].mp4"))
         assertNull(parseIwaraDownloadFileName("Iwara - 分辨率伪ID [1080p60fps] [Source].mp4"))
         assertNull(parseIwaraDownloadFileName("Iwara - 非法画质 [ox1pVQB5CC2Vxw] [badTag].mp4"))
-        assertNull(parseIwaraDownloadFileName("Iwara - 非MP4 [ox1pVQB5CC2Vxw] [Source].mkv"))
+        assertNull(parseIwaraDownloadFileName("Iwara - 不支持后缀 [ox1pVQB5CC2Vxw] [Source].txt"))
+        assertNull(parseIwaraDownloadFileName("Iwara - 不支持后缀 [ox1pVQB5CC2Vxw] [Source].avi"))
     }
 
     @Test
@@ -141,7 +158,8 @@ class DownloadFolderScannerTest {
         val fakeDataSource =
             object : DownloadScanDataSource {
                 override suspend fun scanLocalDirectory(
-                    treeUriString: String?
+                    treeUriString: String?,
+                    includeSubfolders: Boolean,
                 ): LocalDirectoryScanSnapshot {
                     val files =
                         listOf(

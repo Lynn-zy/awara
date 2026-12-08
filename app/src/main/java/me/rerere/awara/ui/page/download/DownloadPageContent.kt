@@ -7,18 +7,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,6 +71,7 @@ internal fun DownloadPageContent(
     onSearchQueryChange: (String) -> Unit,
     onSearchCategoryChange: (SearchCategory) -> Unit,
     onRetryLoad: () -> Unit,
+    onOpenImportLocalVideos: () -> Unit,
     onOpenAuthorFolder: (String) -> Unit,
     onOpenAuthorProfile: (String) -> Unit,
     onToggleSelectItem: (Int) -> Unit,
@@ -108,6 +113,22 @@ internal fun DownloadPageContent(
                 DownloadCoffeeEmptyState(
                     text = stringResource(emptyTextRes),
                     modifier = Modifier.align(Alignment.Center),
+                    action =
+                        if (selectedAuthorId == null) {
+                            {
+                                Button(onClick = onOpenImportLocalVideos) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DriveFolderUpload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = stringResource(R.string.download_import_page_title))
+                                }
+                            }
+                        } else {
+                            null
+                        },
                 )
             },
             onErrorRetry = onRetryLoad,

@@ -22,14 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import me.rerere.awara.data.download.DownloadFolderScanner
-import me.rerere.awara.data.download.DownloadScanDataSource
 import me.rerere.awara.data.download.DownloadStorage
-import me.rerere.awara.data.download.LocalDirectoryScanSnapshot
-import me.rerere.awara.data.download.LocalVideoInspection
-import me.rerere.awara.data.download.ScanRepositorySync
-import me.rerere.awara.data.download.ScanRepositorySyncResult
-import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.common.MessageHolder
 import org.junit.Assert.assertEquals
@@ -44,7 +37,7 @@ import org.robolectric.annotation.Config
 
 /**
  * 验证 [rememberDownloadDirectoryDialogState] 在偏好 Hook 每次重组返回全新匿名 `MutableState` 包装时，
- * 仍能保持同一状态协调器实例，不丢失已选目录、弹窗阶段与忙碌标记，且偏好写入始终透传至最新包装对象。
+ * 仍能保持同一状态协调器实例，不丢失已选目录与忙碌标记，且偏好写入始终透传至最新包装对象。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
@@ -98,33 +91,10 @@ class DownloadDirectoryDialogStateRecompositionTest {
     }
 
     @Test
-    fun stateHolderSurvivesPerRecompositionAnonymousPreferenceWrapperWithoutResettingStage() {
+    fun stateHolderSurvivesPerRecompositionAnonymousPreferenceWrapperWithoutResettingState() {
         val backingStore = mutableStateOf("")
         val createdWrappers = mutableListOf<MutableState<String>>()
         val observedStates = mutableListOf<DownloadDirectoryDialogState>()
-
-        val dummyScanner =
-            DownloadFolderScanner(
-                dataSource =
-                    object : DownloadScanDataSource {
-                        override suspend fun scanLocalDirectory(
-                            treeUriString: String?
-                        ): LocalDirectoryScanSnapshot =
-                            LocalDirectoryScanSnapshot(emptyList(), emptyList())
-
-                        override suspend fun inspectLocalVideo(
-                            uriString: String,
-                            extractMediaInfo: Boolean,
-                        ): LocalVideoInspection = LocalVideoInspection(exists = false)
-
-                        override suspend fun fetchOnlineVideo(resourceId: String): Video =
-                            error("unused")
-
-                        override suspend fun syncRepository(
-                            operations: ScanRepositorySync
-                        ): ScanRepositorySyncResult = ScanRepositorySyncResult()
-                    }
-            )
 
         runHarness(
             content = { tick ->
@@ -150,7 +120,6 @@ class DownloadDirectoryDialogStateRecompositionTest {
                 val (dialogState, _) =
                     rememberDownloadDirectoryDialogState(
                         downloadStorage = storage,
-                        downloadFolderScanner = dummyScanner,
                         onDismiss = {},
                         onDirectoryChanged = {},
                         directoryPreferenceState = ephemeralWrapper,
@@ -166,7 +135,6 @@ class DownloadDirectoryDialogStateRecompositionTest {
                 Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AMovies")
             initialState.onFolderPicked(pickedUri)
             initialState.saving = true
-            initialState.stage = DirectoryDialogStage.CONFIRM_SCAN
 
             triggerRecompose()
             pumpUi()
@@ -177,7 +145,6 @@ class DownloadDirectoryDialogStateRecompositionTest {
             assertTrue(observedStates.all { it === initialState })
             assertSame(initialState, observedStates.last())
             assertEquals(pickedUri.toString(), initialState.selectedDirectoryUri)
-            assertEquals(DirectoryDialogStage.CONFIRM_SCAN, initialState.stage)
             assertTrue(initialState.saving)
 
             initialState.directoryUri = pickedUri.toString()

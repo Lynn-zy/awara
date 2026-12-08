@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
@@ -59,6 +60,7 @@ internal fun DownloadPageTopBar(
     onBatchLinkAuthor: () -> Unit,
     onRequestBatchDelete: () -> Unit,
     onToggleSearch: () -> Unit,
+    onOpenImportLocalVideos: () -> Unit,
     onSelectSortMode: (DownloadSortMode) -> Unit,
     onToggleGroupByAuthors: () -> Unit,
 ) {
@@ -119,6 +121,7 @@ internal fun DownloadPageTopBar(
                     sortAscending = sortAscending,
                     groupByAuthors = groupByAuthors,
                     onToggleSearch = onToggleSearch,
+                    onOpenImportLocalVideos = onOpenImportLocalVideos,
                     onSortMenuExpandedChange = { showSortMenu = it },
                     onSelectSortMode = onSelectSortMode,
                     onToggleGroupByAuthors = onToggleGroupByAuthors,
@@ -170,10 +173,17 @@ private fun BrowseTopBarActions(
     sortAscending: Boolean,
     groupByAuthors: Boolean,
     onToggleSearch: () -> Unit,
+    onOpenImportLocalVideos: () -> Unit,
     onSortMenuExpandedChange: (Boolean) -> Unit,
     onSelectSortMode: (DownloadSortMode) -> Unit,
     onToggleGroupByAuthors: () -> Unit,
 ) {
+    IconButton(onClick = onOpenImportLocalVideos) {
+        Icon(
+            imageVector = Icons.Outlined.DriveFolderUpload,
+            contentDescription = stringResource(R.string.download_import_page_title),
+        )
+    }
     IconButton(onClick = onToggleSearch) {
         Icon(
             imageVector = if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,

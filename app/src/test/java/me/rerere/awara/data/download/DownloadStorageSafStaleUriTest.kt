@@ -198,7 +198,8 @@ class DownloadStorageSafStaleUriTest {
             val hybridDataSource =
                 object : DownloadScanDataSource by realDataSource {
                     override suspend fun scanLocalDirectory(
-                        treeUriString: String?
+                        treeUriString: String?,
+                        includeSubfolders: Boolean,
                     ): LocalDirectoryScanSnapshot {
                         return LocalDirectoryScanSnapshot(
                             files =

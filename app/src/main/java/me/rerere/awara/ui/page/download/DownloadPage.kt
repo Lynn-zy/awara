@@ -160,6 +160,7 @@ fun DownloadPage(
                     },
                     onRequestBatchDelete = { showBatchDeleteConfirm = true },
                     onToggleSearch = pageState::toggleSearch,
+                    onOpenImportLocalVideos = { router.navigate("download/import") },
                     onSelectSortMode = pageState::selectSortMode,
                     onToggleGroupByAuthors = pageState::toggleGroupByAuthors,
                 )
@@ -186,6 +187,7 @@ fun DownloadPage(
                 onSearchQueryChange = { pageState.searchQuery = it },
                 onSearchCategoryChange = { pageState.searchCategory = it },
                 onRetryLoad = vm::loadDownloadedItems,
+                onOpenImportLocalVideos = { router.navigate("download/import") },
                 onOpenAuthorFolder = pageState::openAuthorFolder,
                 onOpenAuthorProfile = { authorId -> router.navigate("user/${Uri.encode(authorId)}") },
                 onToggleSelectItem = pageState::toggleItemSelection,

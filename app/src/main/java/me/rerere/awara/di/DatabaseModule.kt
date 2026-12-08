@@ -14,6 +14,7 @@ import me.rerere.awara.data.dao.HistoryDao
 import me.rerere.awara.data.download.AndroidDownloadScanDataSource
 import me.rerere.awara.data.download.DownloadFolderScanner
 import me.rerere.awara.data.download.DownloadManager
+import me.rerere.awara.data.download.DownloadNamingPreferences
 import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.DownloadScanLogger
 import me.rerere.awara.data.download.DownloadStorage
@@ -68,6 +69,7 @@ val databaseModule = module {
                         Log.i("DownloadFolderScanner", message)
                     }
                 },
+            readNamingConfig = DownloadNamingPreferences::readConfig,
         )
     }
 }

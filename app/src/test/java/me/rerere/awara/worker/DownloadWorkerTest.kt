@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.R
+import me.rerere.awara.data.download.DEFAULT_DOWNLOAD_NAME_TEMPLATE
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadRangeStore
 import me.rerere.awara.data.download.DownloadStorage
@@ -118,7 +119,11 @@ class DownloadWorkerTest {
             Room.inMemoryDatabaseBuilder(application, AppDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        storage = DownloadStorage(context)
+        storage =
+            DownloadStorage(
+                context = context,
+                readDownloadTemplate = { DEFAULT_DOWNLOAD_NAME_TEMPLATE },
+            )
 
         mediaRootDir =
             File(application.cacheDir, "worker_mediastore_test").apply {

@@ -44,6 +44,7 @@ import me.rerere.awara.ui.component.common.MessageProvider
 import me.rerere.awara.ui.page.download.DownloadHubPage
 import me.rerere.awara.ui.page.download.DownloadManagerPage
 import me.rerere.awara.ui.page.download.DownloadPage
+import me.rerere.awara.ui.page.download.LocalVideoImportPage
 import me.rerere.awara.ui.page.download.UnfinishedDownloadsDialog
 import me.rerere.awara.ui.page.favorites.FavoritesPage
 import me.rerere.awara.ui.page.follow.FollowPage
@@ -348,6 +349,7 @@ class RouterActivity : ComponentActivity() {
 
                 composable("download") { DownloadHubPage() }
                 composable("download/manager") { DownloadManagerPage() }
+                composable("download/import") { LocalVideoImportPage() }
                 composable("download/videos") { entry ->
                     val currentEntry by navController.currentBackStackEntryAsState()
                     DownloadPage(

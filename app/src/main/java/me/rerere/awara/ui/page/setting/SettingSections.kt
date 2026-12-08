@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HomeWork
@@ -47,7 +48,9 @@ import kotlinx.coroutines.withContext
 import me.rerere.awara.BuildConfig
 import me.rerere.awara.R
 import me.rerere.awara.data.diagnostics.PREFERENCE_KEY_CDN_CONNECTION_DEBUG
+import me.rerere.awara.data.download.DEFAULT_DOWNLOAD_NAME_TEMPLATE
 import me.rerere.awara.data.download.DownloadManager
+import me.rerere.awara.data.download.DownloadNamingPreferences
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.playback.PlaybackSettings
 import me.rerere.awara.data.source.AppUpdateCheckResult
@@ -58,6 +61,7 @@ import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.common.AppUpdateDialog
 import me.rerere.awara.ui.component.common.rememberAppUpdateDownloader
 import me.rerere.awara.ui.component.iwara.DownloadDirectoryDialog
+import me.rerere.awara.ui.component.iwara.DownloadNameTemplateDialog
 import me.rerere.awara.ui.component.iwara.comment.PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_PLAYER_MINIMAL_PROGRESS
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_SEEK_PREVIEW_POSITION
@@ -243,6 +247,7 @@ internal fun DownloadAndStorageContent(
     val message = LocalMessageProvider.current
     val scope = rememberCoroutineScope()
     var showDownloadDirectoryDialog by remember { mutableStateOf(false) }
+    var showDownloadNamingDialog by remember { mutableStateOf(false) }
     var showClearCacheConfirmDialog by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
     var cacheRefreshVersion by remember { mutableStateOf(0) }
@@ -252,6 +257,15 @@ internal fun DownloadAndStorageContent(
         }
     var directoryUri by
         rememberStringPreference(key = DownloadStorage.PREFERENCE_KEY_DIRECTORY, default = "")
+    var downloadNameTemplate by
+        rememberStringPreference(
+            key = DownloadNamingPreferences.PREFERENCE_KEY_NAME_TEMPLATE,
+            default = DEFAULT_DOWNLOAD_NAME_TEMPLATE,
+        )
+    val effectiveDownloadNameTemplate =
+        remember(downloadNameTemplate) {
+            DownloadNamingPreferences.normalizeStoredDownloadTemplate(downloadNameTemplate)
+        }
     val directoryLabel by
         produceState(
             initialValue =
@@ -271,6 +285,18 @@ internal fun DownloadAndStorageContent(
             },
             downloadStorage = downloadStorage,
             onDirectoryChanged = { directoryUri = it },
+        )
+    }
+    if (showDownloadNamingDialog) {
+        DownloadNameTemplateDialog(
+            initialTemplate = effectiveDownloadNameTemplate,
+            onConfirm = { updatedTemplate ->
+                DownloadNamingPreferences.saveDownloadTemplate(updatedTemplate)
+                downloadNameTemplate = updatedTemplate
+                showDownloadNamingDialog = false
+                message.success { Text(stringResource(R.string.download_naming_saved)) }
+            },
+            onDismiss = { showDownloadNamingDialog = false },
         )
     }
     if (showClearCacheConfirmDialog) {
@@ -305,7 +331,9 @@ internal fun DownloadAndStorageContent(
         item {
             DownloadSection(
                 directoryLabel = directoryLabel,
+                downloadNameTemplate = effectiveDownloadNameTemplate,
                 onSelectDirectory = { showDownloadDirectoryDialog = true },
+                onEditNameTemplate = { showDownloadNamingDialog = true },
             )
         }
         item {
@@ -492,7 +520,12 @@ private fun CommentImageSection() {
 }
 
 @Composable
-private fun DownloadSection(directoryLabel: String, onSelectDirectory: () -> Unit) {
+private fun DownloadSection(
+    directoryLabel: String,
+    downloadNameTemplate: String,
+    onSelectDirectory: () -> Unit,
+    onEditNameTemplate: () -> Unit,
+) {
     SettingItemCategory(title = { Text(stringResource(R.string.setting_download)) }) {
         SettingBooleanItem(
             state =
@@ -532,6 +565,13 @@ private fun DownloadSection(directoryLabel: String, onSelectDirectory: () -> Uni
             text = { Text(directoryLabel) },
             icon = { Icon(Icons.Outlined.Folder, null) },
             onClick = onSelectDirectory,
+        )
+
+        SettingBaseItem(
+            title = { Text(stringResource(R.string.setting_download_naming_title)) },
+            text = { Text(downloadNameTemplate) },
+            icon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
+            onClick = onEditNameTemplate,
         )
     }
 }
