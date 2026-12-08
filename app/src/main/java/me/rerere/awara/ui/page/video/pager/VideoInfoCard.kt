@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -65,6 +66,7 @@ internal fun VideoInfoCard(
     playlistSheet: @Composable (onDismissRequest: () -> Unit) -> Unit,
 ) {
     var expand by remember { mutableStateOf(false) }
+    var showPlaylistSheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val hasBody = !video.body.isNullOrBlank()
     VideoOverviewTitleCardSlot(
@@ -108,15 +110,14 @@ internal fun VideoInfoCard(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            var showPlaylistSheet by remember { mutableStateOf(false) }
             VideoPlaylistActionButton(
                 addedCount = addedPlaylistCount,
                 enabled = details.interactiveVideo != null,
                 onClick = { showPlaylistSheet = true },
             )
-            if (showPlaylistSheet) {
-                playlistSheet { showPlaylistSheet = false }
-            }
+
+            // 加入播单后胶囊无 IconButton 自带留白，显式留出水平间距避免与喜欢按钮紧贴。
+            Spacer(modifier = Modifier.width(8.dp))
 
             Button(
                 onClick = onLikeClick,
@@ -130,6 +131,9 @@ internal fun VideoInfoCard(
             }
         },
     )
+    if (showPlaylistSheet) {
+        playlistSheet { showPlaylistSheet = false }
+    }
 }
 
 @Composable

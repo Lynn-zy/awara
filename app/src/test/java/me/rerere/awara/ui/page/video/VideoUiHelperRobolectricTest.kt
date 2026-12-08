@@ -32,8 +32,16 @@ import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TITLE_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.withUniformLineHeight
+import me.rerere.awara.ui.page.video.pager.PlaylistSheetDetent
+import me.rerere.awara.ui.page.video.pager.calculateBottomOverscrollScaleY
 import me.rerere.awara.ui.page.video.pager.calculatePlaylistSheetContentHeightDp
 import me.rerere.awara.ui.page.video.pager.parseExternalDownloadUri
+import me.rerere.awara.ui.page.video.pager.resolvePlaylistSheetSettleDetent
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -163,6 +171,123 @@ class VideoUiHelperRobolectricTest {
             calculatePlaylistSheetContentHeightDp(screenWidthDp = 840, screenHeightDp = 360),
             0.01f,
         )
+    }
+
+    @Test
+    fun playlistSheetSettleEnforcesTwoStageExpandAndCollapse() {
+        val half = 500f
+        val full = 1000f
+        val fling = 420f
+        val maxDismiss = 120f
+
+        // 半屏上滑超过阈值或快速上甩 -> 展开铺满
+        assertEquals(
+            PlaylistSheetDetent.FULL,
+            resolvePlaylistSheetSettleDetent(
+                startDetent = PlaylistSheetDetent.HALF,
+                currentHeightPx = 660f,
+                dismissTranslationPx = 0f,
+                halfHeightPx = half,
+                fullHeightPx = full,
+                velocityYPxPerSec = 0f,
+                flingVelocityThresholdPx = fling,
+                maxDismissDistanceThresholdPx = maxDismiss,
+            ),
+        )
+        assertEquals(
+            PlaylistSheetDetent.FULL,
+            resolvePlaylistSheetSettleDetent(
+                startDetent = PlaylistSheetDetent.HALF,
+                currentHeightPx = 530f,
+                dismissTranslationPx = 0f,
+                halfHeightPx = half,
+                fullHeightPx = full,
+                velocityYPxPerSec = -800f,
+                flingVelocityThresholdPx = fling,
+                maxDismissDistanceThresholdPx = maxDismiss,
+            ),
+        )
+
+        // 铺满态快速或大幅下拉 -> 仅回到半屏，绝不在单次手势中直接收起
+        assertEquals(
+            PlaylistSheetDetent.HALF,
+            resolvePlaylistSheetSettleDetent(
+                startDetent = PlaylistSheetDetent.FULL,
+                currentHeightPx = half,
+                dismissTranslationPx = 300f,
+                halfHeightPx = half,
+                fullHeightPx = full,
+                velocityYPxPerSec = 2000f,
+                flingVelocityThresholdPx = fling,
+                maxDismissDistanceThresholdPx = maxDismiss,
+            ),
+        )
+
+        // 铺满态轻微下拉未达阈值且无下滑速度 -> 回弹铺满
+        assertEquals(
+            PlaylistSheetDetent.FULL,
+            resolvePlaylistSheetSettleDetent(
+                startDetent = PlaylistSheetDetent.FULL,
+                currentHeightPx = 950f,
+                dismissTranslationPx = 0f,
+                halfHeightPx = half,
+                fullHeightPx = full,
+                velocityYPxPerSec = 0f,
+                flingVelocityThresholdPx = fling,
+                maxDismissDistanceThresholdPx = maxDismiss,
+            ),
+        )
+
+        // 回到半屏后再次下拉超过阈值或快速下甩 -> 收起关闭
+        assertEquals(
+            PlaylistSheetDetent.HIDDEN,
+            resolvePlaylistSheetSettleDetent(
+                startDetent = PlaylistSheetDetent.HALF,
+                currentHeightPx = half,
+                dismissTranslationPx = 140f,
+                halfHeightPx = half,
+                fullHeightPx = full,
+                velocityYPxPerSec = 0f,
+                flingVelocityThresholdPx = fling,
+                maxDismissDistanceThresholdPx = maxDismiss,
+            ),
+        )
+        assertEquals(
+            PlaylistSheetDetent.HIDDEN,
+            resolvePlaylistSheetSettleDetent(
+                startDetent = PlaylistSheetDetent.HALF,
+                currentHeightPx = half,
+                dismissTranslationPx = 20f,
+                halfHeightPx = half,
+                fullHeightPx = full,
+                velocityYPxPerSec = 900f,
+                flingVelocityThresholdPx = fling,
+                maxDismissDistanceThresholdPx = maxDismiss,
+            ),
+        )
+    }
+
+    @Test
+    fun playlistSheetBottomOverscrollScaleIsMonotonicAndBounded() {
+        assertEquals(1f, calculateBottomOverscrollScaleY(0f, 180f), 0.0001f)
+        assertEquals(1f, calculateBottomOverscrollScaleY(-50f, 180f), 0.0001f)
+        val slight = calculateBottomOverscrollScaleY(60f, 180f)
+        val medium = calculateBottomOverscrollScaleY(200f, 180f)
+        val extreme = calculateBottomOverscrollScaleY(10_000f, 180f)
+        assertTrue(slight > 1f)
+        assertTrue(medium > slight)
+        assertTrue(extreme > medium)
+        assertTrue(extreme <= 1.075f + 0.0001f)
+    }
+
+    @Test
+    fun uniformLineHeightStyleDisablesFontPaddingAndLocksLineHeight() {
+        val style = TextStyle(fontSize = 14.sp).withUniformLineHeight(MEDIA_CARD_TITLE_LINE_HEIGHT)
+        assertEquals(MEDIA_CARD_TITLE_LINE_HEIGHT, style.lineHeight)
+        @Suppress("DEPRECATION")
+        assertEquals(false, style.platformStyle?.paragraphStyle?.includeFontPadding)
+        assertEquals(LineHeightStyle.Alignment.Center, style.lineHeightStyle?.alignment)
+        assertEquals(LineHeightStyle.Trim.None, style.lineHeightStyle?.trim)
     }
 
     @Test

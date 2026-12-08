@@ -3,12 +3,14 @@ package me.rerere.awara.ui.page.video.pager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,12 +35,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -212,12 +213,11 @@ fun PlaylistSheet(
         }
     }
 
-    ModalBottomSheet(
+    PlaylistBottomSheetContainer(
+        halfContentHeight = sheetContentHeight,
         onDismissRequest = onDismissRequest,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        // 固定内容区高度使抽屉顶部对齐横屏视频标题首行，且搜索过滤或展开新建时抽屉位置不跳动。
-        Column(modifier = Modifier.fillMaxWidth().height(sheetContentHeight)) {
+    ) { sheetScope ->
+        Column(modifier = Modifier.fillMaxSize()) {
             PlaylistSheetHeader(
                 addedCount = addedCount,
                 createExpanded = createExpanded,
@@ -244,7 +244,7 @@ fun PlaylistSheet(
             }
 
             Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).then(sheetScope.listContainerModifier),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 when {
@@ -291,23 +291,29 @@ fun PlaylistSheet(
                         )
                     }
                     else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(items = filteredList, key = { it.id }) { playlist ->
-                                PlaylistSheetRow(
-                                    playlist = playlist,
-                                    pending = playlist.id in state.playlistPendingIds,
-                                    onToggle = {
-                                        if (playlist.added == true) {
-                                            vm.removeVideoFromPlaylist(playlist.id)
-                                        } else {
-                                            vm.addVideoToPlaylist(playlist.id)
-                                        }
-                                    },
-                                )
+                        // 关闭透明窗口内易触发背景镂空的原生 EdgeEffect，由外层独立拉伸修饰符承接触底弹性动效。
+                        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                            LazyColumn(
+                                modifier =
+                                    Modifier.fillMaxSize()
+                                        .then(sheetScope.listContentStretchModifier),
+                                userScrollEnabled = sheetScope.listScrollEnabled,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(items = filteredList, key = { it.id }) { playlist ->
+                                    PlaylistSheetRow(
+                                        playlist = playlist,
+                                        pending = playlist.id in state.playlistPendingIds,
+                                        onToggle = {
+                                            if (playlist.added == true) {
+                                                vm.removeVideoFromPlaylist(playlist.id)
+                                            } else {
+                                                vm.addVideoToPlaylist(playlist.id)
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -337,7 +343,7 @@ fun PlaylistSheet(
                     }
                 }
                 Button(
-                    onClick = onDismissRequest,
+                    onClick = sheetScope.dismiss,
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 ) {
                     Text(text = stringResource(R.string.playlist_sheet_done))
