@@ -30,8 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import me.rerere.awara.R
@@ -45,6 +50,32 @@ import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.SkeletonBox
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.util.formatRelativeTimeText
+
+/**
+ * 为瀑布流卡片文本生成中/日/英文等高行高样式。
+ *
+ * 关闭 Android 历史 `includeFontPadding` 并采用居中不裁剪的 [LineHeightStyle]，
+ * 同时配合 >= 1.5x 字号的 [lineHeight]（覆盖 NotoSansCJK 约 1.45x 的自然行高），
+ * 确保不同语种在相同行数下渲染高度完全一致，避免 `LazyVerticalStaggeredGrid` 出现列高微差导致卡片错序。
+ *
+ * @param lineHeight 目标固定行高，建议不小于当前字号的 1.5 倍
+ * @return 统一行高后的 [TextStyle]
+ */
+@Suppress("DEPRECATION")
+internal fun TextStyle.withUniformLineHeight(lineHeight: TextUnit): TextStyle =
+    copy(
+        lineHeight = lineHeight,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle =
+            LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.None,
+            ),
+    )
+
+internal val MEDIA_CARD_TITLE_LINE_HEIGHT = 21.sp
+internal val MEDIA_CARD_AUTHOR_LINE_HEIGHT = 18.sp
+internal val MEDIA_CARD_TIME_LINE_HEIGHT = 17.sp
 
 @Composable
 fun MediaCard(modifier: Modifier = Modifier, media: Media) {
@@ -110,7 +141,10 @@ fun MediaCard(modifier: Modifier = Modifier, media: Media) {
                     text = media.title.trim(),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge,
+                    style =
+                        MaterialTheme.typography.labelLarge.withUniformLineHeight(
+                            MEDIA_CARD_TITLE_LINE_HEIGHT
+                        ),
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -167,13 +201,19 @@ fun MediaCard(modifier: Modifier = Modifier, media: Media) {
                             text = authorDisplayName,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
+                            style =
+                                MaterialTheme.typography.labelMedium.withUniformLineHeight(
+                                    MEDIA_CARD_AUTHOR_LINE_HEIGHT
+                                ),
                             color = LocalContentColor.current.copy(alpha = 0.85f),
                         )
                         Text(
                             text = formatRelativeTimeText(media.createdAt),
                             maxLines = 1,
-                            style = MaterialTheme.typography.labelSmall,
+                            style =
+                                MaterialTheme.typography.labelSmall.withUniformLineHeight(
+                                    MEDIA_CARD_TIME_LINE_HEIGHT
+                                ),
                             color = LocalContentColor.current.copy(alpha = 0.6f),
                         )
                     }

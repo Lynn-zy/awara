@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Playlist
@@ -38,6 +39,7 @@ import me.rerere.awara.ui.component.ext.excludeBottom
 import me.rerere.awara.ui.component.ext.onlyBottom
 import me.rerere.awara.ui.component.iwara.MediaBadge
 import me.rerere.awara.ui.component.iwara.PagedStaggeredGridPage
+import me.rerere.awara.ui.component.iwara.withUniformLineHeight
 import org.koin.androidx.compose.koinViewModel
 
 /** 播单列表页：统一改用标准 `UiState` 与 `PagedStaggeredGridPage` 托管加载、错误重试与分页。 */
@@ -120,7 +122,7 @@ private fun PlaylistCard(playlist: Playlist, onNavigateToPlaylistDetail: () -> U
             ) {
                 Text(
                     text = playlist.title.trim(),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.withUniformLineHeight(24.sp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -63,6 +63,10 @@ import me.rerere.awara.data.SearchCategory
 import me.rerere.awara.data.entity.HistoryItem
 import me.rerere.awara.data.entity.HistoryType
 import me.rerere.awara.data.history.HistoryRetentionPeriod
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_AUTHOR_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TIME_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TITLE_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.withUniformLineHeight
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.BackButton
@@ -313,7 +317,10 @@ private fun HistoryItem(item: HistoryItem) {
             ) {
                 Text(
                     text = item.title.trim().ifEmpty { item.resourceId },
-                    style = MaterialTheme.typography.labelLarge,
+                    style =
+                        MaterialTheme.typography.labelLarge.withUniformLineHeight(
+                            MEDIA_CARD_TITLE_LINE_HEIGHT
+                        ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -362,14 +369,20 @@ private fun HistoryItem(item: HistoryItem) {
                         ) {
                             Text(
                                 text = item.authorName.ifEmpty { item.authorId },
-                                style = MaterialTheme.typography.labelMedium,
+                                style =
+                                    MaterialTheme.typography.labelMedium.withUniformLineHeight(
+                                        MEDIA_CARD_AUTHOR_LINE_HEIGHT
+                                    ),
                                 color = LocalContentColor.current.copy(alpha = 0.85f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = timeText,
-                                style = MaterialTheme.typography.labelSmall,
+                                style =
+                                    MaterialTheme.typography.labelSmall.withUniformLineHeight(
+                                        MEDIA_CARD_TIME_LINE_HEIGHT
+                                    ),
                                 color = LocalContentColor.current.copy(alpha = 0.6f),
                                 maxLines = 1,
                             )
@@ -378,7 +391,10 @@ private fun HistoryItem(item: HistoryItem) {
                 } else {
                     Text(
                         text = item.time.toLocalDateTimeString(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style =
+                            MaterialTheme.typography.labelSmall.withUniformLineHeight(
+                                MEDIA_CARD_TIME_LINE_HEIGHT
+                            ),
                         color = LocalContentColor.current.copy(alpha = 0.6f),
                         maxLines = 1,
                     )
