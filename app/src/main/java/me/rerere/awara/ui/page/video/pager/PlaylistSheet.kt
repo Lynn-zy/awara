@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -153,7 +154,7 @@ internal fun resolvePlaylistEventNotice(
 /**
  * 视频详情页「保存到播单」底部抽屉（整行即点即存 + 搜索定位 + 按需新建）。
  *
- * 抽屉高度按横屏视频详情页几何对齐，顶部恰好触及标题首行，搜索过滤或展开新建时高度稳定不跳动；
+ * 初始半屏高度按横屏视频详情页几何对齐标题首行，上滑先铺满再滚动列表，触顶下拉先回半屏再收起；
  * 支持搜索框快速定位播单、单行乐观更新与行级并发锁（无整屏遮罩），以及新建后默认自动加入当前视频。
  */
 @Composable
@@ -213,8 +214,12 @@ fun PlaylistSheet(
         }
     }
 
+    val listState = rememberLazyListState()
     PlaylistBottomSheetContainer(
         halfContentHeight = sheetContentHeight,
+        isListAtTop = {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        },
         onDismissRequest = onDismissRequest,
     ) { sheetScope ->
         Column(modifier = Modifier.fillMaxSize()) {
@@ -294,6 +299,7 @@ fun PlaylistSheet(
                         // 关闭透明窗口内易触发背景镂空的原生 EdgeEffect，由外层独立拉伸修饰符承接触底弹性动效。
                         CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
                             LazyColumn(
+                                state = listState,
                                 modifier =
                                     Modifier.fillMaxSize()
                                         .then(sheetScope.listContentStretchModifier),

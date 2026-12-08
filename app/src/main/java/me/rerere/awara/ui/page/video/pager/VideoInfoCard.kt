@@ -116,8 +116,10 @@ internal fun VideoInfoCard(
                 onClick = { showPlaylistSheet = true },
             )
 
-            // 加入播单后胶囊无 IconButton 自带留白，显式留出水平间距避免与喜欢按钮紧贴。
-            Spacer(modifier = Modifier.width(8.dp))
+            // 仅在加入播单显示紧凑胶囊时补足间距，避免未加入态 IconButton 原有留白被额外拉宽。
+            if (addedPlaylistCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+            }
 
             Button(
                 onClick = onLikeClick,

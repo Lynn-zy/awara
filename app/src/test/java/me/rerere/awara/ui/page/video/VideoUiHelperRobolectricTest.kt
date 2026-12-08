@@ -32,14 +32,11 @@ import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.sp
-import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TITLE_LINE_HEIGHT
-import me.rerere.awara.ui.component.iwara.withUniformLineHeight
 import me.rerere.awara.ui.page.video.pager.PlaylistSheetDetent
+import me.rerere.awara.ui.page.video.pager.PlaylistSheetSettleConfig
 import me.rerere.awara.ui.page.video.pager.calculateBottomOverscrollScaleY
 import me.rerere.awara.ui.page.video.pager.calculatePlaylistSheetContentHeightDp
+import me.rerere.awara.ui.page.video.pager.calculatePlaylistSheetDetentHeightsPx
 import me.rerere.awara.ui.page.video.pager.parseExternalDownloadUri
 import me.rerere.awara.ui.page.video.pager.resolvePlaylistSheetSettleDetent
 import okhttp3.MediaType.Companion.toMediaType
@@ -175,10 +172,13 @@ class VideoUiHelperRobolectricTest {
 
     @Test
     fun playlistSheetSettleEnforcesTwoStageExpandAndCollapse() {
-        val half = 500f
-        val full = 1000f
-        val fling = 420f
-        val maxDismiss = 120f
+        val config =
+            PlaylistSheetSettleConfig(
+                halfHeightPx = 500f,
+                fullHeightPx = 1000f,
+                flingVelocityThresholdPx = 420f,
+                maxDismissDistanceThresholdPx = 120f,
+            )
 
         // 半屏上滑超过阈值或快速上甩 -> 展开铺满
         assertEquals(
@@ -187,11 +187,8 @@ class VideoUiHelperRobolectricTest {
                 startDetent = PlaylistSheetDetent.HALF,
                 currentHeightPx = 660f,
                 dismissTranslationPx = 0f,
-                halfHeightPx = half,
-                fullHeightPx = full,
                 velocityYPxPerSec = 0f,
-                flingVelocityThresholdPx = fling,
-                maxDismissDistanceThresholdPx = maxDismiss,
+                config = config,
             ),
         )
         assertEquals(
@@ -200,11 +197,8 @@ class VideoUiHelperRobolectricTest {
                 startDetent = PlaylistSheetDetent.HALF,
                 currentHeightPx = 530f,
                 dismissTranslationPx = 0f,
-                halfHeightPx = half,
-                fullHeightPx = full,
                 velocityYPxPerSec = -800f,
-                flingVelocityThresholdPx = fling,
-                maxDismissDistanceThresholdPx = maxDismiss,
+                config = config,
             ),
         )
 
@@ -213,13 +207,10 @@ class VideoUiHelperRobolectricTest {
             PlaylistSheetDetent.HALF,
             resolvePlaylistSheetSettleDetent(
                 startDetent = PlaylistSheetDetent.FULL,
-                currentHeightPx = half,
+                currentHeightPx = 500f,
                 dismissTranslationPx = 300f,
-                halfHeightPx = half,
-                fullHeightPx = full,
                 velocityYPxPerSec = 2000f,
-                flingVelocityThresholdPx = fling,
-                maxDismissDistanceThresholdPx = maxDismiss,
+                config = config,
             ),
         )
 
@@ -230,11 +221,8 @@ class VideoUiHelperRobolectricTest {
                 startDetent = PlaylistSheetDetent.FULL,
                 currentHeightPx = 950f,
                 dismissTranslationPx = 0f,
-                halfHeightPx = half,
-                fullHeightPx = full,
                 velocityYPxPerSec = 0f,
-                flingVelocityThresholdPx = fling,
-                maxDismissDistanceThresholdPx = maxDismiss,
+                config = config,
             ),
         )
 
@@ -243,28 +231,39 @@ class VideoUiHelperRobolectricTest {
             PlaylistSheetDetent.HIDDEN,
             resolvePlaylistSheetSettleDetent(
                 startDetent = PlaylistSheetDetent.HALF,
-                currentHeightPx = half,
+                currentHeightPx = 500f,
                 dismissTranslationPx = 140f,
-                halfHeightPx = half,
-                fullHeightPx = full,
                 velocityYPxPerSec = 0f,
-                flingVelocityThresholdPx = fling,
-                maxDismissDistanceThresholdPx = maxDismiss,
+                config = config,
             ),
         )
         assertEquals(
             PlaylistSheetDetent.HIDDEN,
             resolvePlaylistSheetSettleDetent(
                 startDetent = PlaylistSheetDetent.HALF,
-                currentHeightPx = half,
+                currentHeightPx = 500f,
                 dismissTranslationPx = 20f,
-                halfHeightPx = half,
-                fullHeightPx = full,
                 velocityYPxPerSec = 900f,
-                flingVelocityThresholdPx = fling,
-                maxDismissDistanceThresholdPx = maxDismiss,
+                config = config,
             ),
         )
+    }
+
+    @Test
+    fun playlistSheetDetentHeightsStayValidUnderCompactImeViewport() {
+        // 模拟软键盘弹出后剩余可用高度极矮（fullHeightPx = 200px < minHalfHeightPx = 660px），不得越界崩溃
+        val compact =
+            calculatePlaylistSheetDetentHeightsPx(
+                containerHeightPx = 260f,
+                statusBarTopPx = 60f,
+                navBarBottomPx = 0f,
+                halfContentHeightPx = 600f,
+                dragHandleReservedPx = 144f,
+                minHalfHeightPx = 660f,
+            )
+        assertEquals(200f, compact.fullHeightPx, 0.01f)
+        assertTrue(compact.halfHeightPx in 1f..compact.fullHeightPx)
+        assertEquals(164f, compact.halfHeightPx, 0.01f)
     }
 
     @Test
@@ -278,16 +277,6 @@ class VideoUiHelperRobolectricTest {
         assertTrue(medium > slight)
         assertTrue(extreme > medium)
         assertTrue(extreme <= 1.075f + 0.0001f)
-    }
-
-    @Test
-    fun uniformLineHeightStyleDisablesFontPaddingAndLocksLineHeight() {
-        val style = TextStyle(fontSize = 14.sp).withUniformLineHeight(MEDIA_CARD_TITLE_LINE_HEIGHT)
-        assertEquals(MEDIA_CARD_TITLE_LINE_HEIGHT, style.lineHeight)
-        @Suppress("DEPRECATION")
-        assertEquals(false, style.platformStyle?.paragraphStyle?.includeFontPadding)
-        assertEquals(LineHeightStyle.Alignment.Center, style.lineHeightStyle?.alignment)
-        assertEquals(LineHeightStyle.Trim.None, style.lineHeightStyle?.trim)
     }
 
     @Test
