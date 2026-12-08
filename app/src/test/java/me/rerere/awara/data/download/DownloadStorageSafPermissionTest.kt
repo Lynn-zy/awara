@@ -29,10 +29,12 @@ import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
+import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.page.download.DownloadVM
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -318,7 +320,12 @@ class DownloadStorageSafPermissionTest {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return DownloadVM(database, storage, UserRepo(fakeApi)) as T
+                    return DownloadVM(
+                        database,
+                        storage,
+                        UserRepo(fakeApi),
+                        MediaRepo(OkHttpClient(), fakeApi),
+                    ) as T
                 }
             }
         return ViewModelProvider(viewModelStore, factory)[

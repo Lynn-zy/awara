@@ -25,6 +25,8 @@ import me.rerere.awara.data.download.LocalVideoThumbnailGenerator
 import me.rerere.awara.data.download.SafTreeWriteTarget
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.canLinkAuthor
+import me.rerere.awara.data.repo.MediaRepo
+import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.UiState
@@ -35,6 +37,7 @@ class DownloadVM(
     private val appDatabase: AppDatabase,
     private val downloadStorage: DownloadStorage,
     private val userRepo: UserRepo,
+    private val mediaRepo: MediaRepo,
 ) : ViewModel(), KoinComponent {
     private val appContext: Context by inject()
     var state by mutableStateOf(DownloadState())
@@ -134,7 +137,12 @@ class DownloadVM(
     }
 
     /**
-     * 将目标视频关联至已下载列表中已有的作者分组。
+     * 将目标视频关联至已下载列表中已有的作者分组，更新数据库并在执行期间维护 `state.linkingAuthor` 状态。
+     *
+     * @param items 待关联的已下载视频集合（自动过滤不可手动关联条目）
+     * @param group 目标已有作者分组
+     * @param onSuccess 写库成功回调，参数为实际更新的记录数
+     * @param onError 异常失败回调，参数为可读错误原因
      */
     fun linkItemsToExistingGroup(
         items: Collection<DownloadItem>,
@@ -142,7 +150,72 @@ class DownloadVM(
         onSuccess: (updatedCount: Int) -> Unit = {},
         onError: (String) -> Unit = {},
     ) {
-        if (group.isUnknownAuthor || state.linkingAuthor) return
+        if (group.isUnknownAuthor) return
+        persistManualAuthor(
+            items = items,
+            authorId = group.authorId,
+            authorName = group.authorName.ifBlank { group.authorId },
+            authorAvatar = group.avatar.ifBlank { DEFAULT_IWARA_AVATAR_URL },
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    /**
+     * 复用 Iwara 站内用户搜索与精确个人页查询，为关联作者弹窗提供可视化候选作者卡片列表。
+     *
+     * @param rawQuery 用户输入的昵称、`@username` 或个人主页链接
+     * @param existingAuthors 当前已下载列表中已有的作者分组（无在线命中时用于兜底复用本地缓存资料）
+     * @return 包含在线候选作者、匹配总数及可选兜底项的 [AuthorSearchResult]
+     */
+    suspend fun searchOnlineAuthors(
+        rawQuery: String,
+        existingAuthors: List<DownloadAuthorGroup>,
+    ): AuthorSearchResult =
+        withContext(Dispatchers.IO) {
+            searchOnlineAuthorsForLink(
+                rawQuery = rawQuery,
+                existingAuthors = existingAuthors,
+                searchUsers = { query ->
+                    mediaRepo.searchUser(query = query, page = 0, sort = SearchSort.RELEVANCE)
+                },
+                fetchProfile = { username -> userRepo.getProfile(username) },
+            )
+        }
+
+    /**
+     * 将目标视频关联至用户已确认的在线作者或离线/已销号兜底作者，写入 Room 数据库并在期间维护 `state.linkingAuthor` 加载态。
+     *
+     * @param items 待关联的已下载视频集合（自动过滤不可手动关联条目）
+     * @param author 用户勾选确认后的目标作者资料
+     * @param onSuccess 写库成功回调，返回落库作者资料与实际更新条数
+     * @param onError 写库异常回调，返回可读错误原因
+     */
+    fun linkItemsToResolvedAuthor(
+        items: Collection<DownloadItem>,
+        author: ResolvedManualAuthor,
+        onSuccess: (resolved: ResolvedManualAuthor, updatedCount: Int) -> Unit = { _, _ -> },
+        onError: (String) -> Unit = {},
+    ) {
+        persistManualAuthor(
+            items = items,
+            authorId = author.authorId,
+            authorName = author.authorName.ifBlank { author.authorId },
+            authorAvatar = author.authorAvatar.ifBlank { DEFAULT_IWARA_AVATAR_URL },
+            onSuccess = { updated -> onSuccess(author, updated) },
+            onError = onError,
+        )
+    }
+
+    private fun persistManualAuthor(
+        items: Collection<DownloadItem>,
+        authorId: String,
+        authorName: String,
+        authorAvatar: String,
+        onSuccess: (updatedCount: Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (state.linkingAuthor) return
         val eligibleIds = items.filter { it.canLinkAuthor }.map { it.id }.distinct()
         if (eligibleIds.isEmpty()) return
 
@@ -155,62 +228,12 @@ class DownloadVM(
                             .downloadDao()
                             .updateManualAuthor(
                                 ids = eligibleIds,
-                                authorId = group.authorId,
-                                authorName = group.authorName.ifBlank { group.authorId },
-                                authorAvatar =
-                                    group.avatar.ifBlank { DEFAULT_IWARA_AVATAR_URL },
+                                authorId = authorId,
+                                authorName = authorName,
+                                authorAvatar = authorAvatar,
                             )
                     }
                 onSuccess(updated)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val reason =
-                    e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-                onError(reason)
-            } finally {
-                state = state.copy(linkingAuthor = false)
-            }
-        }
-    }
-
-    /**
-     * 通过输入的 `@xxx` 关联视频作者：优先联网补全作者昵称与头像，若作者已销号则使用输入的 ID 与 Iwara 默认头像建组。
-     */
-    fun linkItemsByAuthorHandle(
-        items: Collection<DownloadItem>,
-        rawHandle: String,
-        existingAuthors: List<DownloadAuthorGroup>,
-        onSuccess: (resolved: ResolvedManualAuthor, updatedCount: Int) -> Unit = { _, _ -> },
-        onError: (String) -> Unit = {},
-    ) {
-        if (state.linkingAuthor) return
-        val eligibleIds = items.filter { it.canLinkAuthor }.map { it.id }.distinct()
-        if (eligibleIds.isEmpty()) return
-
-        viewModelScope.launch {
-            state = state.copy(linkingAuthor = true)
-            try {
-                val (resolved, updated) =
-                    withContext(Dispatchers.IO) {
-                        val resolvedAuthor =
-                            resolveManualAuthorByInput(
-                                rawHandle = rawHandle,
-                                existingAuthors = existingAuthors,
-                                fetchProfile = { username -> userRepo.getProfile(username) },
-                            )
-                        val count =
-                            appDatabase
-                                .downloadDao()
-                                .updateManualAuthor(
-                                    ids = eligibleIds,
-                                    authorId = resolvedAuthor.authorId,
-                                    authorName = resolvedAuthor.authorName,
-                                    authorAvatar = resolvedAuthor.authorAvatar,
-                                )
-                        resolvedAuthor to count
-                    }
-                onSuccess(resolved, updated)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

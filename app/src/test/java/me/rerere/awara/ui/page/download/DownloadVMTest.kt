@@ -24,10 +24,13 @@ import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.File as IwaraFile
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.toAvatarUrl
+import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
+import me.rerere.awara.data.source.Pager
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.UiState
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +72,10 @@ class DownloadVMTest {
             updatedAt = Instant.EPOCH,
             body = null,
         )
+    }
+
+    private var userSearchResolver: (String) -> Pager<User> = {
+        Pager(count = 0, limit = 32, page = 0, results = emptyList())
     }
 
     @Before
@@ -257,16 +264,13 @@ class DownloadVMTest {
     }
 
     @Test
-    fun linkItemsByAuthorHandleCoversOnlineFallbackAndValidationError() = runBlocking {
+    fun searchOnlineAuthorsAndLinkResolvedAuthorCoversExactFuzzyAndFallback() = runBlocking {
         database
             .downloadDao()
             .insertDownloadItem(createItem(resourceId = "vid_h1", title = "V1", authorId = ""))
         database
             .downloadDao()
             .insertDownloadItem(createItem(resourceId = "vid_h2", title = "V2", authorId = ""))
-        database
-            .downloadDao()
-            .insertDownloadItem(createItem(resourceId = "vid_h3", title = "V3", authorId = ""))
 
         val avatarFile =
             IwaraFile(
@@ -276,17 +280,24 @@ class DownloadVMTest {
                 path = "/image/avatar/av_1/avatar.png",
                 type = "image",
             )
+        val liveUser =
+            createUser(
+                id = "uid_live",
+                username = "live_user",
+                name = "Live Creator",
+                avatar = avatarFile,
+            )
+        val similarUser =
+            createUser(
+                id = "uid_similar",
+                username = "live_user_sub",
+                name = "Live Creator Sub",
+            )
         profileResolver = { handle ->
             when (handle) {
                 "live_user" ->
                     ProfileDto(
-                        user =
-                            createUser(
-                                id = "uid_live",
-                                username = "live_user",
-                                name = "Live Creator",
-                                avatar = avatarFile,
-                            ),
+                        user = liveUser,
                         header = null,
                         updatedAt = Instant.EPOCH,
                         body = null,
@@ -294,17 +305,26 @@ class DownloadVMTest {
                 else -> throw IllegalStateException("HTTP 404 Not Found")
             }
         }
+        userSearchResolver = { query ->
+            when (query) {
+                "live_user" -> Pager(count = 2, limit = 32, page = 0, results = listOf(similarUser, liveUser))
+                else -> Pager(count = 0, limit = 32, page = 0, results = emptyList())
+            }
+        }
 
         val vm = createViewModel()
-        waitUntil { vm.state.items.size == 3 }
+        waitUntil { vm.state.items.size == 2 }
 
-        // 1) 在线接口命中存活用户
+        // 1) 精确 handle 命中置顶且去重，不再提供离线兜底项；选中后直接落库
+        val onlineSearch = vm.searchOnlineAuthors("  @live_user  ", emptyList())
+        assertEquals(listOf("live_user", "live_user_sub"), onlineSearch.candidates.map { it.authorId })
+        assertNull(onlineSearch.fallbackAuthor)
+
         val item1 = vm.state.items.first { it.resourceId == "vid_h1" }
         var onlineResult: Pair<ResolvedManualAuthor, Int>? = null
-        vm.linkItemsByAuthorHandle(
+        vm.linkItemsToResolvedAuthor(
             items = listOf(item1),
-            rawHandle = "  @live_user  ",
-            existingAuthors = emptyList(),
+            author = onlineSearch.candidates.first().toResolvedManualAuthor(),
             onSuccess = { resolved, count -> onlineResult = resolved to count },
         )
         waitUntil { onlineResult != null && !vm.state.linkingAuthor }
@@ -317,13 +337,17 @@ class DownloadVMTest {
         assertEquals(avatarFile.toAvatarUrl(), savedLive.authorAvatar)
         assertTrue(savedLive.manualAuthor)
 
-        // 2) 接口 404 时降级使用输入 ID 与默认头像建组
+        // 2) 站内搜索无结果且 404 时显式给出已销号/离线兜底项，主动确认后再关联
+        val ghostSearch = vm.searchOnlineAuthors("ghost_user", emptyList())
+        assertTrue(ghostSearch.candidates.isEmpty())
+        assertNotNull(ghostSearch.fallbackAuthor)
+        assertFalse(ghostSearch.fallbackAuthor!!.resolvedOnline)
+
         val item2 = vm.state.items.first { it.resourceId == "vid_h2" }
         var fallbackResult: Pair<ResolvedManualAuthor, Int>? = null
-        vm.linkItemsByAuthorHandle(
+        vm.linkItemsToResolvedAuthor(
             items = listOf(item2),
-            rawHandle = "ghost_user",
-            existingAuthors = emptyList(),
+            author = ghostSearch.fallbackAuthor!!,
             onSuccess = { resolved, count -> fallbackResult = resolved to count },
         )
         waitUntil { fallbackResult != null && !vm.state.linkingAuthor }
@@ -333,18 +357,6 @@ class DownloadVMTest {
         assertEquals("ghost_user", savedGhost.authorId)
         assertEquals("ghost_user", savedGhost.authorName)
         assertEquals(DEFAULT_IWARA_AVATAR_URL, savedGhost.authorAvatar)
-
-        // 3) 非法路径字符触发 onError 且保持库内记录不变
-        val item3 = vm.state.items.first { it.resourceId == "vid_h3" }
-        var errorMessage: String? = null
-        vm.linkItemsByAuthorHandle(
-            items = listOf(item3),
-            rawHandle = "invalid/handle",
-            existingAuthors = emptyList(),
-            onError = { errorMessage = it },
-        )
-        waitUntil { errorMessage != null && !vm.state.linkingAuthor }
-        assertEquals("", database.downloadDao().getDownloadItem("vid_h3")?.authorId)
     }
 
     /** 通过 ViewModelProvider 创建 [DownloadVM]，确保测试结束后能清理 `viewModelScope`。 */
@@ -359,6 +371,10 @@ class DownloadVMTest {
                         val username = args?.firstOrNull() as? String ?: ""
                         profileResolver(username)
                     }
+                    "searchUser" -> {
+                        val query = args?.getOrNull(1) as? String ?: ""
+                        userSearchResolver(query)
+                    }
                     else -> error("Unexpected API call: ${method.name}")
                 }
             } as IwaraAPI
@@ -367,7 +383,12 @@ class DownloadVMTest {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return DownloadVM(database, storage, UserRepo(fakeApi)) as T
+                    return DownloadVM(
+                        database,
+                        storage,
+                        UserRepo(fakeApi),
+                        MediaRepo(OkHttpClient(), fakeApi),
+                    ) as T
                 }
             }
         return ViewModelProvider(viewModelStore, factory)["vm_${viewModelStore.keys().size}", DownloadVM::class.java]

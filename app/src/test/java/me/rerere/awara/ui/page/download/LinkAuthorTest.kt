@@ -9,8 +9,10 @@ import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.canLinkAuthor
+import me.rerere.awara.data.source.Pager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,60 +63,123 @@ class LinkAuthorTest {
     }
 
     @Test
-    fun resolveManualAuthorUsesOnlineProfileOrFallsBackToDefaultAvatarWhenDeleted() = runBlocking {
-        val now = Instant.ofEpochSecond(1700000000L)
+    fun searchOnlineAuthorsPrioritizesExactProfileAndBuildsExplicitFallbackOnlyWhenUnmatched() =
+        runBlocking {
+            val now = Instant.ofEpochSecond(1700000000L)
+            val exactUser =
+                User(
+                    id = "u1",
+                    username = "active_author",
+                    name = "在线真实昵称",
+                    createdAt = now,
+                    deletedAt = null,
+                    followedBy = false,
+                    following = false,
+                    friend = false,
+                    premium = true,
+                    role = "user",
+                    seenAt = null,
+                    updatedAt = now,
+                    avatar =
+                        File(
+                            id = "av99",
+                            mime = "image/jpeg",
+                            name = "me.jpg",
+                            path = "",
+                            type = "image",
+                        ),
+                )
+            val fuzzyUser = exactUser.copy(id = "u2", username = "active_author_2", name = "相似作者")
 
-        // 1. 存活作者：使用在线昵称与真实头像
-        val activeResolved =
-            resolveManualAuthorByInput(
-                rawHandle = "@active_author",
-                fetchProfile = { username ->
-                    ProfileDto(
-                        user =
-                            User(
-                                id = "u1",
-                                username = username,
-                                name = "在线真实昵称",
-                                createdAt = now,
-                                deletedAt = null,
-                                followedBy = false,
-                                following = false,
-                                friend = false,
-                                premium = false,
-                                role = "user",
-                                seenAt = null,
-                                updatedAt = now,
-                                avatar =
-                                    File(
-                                        id = "av99",
-                                        mime = "image/jpeg",
-                                        name = "me.jpg",
-                                        path = "",
-                                        type = "image",
-                                    ),
-                            ),
-                        header = null,
-                        updatedAt = now,
-                        body = null,
-                    )
-                },
+            // 1. 精确 ID 命中：置顶去重，不生成离线兜底项
+            val activeSearch =
+                searchOnlineAuthorsForLink(
+                    rawQuery = "@active_author",
+                    searchUsers = { query ->
+                        assertEquals("active_author", query)
+                        Pager(count = 2, limit = 32, page = 0, results = listOf(fuzzyUser, exactUser))
+                    },
+                    fetchProfile = {
+                        ProfileDto(user = exactUser, header = null, updatedAt = now, body = null)
+                    },
+                )
+            assertEquals(
+                listOf("active_author", "active_author_2"),
+                activeSearch.candidates.map { it.authorId },
             )
-        assertTrue(activeResolved.resolvedOnline)
-        assertEquals("active_author", activeResolved.authorId)
-        assertEquals("在线真实昵称", activeResolved.authorName)
-        assertEquals("https://i.iwara.tv/image/avatar/av99/me.jpg", activeResolved.authorAvatar)
+            assertEquals("在线真实昵称", activeSearch.candidates.first().authorName)
+            assertEquals(
+                "https://i.iwara.tv/image/avatar/av99/me.jpg",
+                activeSearch.candidates.first().authorAvatar,
+            )
+            assertNull(activeSearch.fallbackAuthor)
+            assertNull(activeSearch.errorMessage)
 
-        // 2. 已销号作者（HTTP 404）：降级采用输入 ID 与 Iwara 官方默认头像
-        val deletedResolved =
-            resolveManualAuthorByInput(
-                rawHandle = "@gone_creator",
-                fetchProfile = { throw IOException("HTTP 404 Not Found") },
+            // 2. 模糊昵称命中在线候选（无精确同名 handle）时，不追加矛盾的兜底卡，并透传总匹配数
+            val fuzzyOnly =
+                searchOnlineAuthorsForLink(
+                    rawQuery = "相似作者",
+                    searchUsers = { Pager(count = 45, limit = 32, page = 0, results = listOf(fuzzyUser)) },
+                    fetchProfile = { throw IOException("HTTP 404 Not Found") },
+                )
+            assertEquals(listOf("active_author_2"), fuzzyOnly.candidates.map { it.authorId })
+            assertEquals(45, fuzzyOnly.totalOnlineCount)
+            assertNull(fuzzyOnly.fallbackAuthor)
+
+            // 3. 已销号作者（搜索为空且档案 404）：生成显式兜底项，使用 Iwara 默认头像
+            val deletedSearch =
+                searchOnlineAuthorsForLink(
+                    rawQuery = "@gone_creator",
+                    searchUsers = { Pager(count = 0, limit = 32, page = 0, results = emptyList()) },
+                    fetchProfile = { throw IOException("HTTP 404 Not Found") },
+                )
+            assertTrue(deletedSearch.candidates.isEmpty())
+            assertNotNull(deletedSearch.fallbackAuthor)
+            assertFalse(deletedSearch.fallbackAuthor!!.resolvedOnline)
+            assertTrue(deletedSearch.fallbackAuthor!!.usesDefaultAvatar)
+            assertEquals("gone_creator", deletedSearch.fallbackAuthor!!.authorId)
+            assertEquals("gone_creator", deletedSearch.fallbackAuthor!!.authorName)
+            assertEquals(
+                "https://iwara.tv/images/default-avatar.jpg",
+                deletedSearch.fallbackAuthor!!.authorAvatar,
             )
-        assertFalse(deletedResolved.resolvedOnline)
-        assertEquals("gone_creator", deletedResolved.authorId)
-        assertEquals("gone_creator", deletedResolved.authorName)
-        assertEquals("https://iwara.tv/images/default-avatar.jpg", deletedResolved.authorAvatar)
-    }
+
+            // 4. 兜底命中本地已有分组的真实头像时，usesDefaultAvatar 为 false
+            val cachedLocalGroup =
+                DownloadAuthorGroup(
+                    authorId = "gone_creator",
+                    authorName = "缓存昵称",
+                    avatar = "https://i.iwara.tv/image/avatar/local/a.jpg",
+                    items = emptyList(),
+                    totalBytes = 100L,
+                    latestDownloadTime = now,
+                )
+            val localFallbackSearch =
+                searchOnlineAuthorsForLink(
+                    rawQuery = "@gone_creator",
+                    existingAuthors = listOf(cachedLocalGroup),
+                    searchUsers = { Pager(count = 0, limit = 32, page = 0, results = emptyList()) },
+                    fetchProfile = { throw IOException("HTTP 404 Not Found") },
+                )
+            assertNotNull(localFallbackSearch.fallbackAuthor)
+            assertFalse(localFallbackSearch.fallbackAuthor!!.usesDefaultAvatar)
+            assertEquals("缓存昵称", localFallbackSearch.fallbackAuthor!!.authorName)
+            assertEquals(
+                "https://i.iwara.tv/image/avatar/local/a.jpg",
+                localFallbackSearch.fallbackAuthor!!.authorAvatar,
+            )
+
+            // 5. 含空格的昵称模糊搜索失败时，不生成非法 handle 兜底项，并保留错误原因
+            val nicknameFailed =
+                searchOnlineAuthorsForLink(
+                    rawQuery = "Miku Dance",
+                    searchUsers = { throw IOException("network timeout") },
+                    fetchProfile = { error("should not fetch profile for nickname with spaces") },
+                )
+            assertTrue(nicknameFailed.candidates.isEmpty())
+            assertNull(nicknameFailed.fallbackAuthor)
+            assertEquals("network timeout", nicknameFailed.errorMessage)
+        }
 
     @Test
     fun sortAndFilterExistingAuthorGroupsSortsAtoZAndMatchesNameOrId() {

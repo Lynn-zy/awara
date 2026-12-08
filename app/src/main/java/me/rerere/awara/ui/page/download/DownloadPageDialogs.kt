@@ -207,6 +207,9 @@ private fun DownloadLinkAuthorDialogHost(
         linking = vm.state.linkingAuthor,
         initialAuthorId = singleItem?.authorId.orEmpty(),
         onDismiss = { if (!vm.state.linkingAuthor) onDismiss() },
+        onSearchOnlineAuthors = { rawQuery ->
+            vm.searchOnlineAuthors(rawQuery = rawQuery, existingAuthors = allKnownAuthorGroups)
+        },
         onSelectExistingGroup = { group ->
             vm.linkItemsToExistingGroup(
                 items = targets,
@@ -223,15 +226,14 @@ private fun DownloadLinkAuthorDialogHost(
                 onError = reportError,
             )
         },
-        onSubmitAuthorHandle = { rawHandle ->
-            vm.linkItemsByAuthorHandle(
+        onSelectResolvedAuthor = { author ->
+            vm.linkItemsToResolvedAuthor(
                 items = targets,
-                rawHandle = rawHandle,
-                existingAuthors = allKnownAuthorGroups,
+                author = author,
                 onSuccess = { resolved, _ ->
                     onSuccess()
                     val text =
-                        if (resolved.resolvedOnline) {
+                        if (resolved.resolvedOnline || !resolved.usesDefaultAvatar) {
                             context.getString(
                                 R.string.download_link_author_success,
                                 resolved.authorName,
