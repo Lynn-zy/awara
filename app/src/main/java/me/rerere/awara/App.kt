@@ -9,6 +9,7 @@ import coil.memory.MemoryCache
 import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.playback.PlayerCache
 import me.rerere.awara.data.playback.PlayerCacheLifecycleCallbacks
+import me.rerere.awara.di.TagI18NResolver
 import me.rerere.awara.di.databaseModule
 import me.rerere.awara.di.networkModule
 import me.rerere.awara.di.repoModule
@@ -45,6 +46,7 @@ class App : Application(), ImageLoaderFactory, KoinComponent {
                 viewModelModule,
             )
         }
+        get<TagI18NResolver>().startAsyncInitialization()
     }
 
     private fun registerNotificationChannel() {

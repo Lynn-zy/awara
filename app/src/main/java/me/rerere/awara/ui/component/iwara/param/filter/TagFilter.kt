@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -62,6 +63,7 @@ fun TagFilter(
     onValueRemove: (FilterValue) -> Unit
 ) {
     val tagI18NResolver = koinInject<TagI18NResolver>()
+    val dictionaryVersion by tagI18NResolver.dictionaryVersion.collectAsState()
     val locales = LocalConfiguration.current.locales
     // 关联 values 作为 key，兼容 SnapshotStateList 就地修改与不可变 List 替换
     val currentTags by remember(values) {
@@ -96,21 +98,32 @@ fun TagFilter(
                 queryLoading = true
                 queryResult.clear()
                 try {
+                    val localMatches = tagI18NResolver.searchLocal(query, locales)
+                    queryResult.addAll(localMatches)
                     runAPICatching {
                         val result = mediaRepo.getTagsSuggestions(query)
-                        queryResult.addAll(result.results)
+                        val seenIds = localMatches.mapTo(HashSet(localMatches.size)) { it.id }
+                        for (remoteTag in result.results) {
+                            if (seenIds.add(remoteTag.id)) {
+                                queryResult.add(remoteTag)
+                            }
+                        }
                     }.onError {
-                        message.error {
-                            Text(stringResource(error = it))
+                        if (queryResult.isEmpty()) {
+                            message.error {
+                                Text(stringResource(error = it))
+                            }
                         }
                     }.onException {
-                        // 协程取消异常继续向外抛出，其余异常向用户提示反馈
+                        // 协程取消异常继续向外抛出，其余异常仅在无本地候选时向用户提示反馈
                         if (it.exception is CancellationException) throw it.exception
-                        message.error {
-                            Text(
-                                it.exception.localizedMessage
-                                    ?: it.exception.javaClass.simpleName
-                            )
+                        if (queryResult.isEmpty()) {
+                            message.error {
+                                Text(
+                                    it.exception.localizedMessage
+                                        ?: it.exception.javaClass.simpleName
+                                )
+                            }
                         }
                     }
                 } finally {
@@ -136,7 +149,11 @@ fun TagFilter(
                         onValueRemove(it)
                     },
                     label = {
-                        Text(tagI18NResolver.tagName(it.value, locales))
+                        val chipText =
+                            remember(it.value, locales, dictionaryVersion) {
+                                tagI18NResolver.displayName(it.value, locales)
+                            }
+                        Text(chipText)
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -187,9 +204,13 @@ fun TagFilter(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(queryResult) {
+                    items(queryResult, key = { it.id }) {
+                        val candidateText =
+                            remember(it.id, locales, dictionaryVersion) {
+                                tagI18NResolver.displayNameWithId(it.id, locales)
+                            }
                         Text(
-                            text = tagI18NResolver.tagName(it.id, locales),
+                            text = candidateText,
                             modifier = Modifier
                                 .clickable {
                                     onValueAdd(FilterValue("tags", it.id))

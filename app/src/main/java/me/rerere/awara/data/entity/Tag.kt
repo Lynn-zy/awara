@@ -5,5 +5,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Tag(
     val id: String,
-    val type: String
+    val type: String,
+    val sensitive: Boolean = false,
 )
