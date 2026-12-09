@@ -147,6 +147,102 @@ class UpdateAPITest {
     }
 
     /**
+     * 验证跨版本更新时按语义化版本倒序聚合全部中间版本变更日志并生成跨版本对比链接，
+     * 相邻单版本更新保持精简单版本格式，且旧版无 `releases` 字段清单平稳回退。
+     */
+    @Test
+    fun resolveAvailableUpdateAggregatesCrossVersionReleaseNotesAndKeepsSingleVersionClean() {
+        val manifest =
+            AppUpdateManifest(
+                version = "v1.5.2",
+                notes =
+                    """
+                    ### 优化与修复
+                    - 修复全屏横屏左侧边距不对称
+
+                    **Full Changelog**: https://github.com/Lynn-zy/awara/compare/v1.5.1...v1.5.2
+                    """
+                        .trimIndent(),
+                releases =
+                    listOf(
+                        // 故意打乱顺序并混入旧版、未来版与单版本对比链接，验证筛选、排序与去重
+                        AppUpdateManifestRelease(
+                            version = "v1.3.9",
+                            date = "2026-11-26",
+                            notes = "### 优化与修复\n- 1.3.9 修复",
+                        ),
+                        AppUpdateManifestRelease(
+                            version = "v1.5.1",
+                            date = "2026-12-08",
+                            notes =
+                                "### 新增\n- 关联作者支持站内搜索\n\n**Full Changelog**: https://github.com/Lynn-zy/awara/compare/v1.5.0...v1.5.1",
+                        ),
+                        AppUpdateManifestRelease(
+                            version = "v1.5.2",
+                            date = "2026-12-09",
+                            notes = "### 优化与修复\n- 修复全屏横屏左侧边距不对称",
+                        ),
+                        AppUpdateManifestRelease(
+                            version = "v1.5.0",
+                            date = "2026-12-08",
+                            notes = "### 新增\n- 自定义下载命名格式",
+                        ),
+                        AppUpdateManifestRelease(
+                            version = "v1.3.10",
+                            date = "2026-11-30",
+                            notes = "### 优化与修复\n- 1.3.10 修复",
+                        ),
+                        AppUpdateManifestRelease(
+                            version = "v1.6.0",
+                            date = "2026-12-20",
+                            notes = "### 新增\n- 超出目标版本的未来条目不应出现",
+                        ),
+                    ),
+            )
+
+        // 1. 跨版本 1.5.0 -> 1.5.2：必须按倒序包含 v1.5.2 与 v1.5.1，排除 v1.5.0 与 v1.6.0，并生成跨版本对比链接
+        val crossVersion = resolveAvailableUpdate(currentVersion = "1.5.0", manifest = manifest)
+        assertNotNull(crossVersion)
+        val crossChanges = crossVersion!!.changes
+        val idx152 = crossChanges.indexOf("## v1.5.2 (2026-12-09)")
+        val idx151 = crossChanges.indexOf("## v1.5.1 (2026-12-08)")
+        assertTrue("应包含 v1.5.2 章节标题", idx152 >= 0)
+        assertTrue("应包含 v1.5.1 章节标题且位于 v1.5.2 之后", idx151 > idx152)
+        assertTrue(crossChanges.contains("修复全屏横屏左侧边距不对称"))
+        assertTrue(crossChanges.contains("关联作者支持站内搜索"))
+        assertFalse("不应包含当前已安装版本 v1.5.0 的变更", crossChanges.contains("自定义下载命名格式"))
+        assertFalse("不应包含高于目标版本的未来条目", crossChanges.contains("v1.6.0"))
+        assertFalse(
+            "不应保留中间版本的单版本对比链接",
+            crossChanges.contains("compare/v1.5.0...v1.5.1"),
+        )
+        assertTrue(
+            "文末应附带跨版本完整对比链接",
+            crossChanges.endsWith(
+                "**Full Changelog**: https://github.com/Lynn-zy/awara/compare/v1.5.0...v1.5.2"
+            ),
+        )
+
+        // 2. 跨大版本 1.3.8 -> 1.5.2：校验 1.3.10 语义排序位于 1.3.9 之前
+        val wideJump = resolveAvailableUpdate(currentVersion = "1.3.8", manifest = manifest)!!
+        assertTrue(wideJump.changes.indexOf("## v1.3.10") < wideJump.changes.indexOf("## v1.3.9"))
+
+        // 3. 相邻单版本 1.5.1 -> 1.5.2：直接返回单版本精简正文，不额外套一层版本大标题
+        val adjacent = resolveAvailableUpdate(currentVersion = "1.5.1", manifest = manifest)!!
+        assertFalse(adjacent.changes.contains("## v1.5.2"))
+        assertEquals(manifest.notes.trim(), adjacent.changes)
+
+        // 4. releases 缺失目标版本时自动使用 manifest.notes 补齐，避免漏掉最新一版
+        val partialManifest =
+            manifest.copy(releases = manifest.releases.filterNot { it.version == "v1.5.2" })
+        val partialResolved =
+            resolveAvailableUpdate(currentVersion = "1.5.0", manifest = partialManifest)!!
+        assertTrue(partialResolved.changes.contains("## v1.5.2"))
+        assertTrue(partialResolved.changes.contains("修复全屏横屏左侧边距不对称"))
+        assertTrue(partialResolved.changes.contains("## v1.5.1 (2026-12-08)"))
+    }
+
+    /**
      * 验证版本标签规范化与“不再提醒此版本”语义：忽略指定版本时跳过同版本与更低版本，
      * 但发布更高版本时重新放行提醒，且损坏的历史忽略值不阻断正常新版本。
      */
@@ -225,6 +321,18 @@ class UpdateAPITest {
                     {
                       "version": "v1.3.4",
                       "notes": "### 新增\n- 在“设置 -> 播放器设置”中新增选项",
+                      "releases": [
+                        {
+                          "version": "v1.3.4",
+                          "date": "2026-11-19",
+                          "notes": "### 新增\n- 在“设置 -> 播放器设置”中新增选项"
+                        },
+                        {
+                          "version": "v1.3.3",
+                          "date": "2026-11-18",
+                          "notes": "### 修复\n- 修复历史版本已知问题"
+                        }
+                      ],
                       "assets": [
                         {
                           "name": "Awara-1.3.4-arm64-v8a-release.apk",
@@ -281,7 +389,7 @@ class UpdateAPITest {
                         manifestUrl = "$baseUrl/releases/latest/download/update.json",
                     )
 
-                // 1. 存在新版本：自动跟随 302 并返回原生 Markdown 与精确架构包信息
+                // 1. 存在新版本（相邻升级 1.3.3 -> 1.3.4）：自动跟随 302 并返回原生 Markdown 与精确架构包信息
                 val available =
                     client.checkLatestUpdate(
                         currentVersion = "1.3.3",
@@ -291,8 +399,22 @@ class UpdateAPITest {
                 val info = (available as AppUpdateCheckResult.Available).updateInfo
                 assertEquals("v1.3.4", info.version)
                 assertTrue(info.changes.contains("设置 -> 播放器设置"))
+                assertFalse(info.changes.contains("修复历史版本已知问题"))
                 assertEquals("Awara-1.3.4-arm64-v8a-release.apk", info.apkAsset?.fileName)
                 assertEquals(31_381_489L, info.apkAsset?.sizeBytes)
+
+                // 1b. 跨版本升级（1.3.2 -> 1.3.4）：应同时包含 v1.3.4 与 v1.3.3 两版变更日志
+                val crossAvailable =
+                    client.checkLatestUpdate(
+                        currentVersion = "1.3.2",
+                        supportedAbis = listOf("arm64-v8a"),
+                    )
+                assertTrue(crossAvailable is AppUpdateCheckResult.Available)
+                val crossInfo = (crossAvailable as AppUpdateCheckResult.Available).updateInfo
+                assertTrue(crossInfo.changes.contains("## v1.3.4 (2026-11-19)"))
+                assertTrue(crossInfo.changes.contains("## v1.3.3 (2026-11-18)"))
+                assertTrue(crossInfo.changes.contains("修复历史版本已知问题"))
+                assertTrue(crossInfo.changes.contains("compare/v1.3.2...v1.3.4"))
 
                 // 2. 当前已是最新：返回 UpToDate
                 assertEquals(

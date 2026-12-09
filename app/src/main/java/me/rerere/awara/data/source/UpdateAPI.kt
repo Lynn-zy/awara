@@ -65,16 +65,32 @@ data class AppUpdateManifestAsset(
 )
 
 /**
+ * 静态更新清单 `update.json` 中的单个历史发布版本更新说明条目。
+ *
+ * @property version 正式发布版本标签（如 `"v1.5.1"`）
+ * @property date 发布日期（可选，如 `"2026-12-08"`）
+ * @property notes 该版本的原生 Markdown 变更正文（不含跨版本对比链接）
+ */
+@Serializable
+data class AppUpdateManifestRelease(
+    val version: String,
+    val date: String = "",
+    val notes: String = "",
+)
+
+/**
  * 由发版流水线随 GitHub Release 生成并上传的静态更新清单模型（`update.json`）。
  *
  * @property version 正式发布版本标签（如 `"v1.3.4"`）
- * @property notes 原生 Markdown 更新说明正文
+ * @property notes 当前最新单版本的原生 Markdown 更新说明正文
+ * @property releases 按版本记录的发布说明列表，用于跨版本升级时聚合展示中间版本变更
  * @property assets 随本次发布提供的 APK 安装包清单
  */
 @Serializable
 data class AppUpdateManifest(
     val version: String,
     val notes: String = "",
+    val releases: List<AppUpdateManifestRelease> = emptyList(),
     val assets: List<AppUpdateManifestAsset> = emptyList(),
 )
 
@@ -229,12 +245,111 @@ internal fun resolveAvailableUpdate(
         return null
     }
     val displayVersion = normalizeVersionTag(manifest.version)
+    val changes = resolveUpdateChanges(currentVersion = currentVersion, manifest = manifest)
     val apkAsset = selectBestApkAsset(assets = manifest.assets, supportedAbis = supportedAbis)
     return AppUpdateInfo(
         version = displayVersion,
-        changes = manifest.notes.trim(),
+        changes = changes,
         apkAsset = apkAsset,
     )
+}
+
+private val FULL_CHANGELOG_LINE_REGEX =
+    Regex("""^\*\*Full Changelog\*\*\s*:\s*https?://\S+\s*$""", RegexOption.IGNORE_CASE)
+
+/**
+ * 按当前版本与目标版本跨度解析应用内更新弹窗应展示的变更日志：
+ * - 单版本相邻升级时直接返回最新版本的精简说明；
+ * - 跨多版本升级（如 `1.5.0 → 1.5.2`）时按语义化版本倒序聚合 `(currentVersion, targetVersion]`
+ *   之间的全部版本说明，并在文末附加覆盖完整跨度的 GitHub 对比链接；
+ * - 远端清单未携带 `releases` 列表时平滑回退至单版本 `manifest.notes`。
+ *
+ * @param currentVersion 当前本地版本名称（如 `"1.5.0"`）
+ * @param manifest 远端静态更新清单
+ * @return 格式化后的 Markdown 更新日志正文
+ */
+internal fun resolveUpdateChanges(
+    currentVersion: String,
+    manifest: AppUpdateManifest,
+): String {
+    val fallbackNotes = manifest.notes.trim()
+    if (manifest.releases.isEmpty()) return fallbackNotes
+
+    val targetVersion = normalizeVersionTag(manifest.version)
+    val seenVersions = HashSet<List<Int>>()
+    val matchedReleases = mutableListOf<Pair<List<Int>, AppUpdateManifestRelease>>()
+
+    fun collectCandidate(candidate: AppUpdateManifestRelease) {
+        val versionParts = parseSemanticVersionNumbers(candidate.version) ?: return
+        if (!isNewerSemanticVersion(currentVersion = currentVersion, candidateTag = candidate.version)) {
+            return
+        }
+        val cmpToTarget = compareSemanticVersions(candidate.version, manifest.version) ?: return
+        if (cmpToTarget > 0) return
+        val cleanedNotes = stripFullChangelogLines(candidate.notes)
+        if (cleanedNotes.isEmpty()) return
+        val canonicalKey = trimTrailingZeroSegments(versionParts)
+        if (seenVersions.add(canonicalKey)) {
+            matchedReleases.add(
+                versionParts to
+                    candidate.copy(
+                        version = normalizeVersionTag(candidate.version),
+                        date = candidate.date.trim(),
+                        notes = cleanedNotes,
+                    )
+            )
+        }
+    }
+
+    manifest.releases.forEach(::collectCandidate)
+    // 若清单历史数组遗漏了目标版本本身，则使用 manifest.notes 补齐避免丢失最新一版内容
+    if (fallbackNotes.isNotEmpty()) {
+        collectCandidate(AppUpdateManifestRelease(version = targetVersion, notes = fallbackNotes))
+    }
+
+    if (matchedReleases.isEmpty()) return fallbackNotes
+
+    matchedReleases.sortWith { left, right -> compareVersionNumberLists(right.first, left.first) }
+    if (matchedReleases.size == 1) {
+        val onlyEntry = matchedReleases.first().second
+        val isTargetEntry = compareSemanticVersions(onlyEntry.version, targetVersion) == 0
+        return if (isTargetEntry && fallbackNotes.isNotEmpty()) fallbackNotes else onlyEntry.notes
+    }
+
+    val sections =
+        matchedReleases.map { (_, release) ->
+            val heading =
+                if (release.date.isNotEmpty()) {
+                    "## ${release.version} (${release.date})"
+                } else {
+                    "## ${release.version}"
+                }
+            "$heading\n\n${release.notes}"
+        }
+    val combined = sections.joinToString(separator = "\n\n---\n\n")
+    val normalizedCurrent = normalizeVersionTag(currentVersion)
+    return if (normalizedCurrent.isNotEmpty() && targetVersion.isNotEmpty()) {
+        "$combined\n\n**Full Changelog**: https://$GITHUB_HOST/$GITHUB_REPO_PATH/compare/$normalizedCurrent...$targetVersion"
+    } else {
+        combined
+    }
+}
+
+private fun stripFullChangelogLines(rawNotes: String): String =
+    rawNotes
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .lines()
+        .filterNot { line -> FULL_CHANGELOG_LINE_REGEX.matches(line.trim()) }
+        .joinToString("\n")
+        .trim()
+
+private fun trimTrailingZeroSegments(parts: List<Int>): List<Int> {
+    var end = parts.size
+    while (end > 1 && parts[end - 1] == 0) {
+        end--
+    }
+    return parts.subList(0, end)
 }
 
 /**
@@ -368,17 +483,29 @@ internal fun shouldPromptAutoUpdate(
  * @return 若候选版本严格大于当前版本则返回 `true`
  */
 internal fun isNewerSemanticVersion(currentVersion: String, candidateTag: String): Boolean {
-    val currentParts = parseSemanticVersionNumbers(currentVersion) ?: return false
-    val candidateParts = parseSemanticVersionNumbers(candidateTag) ?: return false
-    val maxSegments = maxOf(currentParts.size, candidateParts.size)
+    val comparison = compareSemanticVersions(left = candidateTag, right = currentVersion)
+    return comparison != null && comparison > 0
+}
+
+/**
+ * 比较两个语义化版本标签大小；任一方无法解析为合法版本号时返回 `null`。
+ */
+internal fun compareSemanticVersions(left: String, right: String): Int? {
+    val leftParts = parseSemanticVersionNumbers(left) ?: return null
+    val rightParts = parseSemanticVersionNumbers(right) ?: return null
+    return compareVersionNumberLists(leftParts, rightParts)
+}
+
+private fun compareVersionNumberLists(left: List<Int>, right: List<Int>): Int {
+    val maxSegments = maxOf(left.size, right.size)
     for (i in 0 until maxSegments) {
-        val currentSegment = currentParts.getOrElse(i) { 0 }
-        val candidateSegment = candidateParts.getOrElse(i) { 0 }
-        if (candidateSegment != currentSegment) {
-            return candidateSegment > currentSegment
+        val leftSegment = left.getOrElse(i) { 0 }
+        val rightSegment = right.getOrElse(i) { 0 }
+        if (leftSegment != rightSegment) {
+            return leftSegment.compareTo(rightSegment)
         }
     }
-    return false
+    return 0
 }
 
 /**

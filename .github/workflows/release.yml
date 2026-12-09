@@ -256,14 +256,145 @@ jobs:
           python3 - <<'EOF'
           import json
           import os
+          import re
 
           version = os.environ["EXPECTED_VERSION"].strip()
           tag_name = os.environ["TAG_NAME"].strip()
           repo = os.environ.get("GITHUB_REPOSITORY", "Lynn-zy/awara").strip()
           expected_abis = ["arm64-v8a", "armeabi-v7a", "x86_64", "universal"]
+          max_manifest_releases = 30
 
           with open("dist/release-notes.md", "r", encoding="utf-8") as f:
               notes = f.read().strip()
+
+
+          def parse_semver(raw_version):
+              core = raw_version.strip().lstrip("vV").split("-", 1)[0].split("+", 1)[0].strip()
+              if not core:
+                  return None
+              parts = core.split(".")
+              nums = []
+              for part in parts:
+                  if not part.isdigit():
+                      return None
+                  nums.append(int(part))
+              return tuple(nums)
+
+
+          def compare_semver(left, right):
+              max_len = max(len(left), len(right))
+              for idx in range(max_len):
+                  lv = left[idx] if idx < len(left) else 0
+                  rv = right[idx] if idx < len(right) else 0
+                  if lv != rv:
+                      return -1 if lv < rv else 1
+              return 0
+
+
+          def canonical_semver(parts):
+              trimmed = list(parts)
+              while len(trimmed) > 1 and trimmed[-1] == 0:
+                  trimmed.pop()
+              return tuple(trimmed)
+
+
+          def strip_full_changelog(text):
+              pattern = re.compile(r"^\*\*Full Changelog\*\*\s*:\s*https?://\S+\s*$", re.IGNORECASE)
+              kept = [line for line in text.replace("\r\n", "\n").splitlines() if not pattern.match(line.strip())]
+              return "\n".join(kept).strip()
+
+
+          def extract_changelog_releases(changelog_path, target_ver_tuple):
+              if not os.path.isfile(changelog_path):
+                  return []
+              with open(changelog_path, "r", encoding="utf-8") as f:
+                  lines = f.read().splitlines()
+
+              heading_re = re.compile(
+                  r"^##\s+\[?v?(\d+(?:\.\d+)+)\]?(?:\s*[-–—]\s*(\d{4}-\d{2}-\d{2}))?\s*$"
+              )
+              stop_re = re.compile(r"^(?:##\s+|\[[^\]]+\]:\s+https?://)")
+
+              entries = []
+              current_ver = None
+              current_date = ""
+              current_lines = []
+
+              def flush():
+                  if current_ver is None:
+                      return
+                  body = "\n".join(current_lines).strip()
+                  if not body:
+                      return
+                  parsed = parse_semver(current_ver)
+                  if parsed is None:
+                      return
+                  if target_ver_tuple is not None and compare_semver(parsed, target_ver_tuple) > 0:
+                      return
+                  entries.append(
+                      (
+                          parsed,
+                          {
+                              "version": f"v{current_ver}",
+                              "date": current_date,
+                              "notes": body,
+                          },
+                      )
+                  )
+
+              for line in lines:
+                  match = heading_re.match(line)
+                  if match:
+                      flush()
+                      current_ver = match.group(1)
+                      current_date = (match.group(2) or "").strip()
+                      current_lines = []
+                      continue
+                  if current_ver is not None:
+                      if stop_re.match(line):
+                          flush()
+                          current_ver = None
+                          current_date = ""
+                          current_lines = []
+                      else:
+                          current_lines.append(line)
+
+              flush()
+              return entries
+
+
+          target_semver = parse_semver(version)
+          raw_entries = extract_changelog_releases("CHANGELOG.md", target_semver)
+
+          # 若 CHANGELOG.md 尚未包含当前发布版本，用当次自动生成的正文（去除单版本对比链接）补齐首条
+          seen = set()
+          deduped = []
+          for parsed, item in raw_entries:
+              key = canonical_semver(parsed)
+              if key in seen:
+                  continue
+              seen.add(key)
+              deduped.append((parsed, item))
+
+          if target_semver is not None and canonical_semver(target_semver) not in seen:
+              clean_current_notes = strip_full_changelog(notes)
+              if clean_current_notes:
+                  deduped.insert(
+                      0,
+                      (
+                          target_semver,
+                          {
+                              "version": tag_name if tag_name.startswith("v") else f"v{version}",
+                              "date": "",
+                              "notes": clean_current_notes,
+                          },
+                      ),
+                  )
+
+          from functools import cmp_to_key
+
+          deduped.sort(key=cmp_to_key(lambda a, b: compare_semver(b[0], a[0])))
+          releases = [item for _, item in deduped[:max_manifest_releases]]
 
           assets = []
           for abi in expected_abis:
@@ -283,13 +414,14 @@ jobs:
           manifest = {
               "version": tag_name,
               "notes": notes,
+              "releases": releases,
               "assets": assets,
           }
           manifest_path = os.path.join("dist", "update.json")
           with open(manifest_path, "w", encoding="utf-8", newline="\n") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
               f.write("\n")
-          print(f"已生成静态更新清单: {manifest_path}")
+          print(f"已生成静态更新清单: {manifest_path}（包含 {len(releases)} 条历史版本说明）")
           EOF
 
       - name: 自动创建 GitHub Release 并上传安装包
