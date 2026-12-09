@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -41,6 +43,32 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import me.rerere.awara.data.diagnostics.CdnConnectionSnapshot
 
+/** 播放器控制栏与渐变底衬显隐淡入/淡出时长（毫秒）。 */
+internal const val PLAYER_CONTROL_FADE_IN_MS = 160
+internal const val PLAYER_CONTROL_FADE_OUT_MS = 140
+
+/**
+ * 计算全屏播放器控制栏与悬浮提示的安全区内边距：
+ * - 隐藏系统栏后仅在系统栏可见时避让 [systemBars]；
+ * - 竖屏全屏保留顶部 [displayCutout] 避让，防止标题栏与前置摄像头挖孔重叠；
+ * - 横屏全屏不叠加左右 [displayCutout]，使顶底控制栏与两侧边缘保持对称贴边。
+ *
+ * @param isPortraitFullscreen 当前是否为竖屏全屏模式
+ * @param systemBars 当前可见系统栏边距
+ * @param displayCutout 当前屏幕刘海/挖孔边距
+ * @return 应作用于全屏控制栏容器的 [WindowInsets]
+ */
+internal fun resolveFullscreenControlWindowInsets(
+    isPortraitFullscreen: Boolean,
+    systemBars: WindowInsets,
+    displayCutout: WindowInsets,
+): WindowInsets =
+    if (isPortraitFullscreen) {
+        systemBars.union(displayCutout.only(WindowInsetsSides.Top))
+    } else {
+        systemBars
+    }
+
 /** 顶底控制栏轻渐变底衬，保证明亮视频场景下的图标与文字清晰可读。 */
 @Composable
 internal fun BoxScope.PlayerControlGradientScrims(
@@ -48,11 +76,15 @@ internal fun BoxScope.PlayerControlGradientScrims(
     bottomVisible: Boolean,
     useStackedBottomControls: Boolean,
 ) {
-    if (topVisible) {
+    AnimatedVisibility(
+        visible = topVisible,
+        enter = fadeIn(tween(PLAYER_CONTROL_FADE_IN_MS)),
+        exit = fadeOut(tween(PLAYER_CONTROL_FADE_OUT_MS)),
+        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+    ) {
         Box(
             modifier =
-                Modifier.align(Alignment.TopCenter)
-                    .fillMaxWidth()
+                Modifier.fillMaxWidth()
                     .height(68.dp)
                     .background(
                         Brush.verticalGradient(
@@ -62,11 +94,15 @@ internal fun BoxScope.PlayerControlGradientScrims(
                     )
         )
     }
-    if (bottomVisible) {
+    AnimatedVisibility(
+        visible = bottomVisible,
+        enter = fadeIn(tween(PLAYER_CONTROL_FADE_IN_MS)),
+        exit = fadeOut(tween(PLAYER_CONTROL_FADE_OUT_MS)),
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+    ) {
         Box(
             modifier =
-                Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+                Modifier.fillMaxWidth()
                     .height(if (useStackedBottomControls) 84.dp else 68.dp)
                     .background(
                         Brush.verticalGradient(
@@ -124,11 +160,15 @@ internal fun PlayerControlChromeLayer(
             Box(
                 modifier =
                     Modifier
-                        // 隐藏系统栏不再预留高度，但仍避开可见系统栏及真实刘海区域。
+                        // 全屏下仅避让可见系统栏，并在竖屏全屏时避开顶部挖孔，横屏保持左右对称贴边。
                         .then(
                             if (fullscreen) {
                                 Modifier.windowInsetsPadding(
-                                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                    resolveFullscreenControlWindowInsets(
+                                        isPortraitFullscreen = useStackedBottomControls,
+                                        systemBars = WindowInsets.systemBars,
+                                        displayCutout = WindowInsets.displayCutout,
+                                    )
                                 )
                             } else {
                                 Modifier
@@ -350,7 +390,13 @@ internal fun BoxScope.PlayerFloatingOverlays(
 
     val fullscreenInsetsModifier =
         if (fullscreen) {
-            Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            Modifier.windowInsetsPadding(
+                resolveFullscreenControlWindowInsets(
+                    isPortraitFullscreen = useStackedBottomControls,
+                    systemBars = WindowInsets.systemBars,
+                    displayCutout = WindowInsets.displayCutout,
+                )
+            )
         } else {
             Modifier
         }

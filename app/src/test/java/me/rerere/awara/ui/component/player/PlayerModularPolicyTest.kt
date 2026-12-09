@@ -2,8 +2,11 @@ package me.rerere.awara.ui.component.player
 
 import android.content.res.Configuration
 import android.net.Uri
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -237,5 +240,50 @@ class PlayerModularPolicyTest {
         assertTrue(isHttpStreamingUri("https://acheron.iwara.tv/view?filename=a.mp4"))
         assertFalse(isHttpStreamingUri("content://media/external/video/1"))
         assertFalse(isHttpStreamingUri(null))
+    }
+
+    @Test
+    fun fullscreenControlWindowInsetsExcludesSideCutoutsInLandscapeAndPreservesTopCutoutInPortrait() {
+        val density = Density(1f)
+        val hiddenSystemBars = WindowInsets(left = 0, top = 0, right = 0, bottom = 0)
+        val visibleSystemBars = WindowInsets(left = 0, top = 24, right = 0, bottom = 48)
+        val landscapeLeftCutout = WindowInsets(left = 96, top = 0, right = 0, bottom = 0)
+        val portraitTopCutout = WindowInsets(left = 40, top = 96, right = 20, bottom = 12)
+
+        // 横屏全屏隐藏系统栏时，忽略左侧挖孔边距以保持左右对称贴边
+        val landscapeHidden =
+            resolveFullscreenControlWindowInsets(
+                isPortraitFullscreen = false,
+                systemBars = hiddenSystemBars,
+                displayCutout = landscapeLeftCutout,
+            )
+        assertEquals(0, landscapeHidden.getLeft(density, LayoutDirection.Ltr))
+        assertEquals(0, landscapeHidden.getRight(density, LayoutDirection.Ltr))
+        assertEquals(0, landscapeHidden.getTop(density))
+        assertEquals(0, landscapeHidden.getBottom(density))
+
+        // 横屏全屏系统栏仍可见时，保留可见系统栏但仍不叠加左右挖孔
+        val landscapeVisible =
+            resolveFullscreenControlWindowInsets(
+                isPortraitFullscreen = false,
+                systemBars = visibleSystemBars,
+                displayCutout = landscapeLeftCutout,
+            )
+        assertEquals(0, landscapeVisible.getLeft(density, LayoutDirection.Ltr))
+        assertEquals(0, landscapeVisible.getRight(density, LayoutDirection.Ltr))
+        assertEquals(24, landscapeVisible.getTop(density))
+        assertEquals(48, landscapeVisible.getBottom(density))
+
+        // 竖屏全屏时仅保留顶部挖孔避让，防止标题被前置摄像头遮挡，左右底边保持 0
+        val portraitHidden =
+            resolveFullscreenControlWindowInsets(
+                isPortraitFullscreen = true,
+                systemBars = hiddenSystemBars,
+                displayCutout = portraitTopCutout,
+            )
+        assertEquals(0, portraitHidden.getLeft(density, LayoutDirection.Ltr))
+        assertEquals(0, portraitHidden.getRight(density, LayoutDirection.Ltr))
+        assertEquals(96, portraitHidden.getTop(density))
+        assertEquals(0, portraitHidden.getBottom(density))
     }
 }

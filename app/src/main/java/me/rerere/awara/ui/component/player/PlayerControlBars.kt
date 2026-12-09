@@ -1,5 +1,9 @@
 package me.rerere.awara.ui.component.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -68,78 +71,84 @@ internal fun PlayerTopControlBar(
     onCycleEndBehavior: () -> Unit,
     onRotateClick: (() -> Unit)?,
 ) {
-    if (topVisible) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier =
-                Modifier.fillMaxWidth()
-                    .heightIn(min = controlDimensions.slotSize)
-                    .testTag("player_top_controls"),
+    // 保留顶栏最小占位高度，确保控制栏淡入淡出或隐藏时不改变中央手势反馈舞台的垂直基准位置。
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = controlDimensions.slotSize)) {
+        AnimatedVisibility(
+            visible = topVisible,
+            enter = fadeIn(tween(PLAYER_CONTROL_FADE_IN_MS)),
+            exit = fadeOut(tween(PLAYER_CONTROL_FADE_OUT_MS)),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            navigationIcon?.invoke()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = controlDimensions.slotSize)
+                        .testTag("player_top_controls"),
+            ) {
+                navigationIcon?.invoke()
 
-            Text(
-                text = state.currentMediaItem?.mediaMetadata?.title?.toString() ?: "Player",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f).testTag("player_title"),
-            )
-
-            // 顶部右上角按钮顺序（从左到右）：全屏时展示 缩放、旋转、A-B 循环；半屏与全屏均展示 播完模式、清晰度
-            if (fullscreen) {
-                PlayerControlIconButton(
-                    icon =
-                        resolveScaleModeIcon(
-                            scaleMode = state.videoTransform.scaleMode,
-                            isCustomTransform = state.videoTransform.isCustomTransform,
-                        ),
-                    contentDescription = stringResource(R.string.player_scale_mode_action),
-                    iconSize = controlDimensions.scaleIconSize,
-                    onClick = onCycleScaleMode,
-                    modifier = Modifier.testTag("player_scale_mode_button"),
+                Text(
+                    text = state.currentMediaItem?.mediaMetadata?.title?.toString() ?: "Player",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f).testTag("player_title"),
                 )
 
-                if (onRotateClick != null) {
+                // 顶部右上角按钮顺序（从左到右）：全屏时展示 缩放、旋转、A-B 循环；半屏与全屏均展示 播完模式、清晰度
+                if (fullscreen) {
                     PlayerControlIconButton(
-                        icon = Icons.Outlined.ScreenRotation,
-                        contentDescription = stringResource(R.string.player_rotate_screen),
-                        iconSize = controlDimensions.rotateIconSize,
-                        onClick = onRotateClick,
-                        modifier = Modifier.testTag("player_rotate_screen_button"),
+                        icon =
+                            resolveScaleModeIcon(
+                                scaleMode = state.videoTransform.scaleMode,
+                                isCustomTransform = state.videoTransform.isCustomTransform,
+                            ),
+                        contentDescription = stringResource(R.string.player_scale_mode_action),
+                        iconSize = controlDimensions.scaleIconSize,
+                        onClick = onCycleScaleMode,
+                        modifier = Modifier.testTag("player_scale_mode_button"),
+                    )
+
+                    if (onRotateClick != null) {
+                        PlayerControlIconButton(
+                            icon = Icons.Outlined.ScreenRotation,
+                            contentDescription = stringResource(R.string.player_rotate_screen),
+                            iconSize = controlDimensions.rotateIconSize,
+                            onClick = onRotateClick,
+                            modifier = Modifier.testTag("player_rotate_screen_button"),
+                        )
+                    }
+
+                    PlayerAbLoopSelector(
+                        abLoop = abLoop,
+                        canSetAbLoop = state.duration > 0L && state.player.isCurrentMediaItemSeekable,
+                        expanded = loopMenuExpanded,
+                        onExpandedChange = onLoopMenuExpandedChange,
+                        onSetPointA = onSetAbLoopPointA,
+                        onTogglePointB = onToggleAbLoopPointB,
+                        onClearAbLoop = onClearAbLoop,
                     )
                 }
 
-                PlayerAbLoopSelector(
-                    abLoop = abLoop,
-                    canSetAbLoop = state.duration > 0L && state.player.isCurrentMediaItemSeekable,
-                    expanded = loopMenuExpanded,
-                    onExpandedChange = onLoopMenuExpandedChange,
-                    onSetPointA = onSetAbLoopPointA,
-                    onTogglePointB = onToggleAbLoopPointB,
-                    onClearAbLoop = onClearAbLoop,
-                )
-            }
+                if (
+                    shouldShowEndBehaviorButton(
+                        hasMediaItem = state.currentMediaItem != null,
+                        blockLoadingInteraction = initialInteraction.blockLoadingInteraction,
+                        playbackError = state.playbackError,
+                    )
+                ) {
+                    PlayerEndBehaviorButton(
+                        behavior = state.effectiveEndBehavior,
+                        onCycle = onCycleEndBehavior,
+                    )
+                }
 
-            if (
-                shouldShowEndBehaviorButton(
-                    hasMediaItem = state.currentMediaItem != null,
-                    blockLoadingInteraction = initialInteraction.blockLoadingInteraction,
-                    playbackError = state.playbackError,
-                )
-            ) {
-                PlayerEndBehaviorButton(
-                    behavior = state.effectiveEndBehavior,
-                    onCycle = onCycleEndBehavior,
-                )
+                actions()
             }
-
-            actions()
         }
-    } else {
-        // 保留预览与提示的布局基准，不让隐藏标题改变手势中画面位置。
-        Box(Modifier.height(controlDimensions.slotSize).fillMaxWidth()) {
+        if (!topVisible) {
             connections?.let { PlayerCdnDebugBadge(it, Modifier.align(Alignment.TopStart)) }
         }
     }
@@ -195,169 +204,180 @@ internal fun PlayerBottomControlBar(
     onAdjacentVideoClick: (() -> Unit) -> Unit,
     controllerTrail: (@Composable () -> Unit)?,
 ) {
-    if (!bottomVisible) {
-        Spacer(Modifier.height(controlDimensions.slotSize))
-        return
-    }
-
-    val hasAdjacentControls = onPreviousVideo != null || onNextVideo != null
-    val transportSlotWidth =
-        if (hasAdjacentControls) {
-            if (fullscreen) 36.dp else 32.dp
-        } else {
-            controlDimensions.slotSize
-        }
-    val playbackTimeStyle =
-        MaterialTheme.typography.labelSmall.copy(
-            fontSize = controlDimensions.timeTextSize,
-            fontWeight = FontWeight.Medium,
-            fontFeatureSettings = "tnum",
-        )
-    val playbackTransportButtons: @Composable () -> Unit = {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
+    // 保留底栏最小占位高度，确保收起或淡出期间中央手势预览舞台位置稳定。
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = controlDimensions.slotSize),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        AnimatedVisibility(
+            visible = bottomVisible,
+            enter = fadeIn(tween(PLAYER_CONTROL_FADE_IN_MS)),
+            exit = fadeOut(tween(PLAYER_CONTROL_FADE_OUT_MS)),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            if (onPreviousVideo != null) {
-                PlayerControlIconButton(
-                    icon = Icons.Outlined.SkipPrevious,
-                    contentDescription = stringResource(R.string.player_previous_video),
-                    iconSize = controlDimensions.playIconSize,
-                    slotWidth = transportSlotWidth,
-                    enabled = canSwitchAdjacentVideo,
-                    onClick = { onAdjacentVideoClick(onPreviousVideo) },
-                    modifier = Modifier.testTag("player_previous_video"),
+            val hasAdjacentControls = onPreviousVideo != null || onNextVideo != null
+            val transportSlotWidth =
+                if (hasAdjacentControls) {
+                    if (fullscreen) 36.dp else 32.dp
+                } else {
+                    controlDimensions.slotSize
+                }
+            val playbackTimeStyle =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontSize = controlDimensions.timeTextSize,
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum",
                 )
-            }
-
-            PlayerControlIconButton(
-                icon = if (state.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                contentDescription = if (state.playing) "Pause" else "Play",
-                iconSize = controlDimensions.playIconSize,
-                slotWidth = transportSlotWidth,
-                onClick = {
-                    when {
-                        state.playing -> state.pause()
-                        state.state == PlayerState.State.ENDED -> state.replay()
-                        else -> state.play()
-                    }
-                },
-                modifier = Modifier.testTag("player_play_pause"),
-            )
-
-            if (onNextVideo != null) {
-                PlayerControlIconButton(
-                    icon = Icons.Outlined.SkipNext,
-                    contentDescription = stringResource(R.string.player_next_video),
-                    iconSize = controlDimensions.playIconSize,
-                    slotWidth = transportSlotWidth,
-                    enabled = canSwitchAdjacentVideo,
-                    onClick = { onAdjacentVideoClick(onNextVideo) },
-                    modifier = Modifier.testTag("player_next_video"),
-                )
-            }
-        }
-    }
-    val speedControl: @Composable () -> Unit = {
-        PlayerSpeedSelector(
-            currentSpeed = state.currentPlaybackSpeed,
-            expanded = speedMenuExpanded,
-            enabled = state.player.isCommandAvailable(MediaPlayer.COMMAND_SET_SPEED_AND_PITCH),
-            onExpandedChange = onSpeedMenuExpandedChange,
-            onSpeedSelected = onSpeedSelected,
-        )
-    }
-    val sliderEnabled =
-        inputEnabled && state.duration > 0L && state.player.isCurrentMediaItemSeekable
-    val progressSlider: @Composable (Modifier) -> Unit = { sliderModifier ->
-        ProgressSlider(
-            state = state,
-            previewState = previewState,
-            fraction = progressFraction,
-            bufferedFraction = bufferedFraction,
-            abLoopStartFraction = abLoopStartFraction,
-            abLoopEndFraction = abLoopEndFraction,
-            enabled = sliderEnabled,
-            interactionKey = sliderInteractionKey,
-            minHeight =
-                if (useStackedBottomControls) PLAYER_STACKED_SLIDER_ROW_HEIGHT
-                else controlDimensions.slotSize,
-            modifier =
-                sliderModifier.onGloballyPositioned { onSliderBoundsChanged(it.boundsInWindow()) },
-            onTouch = onSliderTouch,
-            onFinished = onSliderFinished,
-        )
-    }
-
-    if (useStackedBottomControls) {
-        Column(
-            modifier = Modifier.fillMaxWidth().testTag("player_bottom_controls"),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            ) {
-                Text(
-                    text = formatTime(displayPosition),
-                    maxLines = 1,
-                    style = playbackTimeStyle,
-                    modifier = Modifier.testTag("player_playback_time"),
-                )
-
-                progressSlider(Modifier.weight(1f))
-
-                Text(
-                    text = formatTime(state.duration),
-                    maxLines = 1,
-                    style = playbackTimeStyle,
-                    modifier = Modifier.testTag("player_playback_duration"),
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().heightIn(min = controlDimensions.slotSize),
-            ) {
-                playbackTransportButtons()
-                Spacer(Modifier.weight(1f))
+            val playbackTransportButtons: @Composable () -> Unit = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    speedControl()
-                    controllerTrail?.invoke()
+                    if (onPreviousVideo != null) {
+                        PlayerControlIconButton(
+                            icon = Icons.Outlined.SkipPrevious,
+                            contentDescription = stringResource(R.string.player_previous_video),
+                            iconSize = controlDimensions.playIconSize,
+                            slotWidth = transportSlotWidth,
+                            enabled = canSwitchAdjacentVideo,
+                            onClick = { onAdjacentVideoClick(onPreviousVideo) },
+                            modifier = Modifier.testTag("player_previous_video"),
+                        )
+                    }
+
+                    PlayerControlIconButton(
+                        icon = if (state.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = if (state.playing) "Pause" else "Play",
+                        iconSize = controlDimensions.playIconSize,
+                        slotWidth = transportSlotWidth,
+                        onClick = {
+                            when {
+                                state.playing -> state.pause()
+                                state.state == PlayerState.State.ENDED -> state.replay()
+                                else -> state.play()
+                            }
+                        },
+                        modifier = Modifier.testTag("player_play_pause"),
+                    )
+
+                    if (onNextVideo != null) {
+                        PlayerControlIconButton(
+                            icon = Icons.Outlined.SkipNext,
+                            contentDescription = stringResource(R.string.player_next_video),
+                            iconSize = controlDimensions.playIconSize,
+                            slotWidth = transportSlotWidth,
+                            enabled = canSwitchAdjacentVideo,
+                            onClick = { onAdjacentVideoClick(onNextVideo) },
+                            modifier = Modifier.testTag("player_next_video"),
+                        )
+                    }
                 }
             }
-        }
-    } else {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val timeMaxWidth = maxWidth * 0.28f
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = controlDimensions.slotSize)
-                        .testTag("player_bottom_controls"),
-            ) {
-                playbackTransportButtons()
-
-                progressSlider(Modifier.weight(1f))
-
-                Text(
-                    text = "${formatTime(displayPosition)}/${formatTime(state.duration)}",
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = playbackTimeStyle,
-                    modifier =
-                        Modifier.widthIn(max = timeMaxWidth).testTag("player_playback_time"),
+            val speedControl: @Composable () -> Unit = {
+                PlayerSpeedSelector(
+                    currentSpeed = state.currentPlaybackSpeed,
+                    expanded = speedMenuExpanded,
+                    enabled = state.player.isCommandAvailable(MediaPlayer.COMMAND_SET_SPEED_AND_PITCH),
+                    onExpandedChange = onSpeedMenuExpandedChange,
+                    onSpeedSelected = onSpeedSelected,
                 )
+            }
+            val sliderEnabled =
+                inputEnabled && state.duration > 0L && state.player.isCurrentMediaItemSeekable
+            val progressSlider: @Composable (Modifier) -> Unit = { sliderModifier ->
+                ProgressSlider(
+                    state = state,
+                    previewState = previewState,
+                    fraction = progressFraction,
+                    bufferedFraction = bufferedFraction,
+                    abLoopStartFraction = abLoopStartFraction,
+                    abLoopEndFraction = abLoopEndFraction,
+                    enabled = sliderEnabled,
+                    interactionKey = sliderInteractionKey,
+                    minHeight =
+                        if (useStackedBottomControls) PLAYER_STACKED_SLIDER_ROW_HEIGHT
+                        else controlDimensions.slotSize,
+                    modifier =
+                        sliderModifier.onGloballyPositioned {
+                            onSliderBoundsChanged(it.boundsInWindow())
+                        },
+                    onTouch = onSliderTouch,
+                    onFinished = onSliderFinished,
+                )
+            }
 
-                speedControl()
+            if (useStackedBottomControls) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().testTag("player_bottom_controls"),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = formatTime(displayPosition),
+                            maxLines = 1,
+                            style = playbackTimeStyle,
+                            modifier = Modifier.testTag("player_playback_time"),
+                        )
 
-                controllerTrail?.invoke()
+                        progressSlider(Modifier.weight(1f))
+
+                        Text(
+                            text = formatTime(state.duration),
+                            maxLines = 1,
+                            style = playbackTimeStyle,
+                            modifier = Modifier.testTag("player_playback_duration"),
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier.fillMaxWidth().heightIn(min = controlDimensions.slotSize),
+                    ) {
+                        playbackTransportButtons()
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            speedControl()
+                            controllerTrail?.invoke()
+                        }
+                    }
+                }
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val timeMaxWidth = maxWidth * 0.28f
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = controlDimensions.slotSize)
+                                .testTag("player_bottom_controls"),
+                    ) {
+                        playbackTransportButtons()
+
+                        progressSlider(Modifier.weight(1f))
+
+                        Text(
+                            text = "${formatTime(displayPosition)}/${formatTime(state.duration)}",
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = playbackTimeStyle,
+                            modifier =
+                                Modifier.widthIn(max = timeMaxWidth).testTag("player_playback_time"),
+                        )
+
+                        speedControl()
+
+                        controllerTrail?.invoke()
+                    }
+                }
             }
         }
     }
