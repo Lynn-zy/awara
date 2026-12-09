@@ -25,6 +25,9 @@ https://github.com/awara-app/awara/releases
 - [架构指南](https://developer.android.com/topic/architecture)
 - Android Studio 2022.3.1 Canary 9
 
+## 致谢
+- 标签多语言翻译词库（简体中文、繁体中文、日语、英语）来源于开源项目 [Love Iwara](https://github.com/FoxSensei001/LoveIwara)（MIT License）维护的 [`iwara_tags`](https://github.com/FoxSensei001/LoveIwara/tree/master/tool/data/iwara_tags) 词库，应用内置离线词库并通过 jsDelivr CDN 在后台同步更新。感谢 Love Iwara 作者与社区贡献者的整理和维护，如发现译名有误或遗漏，可前往 [Love Iwara 标签翻译反馈](https://github.com/FoxSensei001/LoveIwara/issues/98) 提交。
+
 ## 开源协议
 ```text
                    GNU GENERAL PUBLIC LICENSE
