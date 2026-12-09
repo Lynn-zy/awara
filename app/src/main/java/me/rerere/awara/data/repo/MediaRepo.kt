@@ -9,6 +9,7 @@ import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.VideoFile
+import me.rerere.awara.data.entity.VideoLike
 import me.rerere.awara.data.entity.availableVideoFiles
 import me.rerere.awara.data.entity.signature
 import me.rerere.awara.data.source.IwaraAPI
@@ -20,22 +21,56 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** 搜索目标类型，对应 `/search` 接口的 `type` 查询参数。 */
+/** 搜索目标类型，对应 `/search` 接口的 `type` 参数。 */
 enum class SearchType(val apiValue: String) {
     VIDEO("videos"),
     IMAGE("images"),
     USER("users");
 
-    /** 返回当前搜索类型在主站下支持的排序方式。 */
-    fun availableSorts(): List<SearchSort> =
-        if (this == USER) listOf(SearchSort.RELEVANCE, SearchSort.DATE)
-        else listOf(SearchSort.RELEVANCE, SearchSort.DATE, SearchSort.VIEWS, SearchSort.LIKES)
+    /** 当前搜索类型是否支持附加标签芯片筛选。 */
+    val supportsTags: Boolean
+        get() = this == VIDEO || this == IMAGE
+
+    /**
+     * 返回当前搜索类型与查询模式下主站支持的排序方式。
+     *
+     * @param isPureTagList 是否为纯标签列表查询（仅选标签、无关键词、无日期范围），
+     *   该模式走 `/videos` 或 `/images` 列表接口，支持热门与人气排序；其余走 `/search`
+     * @return 可选排序方式列表
+     */
+    fun availableSorts(isPureTagList: Boolean = false): List<SearchSort> =
+        when (this) {
+            USER -> listOf(SearchSort.RELEVANCE, SearchSort.DATE)
+            VIDEO, IMAGE ->
+                if (isPureTagList) {
+                    listOf(
+                        SearchSort.DATE,
+                        SearchSort.TRENDING,
+                        SearchSort.POPULARITY,
+                        SearchSort.VIEWS,
+                        SearchSort.LIKES,
+                    )
+                } else {
+                    listOf(SearchSort.RELEVANCE, SearchSort.DATE, SearchSort.VIEWS, SearchSort.LIKES)
+                }
+        }
+
+    /**
+     * 返回当前搜索类型与查询模式的默认排序方式。
+     *
+     * @param isPureTagList 是否为纯标签列表查询
+     * @return 默认排序方式
+     */
+    fun defaultSort(isPureTagList: Boolean = false): SearchSort =
+        if (isPureTagList && supportsTags) SearchSort.DATE else SearchSort.RELEVANCE
 }
 
-/** 搜索排序方式，对应 `/search` 接口的 `sort` 查询参数。 */
+/** 搜索排序方式，覆盖 `/search` 与 `/videos?tags=...` 所需的 `sort` 查询参数。 */
 enum class SearchSort(val apiValue: String) {
     RELEVANCE("relevance"),
     DATE("date"),
+    TRENDING("trending"),
+    POPULARITY("popularity"),
     VIEWS("views"),
     LIKES("likes");
 
@@ -74,6 +109,17 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
     /** 取消点赞视频；服务端返回非 2xx 时抛出异常。 */
     suspend fun unlikeVideo(id: String) = iwaraAPI.unlikeVideo(id).requireSuccess()
 
+    /**
+     * 分页获取点赞指定视频的用户列表。
+     *
+     * @param id 目标视频 ID
+     * @param page 0 基页码
+     * @param limit 每页数量上限
+     * @return 点赞记录分页结果
+     */
+    suspend fun getVideoLikes(id: String, page: Int = 0, limit: Int = 20): Pager<VideoLike> =
+        iwaraAPI.getVideoLikes(id = id, page = page, limit = limit)
+
     /** 点赞图片；服务端返回非 2xx 时抛出异常。 */
     suspend fun likeImage(id: String) = iwaraAPI.likeImage(id).requireSuccess()
 
@@ -109,25 +155,54 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
     suspend fun getFavoriteImages(page: Int): Pager<FavoriteImage> =
         iwaraAPI.getFavoriteImages(page = page)
 
-    /** 使用强类型搜索排序参数检索视频。 */
-    suspend fun searchVideo(query: String, page: Int, sort: SearchSort): Pager<Video> =
-        iwaraAPI.searchVideo(
+    /**
+     * 使用强类型搜索排序参数检索视频；非 `/search` 支持的排序会自动归一化为相关性排序。
+     *
+     * @param query 完整搜索查询串（可含自由文本与 `{tags:[...]}` / `{date:...}` 筛选）
+     * @param page 0 基页码
+     * @param sort 目标排序方式
+     * @return 视频分页结果
+     */
+    suspend fun searchVideo(query: String, page: Int, sort: SearchSort): Pager<Video> {
+        val safeSort =
+            if (sort in SearchType.VIDEO.availableSorts(isPureTagList = false)) sort
+            else SearchSort.RELEVANCE
+        return iwaraAPI.searchVideo(
             query = query,
             page = page,
             type = SearchType.VIDEO.apiValue,
-            sort = sort.apiValue,
+            sort = safeSort.apiValue,
         )
+    }
 
-    /** 使用强类型搜索排序参数检索图片。 */
-    suspend fun searchImage(query: String, page: Int, sort: SearchSort): Pager<Image> =
-        iwaraAPI.searchImage(
+    /**
+     * 使用强类型搜索排序参数检索图片；非 `/search` 支持的排序会自动归一化为相关性排序。
+     *
+     * @param query 完整搜索查询串（可含自由文本与 `{tags:[...]}` / `{date:...}` 筛选）
+     * @param page 0 基页码
+     * @param sort 目标排序方式
+     * @return 图片分页结果
+     */
+    suspend fun searchImage(query: String, page: Int, sort: SearchSort): Pager<Image> {
+        val safeSort =
+            if (sort in SearchType.IMAGE.availableSorts(isPureTagList = false)) sort
+            else SearchSort.RELEVANCE
+        return iwaraAPI.searchImage(
             query = query,
             page = page,
             type = SearchType.IMAGE.apiValue,
-            sort = sort.apiValue,
+            sort = safeSort.apiValue,
         )
+    }
 
-    /** 使用强类型搜索排序参数检索用户；非用户支持排序会自动归一化为相关性排序。 */
+    /**
+     * 使用强类型搜索排序参数检索用户；非用户支持排序会自动归一化为相关性排序。
+     *
+     * @param query 完整搜索查询串
+     * @param page 0 基页码
+     * @param sort 目标排序方式
+     * @return 用户分页结果
+     */
     suspend fun searchUser(query: String, page: Int, sort: SearchSort): Pager<User> {
         val safeSort = if (sort in SearchType.USER.availableSorts()) sort else SearchSort.RELEVANCE
         return iwaraAPI.searchUser(
@@ -135,6 +210,76 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
             page = page,
             type = SearchType.USER.apiValue,
             sort = safeSort.apiValue,
+        )
+    }
+
+    /**
+     * 按一个或多个标签 ID 组合精确筛选视频列表；非列表模式支持的排序会归一化为最新排序。
+     *
+     * @param tags 参与交集筛选的原始标签 ID 列表（不可为空）
+     * @param page 0 基页码
+     * @param sort 目标排序方式
+     * @param limit 每页数量上限
+     * @return 匹配标签组合的视频分页结果
+     */
+    suspend fun searchVideosByTags(
+        tags: List<String>,
+        page: Int,
+        sort: SearchSort,
+        limit: Int = 32,
+    ): Pager<Video> =
+        iwaraAPI.getVideoList(
+            buildTagListQueryMap(
+                searchType = SearchType.VIDEO,
+                tags = tags,
+                page = page,
+                sort = sort,
+                limit = limit,
+            )
+        )
+
+    /**
+     * 按一个或多个标签 ID 组合精确筛选图片列表；非列表模式支持的排序会归一化为最新排序。
+     *
+     * @param tags 参与交集筛选的原始标签 ID 列表（不可为空）
+     * @param page 0 基页码
+     * @param sort 目标排序方式
+     * @param limit 每页数量上限
+     * @return 匹配标签组合的图片分页结果
+     */
+    suspend fun searchImagesByTags(
+        tags: List<String>,
+        page: Int,
+        sort: SearchSort,
+        limit: Int = 32,
+    ): Pager<Image> =
+        iwaraAPI.getImageList(
+            buildTagListQueryMap(
+                searchType = SearchType.IMAGE,
+                tags = tags,
+                page = page,
+                sort = sort,
+                limit = limit,
+            )
+        )
+
+    private fun buildTagListQueryMap(
+        searchType: SearchType,
+        tags: List<String>,
+        page: Int,
+        sort: SearchSort,
+        limit: Int,
+    ): Map<String, String> {
+        val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        require(cleanTags.isNotEmpty()) { "标签列表不能为空" }
+        val safeSort =
+            if (sort in searchType.availableSorts(isPureTagList = true)) sort
+            else SearchSort.DATE
+        return mapOf(
+            "tags" to cleanTags.joinToString(","),
+            "page" to page.toString(),
+            "limit" to limit.toString(),
+            "sort" to safeSort.apiValue,
         )
     }
 }

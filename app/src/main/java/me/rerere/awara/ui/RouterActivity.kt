@@ -343,7 +343,19 @@ class RouterActivity : ComponentActivity() {
 
                 composable("user_blocklist") { me.rerere.awara.ui.page.user.UserBlocklistPage() }
 
-                composable("search") { SearchPage() }
+                composable(
+                    route = "search?tag={tag}",
+                    arguments =
+                        listOf(
+                            navArgument("tag") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            }
+                        ),
+                ) {
+                    SearchPage()
+                }
 
                 composable("history") { HistoryPage() }
 

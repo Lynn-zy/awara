@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.page.video.pager
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.Share
@@ -64,11 +67,14 @@ internal fun VideoInfoCard(
     onRequestOnlineUrls: (onSuccess: () -> Unit) -> Unit,
     onLikeClick: () -> Unit,
     playlistSheet: @Composable (onDismissRequest: () -> Unit) -> Unit,
+    likesSheet: @Composable (onDismissRequest: () -> Unit) -> Unit = {},
 ) {
     var expand by remember { mutableStateOf(false) }
     var showPlaylistSheet by remember { mutableStateOf(false) }
+    var showLikesSheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val hasBody = !video.body.isNullOrBlank()
+    val canViewLikes = details.interactiveVideo != null
     VideoOverviewTitleCardSlot(
         title = video.title,
         cardModifier = Modifier.animateContentSize(),
@@ -95,6 +101,12 @@ internal fun VideoInfoCard(
                 video = video,
                 showLocalBadge = details.localDownload != null,
                 localQuality = details.localDownload?.quality.orEmpty(),
+                onLikesCountClick =
+                    if (canViewLikes) {
+                        { showLikesSheet = true }
+                    } else {
+                        null
+                    },
             )
         },
         actionsContent = {
@@ -135,6 +147,9 @@ internal fun VideoInfoCard(
     )
     if (showPlaylistSheet) {
         playlistSheet { showPlaylistSheet = false }
+    }
+    if (showLikesSheet) {
+        likesSheet { showLikesSheet = false }
     }
 }
 
@@ -182,6 +197,7 @@ private fun VideoInfoMetadata(
     video: Video,
     showLocalBadge: Boolean,
     localQuality: String,
+    onLikesCountClick: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -191,7 +207,31 @@ private fun VideoInfoMetadata(
         ) {
             Text(text = video.createdAt.toLocalDateTimeString())
             Spacer(modifier = Modifier.weight(1f))
-            Text(text = stringResource(R.string.num_likes, video.numLikes))
+            if (onLikesCountClick != null) {
+                // 使用普通 Surface + 内部 clickable，避免 clickable Surface 的 48dp 最小触控框撑高元数据行
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Row(
+                        modifier =
+                            Modifier.clickable(onClick = onLikesCountClick)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FavoriteBorder,
+                            contentDescription = stringResource(R.string.video_liked_users_title),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(text = stringResource(R.string.num_likes, video.numLikes))
+                    }
+                }
+            } else {
+                Text(text = stringResource(R.string.num_likes, video.numLikes))
+            }
             Text(text = stringResource(R.string.num_views, video.numViews))
         }
 

@@ -82,6 +82,7 @@ internal class VideoSocialActionDelegate(
     private val emitEvent: suspend (VideoEvent) -> Unit = {},
 ) {
     private var userMoreVideosJob: Job? = null
+    private var videoLikesJob: Job? = null
     private var playlistMutationVersion = 0L
 
     fun loadRelatedVideos() {
@@ -175,11 +176,18 @@ internal class VideoSocialActionDelegate(
                         mediaRepo.likeVideo(targetVideo.id)
                     }
                     updateState { current ->
+                        val nextLiked = !targetVideo.liked
+                        val delta = if (nextLiked) 1 else -1
                         current.copy(
                             details =
                                 current.details.withUpdatedVideo { video ->
-                                    video.copy(liked = !targetVideo.liked)
-                                }
+                                    video.copy(
+                                        liked = nextLiked,
+                                        numLikes = (video.numLikes + delta).coerceAtLeast(0),
+                                    )
+                                },
+                            // 点赞状态变更后复位页码与已加载标记，防止重开抽屉时停留在已越界的旧页
+                            videoLikes = current.videoLikes.copy(page = 1, loadedPage = null),
                         )
                     }
                 }
@@ -422,6 +430,92 @@ internal class VideoSocialActionDelegate(
                 }
             }
         }
+    }
+
+    /**
+     * 分页加载点赞当前视频的用户列表；[force] 为 false 且目标页已加载时跳过重复请求。
+     *
+     * 请求进行中不提前覆盖当前展示页码，失败时保留既有页码与用户列表并暴露错误供重试。
+     */
+    fun loadVideoLikes(page: Int = 1, force: Boolean = false) {
+        val targetPage = page.coerceAtLeast(1)
+        val currentLikes = readState().videoLikes
+        if (!force && currentLikes.loadedPage == targetPage && currentLikes.error == null) {
+            return
+        }
+        videoLikesJob?.cancel()
+        updateState { current ->
+            current.copy(
+                videoLikes =
+                    current.videoLikes.copy(
+                        loading = true,
+                        error = null,
+                    )
+            )
+        }
+        videoLikesJob =
+            scope.launch {
+                try {
+                    runAPICatching {
+                            mediaRepo.getVideoLikes(
+                                id = videoId,
+                                page = targetPage - 1,
+                                limit = currentLikes.pageSize,
+                            )
+                        }
+                        .onSuccess { pager ->
+                            updateState { current ->
+                                current.copy(
+                                    videoLikes =
+                                        current.videoLikes.copy(
+                                            users = pager.results.map { it.user },
+                                            page = targetPage,
+                                            loadedPage = targetPage,
+                                            totalCount = pager.count.coerceAtLeast(0),
+                                            pageSize = pager.limit.takeIf { it > 0 } ?: current.videoLikes.pageSize,
+                                            error = null,
+                                        )
+                                )
+                            }
+                        }
+                        .onError { error ->
+                            Log.w(TAG, "loadVideoLikes: $error")
+                            updateState { current ->
+                                current.copy(
+                                    videoLikes =
+                                        current.videoLikes.copy(
+                                            page = current.videoLikes.loadedPage ?: 1,
+                                            error = error.message,
+                                        )
+                                )
+                            }
+                        }
+                        .onException { exception ->
+                            if (exception.exception is CancellationException) {
+                                throw exception.exception
+                            }
+                            Log.w(TAG, "loadVideoLikes: ${exception.exception}")
+                            val reason =
+                                exception.exception.message
+                                    ?: exception.exception.javaClass.simpleName
+                            updateState { current ->
+                                current.copy(
+                                    videoLikes =
+                                        current.videoLikes.copy(
+                                            page = current.videoLikes.loadedPage ?: 1,
+                                            error = reason,
+                                        )
+                                )
+                            }
+                        }
+                } finally {
+                    if (isActive) {
+                        updateState { current ->
+                            current.copy(videoLikes = current.videoLikes.copy(loading = false))
+                        }
+                    }
+                }
+            }
     }
 
     private fun insertOrUpdatePlaylistTop(playlist: Playlist) {

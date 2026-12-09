@@ -115,6 +115,10 @@ class VideoVM(
     /** 点赞或取消点赞；依赖当前激活态存在可交互在线详情。 */
     fun likeOrUnlike() = socialActions.likeOrUnlike()
 
+    /** 分页加载点赞当前视频的用户列表。 */
+    fun loadVideoLikes(page: Int = 1, force: Boolean = false) =
+        socialActions.loadVideoLikes(page = page, force = force)
+
     /** 关注或取消关注视频作者；局部翻转关注态，不触发整页重载。 */
     fun followOrUnfollow() = socialActions.followOrUnfollow()
 
@@ -343,6 +347,21 @@ class VideoVM(
         }
     }
 
+    /** 点赞当前视频的用户分页展示状态。 */
+    data class VideoLikesState(
+        val users: List<User> = emptyList(),
+        val page: Int = 1,
+        val loadedPage: Int? = null,
+        val totalCount: Int = 0,
+        val pageSize: Int = VIDEO_LIKES_PAGE_LIMIT,
+        val loading: Boolean = false,
+        val error: String? = null,
+    ) {
+        /** 结合总数与每页条数计算总页数，最小为 1。 */
+        val totalPages: Int
+            get() = if (totalCount <= 0) 1 else ((totalCount - 1) / pageSize) + 1
+    }
+
     data class VideoState(
         val details: VideoDetailsState = VideoDetailsState.Idle,
         val relatedVideos: List<Video> = emptyList(),
@@ -350,6 +369,7 @@ class VideoVM(
         val userMoreVideosLoading: Boolean = false,
         val userMoreVideosError: String? = null,
         val likeLoading: Boolean = false,
+        val videoLikes: VideoLikesState = VideoLikesState(),
         val followLoading: Boolean = false,
         val commentState: CommentState = CommentState(),
         val playlist: List<Playlist> = emptyList(),
@@ -388,5 +408,9 @@ class VideoVM(
         data class PlaylistCreatedButAddFailed(val title: String) : VideoEvent()
 
         data class PlaylistCreateFailed(val reason: String?) : VideoEvent()
+    }
+
+    companion object {
+        internal const val VIDEO_LIKES_PAGE_LIMIT = 20
     }
 }

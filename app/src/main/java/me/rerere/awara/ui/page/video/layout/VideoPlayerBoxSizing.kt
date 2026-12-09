@@ -4,6 +4,8 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -641,13 +643,27 @@ internal fun VideoOverviewAuthorCardSlot(
 
 /**
  * 视频详情概览页标签芯片的共享样式槽位，保证标签外边距、圆角与字号排版同构。
+ *
+ * 传入 [onClick] 或 [onLongClick] 时自动启用点按与长按交互；默认参数保持纯展示以复用在尺寸测算路径。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun VideoOverviewTagChipSlot(
     text: String,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val interactiveModifier =
+        if (onClick != null || onLongClick != null) {
+            Modifier.combinedClickable(
+                onClick = { onClick?.invoke() },
+                onLongClick = onLongClick,
+            )
+        } else {
+            Modifier
+        }
     Surface(
         modifier = modifier,
         tonalElevation = 2.dp,
@@ -657,7 +673,7 @@ internal fun VideoOverviewTagChipSlot(
             Text(
                 text = text,
                 maxLines = maxLines,
-                modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp),
+                modifier = interactiveModifier.padding(vertical = 4.dp, horizontal = 8.dp),
             )
         }
     }

@@ -99,6 +99,13 @@ fun VideoOverviewPage(vm: VideoVM) {
                         playlistSheet = { onDismiss ->
                             PlaylistSheet(vm = vm, onDismissRequest = onDismiss)
                         },
+                        likesSheet = { onDismiss ->
+                            VideoLikesSheet(
+                                vm = vm,
+                                fallbackTotalCount = video.numLikes,
+                                onDismissRequest = onDismiss,
+                            )
+                        },
                     )
                 }
 

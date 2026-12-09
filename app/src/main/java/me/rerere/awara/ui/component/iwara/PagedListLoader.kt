@@ -160,6 +160,12 @@ class RefreshRunner<R>(
         activeJob = deferred
         return deferred
     }
+
+    /** 取消当前进行中的请求，防止重置条件后旧响应回写页面状态。 */
+    fun cancel() {
+        activeJob?.cancel()
+        activeJob = null
+    }
 }
 
 private val PROBE_INVALID_PAGE_HTTP_STATUSES = setOf(400, 404, 422)

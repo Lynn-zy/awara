@@ -1,5 +1,8 @@
 package me.rerere.awara.ui.page.video.pager
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,17 +17,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +70,7 @@ import me.rerere.awara.ui.page.video.layout.VideoOverviewAuthorCardSlot
 import me.rerere.awara.ui.page.video.layout.VideoOverviewTagChipSlot
 import me.rerere.awara.util.shareLink
 import me.rerere.awara.util.toLocalDateTimeString
+import me.rerere.awara.util.writeToClipboard
 import org.koin.compose.koinInject
 
 /** 渲染本地视频徽标；传入非空清晰度时附加具体档位说明。 */
@@ -161,18 +175,165 @@ internal fun VideoAuthorUnavailableCard() {
 }
 
 /**
- * 基于共享标签芯片槽位渲染视频详情横向标签列表，复用国际化标签名解析器。
+ * 基于共享标签芯片槽位渲染视频详情横向标签列表，支持四语言译名/原始 ID 一键切换、点击跳转标签搜索及长按查看复制。
  */
 @Composable
 internal fun VideoOverviewTagRow(tags: List<Tag>) {
     val tagI18NResolver = koinInject<TagI18NResolver>()
+    val dictionaryVersion by tagI18NResolver.dictionaryVersion.collectAsState()
     val locales = LocalConfiguration.current.locales
+    val router = LocalRouterProvider.current
+    val context = LocalContext.current
+    var showOriginal by remember(tags) { mutableStateOf(false) }
+    var inspectedTag by remember { mutableStateOf<Tag?>(null) }
+
+    val hasMeaningfulTranslation =
+        remember(tags, locales, dictionaryVersion) {
+            tags.any { tag -> tagI18NResolver.hasMeaningfulTranslation(tag.id, locales) }
+        }
+
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(tags) { tag ->
-            VideoOverviewTagChipSlot(text = tagI18NResolver.tagName(tag, locales))
+        if (hasMeaningfulTranslation) {
+            item(key = "tag_translation_toggle") {
+                // 使用普通 Surface + 内部 clickable，避免 Material3 clickable Surface 的 48dp 最小触控框撑高整行
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Row(
+                        modifier =
+                            Modifier.clickable { showOriginal = !showOriginal }
+                                .padding(vertical = 4.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector =
+                                if (showOriginal) Icons.Outlined.Translate else Icons.Outlined.Tag,
+                            contentDescription =
+                                stringResource(
+                                    if (showOriginal) R.string.tag_show_translated
+                                    else R.string.tag_show_original
+                                ),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text =
+                                stringResource(
+                                    if (showOriginal) R.string.tag_show_translated_short
+                                    else R.string.tag_show_original_short
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        }
+        items(items = tags, key = { it.id }) { tag ->
+            val label =
+                remember(tag.id, locales, showOriginal, dictionaryVersion) {
+                    if (showOriginal) tag.id else tagI18NResolver.displayName(tag, locales)
+                }
+            VideoOverviewTagChipSlot(
+                text = label,
+                onClick = { router.navigate("search?tag=${Uri.encode(tag.id)}") },
+                onLongClick = { inspectedTag = tag },
+            )
+        }
+    }
+
+    inspectedTag?.let { tag ->
+        val translatedName =
+            remember(tag.id, locales, dictionaryVersion) {
+                tagI18NResolver.displayName(tag, locales)
+            }
+        VideoTagDetailDialog(
+            tag = tag,
+            translatedName = translatedName,
+            onCopy = { value ->
+                context.writeToClipboard("tag", value)
+                Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+            },
+            onSearch = {
+                inspectedTag = null
+                router.navigate("search?tag=${Uri.encode(tag.id)}")
+            },
+            onDismiss = { inspectedTag = null },
+        )
+    }
+}
+
+@Composable
+private fun VideoTagDetailDialog(
+    tag: Tag,
+    translatedName: String,
+    onCopy: (String) -> Unit,
+    onSearch: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.tag_detail_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TagDetailCopyRow(
+                    label = stringResource(R.string.tag_detail_translation),
+                    value = translatedName,
+                    onCopy = { onCopy(translatedName) },
+                )
+                TagDetailCopyRow(
+                    label = stringResource(R.string.tag_detail_original_id),
+                    value = tag.id,
+                    onCopy = { onCopy(tag.id) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSearch) {
+                Text(text = stringResource(R.string.tag_search_videos))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TagDetailCopyRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        IconButton(onClick = onCopy) {
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = stringResource(R.string.copy),
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
