@@ -72,7 +72,6 @@
     <string name="video">Video</string>
     <string name="image">Image</string>
     <string name="post">Post</string>
-    <string name="rating_all">All</string>
     <string name="rating_general">General</string>
     <string name="rating_ecchi">Ecchi</string>
     <string name="rating">Rating</string>
@@ -607,4 +606,13 @@
     <string name="search_date_unset">Any</string>
     <string name="search_date_clear">Clear</string>
     <string name="search_date_single_side_hint">You can fill only one side to filter before or after a date.</string>
+    <string name="filter_tag_search_hint">Search tags (English / Chinese / Japanese)</string>
+    <string name="filter_tag_empty_guide">Type keywords to search tags and tap to toggle multiple selections</string>
+    <string name="filter_tag_no_results">No matching tags found</string>
+    <string name="filter_date_month_section">Month in %1$d (optional)</string>
+    <string name="filter_sheet_title">Filter</string>
+    <string name="filter_sheet_subtitle_empty">Filter by rating, date, or tags</string>
+    <string name="filter_sheet_subtitle_count">%1$d active filters</string>
+    <string name="filter_clear">Clear</string>
+    <string name="filter_close">Close</string>
 </resources>

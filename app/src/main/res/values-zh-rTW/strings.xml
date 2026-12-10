@@ -40,7 +40,6 @@
     <string name="video">視頻</string>
     <string name="image">圖像</string>
     <string name="post">郵政</string>
-    <string name="rating_all">全部</string>
     <string name="rating_general">一般的</string>
     <string name="rating_ecchi">埃基</string>
     <string name="rating">評分</string>
@@ -599,4 +598,13 @@
     <string name="search_date_unset">不限</string>
     <string name="search_date_clear">清空</string>
     <string name="search_date_single_side_hint">支援僅填寫開始或結束日期，篩選某天之後或之前的內容。</string>
+    <string name="filter_tag_search_hint">搜尋標籤（支援中/日/英文）</string>
+    <string name="filter_tag_empty_guide">輸入關鍵字即時檢索標籤，點擊可連續多選</string>
+    <string name="filter_tag_no_results">找不到符合的標籤</string>
+    <string name="filter_date_month_section">%1$d 年月份（選填）</string>
+    <string name="filter_sheet_title">篩選</string>
+    <string name="filter_sheet_subtitle_empty">依評分、日期或標籤篩選內容</string>
+    <string name="filter_sheet_subtitle_count">已選 %1$d 項條件</string>
+    <string name="filter_clear">清空</string>
+    <string name="filter_close">關閉</string>
 </resources>

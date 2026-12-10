@@ -40,7 +40,6 @@
     <string name="video">動画</string>
     <string name="image">画像</string>
     <string name="post">投稿</string>
-    <string name="rating_all">すべて</string>
     <string name="rating_general">一般</string>
     <string name="rating_ecchi">R18</string>
     <string name="rating">レーティング</string>
@@ -599,4 +598,13 @@
     <string name="search_date_unset">指定なし</string>
     <string name="search_date_clear">クリア</string>
     <string name="search_date_single_side_hint">開始日または終了日のみの指定にも対応しています。</string>
+    <string name="filter_tag_search_hint">タグを検索（日本語・中国語・英語対応）</string>
+    <string name="filter_tag_empty_guide">キーワードを入力してタグを検索し、タップで複数選択できます</string>
+    <string name="filter_tag_no_results">一致するタグが見つかりませんでした</string>
+    <string name="filter_date_month_section">%1$d 年の月（任意）</string>
+    <string name="filter_sheet_title">絞り込み</string>
+    <string name="filter_sheet_subtitle_empty">レーティング・日付・タグで絞り込み</string>
+    <string name="filter_sheet_subtitle_count">%1$d 件の条件を適用中</string>
+    <string name="filter_clear">クリア</string>
+    <string name="filter_close">閉じる</string>
 </resources>

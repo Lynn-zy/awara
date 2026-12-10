@@ -24,9 +24,7 @@ private data class IndexMediaBinding(
     val onPageChange: (Int) -> Deferred<RefreshResult>?,
     val onReload: (Boolean) -> Deferred<RefreshResult>?,
     val onSortChange: (String) -> Unit,
-    val onFilterAdd: (FilterValue) -> Unit,
-    val onFilterRemove: (FilterValue) -> Unit,
-    val onFilterClear: () -> Unit,
+    val onFiltersApply: (List<FilterValue>) -> Deferred<RefreshResult>?,
 )
 
 /** 首页视频与图片共享分页网格页面，统一接入本地黑名单过滤、排序筛选及下拉刷新。 */
@@ -44,9 +42,7 @@ fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind) {
                         vm.loadVideoList(force = !refresh, refresh = refresh)
                     },
                     onSortChange = vm::updateVideoSort,
-                    onFilterAdd = vm::addVideoFilter,
-                    onFilterRemove = vm::removeVideoFilter,
-                    onFilterClear = vm::clearVideoFilter,
+                    onFiltersApply = vm::applyVideoFilters,
                 )
 
             IndexMediaKind.IMAGE ->
@@ -59,9 +55,7 @@ fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind) {
                         vm.loadImageList(force = !refresh, refresh = refresh)
                     },
                     onSortChange = vm::updateImageSort,
-                    onFilterAdd = vm::addImageFilter,
-                    onFilterRemove = vm::removeImageFilter,
-                    onFilterClear = vm::clearImageFilter,
+                    onFiltersApply = vm::applyImageFilters,
                 )
         }
 
@@ -79,13 +73,7 @@ fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind) {
                 onSortChange = binding.onSortChange,
                 sortOptions = MediaSortOptions,
                 filterValues = binding.filters,
-                onFilterAdd = binding.onFilterAdd,
-                onFilterRemove = binding.onFilterRemove,
-                onFilterChooseDone = { binding.onReload(false) },
-                onFilterClear = {
-                    binding.onFilterClear()
-                    binding.onReload(false)
-                },
+                onFiltersApply = { nextFilters -> binding.onFiltersApply(nextFilters) },
             )
         },
     )

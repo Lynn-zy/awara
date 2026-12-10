@@ -24,13 +24,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -60,7 +58,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +69,8 @@ import me.rerere.awara.data.search.SearchDateRange
 import me.rerere.awara.di.TagI18NResolver
 import me.rerere.awara.ui.component.common.SelectButton
 import me.rerere.awara.ui.component.common.SelectOption
+import me.rerere.awara.ui.component.iwara.RemovableTagChip
+import me.rerere.awara.ui.component.iwara.TagSuggestionRow
 
 /**
  * 单行横向滚动的复合搜索栏：左侧为类别切换下拉，中间将已选标签芯片与自由文本输入框并排，
@@ -177,7 +176,7 @@ internal fun SearchTokenBar(
                             remember(tagId, locales, dictionaryVersion) {
                                 tagI18NResolver.displayName(tagId, locales)
                             }
-                        InlineTagTokenChip(
+                        RemovableTagChip(
                             label = label,
                             onRemove = { onRemoveTag(tagId) },
                         )
@@ -251,44 +250,6 @@ internal fun SearchTokenBar(
                 Icon(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = stringResource(R.string.search),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InlineTagTokenChip(
-    label: String,
-    onRemove: () -> Unit,
-) {
-    // 使用普通 Surface 而非 clickable Surface，避免 48dp 最小触控框把单行搜索栏撑高。
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = "#$label",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
-            Box(
-                modifier =
-                    Modifier.size(22.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onRemove),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.search_remove_tag_chip),
-                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -514,76 +475,12 @@ internal fun SearchTagSuggestionMenu(
                         remember(tag.id, locales, dictionaryVersion) {
                             tagI18NResolver.displayName(tag, locales)
                         }
-                    val showRawId = !localizedName.equals(tag.id, ignoreCase = true)
-
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectTag(tag) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Tag,
-                            contentDescription = null,
-                            tint =
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = localizedName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (tag.sensitive) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.errorContainer,
-                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    ) {
-                                        Text(
-                                            text = "NSFW",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (showRawId) {
-                                Text(
-                                    text = tag.id,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        Icon(
-                            imageVector = if (selected) Icons.Outlined.Check else Icons.Outlined.Add,
-                            contentDescription =
-                                stringResource(
-                                    if (selected) R.string.search_tag_already_added
-                                    else R.string.search_tag_insert_action
-                                ),
-                            tint =
-                                if (selected) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    TagSuggestionRow(
+                        tag = tag,
+                        selected = selected,
+                        localizedName = localizedName,
+                        onClick = { onSelectTag(tag) },
+                    )
                 }
             }
         }

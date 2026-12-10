@@ -180,6 +180,29 @@ fun composeIwaraSearchQuery(
 }
 
 /**
+ * 按本地词库优先顺序合并本地与远端标签候选，并按原始标签 ID 去重。
+ *
+ * @param localMatches 本地多语言词库命中的标签列表
+ * @param remoteMatches 远端 `/autocomplete/tags` 返回的标签列表
+ * @return 去重后的合并候选列表
+ */
+fun mergeTagSuggestions(
+    localMatches: List<Tag>,
+    remoteMatches: List<Tag>,
+): List<Tag> {
+    if (localMatches.isEmpty() && remoteMatches.isEmpty()) return emptyList()
+    val seen = HashSet<String>(localMatches.size + remoteMatches.size)
+    return buildList(localMatches.size + remoteMatches.size) {
+        for (tag in localMatches) {
+            if (seen.add(tag.id)) add(tag)
+        }
+        for (tag in remoteMatches) {
+            if (seen.add(tag.id)) add(tag)
+        }
+    }
+}
+
+/**
  * 解析当前输入框内容用于弹出候选标签菜单的活跃词条与保留前缀。
  *
  * 规则：

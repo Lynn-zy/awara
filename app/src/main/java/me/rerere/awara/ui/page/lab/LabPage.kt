@@ -27,6 +27,7 @@ import me.rerere.awara.ui.component.common.TagType
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.component.iwara.param.addNormalizedFilter
 import me.rerere.awara.ui.component.iwara.param.filter.DateFilter
 import me.rerere.awara.ui.component.iwara.param.filter.RatingFilter
 import me.rerere.awara.ui.component.iwara.param.filter.TagFilter
@@ -93,19 +94,19 @@ fun LabPage() {
 
                         DateFilter(
                             values = filters,
-                            onValueAdd = { filters.add(it) },
+                            onValueAdd = { filters.addNormalizedFilter(it) },
                             onValueRemove = { filters.remove(it) }
                         )
 
                         RatingFilter(
                             values = filters,
-                            onValueAdd = { filters.add(it) },
+                            onValueAdd = { filters.addNormalizedFilter(it) },
                             onValueRemove = { filters.remove(it) }
                         )
 
                         TagFilter(
                             values = filters,
-                            onValueAdd = { filters.add(it) },
+                            onValueAdd = { filters.addNormalizedFilter(it) },
                             onValueRemove = { filters.remove(it) }
                         )
                     }

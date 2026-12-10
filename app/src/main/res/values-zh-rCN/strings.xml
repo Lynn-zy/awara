@@ -83,7 +83,6 @@
     <string name="video">视频</string>
     <string name="image">图片</string>
     <string name="post">帖子</string>
-    <string name="rating_all">所有</string>
     <string name="rating_general">全年龄</string>
     <string name="rating_ecchi">成人</string>
     <string name="rating">评级</string>
@@ -599,4 +598,13 @@
     <string name="search_date_unset">不限</string>
     <string name="search_date_clear">清空</string>
     <string name="search_date_single_side_hint">支持仅填开始或结束日期，筛选某天之后或之前的内容。</string>
+    <string name="filter_tag_search_hint">搜索标签（支持中/日/英文）</string>
+    <string name="filter_tag_empty_guide">输入关键词实时检索标签，点击可连续多选</string>
+    <string name="filter_tag_no_results">未找到匹配的标签</string>
+    <string name="filter_date_month_section">%1$d 年月份（可选）</string>
+    <string name="filter_sheet_title">筛选</string>
+    <string name="filter_sheet_subtitle_empty">按评级、日期或标签筛选内容</string>
+    <string name="filter_sheet_subtitle_count">已选 %1$d 项条件</string>
+    <string name="filter_clear">清空</string>
+    <string name="filter_close">关闭</string>
 </resources>

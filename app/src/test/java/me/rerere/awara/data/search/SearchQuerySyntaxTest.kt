@@ -119,4 +119,16 @@ class SearchQuerySyntaxTest {
         assertEquals("甘雨", tailRemote.retainedPrefix)
         assertTrue(tailRemote.localMatches.isEmpty())
     }
+
+    @Test
+    fun mergeTagSuggestionsPrefersLocalOrderAndDeduplicatesById() {
+        val local = listOf(Tag(id = "hatsune_miku", type = "character"), Tag(id = "dance", type = "general"))
+        val remote = listOf(Tag(id = "dance", type = "general", sensitive = true), Tag(id = "mmd", type = "general"))
+
+        val merged = mergeTagSuggestions(localMatches = local, remoteMatches = remote)
+
+        assertEquals(listOf("hatsune_miku", "dance", "mmd"), merged.map { it.id })
+        assertEquals(false, merged[1].sensitive)
+        assertEquals(emptyList<Tag>(), mergeTagSuggestions(emptyList(), emptyList()))
+    }
 }

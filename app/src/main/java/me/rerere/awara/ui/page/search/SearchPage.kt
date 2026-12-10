@@ -38,6 +38,7 @@ import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.repo.SearchType
 import me.rerere.awara.data.search.SearchDateRange
 import me.rerere.awara.data.search.TagSuggestInputContext
+import me.rerere.awara.data.search.mergeTagSuggestions
 import me.rerere.awara.data.search.resolveTagSuggestInputContext
 import me.rerere.awara.di.TagI18NResolver
 import me.rerere.awara.ui.component.common.BackButton
@@ -53,7 +54,7 @@ import me.rerere.awara.ui.component.iwara.MediaCard
 import me.rerere.awara.ui.component.iwara.PaginationBar
 import me.rerere.awara.ui.component.iwara.UserCard
 import me.rerere.awara.ui.component.iwara.param.SortButton
-import me.rerere.awara.ui.component.iwara.param.SortOption
+import me.rerere.awara.ui.component.iwara.param.sort.toSortOption
 import me.rerere.awara.ui.hooks.OnlineWorksEmptyStatus
 import me.rerere.awara.ui.hooks.PageScrollEffect
 import me.rerere.awara.ui.hooks.onlineWorksState
@@ -120,15 +121,10 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                     } else {
                         emptyList()
                     }
-                val seen = HashSet<String>(suggestContext.localMatches.size + remoteForCurrentToken.size)
-                buildList {
-                    for (tag in suggestContext.localMatches) {
-                        if (seen.add(tag.id)) add(tag)
-                    }
-                    for (tag in remoteForCurrentToken) {
-                        if (seen.add(tag.id)) add(tag)
-                    }
-                }
+                mergeTagSuggestions(
+                    localMatches = suggestContext.localMatches,
+                    remoteMatches = remoteForCurrentToken,
+                )
             }
         }
 
@@ -171,28 +167,7 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                         onSortChange = { apiValue ->
                             SearchSort.fromApiValue(apiValue)?.let(vm::updateSort)
                         },
-                        sortOptions =
-                            vm.availableSorts().map { sort ->
-                                SortOption(
-                                    name = sort.apiValue,
-                                    label = {
-                                        Text(
-                                            stringResource(
-                                                when (sort) {
-                                                    SearchSort.DATE -> R.string.search_sort_date
-                                                    SearchSort.TRENDING -> R.string.sort_trending
-                                                    SearchSort.POPULARITY -> R.string.sort_popularity
-                                                    SearchSort.VIEWS -> R.string.sort_views
-                                                    SearchSort.LIKES -> R.string.sort_likes
-                                                    SearchSort.RELEVANCE ->
-                                                        R.string.search_sort_relevance
-                                                }
-                                            ),
-                                            maxLines = 1,
-                                        )
-                                    },
-                                )
-                            },
+                        sortOptions = vm.availableSorts().map(SearchSort::toSortOption),
                     )
                 },
             )

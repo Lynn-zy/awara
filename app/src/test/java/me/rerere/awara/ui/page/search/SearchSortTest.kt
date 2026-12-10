@@ -1,6 +1,13 @@
 package me.rerere.awara.ui.page.search
 
 import android.os.Looper
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.RemoveRedEye
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -16,6 +23,9 @@ import me.rerere.awara.data.search.SearchDateRange
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.component.iwara.param.calculateSortMenuPosition
+import me.rerere.awara.ui.component.iwara.param.sort.MediaSortOptions
+import me.rerere.awara.ui.component.iwara.param.sort.sortOptionIcon
+import me.rerere.awara.ui.component.iwara.param.sort.toSortOption
 import me.rerere.awara.util.SerializationConverterFactory
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -119,6 +129,26 @@ class SearchSortTest {
             listOf(SearchSort.RELEVANCE, SearchSort.DATE),
             SearchType.USER.availableSorts(isPureTagList = false),
         )
+    }
+
+    @Test
+    fun everySearchSortOptionProvidesIconConsistentWithMediaSortOptions() {
+        SearchSort.values().forEach { sort ->
+            val option = sort.toSortOption()
+            assertEquals(sort.apiValue, option.name)
+            assertNotNull("排序项 ${sort.name} 应配置左侧图标", option.icon)
+        }
+        assertEquals(Icons.Outlined.AutoAwesome, sortOptionIcon(SearchSort.RELEVANCE.apiValue))
+        assertEquals(Icons.Outlined.CalendarMonth, sortOptionIcon(SearchSort.DATE.apiValue))
+        assertEquals(Icons.Outlined.LocalFireDepartment, sortOptionIcon(SearchSort.TRENDING.apiValue))
+        assertEquals(Icons.Outlined.Star, sortOptionIcon(SearchSort.POPULARITY.apiValue))
+        assertEquals(Icons.Outlined.RemoveRedEye, sortOptionIcon(SearchSort.VIEWS.apiValue))
+        assertEquals(Icons.Outlined.Favorite, sortOptionIcon(SearchSort.LIKES.apiValue))
+        assertEquals(
+            listOf("date", "trending", "popularity", "views", "likes"),
+            MediaSortOptions.map { it.name },
+        )
+        assertTrue(MediaSortOptions.all { it.icon != null })
     }
 
     @Test

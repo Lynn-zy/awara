@@ -27,6 +27,7 @@ import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.PagedListLoader
 import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.component.iwara.param.normalizedFilters
 import me.rerere.awara.ui.component.iwara.param.sort.MediaSortOptions
 import me.rerere.awara.ui.component.iwara.param.toParams
 
@@ -195,46 +196,48 @@ class IndexVM(
     fun loadImageList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
         imageLoader.load(force = force, refresh = refresh)
 
-    /** 更新视频排序方式并重新加载。 */
+    /** 更新视频排序方式并回到第 1 页重新加载。 */
     fun updateVideoSort(sort: String) {
         videoSort = sort
-        loadVideoList(force = true)
+        videoLoader.reloadFromFirstPage()
     }
 
     /** 跳转视频列表页码。 */
     fun updateVideoPage(page: Int) = videoLoader.jumpPage(page)
 
-    fun addVideoFilter(filterValue: FilterValue) {
-        videoFilters.add(filterValue)
-    }
-
-    fun removeVideoFilter(filterValue: FilterValue) {
-        videoFilters.remove(filterValue)
-    }
-
-    fun clearVideoFilter() {
+    /**
+     * 原子应用新的视频筛选条件（自动去重并替换单值键），重置回第 1 页并强制重新加载。
+     *
+     * @param filters 抽屉确认提交的筛选条件列表
+     * @return 请求协程句柄
+     */
+    fun applyVideoFilters(filters: List<FilterValue>): Deferred<RefreshResult>? {
+        val normalized = filters.normalizedFilters()
         videoFilters.clear()
+        videoFilters.addAll(normalized)
+        return videoLoader.reloadFromFirstPage()
     }
 
-    /** 更新图片排序方式并重新加载。 */
+    /** 更新图片排序方式并回到第 1 页重新加载。 */
     fun updateImageSort(sort: String) {
         imageSort = sort
-        loadImageList(force = true)
+        imageLoader.reloadFromFirstPage()
     }
 
     /** 跳转图片列表页码。 */
     fun updateImagePage(page: Int) = imageLoader.jumpPage(page)
 
-    fun addImageFilter(filterValue: FilterValue) {
-        imageFilters.add(filterValue)
-    }
-
-    fun removeImageFilter(filterValue: FilterValue) {
-        imageFilters.remove(filterValue)
-    }
-
-    fun clearImageFilter() {
+    /**
+     * 原子应用新的图片筛选条件（自动去重并替换单值键），重置回第 1 页并强制重新加载。
+     *
+     * @param filters 抽屉确认提交的筛选条件列表
+     * @return 请求协程句柄
+     */
+    fun applyImageFilters(filters: List<FilterValue>): Deferred<RefreshResult>? {
+        val normalized = filters.normalizedFilters()
         imageFilters.clear()
+        imageFilters.addAll(normalized)
+        return imageLoader.reloadFromFirstPage()
     }
 
     data class IndexState(
