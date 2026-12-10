@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Playlist
+import me.rerere.awara.ui.component.common.TwoStageBottomSheet
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.filterPlaylistsByQuery
@@ -215,7 +216,7 @@ fun PlaylistSheet(
     }
 
     val listState = rememberLazyListState()
-    PlaylistBottomSheetContainer(
+    TwoStageBottomSheet(
         halfContentHeight = sheetContentHeight,
         isListAtTop = {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0

@@ -26,19 +26,19 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.ui.component.common.TwoStageSheetDetent
+import me.rerere.awara.ui.component.common.TwoStageSheetSettleConfig
+import me.rerere.awara.ui.component.common.calculateBottomOverscrollScaleY
+import me.rerere.awara.ui.component.common.calculateTwoStageSheetDetentHeightsPx
+import me.rerere.awara.ui.component.common.resolveTwoStageSheetSettleDetent
 import me.rerere.awara.ui.component.iwara.comment.CommentState
 import me.rerere.awara.ui.component.iwara.comment.CommentStateItem
 import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
-import me.rerere.awara.ui.page.video.pager.PlaylistSheetDetent
-import me.rerere.awara.ui.page.video.pager.PlaylistSheetSettleConfig
-import me.rerere.awara.ui.page.video.pager.calculateBottomOverscrollScaleY
 import me.rerere.awara.ui.page.video.pager.calculatePlaylistSheetContentHeightDp
-import me.rerere.awara.ui.page.video.pager.calculatePlaylistSheetDetentHeightsPx
 import me.rerere.awara.ui.page.video.pager.parseExternalDownloadUri
-import me.rerere.awara.ui.page.video.pager.resolvePlaylistSheetSettleDetent
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -173,7 +173,7 @@ class VideoUiHelperRobolectricTest {
     @Test
     fun playlistSheetSettleEnforcesTwoStageExpandAndCollapse() {
         val config =
-            PlaylistSheetSettleConfig(
+            TwoStageSheetSettleConfig(
                 halfHeightPx = 500f,
                 fullHeightPx = 1000f,
                 flingVelocityThresholdPx = 420f,
@@ -182,9 +182,9 @@ class VideoUiHelperRobolectricTest {
 
         // 半屏上滑超过阈值或快速上甩 -> 展开铺满
         assertEquals(
-            PlaylistSheetDetent.FULL,
-            resolvePlaylistSheetSettleDetent(
-                startDetent = PlaylistSheetDetent.HALF,
+            TwoStageSheetDetent.FULL,
+            resolveTwoStageSheetSettleDetent(
+                startDetent = TwoStageSheetDetent.HALF,
                 currentHeightPx = 660f,
                 dismissTranslationPx = 0f,
                 velocityYPxPerSec = 0f,
@@ -192,9 +192,9 @@ class VideoUiHelperRobolectricTest {
             ),
         )
         assertEquals(
-            PlaylistSheetDetent.FULL,
-            resolvePlaylistSheetSettleDetent(
-                startDetent = PlaylistSheetDetent.HALF,
+            TwoStageSheetDetent.FULL,
+            resolveTwoStageSheetSettleDetent(
+                startDetent = TwoStageSheetDetent.HALF,
                 currentHeightPx = 530f,
                 dismissTranslationPx = 0f,
                 velocityYPxPerSec = -800f,
@@ -204,9 +204,9 @@ class VideoUiHelperRobolectricTest {
 
         // 铺满态快速或大幅下拉 -> 仅回到半屏，绝不在单次手势中直接收起
         assertEquals(
-            PlaylistSheetDetent.HALF,
-            resolvePlaylistSheetSettleDetent(
-                startDetent = PlaylistSheetDetent.FULL,
+            TwoStageSheetDetent.HALF,
+            resolveTwoStageSheetSettleDetent(
+                startDetent = TwoStageSheetDetent.FULL,
                 currentHeightPx = 500f,
                 dismissTranslationPx = 300f,
                 velocityYPxPerSec = 2000f,
@@ -216,9 +216,9 @@ class VideoUiHelperRobolectricTest {
 
         // 铺满态轻微下拉未达阈值且无下滑速度 -> 回弹铺满
         assertEquals(
-            PlaylistSheetDetent.FULL,
-            resolvePlaylistSheetSettleDetent(
-                startDetent = PlaylistSheetDetent.FULL,
+            TwoStageSheetDetent.FULL,
+            resolveTwoStageSheetSettleDetent(
+                startDetent = TwoStageSheetDetent.FULL,
                 currentHeightPx = 950f,
                 dismissTranslationPx = 0f,
                 velocityYPxPerSec = 0f,
@@ -228,9 +228,9 @@ class VideoUiHelperRobolectricTest {
 
         // 回到半屏后再次下拉超过阈值或快速下甩 -> 收起关闭
         assertEquals(
-            PlaylistSheetDetent.HIDDEN,
-            resolvePlaylistSheetSettleDetent(
-                startDetent = PlaylistSheetDetent.HALF,
+            TwoStageSheetDetent.HIDDEN,
+            resolveTwoStageSheetSettleDetent(
+                startDetent = TwoStageSheetDetent.HALF,
                 currentHeightPx = 500f,
                 dismissTranslationPx = 140f,
                 velocityYPxPerSec = 0f,
@@ -238,9 +238,9 @@ class VideoUiHelperRobolectricTest {
             ),
         )
         assertEquals(
-            PlaylistSheetDetent.HIDDEN,
-            resolvePlaylistSheetSettleDetent(
-                startDetent = PlaylistSheetDetent.HALF,
+            TwoStageSheetDetent.HIDDEN,
+            resolveTwoStageSheetSettleDetent(
+                startDetent = TwoStageSheetDetent.HALF,
                 currentHeightPx = 500f,
                 dismissTranslationPx = 20f,
                 velocityYPxPerSec = 900f,
@@ -253,7 +253,7 @@ class VideoUiHelperRobolectricTest {
     fun playlistSheetDetentHeightsStayValidUnderCompactImeViewport() {
         // 模拟软键盘弹出后剩余可用高度极矮（fullHeightPx = 200px < minHalfHeightPx = 660px），不得越界崩溃
         val compact =
-            calculatePlaylistSheetDetentHeightsPx(
+            calculateTwoStageSheetDetentHeightsPx(
                 containerHeightPx = 260f,
                 statusBarTopPx = 60f,
                 navBarBottomPx = 0f,

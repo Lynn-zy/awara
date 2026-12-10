@@ -1,4 +1,4 @@
-package me.rerere.awara.ui.page.video.pager
+package me.rerere.awara.ui.component.common
 
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
@@ -58,32 +58,35 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** 播单底部抽屉的三个稳定停留档位。 */
-internal enum class PlaylistSheetDetent {
+/** 二段式底部抽屉的三个稳定停留档位。 */
+enum class TwoStageSheetDetent {
     HIDDEN,
     HALF,
     FULL,
 }
 
-/** 播单抽屉在当前视口下的半屏与铺满高度（px）。 */
-internal data class PlaylistSheetDetentHeights(
+/** 二段式抽屉在当前视口下的半屏与铺满高度（px）。 */
+data class TwoStageSheetDetentHeights(
     val halfHeightPx: Float,
     val fullHeightPx: Float,
 )
 
-/** 播单抽屉吸附判定所需的几何与速度阈值参数包。 */
-internal data class PlaylistSheetSettleConfig(
+/** 二段式抽屉吸附判定所需的几何与速度阈值参数包。 */
+data class TwoStageSheetSettleConfig(
     val halfHeightPx: Float,
     val fullHeightPx: Float,
     val flingVelocityThresholdPx: Float,
     val maxDismissDistanceThresholdPx: Float,
 )
 
-/** 播单抽屉内容槽位上下文，向业务层暴露当前滚动权限、列表嵌套滚动接入与关闭动作。 */
-internal data class PlaylistSheetScope(
+/**
+ * 二段式抽屉内容槽位上下文，向业务层暴露列表滚动权限、嵌套滚动修饰符、触底拉伸修饰符与档位控制动作。
+ */
+data class TwoStageSheetScope(
     val listScrollEnabled: Boolean,
     val listContainerModifier: Modifier,
     val listContentStretchModifier: Modifier,
+    val expandToFull: () -> Unit,
     val dismiss: () -> Unit,
 )
 
@@ -115,23 +118,22 @@ private const val MAX_DISMISS_THRESHOLD_DP = 120f
  * @param minHalfHeightPx 半屏最小保底高度（px）
  * @return 安全夹紧后的半屏与铺满高度
  */
-internal fun calculatePlaylistSheetDetentHeightsPx(
+fun calculateTwoStageSheetDetentHeightsPx(
     containerHeightPx: Float,
     statusBarTopPx: Float,
     navBarBottomPx: Float,
     halfContentHeightPx: Float,
     dragHandleReservedPx: Float,
     minHalfHeightPx: Float,
-): PlaylistSheetDetentHeights {
+): TwoStageSheetDetentHeights {
     val fullHeightPx = (containerHeightPx - statusBarTopPx.coerceAtLeast(0f)).coerceAtLeast(1f)
     val maxHalfHeightPx = (fullHeightPx * MAX_HALF_TO_FULL_HEIGHT_RATIO).coerceIn(1f, fullHeightPx)
     val safeMinHalfPx = minOf(minHalfHeightPx.coerceAtLeast(1f), maxHalfHeightPx)
     val desiredHalfPx = halfContentHeightPx + dragHandleReservedPx + navBarBottomPx.coerceAtLeast(0f)
     val halfHeightPx = desiredHalfPx.coerceIn(safeMinHalfPx, maxHalfHeightPx)
-    return PlaylistSheetDetentHeights(halfHeightPx = halfHeightPx, fullHeightPx = fullHeightPx)
+    return TwoStageSheetDetentHeights(halfHeightPx = halfHeightPx, fullHeightPx = fullHeightPx)
 }
 
-/** 判断同向快甩或非反向且达到位移阈值时是否跨档切换。 */
 private fun shouldCrossDetent(
     directionalVelocity: Float,
     flingThreshold: Float,
@@ -144,8 +146,8 @@ private fun shouldCrossDetent(
  * 依据单次手势的起始档位、当前面板高度、下滑收起位移与松手速度，判定目标停留档位。
  *
  * 严格约束单次手势最多跨越一个阶段：
- * - 从 [PlaylistSheetDetent.HALF] 出发：上滑仅吸附到 [PlaylistSheetDetent.FULL]，下拉仅吸附到 [PlaylistSheetDetent.HIDDEN]
- * - 从 [PlaylistSheetDetent.FULL] 出发：下拉最多回到 [PlaylistSheetDetent.HALF]，绝不在同一次手势中直接关闭
+ * - 从 [TwoStageSheetDetent.HALF] 出发：上滑仅吸附到 [TwoStageSheetDetent.FULL]，下拉仅吸附到 [TwoStageSheetDetent.HIDDEN]
+ * - 从 [TwoStageSheetDetent.FULL] 出发：下拉最多回到 [TwoStageSheetDetent.HALF]，绝不在同一次手势中直接关闭
  *
  * @param startDetent 本次手势开始时的稳定档位
  * @param currentHeightPx 松手时面板实时高度（px）
@@ -154,21 +156,21 @@ private fun shouldCrossDetent(
  * @param config 面板几何高度与切档阈值参数包
  * @return 松手后应动画吸附的目标档位
  */
-internal fun resolvePlaylistSheetSettleDetent(
-    startDetent: PlaylistSheetDetent,
+fun resolveTwoStageSheetSettleDetent(
+    startDetent: TwoStageSheetDetent,
     currentHeightPx: Float,
     dismissTranslationPx: Float,
     velocityYPxPerSec: Float,
-    config: PlaylistSheetSettleConfig,
-): PlaylistSheetDetent {
+    config: TwoStageSheetSettleConfig,
+): TwoStageSheetDetent {
     val safeHalf = config.halfHeightPx.coerceAtLeast(1f)
     val safeFull = config.fullHeightPx.coerceAtLeast(safeHalf)
     val expandSpan = (safeFull - safeHalf).coerceAtLeast(0f)
     val fling = config.flingVelocityThresholdPx
 
     return when (startDetent) {
-        PlaylistSheetDetent.FULL -> {
-            if (expandSpan <= 1f) return PlaylistSheetDetent.FULL
+        TwoStageSheetDetent.FULL -> {
+            if (expandSpan <= 1f) return TwoStageSheetDetent.FULL
             val collapsedRatio = ((safeFull - currentHeightPx) / expandSpan).coerceIn(0f, 1f)
             if (
                 shouldCrossDetent(
@@ -177,12 +179,13 @@ internal fun resolvePlaylistSheetSettleDetent(
                     reachedDistanceThreshold = collapsedRatio >= COLLAPSE_SETTLE_FRACTION_THRESHOLD,
                 )
             ) {
-                PlaylistSheetDetent.HALF
+                TwoStageSheetDetent.HALF
             } else {
-                PlaylistSheetDetent.FULL
+                TwoStageSheetDetent.FULL
             }
         }
-        PlaylistSheetDetent.HALF -> {
+
+        TwoStageSheetDetent.HALF -> {
             when {
                 dismissTranslationPx > 0.5f -> {
                     val dismissThreshold =
@@ -197,11 +200,12 @@ internal fun resolvePlaylistSheetSettleDetent(
                             reachedDistanceThreshold = dismissTranslationPx >= dismissThreshold,
                         )
                     ) {
-                        PlaylistSheetDetent.HIDDEN
+                        TwoStageSheetDetent.HIDDEN
                     } else {
-                        PlaylistSheetDetent.HALF
+                        TwoStageSheetDetent.HALF
                     }
                 }
+
                 expandSpan > 1f && currentHeightPx > safeHalf + 0.5f -> {
                     val expandedRatio = ((currentHeightPx - safeHalf) / expandSpan).coerceIn(0f, 1f)
                     if (
@@ -211,17 +215,19 @@ internal fun resolvePlaylistSheetSettleDetent(
                             reachedDistanceThreshold = expandedRatio >= EXPAND_SETTLE_FRACTION_THRESHOLD,
                         )
                     ) {
-                        PlaylistSheetDetent.FULL
+                        TwoStageSheetDetent.FULL
                     } else {
-                        PlaylistSheetDetent.HALF
+                        TwoStageSheetDetent.HALF
                     }
                 }
-                velocityYPxPerSec < -fling && expandSpan > 1f -> PlaylistSheetDetent.FULL
-                velocityYPxPerSec > fling -> PlaylistSheetDetent.HIDDEN
-                else -> PlaylistSheetDetent.HALF
+
+                velocityYPxPerSec < -fling && expandSpan > 1f -> TwoStageSheetDetent.FULL
+                velocityYPxPerSec > fling -> TwoStageSheetDetent.HIDDEN
+                else -> TwoStageSheetDetent.HALF
             }
         }
-        PlaylistSheetDetent.HIDDEN -> PlaylistSheetDetent.HIDDEN
+
+        TwoStageSheetDetent.HIDDEN -> TwoStageSheetDetent.HIDDEN
     }
 }
 
@@ -234,7 +240,7 @@ internal fun resolvePlaylistSheetSettleDetent(
  * @param dampingPx 阻尼特征像素，越大拉伸越克制
  * @return 位于 `[1f, 1f + BOTTOM_OVERSCROLL_MAX_EXTRA_SCALE]` 的纵向缩放倍率
  */
-internal fun calculateBottomOverscrollScaleY(
+fun calculateBottomOverscrollScaleY(
     pullPx: Float,
     dampingPx: Float,
 ): Float {
@@ -245,9 +251,9 @@ internal fun calculateBottomOverscrollScaleY(
 }
 
 /**
- * 播单二段式抽屉的状态与手势控制器，负责管理半屏/铺满/收起状态机、动画协程取消及列表嵌套滚动。
+ * 二段式抽屉的状态与手势控制器，负责管理半屏/铺满/收起状态机、动画协程取消及列表嵌套滚动。
  */
-internal class PlaylistSheetController(
+internal class TwoStageSheetController(
     private val scope: CoroutineScope,
     private val flingThresholdPx: Float,
     private val maxDismissThresholdPx: Float,
@@ -256,7 +262,7 @@ internal class PlaylistSheetController(
     private val overscrollAbsorbVelocityPx: Float,
     private val onDismissFinished: () -> Unit,
 ) {
-    var currentDetent by mutableStateOf(PlaylistSheetDetent.HALF)
+    var currentDetent by mutableStateOf(TwoStageSheetDetent.HALF)
         private set
     var dismissing by mutableStateOf(false)
         private set
@@ -269,8 +275,8 @@ internal class PlaylistSheetController(
     var bottomOverscrollPullPx by mutableStateOf(0f)
         private set
 
-    private var gestureStartDetent: PlaylistSheetDetent = PlaylistSheetDetent.HALF
-    private var bounds = PlaylistSheetDetentHeights(halfHeightPx = 1f, fullHeightPx = 1f)
+    private var gestureStartDetent: TwoStageSheetDetent = TwoStageSheetDetent.HALF
+    private var bounds = TwoStageSheetDetentHeights(halfHeightPx = 1f, fullHeightPx = 1f)
     private var sheetAnimJob: Job? = null
     private var overscrollAnimJob: Job? = null
     private var listConsumedDownwardInGesture = false
@@ -279,7 +285,7 @@ internal class PlaylistSheetController(
         get() = calculateBottomOverscrollScaleY(bottomOverscrollPullPx, overscrollDampingPx)
 
     /** 同步当前视口计算出的半屏/铺满高度，首次调用播放底部滑入动画。 */
-    fun syncBounds(newBounds: PlaylistSheetDetentHeights) {
+    fun syncBounds(newBounds: TwoStageSheetDetentHeights) {
         bounds = newBounds
         if (!initialized) {
             initialized = true
@@ -297,7 +303,7 @@ internal class PlaylistSheetController(
         } else if (!dismissing) {
             sheetAnimJob?.cancel()
             sheetHeightPx =
-                if (currentDetent == PlaylistSheetDetent.FULL) newBounds.fullHeightPx
+                if (currentDetent == TwoStageSheetDetent.FULL) newBounds.fullHeightPx
                 else newBounds.halfHeightPx
             dismissTranslationPx = 0f
         }
@@ -322,6 +328,12 @@ internal class PlaylistSheetController(
         settle(gestureStartDetent, velocityY)
     }
 
+    /** 从半屏平滑展开至全屏档位（例如输入关键词搜索候选列表时自动留出足够视野）。 */
+    fun expandToFull() {
+        if (dismissing || currentDetent != TwoStageSheetDetent.HALF) return
+        animateToDetent(TwoStageSheetDetent.FULL)
+    }
+
     fun dismissFromCurrentHeight() {
         val currentHeight = if (initialized) sheetHeightPx else bounds.halfHeightPx
         animateDismiss(currentHeight.coerceAtLeast(bounds.halfHeightPx))
@@ -341,10 +353,10 @@ internal class PlaylistSheetController(
                     return Offset(0f, consumedPull)
                 }
                 if (
-                    currentDetent == PlaylistSheetDetent.FULL &&
+                    currentDetent == TwoStageSheetDetent.FULL &&
                         sheetHeightPx < bounds.fullHeightPx - 0.5f
                 ) {
-                    applyDragDelta(available.y, PlaylistSheetDetent.FULL)
+                    applyDragDelta(available.y, TwoStageSheetDetent.FULL)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -358,7 +370,7 @@ internal class PlaylistSheetController(
                 if (
                     dismissing ||
                         source != NestedScrollSource.Drag ||
-                        currentDetent != PlaylistSheetDetent.FULL
+                        currentDetent != TwoStageSheetDetent.FULL
                 ) {
                     return Offset.Zero
                 }
@@ -367,7 +379,7 @@ internal class PlaylistSheetController(
                     listConsumedDownwardInGesture = true
                 }
                 if (available.y > 0f && !listConsumedDownwardInGesture) {
-                    applyDragDelta(available.y, PlaylistSheetDetent.FULL)
+                    applyDragDelta(available.y, TwoStageSheetDetent.FULL)
                     return Offset(0f, available.y)
                 }
                 if (available.y < 0f && sheetHeightPx >= bounds.fullHeightPx - 0.5f) {
@@ -394,7 +406,7 @@ internal class PlaylistSheetController(
                 if (dismissing) return Velocity.Zero
                 if (consumePendingFling(available.y)) return Velocity(0f, available.y)
                 if (
-                    currentDetent == PlaylistSheetDetent.FULL &&
+                    currentDetent == TwoStageSheetDetent.FULL &&
                         sheetHeightPx >= bounds.fullHeightPx - 0.5f &&
                         available.y < -overscrollAbsorbVelocityPx
                 ) {
@@ -405,7 +417,7 @@ internal class PlaylistSheetController(
             }
         }
 
-    private fun applyDragDelta(deltaY: Float, startDetent: PlaylistSheetDetent) {
+    private fun applyDragDelta(deltaY: Float, startDetent: TwoStageSheetDetent) {
         if (dismissing || deltaY == 0f) return
         sheetAnimJob?.cancel()
         var remaining = deltaY
@@ -413,7 +425,7 @@ internal class PlaylistSheetController(
         var nextDismiss = dismissTranslationPx
 
         when (startDetent) {
-            PlaylistSheetDetent.HALF -> {
+            TwoStageSheetDetent.HALF -> {
                 if (remaining < 0f) {
                     if (nextDismiss > 0f) {
                         val updated = (nextDismiss + remaining).coerceAtLeast(0f)
@@ -435,29 +447,31 @@ internal class PlaylistSheetController(
                     }
                 }
             }
-            PlaylistSheetDetent.FULL -> {
+
+            TwoStageSheetDetent.FULL -> {
                 // 从铺满态下拉时高度下限严格卡死在半屏，绝不在同一次手势中进入关闭位移。
                 nextDismiss = 0f
                 nextHeight =
                     (nextHeight - remaining).coerceIn(bounds.halfHeightPx, bounds.fullHeightPx)
             }
-            PlaylistSheetDetent.HIDDEN -> return
+
+            TwoStageSheetDetent.HIDDEN -> return
         }
 
         sheetHeightPx = nextHeight
         dismissTranslationPx = nextDismiss
     }
 
-    private fun settle(startDetent: PlaylistSheetDetent, velocityY: Float) {
+    private fun settle(startDetent: TwoStageSheetDetent, velocityY: Float) {
         if (dismissing) return
         val target =
-            resolvePlaylistSheetSettleDetent(
+            resolveTwoStageSheetSettleDetent(
                 startDetent = startDetent,
                 currentHeightPx = sheetHeightPx,
                 dismissTranslationPx = dismissTranslationPx,
                 velocityYPxPerSec = velocityY,
                 config =
-                    PlaylistSheetSettleConfig(
+                    TwoStageSheetSettleConfig(
                         halfHeightPx = bounds.halfHeightPx,
                         fullHeightPx = bounds.fullHeightPx,
                         flingVelocityThresholdPx = flingThresholdPx,
@@ -465,33 +479,34 @@ internal class PlaylistSheetController(
                     ),
             )
         when (target) {
-            PlaylistSheetDetent.HIDDEN -> animateDismiss(bounds.halfHeightPx)
-            PlaylistSheetDetent.HALF,
-            PlaylistSheetDetent.FULL -> {
-                currentDetent = target
-                if (target == PlaylistSheetDetent.HALF) releaseBottomOverscroll()
-                val targetHeight =
-                    if (target == PlaylistSheetDetent.FULL) bounds.fullHeightPx
-                    else bounds.halfHeightPx
-                launchSheetAnim {
-                    launch {
-                        animate(
-                            initialValue = dismissTranslationPx,
-                            targetValue = 0f,
-                            animationSpec = SHEET_SETTLE_SPRING,
-                        ) { value, _ ->
-                            dismissTranslationPx = value
-                        }
-                    }
-                    launch {
-                        animate(
-                            initialValue = sheetHeightPx,
-                            targetValue = targetHeight,
-                            animationSpec = SHEET_SETTLE_SPRING,
-                        ) { value, _ ->
-                            sheetHeightPx = value
-                        }
-                    }
+            TwoStageSheetDetent.HIDDEN -> animateDismiss(bounds.halfHeightPx)
+            TwoStageSheetDetent.HALF,
+            TwoStageSheetDetent.FULL -> animateToDetent(target)
+        }
+    }
+
+    private fun animateToDetent(target: TwoStageSheetDetent) {
+        currentDetent = target
+        releaseBottomOverscroll()
+        val targetHeight =
+            if (target == TwoStageSheetDetent.FULL) bounds.fullHeightPx else bounds.halfHeightPx
+        launchSheetAnim {
+            launch {
+                animate(
+                    initialValue = dismissTranslationPx,
+                    targetValue = 0f,
+                    animationSpec = SHEET_SETTLE_SPRING,
+                ) { value, _ ->
+                    dismissTranslationPx = value
+                }
+            }
+            launch {
+                animate(
+                    initialValue = sheetHeightPx,
+                    targetValue = targetHeight,
+                    animationSpec = SHEET_SETTLE_SPRING,
+                ) { value, _ ->
+                    sheetHeightPx = value
                 }
             }
         }
@@ -500,7 +515,7 @@ internal class PlaylistSheetController(
     private fun animateDismiss(exitDistancePx: Float) {
         if (dismissing) return
         dismissing = true
-        currentDetent = PlaylistSheetDetent.HIDDEN
+        currentDetent = TwoStageSheetDetent.HIDDEN
         overscrollAnimJob?.cancel()
         bottomOverscrollPullPx = 0f
         launchSheetAnim {
@@ -520,8 +535,8 @@ internal class PlaylistSheetController(
             releaseBottomOverscroll()
             return true
         }
-        if (currentDetent == PlaylistSheetDetent.FULL && sheetHeightPx < bounds.fullHeightPx - 0.5f) {
-            settle(PlaylistSheetDetent.FULL, velocityY)
+        if (currentDetent == TwoStageSheetDetent.FULL && sheetHeightPx < bounds.fullHeightPx - 0.5f) {
+            settle(TwoStageSheetDetent.FULL, velocityY)
             return true
         }
         return false
@@ -571,19 +586,21 @@ internal class PlaylistSheetController(
 }
 
 /**
- * 播单专用二段式底部抽屉容器（半屏 ↔ 铺满 ↔ 收起）。
+ * 全站通用的二段式底部抽屉容器（半屏 ↔ 铺满 ↔ 收起）。
+ *
+ * 统一用于视频播单抽屉、点赞用户抽屉及首页视频/图片筛选抽屉，确保一致的吸附手势与触底弹性手感。
  *
  * @param halfContentHeight 期望的半屏内容区高度
  * @param isListAtTop 列表当前是否处于顶部（短列表或未滚动时触底拉伸锚定顶部，避免首项被裁切）
  * @param onDismissRequest 面板滑出关闭完成后的回调
- * @param content 面板内容槽位，接收滚动控制与关闭动作上下文
+ * @param content 面板内容槽位，接收滚动控制、展开全屏与关闭动作上下文
  */
 @Composable
-internal fun PlaylistBottomSheetContainer(
+fun TwoStageBottomSheet(
     halfContentHeight: Dp,
     isListAtTop: () -> Boolean,
     onDismissRequest: () -> Unit,
-    content: @Composable (PlaylistSheetScope) -> Unit,
+    content: @Composable (TwoStageSheetScope) -> Unit,
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -592,7 +609,7 @@ internal fun PlaylistBottomSheetContainer(
 
     val controller =
         remember(density, onDismissRequest) {
-            PlaylistSheetController(
+            TwoStageSheetController(
                 scope = scope,
                 flingThresholdPx = with(density) { SETTLE_FLING_VELOCITY_THRESHOLD_DP.dp.toPx() },
                 maxDismissThresholdPx = with(density) { MAX_DISMISS_THRESHOLD_DP.dp.toPx() },
@@ -619,7 +636,7 @@ internal fun PlaylistBottomSheetContainer(
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize().imePadding()) {
             val detentHeights =
-                calculatePlaylistSheetDetentHeightsPx(
+                calculateTwoStageSheetDetentHeightsPx(
                     containerHeightPx = constraints.maxHeight.toFloat(),
                     statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat(),
                     navBarBottomPx =
@@ -683,9 +700,9 @@ internal fun PlaylistBottomSheetContainer(
                         // 短列表或列表未离顶时锚定顶部拉伸，防止首项被向上顶出裁剪区截断。
                         val stretchPivotY = if (isListAtTop()) 0f else 1f
                         val sheetScope =
-                            PlaylistSheetScope(
+                            TwoStageSheetScope(
                                 listScrollEnabled =
-                                    controller.currentDetent == PlaylistSheetDetent.FULL &&
+                                    controller.currentDetent == TwoStageSheetDetent.FULL &&
                                         !controller.dismissing,
                                 listContainerModifier =
                                     Modifier.clipToBounds().nestedScroll(nestedScrollConnection),
@@ -694,6 +711,7 @@ internal fun PlaylistBottomSheetContainer(
                                         scaleY = controller.overscrollScaleY
                                         transformOrigin = TransformOrigin(0.5f, stretchPivotY)
                                     },
+                                expandToFull = controller::expandToFull,
                                 dismiss = controller::dismissFromCurrentHeight,
                             )
                         content(sheetScope)

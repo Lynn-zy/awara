@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.common.TwoStageBottomSheet
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.UserStatus
 import me.rerere.awara.ui.page.video.VideoVM
@@ -90,7 +91,7 @@ internal fun VideoLikesSheet(
     val displayTotal =
         if (likesState.loadedPage != null) likesState.totalCount else fallbackTotalCount.coerceAtLeast(0)
 
-    PlaylistBottomSheetContainer(
+    TwoStageBottomSheet(
         halfContentHeight = sheetContentHeight,
         isListAtTop = {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
