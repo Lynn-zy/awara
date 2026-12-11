@@ -383,7 +383,6 @@
     <string name="cdn_connection_debug_connected">Connected: %1$s</string>
     <string name="cdn_connection_debug_idle">None</string>
     <string name="user_blocked">Blocked</string>
-    <string name="user_not_blocked">Not blocked</string>
     <string name="blocklist_unblock_confirm">Unblock %1$s? Their works will appear in online lists again. You will not automatically follow them.</string>
     <string name="user_block">Block User</string>
     <string name="user_unblock">Unblock User</string>
@@ -442,8 +441,8 @@
     <string name="user_header_image">Header image</string>
     <string name="user_joined_at">Joined %1$s</string>
     <string name="user_last_seen_at">Last seen %1$s</string>
-    <string name="user_follower_count">%1$s Followers</string>
-    <string name="user_following_count">%1$s Following</string>
+    <string name="user_more_actions">More options</string>
+    <string name="user_followers_label">Followers</string>
     <string name="user_role_admin">Admin</string>
     <string name="user_role_moderator">Moderator</string>
     <string name="user_role_officer">Officer</string>

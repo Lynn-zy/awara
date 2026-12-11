@@ -1,12 +1,24 @@
 package me.rerere.awara.ui.page.user
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import me.rerere.awara.R
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.search.composeIwaraSearchQuery
 import me.rerere.awara.data.search.parseYearMonthToSearchDateRange
+import me.rerere.awara.ui.component.iwara.IwaraAdminBadgeColor
+import me.rerere.awara.ui.component.iwara.IwaraModeratorBadgeColor
+import me.rerere.awara.ui.component.iwara.IwaraPremiumBadgeColor
+import me.rerere.awara.ui.component.iwara.UserRoleBadge
+import me.rerere.awara.ui.component.iwara.UserRoleBadgeKind
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.component.iwara.resolveUserRoleBadgeColors
+import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.page.follow.FollowTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -127,5 +139,96 @@ class UserAuthorProfileFeaturesTest {
         assertEquals("12.3K", formatCompactCount(12_345))
         assertEquals("1M", formatCompactCount(1_000_000))
         assertEquals("2.4M", formatCompactCount(2_400_000))
+    }
+
+    @Test
+    fun formatUserLastSeenOmitsSecondsAndUsesDateAcrossYears() {
+        val now = Instant.parse("2026-12-11T09:30:00Z")
+        val sameYear = Instant.parse("2026-12-11T08:18:49Z")
+        val previousYear = Instant.parse("2025-04-05T14:22:10Z")
+
+        assertEquals("12-11 08:18", formatUserLastSeen(sameYear, now = now, zoneId = ZoneOffset.UTC))
+        assertEquals(
+            "2025-04-05",
+            formatUserLastSeen(previousYear, now = now, zoneId = ZoneOffset.UTC),
+        )
+    }
+
+    @Test
+    fun resolveUserProfileBadgesHidesDefaultUserRoleAndMapsSpecialRoles() {
+        fun sampleUser(role: String, premium: Boolean = false) =
+            User(
+                id = "u1",
+                username = "tester",
+                name = "Tester",
+                createdAt = Instant.EPOCH,
+                updatedAt = Instant.EPOCH,
+                deletedAt = null,
+                followedBy = false,
+                following = false,
+                friend = false,
+                premium = premium,
+                role = role,
+                seenAt = null,
+                avatar = null,
+            )
+
+        assertTrue(resolveUserRoleBadges(sampleUser("user")).isEmpty())
+        assertEquals(
+            listOf(UserRoleBadge(UserRoleBadgeKind.LIMITED, labelResId = R.string.user_role_limited)),
+            resolveUserRoleBadges(sampleUser("limited")),
+        )
+        assertEquals(
+            listOf(
+                UserRoleBadge(UserRoleBadgeKind.MODERATOR, labelResId = R.string.user_role_officer),
+                UserRoleBadge(UserRoleBadgeKind.PREMIUM, labelResId = R.string.premium),
+            ),
+            resolveUserRoleBadges(sampleUser("officer", premium = true)),
+        )
+        assertEquals(
+            listOf(UserRoleBadge(UserRoleBadgeKind.MODERATOR, labelResId = R.string.user_role_moderator)),
+            resolveUserRoleBadges(sampleUser("moderator")),
+        )
+        assertEquals(
+            listOf(UserRoleBadge(UserRoleBadgeKind.MODERATOR, labelResId = R.string.user_role_janitor)),
+            resolveUserRoleBadges(sampleUser("janitor")),
+        )
+        assertEquals(
+            listOf(UserRoleBadge(UserRoleBadgeKind.RESTRICTED, labelResId = R.string.user_role_restricted)),
+            resolveUserRoleBadges(sampleUser("restricted")),
+        )
+        assertEquals(
+            listOf(UserRoleBadge(UserRoleBadgeKind.ADMIN, labelResId = R.string.user_role_admin)),
+            resolveUserRoleBadges(sampleUser("admin")),
+        )
+        assertEquals(
+            listOf(UserRoleBadge(UserRoleBadgeKind.CUSTOM, rawLabel = "creator")),
+            resolveUserRoleBadges(sampleUser("creator")),
+        )
+    }
+
+    @Test
+    fun resolveUserRoleBadgeColorsFollowsOfficialIwaraPalette() {
+        val darkScheme = darkColorScheme()
+        val lightScheme = lightColorScheme()
+
+        val adminDark = resolveUserRoleBadgeColors(UserRoleBadgeKind.ADMIN, true, darkScheme)
+        assertEquals(IwaraAdminBadgeColor.red, adminDark.containerColor.red, 0.001f)
+        assertEquals(IwaraAdminBadgeColor.green, adminDark.containerColor.green, 0.001f)
+        assertEquals(IwaraAdminBadgeColor.blue, adminDark.containerColor.blue, 0.001f)
+
+        val modDark = resolveUserRoleBadgeColors(UserRoleBadgeKind.MODERATOR, true, darkScheme)
+        assertEquals(IwaraModeratorBadgeColor.red, modDark.containerColor.red, 0.001f)
+        assertEquals(IwaraModeratorBadgeColor.green, modDark.containerColor.green, 0.001f)
+        assertEquals(IwaraModeratorBadgeColor.blue, modDark.containerColor.blue, 0.001f)
+
+        val premiumLight = resolveUserRoleBadgeColors(UserRoleBadgeKind.PREMIUM, false, lightScheme)
+        assertEquals(IwaraPremiumBadgeColor.red, premiumLight.containerColor.red, 0.001f)
+        assertEquals(IwaraPremiumBadgeColor.green, premiumLight.containerColor.green, 0.001f)
+        assertEquals(IwaraPremiumBadgeColor.blue, premiumLight.containerColor.blue, 0.001f)
+
+        val restricted = resolveUserRoleBadgeColors(UserRoleBadgeKind.RESTRICTED, true, darkScheme)
+        assertEquals(darkScheme.errorContainer, restricted.containerColor)
+        assertEquals(darkScheme.onErrorContainer, restricted.contentColor)
     }
 }

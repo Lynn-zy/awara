@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.page.user
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -9,21 +10,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,128 +30,92 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 
-/** 仅由用户主页调用，确认后拉黑；已拉黑时以紧凑药丸胶囊展示并允许解除，失败取关另有明确重试。 */
+/**
+ * 作者资料卡昵称旁的紧凑「已拉黑」药丸标签，提示当前用户处于本机黑名单并支持点击解除。
+ *
+ * @param loading 拉黑或取关操作是否正在执行
+ * @param onClick 点击标签打开解除拉黑确认弹窗回调
+ */
 @Composable
-internal fun UserBlockAction(
-    userId: String,
-    displayName: String,
-    blocked: Boolean,
+internal fun UserBlockedPill(
     loading: Boolean,
-    retryUnfollow: Boolean,
-    onBlock: () -> Unit,
-    onUnblock: () -> Unit,
+    onClick: () -> Unit,
 ) {
-    // 用户或名单状态变化时丢弃旧确认，不能让旧弹窗执行相反的操作。
-    var confirming by rememberSaveable(userId, blocked) { mutableStateOf(false) }
-    val actionLabel = stringResource(if (blocked) R.string.user_unblock else R.string.user_block)
-    val statusLabel =
-        stringResource(if (blocked) R.string.user_blocked else R.string.user_not_blocked)
-    if (retryUnfollow && blocked) {
-        IconButton(onClick = onBlock, enabled = !loading) {
-            Icon(Icons.Outlined.Replay, stringResource(R.string.blocklist_retry_unfollow))
-        }
-    }
-    if (blocked) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            modifier =
-                Modifier.padding(horizontal = 4.dp)
-                    .height(32.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = !loading, role = Role.Button) { confirming = true }
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = actionLabel
-                        stateDescription = statusLabel
-                        selected = true
-                    },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.Block,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                )
-            }
-        }
-    } else {
-        IconButton(
-            modifier =
-                Modifier.semantics {
+    val actionLabel = stringResource(R.string.user_unblock)
+    val statusLabel = stringResource(R.string.user_blocked)
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier =
+            Modifier.height(24.dp)
+                .clip(CircleShape)
+                .clickable(enabled = !loading, role = Role.Button, onClick = onClick)
+                .semantics(mergeDescendants = true) {
                     contentDescription = actionLabel
                     stateDescription = statusLabel
-                    selected = false
+                    selected = true
                 },
-            onClick = { confirming = true },
-            enabled = !loading,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    strokeWidth = 1.5.dp,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             } else {
                 Icon(
-                    imageVector = Icons.Outlined.PersonOff,
+                    imageVector = Icons.Outlined.Block,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp),
                 )
             }
-        }
-    }
-    if (confirming) {
-        if (blocked) {
-            UnblockUserConfirmation(
-                displayName = displayName,
-                enabled = !loading,
-                onDismiss = { confirming = false },
-                onConfirm = {
-                    confirming = false
-                    onUnblock()
-                },
-            )
-        } else {
-            AlertDialog(
-                onDismissRequest = { confirming = false },
-                title = { Text(stringResource(R.string.user_block)) },
-                text = { Text(stringResource(R.string.blocklist_confirm, displayName)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirming = false
-                            onBlock()
-                        },
-                        enabled = !loading,
-                    ) {
-                        Text(stringResource(R.string.user_block))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirming = false }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
             )
         }
     }
 }
 
-/** 主页和名单共用解除确认；关闭、返回和取消均不执行名单写入。 */
+/**
+ * 拉黑用户二次确认弹窗。
+ *
+ * @param displayName 展示在确认文案中的目标用户名称
+ * @param onConfirm 确认执行拉黑与取关回调
+ * @param onDismiss 关闭或取消弹窗回调
+ * @param enabled 确认按钮是否可交互
+ */
+@Composable
+internal fun BlockUserConfirmation(
+    displayName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    enabled: Boolean = true,
+) {
+    UserBlockConfirmationDialog(
+        titleResId = R.string.user_block,
+        message = stringResource(R.string.blocklist_confirm, displayName),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        enabled = enabled,
+    )
+}
+
+/**
+ * 主页与黑名单页共用的解除拉黑确认弹窗；关闭、返回与取消均不执行名单写入。
+ *
+ * @param displayName 展示在确认文案中的目标用户名称
+ * @param onConfirm 确认解除拉黑回调
+ * @param onDismiss 关闭或取消弹窗回调
+ * @param enabled 确认按钮是否可交互
+ */
 @Composable
 internal fun UnblockUserConfirmation(
     displayName: String,
@@ -165,13 +123,30 @@ internal fun UnblockUserConfirmation(
     onDismiss: () -> Unit,
     enabled: Boolean = true,
 ) {
+    UserBlockConfirmationDialog(
+        titleResId = R.string.user_unblock,
+        message = stringResource(R.string.blocklist_unblock_confirm, displayName),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun UserBlockConfirmationDialog(
+    @StringRes titleResId: Int,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    enabled: Boolean,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.user_unblock)) },
-        text = { Text(stringResource(R.string.blocklist_unblock_confirm, displayName)) },
+        title = { Text(stringResource(titleResId)) },
+        text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onConfirm, enabled = enabled) {
-                Text(stringResource(R.string.user_unblock))
+                Text(stringResource(titleResId))
             }
         },
         dismissButton = {

@@ -1,7 +1,9 @@
 package me.rerere.awara.ui.page.user
 
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,12 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -25,26 +33,43 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Message
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -52,29 +77,30 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import me.rerere.awara.R
 import me.rerere.awara.data.dto.FriendStatus
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.entity.toHeaderUrl
-import me.rerere.awara.ui.component.common.BackButton
-import me.rerere.awara.ui.component.common.Button
-import me.rerere.awara.ui.component.common.ButtonType
+import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.UserStatus
 import me.rerere.awara.util.openUrl
-import me.rerere.awara.util.toLocalDateTimeString
 import me.rerere.awara.util.writeToClipboard
 
-private val JOIN_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+private val BANNER_CONTENT_HEIGHT = 128.dp
+private val AVATAR_SIZE = 74.dp
+private val AVATAR_OVERLAP_BANNER = 22.dp
+private val AVATAR_BORDER_WIDTH = 3.5.dp
+private val ACTION_BUTTON_TOP_BREATHING = 14.dp
+private val ACTION_BUTTON_HEIGHT = 36.dp
 
 /**
  * 作者主页顶栏内联搜索态的状态与回调封装。
@@ -100,30 +126,38 @@ internal data class AuthorSearchBarState(
 )
 
 /**
- * 用户主页顶部应用栏，支持普通态（展示昵称与搜索/分享/拉黑/私信入口）与内联搜索态切换。
+ * 用户主页沉浸式悬浮顶栏：展开态在头图上呈透明半黑圆底图标，随头部向上收起平滑渐变为实底并浮现迷你头像与昵称；
+ * 右侧操作按「私信 → 搜索 → 更多（分享、拉黑/解除拉黑）」排布，并支持切换内联搜索态。
  *
- * @param displayName 顶部标题栏展示的用户名称
+ * @param displayName 顶部收起态展示的作者昵称
  * @param targetUser 当前主页目标用户实体
+ * @param collapseFraction 当前头部滚动折叠进度（`0f` 完全展开，`1f` 完全吸顶）
  * @param interactionState 社交交互权限与黑名单状态
  * @param blockActionLoading 拉黑或关注状态切换中的加载锁
  * @param searchState 顶栏内联搜索状态与回调封装
  * @param onShare 系统分享作者主页链接回调；无有效用户名时为 `null`
- * @param onBlock 触发本地拉黑及取关回调
- * @param onUnblock 触发本地解除拉黑回调
+ * @param onRequestBlockDialog 打开拉黑或解除拉黑二次确认弹窗回调
+ * @param onRetryUnfollow 拉黑后远端取关失败时的重试回调
  * @param onOpenConversation 打开发起私信弹窗回调
  */
 @Composable
-internal fun UserTopAppBar(
+internal fun UserImmersiveTopBar(
     displayName: String,
     targetUser: User?,
+    collapseFraction: Float,
     interactionState: UserInteractionUiState,
     blockActionLoading: Boolean,
     searchState: AuthorSearchBarState,
     onShare: (() -> Unit)?,
-    onBlock: () -> Unit,
-    onUnblock: () -> Unit,
+    onRequestBlockDialog: () -> Unit,
+    onRetryUnfollow: () -> Unit,
     onOpenConversation: () -> Unit,
 ) {
+    val router = LocalRouterProvider.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
+
     if (searchState.active) {
         val focusRequester = remember { FocusRequester() }
         // 仅在用户主动点击搜索按钮进入搜索态时请求一次焦点，避免从详情页返回或旋转时重复弹键盘
@@ -133,18 +167,20 @@ internal fun UserTopAppBar(
                 searchState.onFocusConsumed()
             }
         }
-        TopAppBar(
-            navigationIcon = {
+        Column(modifier = Modifier.fillMaxWidth().background(surfaceColor).statusBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(onClick = { searchState.onToggle(false) }) {
                     Icon(
                         imageVector = Icons.Outlined.ArrowBack,
                         contentDescription = stringResource(R.string.close),
+                        tint = onSurfaceColor,
                     )
                 }
-            },
-            title = {
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (searchState.input.isEmpty()) {
@@ -161,80 +197,202 @@ internal fun UserTopAppBar(
                         onValueChange = searchState.onInputChange,
                         singleLine = true,
                         textStyle =
-                            MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
+                            MaterialTheme.typography.bodyLarge.copy(color = onSurfaceColor),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { searchState.onSubmit() }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     )
                 }
-            },
-            actions = {
                 if (searchState.input.isNotEmpty()) {
                     IconButton(onClick = { searchState.onInputChange("") }) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.close),
+                            tint = onSurfaceColor,
                         )
                     }
                 }
-            },
-        )
+            }
+            Divider(thickness = 0.5.dp, color = dividerColor.copy(alpha = 0.6f))
+        }
         return
     }
 
-    TopAppBar(
-        title = {
-            Text(text = displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        navigationIcon = { BackButton() },
-        actions = {
-            if (searchState.canSearch) {
-                IconButton(onClick = { searchState.onToggle(true) }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = stringResource(R.string.user_search_works),
-                    )
-                }
-            }
-            if (onShare != null) {
-                IconButton(onClick = onShare) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = stringResource(R.string.user_share_profile),
-                    )
-                }
-            }
-            // 拉黑入口仅在有效的其他用户主页出现，作品列表保持原样
-            if (interactionState.canShowBlockAction && targetUser != null) {
-                UserBlockAction(
-                    userId = targetUser.id,
-                    displayName = resolveBlockActionDisplayName(targetUser),
-                    blocked = interactionState.isBlocked,
-                    loading = blockActionLoading,
-                    retryUnfollow = interactionState.retryUnfollow,
-                    onBlock = onBlock,
-                    onUnblock = onUnblock,
-                )
-            }
-            IconButton(
-                onClick = onOpenConversation,
-                enabled = interactionState.canStartConversation,
+    val barAlpha = ((collapseFraction - 0.30f) / 0.42f).coerceIn(0f, 1f)
+    val identityAlpha = ((collapseFraction - 0.52f) / 0.30f).coerceIn(0f, 1f)
+    val iconTint = lerp(Color.White, onSurfaceColor, barAlpha)
+    val pillBackground = Color.Black.copy(alpha = 0.36f * (1f - barAlpha))
+    var moreExpanded by remember { mutableStateOf(false) }
+
+    val showBlockMenuItem = interactionState.canShowBlockAction
+    val hasMoreMenuItems = onShare != null || showBlockMenuItem
+
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(surfaceColor.copy(alpha = barAlpha))
+                .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ImmersiveTopBarIconButton(
+                icon = Icons.Outlined.ArrowBack,
+                contentDescription = stringResource(R.string.close),
+                iconTint = iconTint,
+                pillBackground = pillBackground,
+                onClick = { router.popBackStack() },
+            )
+
+            Row(
+                modifier = Modifier.weight(1f).alpha(identityAlpha),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Message,
-                    contentDescription = stringResource(R.string.conversation_new),
+                if (targetUser != null) {
+                    Avatar(
+                        user = targetUser,
+                        showOnlineStatus = false,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onSurfaceColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        },
-    )
+
+            if (interactionState.canStartConversation) {
+                ImmersiveTopBarIconButton(
+                    icon = Icons.Outlined.Message,
+                    contentDescription = stringResource(R.string.conversation_new),
+                    iconTint = iconTint,
+                    pillBackground = pillBackground,
+                    onClick = onOpenConversation,
+                )
+            }
+
+            if (searchState.canSearch) {
+                ImmersiveTopBarIconButton(
+                    icon = Icons.Outlined.Search,
+                    contentDescription = stringResource(R.string.user_search_works),
+                    iconTint = iconTint,
+                    pillBackground = pillBackground,
+                    onClick = { searchState.onToggle(true) },
+                )
+            }
+
+            if (hasMoreMenuItems) {
+                Box {
+                    ImmersiveTopBarIconButton(
+                        icon = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.user_more_actions),
+                        iconTint = iconTint,
+                        pillBackground = pillBackground,
+                        onClick = { moreExpanded = true },
+                    )
+                    DropdownMenu(
+                        expanded = moreExpanded,
+                        onDismissRequest = { moreExpanded = false },
+                    ) {
+                        if (onShare != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.user_share_profile)) },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Share, contentDescription = null)
+                                },
+                                onClick = {
+                                    moreExpanded = false
+                                    onShare()
+                                },
+                            )
+                        }
+                        if (showBlockMenuItem) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (interactionState.isBlocked) R.string.user_unblock
+                                            else R.string.user_block
+                                        )
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector =
+                                            if (interactionState.isBlocked) Icons.Outlined.Block
+                                            else Icons.Outlined.PersonOff,
+                                        contentDescription = null,
+                                    )
+                                },
+                                enabled = !blockActionLoading,
+                                onClick = {
+                                    moreExpanded = false
+                                    onRequestBlockDialog()
+                                },
+                            )
+                            if (interactionState.isBlocked && interactionState.retryUnfollow) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(stringResource(R.string.blocklist_retry_unfollow))
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Outlined.Replay, contentDescription = null)
+                                    },
+                                    enabled = !blockActionLoading,
+                                    onClick = {
+                                        moreExpanded = false
+                                        onRetryUnfollow()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val dividerAlpha = ((barAlpha - 0.85f) / 0.15f).coerceIn(0f, 1f) * 0.6f
+        // 分隔线常驻仅调透明度，避免滚过阈值时改变顶栏测量高度引起跳变
+        Divider(thickness = 0.5.dp, color = dividerColor.copy(alpha = dividerAlpha))
+    }
+}
+
+@Composable
+private fun ImmersiveTopBarIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    iconTint: Color,
+    pillBackground: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier.size(38.dp)
+                .clip(CircleShape)
+                .background(pillBackground)
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(21.dp),
+        )
+    }
 }
 
 /**
- * 用户主页可折叠头部内容：头图默认常驻顶部并叠加加入/在线时间标签，支持头图/头像大图预览、
- * 昵称与 `@username` 点击复制、粉丝与关注数跳转以及个人简介独立展开收起。
+ * 用户主页可折叠头部内容：沉浸式头图（无头图时采用头像氛围高斯模糊/柔和主题渐变兜底）、
+ * 破框大头像与呼吸留白「好友/关注」双按钮、清晰五层资料层级（昵称与轻量化角色徽章、独立 `@username`、
+ * 个人简介、强字重对比粉丝/关注数、移出头图的加入与在线元信息）。
  *
  * @param profileState 用户资料实体
  * @param interactionState 社交交互可见性状态
@@ -243,14 +401,17 @@ internal fun UserTopAppBar(
  * @param friendStatus 当前好友关系状态
  * @param friendLoading 好友请求操作加载中状态
  * @param followLoading 关注/取关操作加载中状态
+ * @param blockActionLoading 拉黑或解除拉黑加载中状态
  * @param expand 个人简介是否展开全文
  * @param onChangeExpand 切换个人简介展开状态回调
  * @param onFollow 点击关注/取关回调
  * @param onFriend 点击添加/移除好友回调
+ * @param onBlockedPillClick 点击「已拉黑」徽章打开解除确认回调
  * @param onFollowersClick 点击粉丝数跳转粉丝列表回调
  * @param onFollowingClick 点击关注数跳转关注列表回调
  * @param onPreviewImage 点击头图或头像打开大图预览弹窗回调（参数为图片 URL 与标题）
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UserHeaderContent(
     profileState: ProfileDto,
@@ -260,61 +421,125 @@ internal fun UserHeaderContent(
     friendStatus: FriendStatus,
     friendLoading: Boolean,
     followLoading: Boolean,
+    blockActionLoading: Boolean,
     expand: Boolean,
     onChangeExpand: (Boolean) -> Unit,
     onFollow: () -> Unit,
     onFriend: () -> Unit,
+    onBlockedPillClick: () -> Unit,
     onFollowersClick: () -> Unit,
     onFollowingClick: () -> Unit,
     onPreviewImage: (imageUrl: String, title: String) -> Unit,
 ) {
+    val context = LocalContext.current
     val user = profileState.user
     val headerTitle = stringResource(R.string.user_header_image)
-    val avatarTitle = resolveUserDisplayName(user) ?: stringResource(R.string.user_unknown)
+    val copyableName = resolveUserDisplayName(user)
+    val displayName = copyableName ?: stringResource(R.string.user_unknown)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bannerHeight = statusBarTop + BANNER_CONTENT_HEIGHT
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // 头图默认常驻于可折叠头部顶部，下滑列表时连同资料区自然滚走
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .height(150.dp)
-                    .clickable { onPreviewImage(profileState.header.toHeaderUrl(), headerTitle) }
-        ) {
-            WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = profileState.header.toHeaderUrl(),
-                    contentDescription = headerTitle,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-            if (user != null) {
-                UserHeaderTimeBadges(
-                    createdAt = user.createdAt,
-                    seenAt = user.seenAt,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                )
+    val copyText: (String, String) -> Unit = { label, value ->
+        context.writeToClipboard(label, value)
+        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        // 顶层 Box 统一承接头图与破框大头像/按钮行，避免负 offset 导致裁切或点击热区偏移
+        Box(modifier = Modifier.fillMaxWidth()) {
+            UserImmersiveBanner(
+                profileState = profileState,
+                bannerHeight = bannerHeight,
+                headerTitle = headerTitle,
+                onPreviewHeader = { url -> onPreviewImage(url, headerTitle) },
+            )
+
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(
+                            top = bannerHeight - AVATAR_OVERLAP_BANNER,
+                            start = 16.dp,
+                            end = 16.dp,
+                        ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(AVATAR_SIZE)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(AVATAR_BORDER_WIDTH),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Avatar(
+                        user = user,
+                        modifier = Modifier.fillMaxSize(),
+                        onClick = { onPreviewImage(user?.avatar.toAvatarUrl(), displayName) },
+                    )
+                }
+
+                if (interactionState.canShowBlockAction) {
+                    UserRelationshipButtons(
+                        following = user?.following == true,
+                        showFollowButton = interactionState.showFollowButton,
+                        friendStatus = friendStatus,
+                        friendLoading = friendLoading,
+                        followLoading = followLoading,
+                        onFollow = onFollow,
+                        onFriend = onFriend,
+                        modifier =
+                            Modifier.padding(
+                                top = AVATAR_OVERLAP_BANNER + ACTION_BUTTON_TOP_BREATHING
+                            ),
+                    )
+                }
             }
         }
 
-        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            UserIdentityRow(
-                user = user,
-                followerCount = followerCount,
-                followingCount = followingCount,
-                onAvatarClick = { onPreviewImage(user?.avatar.toAvatarUrl(), avatarTitle) },
-                onFollowersClick = onFollowersClick,
-                onFollowingClick = onFollowingClick,
-            )
-            UserRelationshipActions(
-                following = user?.following == true,
-                showFollowButton = interactionState.showFollowButton,
-                friendStatus = friendStatus,
-                friendLoading = friendLoading,
-                followLoading = followLoading,
-                onFollow = onFollow,
-                onFriend = onFriend,
-            )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        if (copyableName != null) {
+                            Modifier.clickable { copyText("user_name", copyableName) }
+                        } else {
+                            Modifier
+                        },
+                )
+                user?.let {
+                    UserStatus(user = it, modifier = Modifier.align(Alignment.CenterVertically))
+                }
+                if (interactionState.isBlocked && interactionState.canShowBlockAction) {
+                    Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                        UserBlockedPill(loading = blockActionLoading, onClick = onBlockedPillClick)
+                    }
+                }
+            }
+
+            user?.username?.takeIf { it.isNotBlank() }?.let { username ->
+                Text(
+                    text = "@$username",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { copyText("username", username) },
+                )
+            }
+
             val bio = profileState.body.orEmpty().trim()
             if (bio.isNotEmpty()) {
                 UserBioSection(
@@ -323,162 +548,144 @@ internal fun UserHeaderContent(
                     onToggleExpand = { onChangeExpand(!expand) },
                 )
             }
-        }
-    }
-}
 
-@Composable
-private fun UserHeaderTimeBadges(
-    createdAt: Instant,
-    seenAt: Instant?,
-    modifier: Modifier = Modifier,
-) {
-    val joinedDate =
-        remember(createdAt) {
-            JOIN_DATE_FORMATTER.format(createdAt.atZone(ZoneId.systemDefault()))
-        }
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (seenAt != null) {
-            HeaderOverlayBadge(
-                icon = Icons.Outlined.AccessTime,
-                text = stringResource(R.string.user_last_seen_at, seenAt.toLocalDateTimeString()),
-            )
-        }
-        HeaderOverlayBadge(
-            icon = Icons.Outlined.CalendarToday,
-            text = stringResource(R.string.user_joined_at, joinedDate),
-        )
-    }
-}
-
-@Composable
-private fun HeaderOverlayBadge(icon: ImageVector, text: String) {
-    Row(
-        modifier =
-            Modifier.clip(RoundedCornerShape(6.dp))
-                .background(Color.Black.copy(alpha = 0.6f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(12.dp),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
-            maxLines = 1,
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun UserIdentityRow(
-    user: User?,
-    followerCount: Int?,
-    followingCount: Int?,
-    onAvatarClick: () -> Unit,
-    onFollowersClick: () -> Unit,
-    onFollowingClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val copyText: (String, String) -> Unit = { label, value ->
-        context.writeToClipboard(label, value)
-        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Avatar(user = user, modifier = Modifier.size(54.dp), onClick = onAvatarClick)
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val copyableName = resolveUserDisplayName(user)
-                val displayName = copyableName ?: stringResource(R.string.user_unknown)
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier.weight(1f, fill = false)
-                            .then(
-                                if (copyableName != null) {
-                                    Modifier.clickable { copyText("user_name", copyableName) }
-                                } else {
-                                    Modifier
-                                }
-                            ),
+            if (user != null) {
+                UserFollowStatsRow(
+                    followerCount = followerCount,
+                    followingCount = followingCount,
+                    onFollowersClick = onFollowersClick,
+                    onFollowingClick = onFollowingClick,
                 )
 
-                user?.let { UserStatus(user = it) }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                user?.username?.takeIf { it.isNotBlank() }?.let { username ->
-                    Text(
-                        text = "@$username",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { copyText("username", username) },
-                    )
-                }
-
-                if (user != null) {
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.user_follower_count,
-                                followerCount?.let(::formatCompactCount) ?: "—",
-                            ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(onClick = onFollowersClick),
-                    )
-
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.user_following_count,
-                                followingCount?.let(::formatCompactCount) ?: "—",
-                            ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(onClick = onFollowingClick),
-                    )
-                }
+                UserMetadataRow(createdAt = user.createdAt, seenAt = user.seenAt)
             }
         }
     }
 }
 
 @Composable
-private fun UserRelationshipActions(
+private fun UserImmersiveBanner(
+    profileState: ProfileDto,
+    bannerHeight: Dp,
+    headerTitle: String,
+    onPreviewHeader: (String) -> Unit,
+) {
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val hasCustomHeader = profileState.header != null
+    val hasCustomAvatar = profileState.user?.avatar != null
+    val bannerModifier =
+        Modifier.fillMaxWidth()
+            .height(bannerHeight)
+            .then(
+                if (hasCustomHeader) {
+                    Modifier.clickable { onPreviewHeader(profileState.header.toHeaderUrl()) }
+                } else {
+                    Modifier
+                }
+            )
+
+    Box(modifier = bannerModifier) {
+        if (hasCustomHeader) {
+            WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = profileState.header.toHeaderUrl(),
+                    contentDescription = headerTitle,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            // 顶部极轻暗角保证亮色头图上状态栏与按钮清晰可见
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(84.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent)
+                            )
+                        )
+            )
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(32.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f))
+                            )
+                        )
+            )
+        } else if (hasCustomAvatar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // 无头图方案 A：Android 12+ 使用作者头像放大 + 原生高斯模糊形成专属氛围背景
+            WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = profileState.user?.avatar.toAvatarUrl(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().blur(24.dp),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Box(
+                modifier =
+                    Modifier.fillMaxSize().background(backgroundColor.copy(alpha = 0.30f))
+            )
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(72.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent)
+                            )
+                        )
+            )
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(52.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, backgroundColor)
+                            )
+                        )
+            )
+        } else {
+            // Android 8–11（无 RenderEffect 模糊）或无头像时优雅回退为柔和主题色渐变
+            Box(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors =
+                                    listOf(
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f),
+                                        backgroundColor,
+                                    )
+                            )
+                        )
+            )
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(48.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, backgroundColor)
+                            )
+                        )
+            )
+        }
+    }
+}
+
+@Composable
+private fun UserRelationshipButtons(
     following: Boolean,
     showFollowButton: Boolean,
     friendStatus: FriendStatus,
@@ -486,46 +693,89 @@ private fun UserRelationshipActions(
     followLoading: Boolean,
     onFollow: () -> Unit,
     onFriend: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // 好友与关注按钮独立成行并居右排布，避免长昵称压缩头像与用户信息
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Button(
-            onClick = onFriend,
-            type =
-                when (friendStatus) {
-                    FriendStatus.NONE -> ButtonType.Default
-                    FriendStatus.PENDING, FriendStatus.FRIENDS -> ButtonType.Outlined
-                },
-            loading = friendLoading,
-        ) {
-            Text(
-                text =
-                    when (friendStatus) {
-                        FriendStatus.NONE -> stringResource(R.string.friends)
-                        FriendStatus.PENDING -> stringResource(R.string.friends_pending)
-                        FriendStatus.FRIENDS -> stringResource(R.string.friends_friends)
-                    }
-            )
+        val friendLabel =
+            when (friendStatus) {
+                FriendStatus.NONE -> stringResource(R.string.friends)
+                FriendStatus.PENDING -> stringResource(R.string.friends_pending)
+                FriendStatus.FRIENDS -> stringResource(R.string.friends_friends)
+            }
+        if (friendStatus == FriendStatus.NONE) {
+            FilledTonalButton(
+                onClick = onFriend,
+                enabled = !friendLoading,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(ACTION_BUTTON_HEIGHT),
+            ) {
+                RelationshipButtonContent(loading = friendLoading, label = friendLabel)
+            }
+        } else {
+            OutlinedButton(
+                onClick = onFriend,
+                enabled = !friendLoading,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(ACTION_BUTTON_HEIGHT),
+            ) {
+                RelationshipButtonContent(loading = friendLoading, label = friendLabel)
+            }
         }
 
         if (showFollowButton) {
-            Button(
-                onClick = onFollow,
-                type = if (following) ButtonType.Outlined else ButtonType.Default,
-                loading = followLoading,
-            ) {
-                Text(
-                    text =
-                        stringResource(
-                            if (following) R.string.user_followed else R.string.user_follow
-                        )
-                )
+            val followLabel =
+                stringResource(if (following) R.string.user_followed else R.string.user_follow)
+            if (following) {
+                OutlinedButton(
+                    onClick = onFollow,
+                    enabled = !followLoading,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(ACTION_BUTTON_HEIGHT),
+                ) {
+                    RelationshipButtonContent(loading = followLoading, label = followLabel)
+                }
+            } else {
+                Button(
+                    onClick = onFollow,
+                    enabled = !followLoading,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(ACTION_BUTTON_HEIGHT),
+                ) {
+                    RelationshipButtonContent(
+                        loading = followLoading,
+                        label = followLabel,
+                        spinnerColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun RelationshipButtonContent(
+    loading: Boolean,
+    label: String,
+    spinnerColor: Color = MaterialTheme.colorScheme.primary,
+) {
+    if (loading) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            strokeWidth = 2.dp,
+            color = spinnerColor,
+        )
+    } else {
+        Text(text = label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -536,19 +786,28 @@ private fun UserBioSection(
     onToggleExpand: () -> Unit,
 ) {
     val context = LocalContext.current
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        // 用户简介使用 SelectionContainer 包裹，支持系统长按复制
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         SelectionContainer(modifier = Modifier.weight(1f)) {
             RichText(
                 text = bio,
                 onLinkClick = { url -> context.openUrl(url) },
-                maxLines = if (expand) Int.MAX_VALUE else 1,
+                maxLines = if (expand) Int.MAX_VALUE else 2,
                 modifier = Modifier.fillMaxWidth().animateContentSize(),
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        IconButton(onClick = onToggleExpand, modifier = Modifier.size(48.dp)) {
+        Box(
+            modifier =
+                Modifier.size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleExpand),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 imageVector =
                     if (expand) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
@@ -556,7 +815,116 @@ private fun UserBioSection(
                     stringResource(
                         if (expand) R.string.hide_description else R.string.show_description
                     ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun UserFollowStatsRow(
+    followerCount: Int?,
+    followingCount: Int?,
+    onFollowersClick: () -> Unit,
+    onFollowingClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UserStatItem(
+            countText = followerCount?.let(::formatCompactCount) ?: "—",
+            label = stringResource(R.string.user_followers_label),
+            onClick = onFollowersClick,
+        )
+        UserStatItem(
+            countText = followingCount?.let(::formatCompactCount) ?: "—",
+            label = stringResource(R.string.following),
+            onClick = onFollowingClick,
+        )
+    }
+}
+
+@Composable
+private fun UserStatItem(
+    countText: String,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = countText,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UserMetadataRow(
+    createdAt: Instant,
+    seenAt: Instant?,
+) {
+    val joinedDate = remember(createdAt) { formatUserJoinDate(createdAt) }
+    val lastSeenText = remember(seenAt) { seenAt?.let { formatUserLastSeen(it) } }
+    val subtleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        MetadataItem(
+            icon = Icons.Outlined.CalendarToday,
+            text = stringResource(R.string.user_joined_at, joinedDate),
+            color = subtleColor,
+        )
+        if (lastSeenText != null) {
+            MetadataItem(
+                icon = Icons.Outlined.AccessTime,
+                text = stringResource(R.string.user_last_seen_at, lastSeenText),
+                color = subtleColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetadataItem(
+    icon: ImageVector,
+    text: String,
+    color: Color,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+        )
     }
 }

@@ -334,7 +334,6 @@
     <string name="cdn_connection_debug_connected">已连接：%1$s</string>
     <string name="cdn_connection_debug_idle">无</string>
     <string name="user_blocked">已拉黑</string>
-    <string name="user_not_blocked">未拉黑</string>
     <string name="blocklist_unblock_confirm">确认解除对 %1$s 的拉黑？在线列表将重新显示其作品，但不会自动重新关注。</string>
     <string name="user_block">拉黑用户</string>
     <string name="user_unblock">解除拉黑</string>
@@ -436,8 +435,8 @@
     <string name="user_header_image">主页头图</string>
     <string name="user_joined_at">加入于 %1$s</string>
     <string name="user_last_seen_at">上次在线 %1$s</string>
-    <string name="user_follower_count">%1$s 粉丝</string>
-    <string name="user_following_count">%1$s 关注</string>
+    <string name="user_more_actions">更多选项</string>
+    <string name="user_followers_label">粉丝</string>
     <string name="user_role_admin">管理员</string>
     <string name="user_role_moderator">版主</string>
     <string name="user_role_officer">协管</string>

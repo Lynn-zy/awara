@@ -291,7 +291,6 @@
     <string name="cdn_connection_debug_connected">接続中：%1$s</string>
     <string name="cdn_connection_debug_idle">なし</string>
     <string name="user_blocked">ブロック済み</string>
-    <string name="user_not_blocked">未ブロック</string>
     <string name="blocklist_unblock_confirm">%1$s のブロックを解除しますか？オンライン一覧に作品が再び表示されますが、自動的にフォローはしません。</string>
     <string name="user_block">ユーザーをブロック</string>
     <string name="user_unblock">ブロックを解除</string>
@@ -436,8 +435,8 @@
     <string name="user_header_image">ヘッダー画像</string>
     <string name="user_joined_at">%1$s に参加</string>
     <string name="user_last_seen_at">最終オンライン %1$s</string>
-    <string name="user_follower_count">%1$s フォロワー</string>
-    <string name="user_following_count">%1$s フォロー中</string>
+    <string name="user_more_actions">その他の操作</string>
+    <string name="user_followers_label">フォロワー</string>
     <string name="user_role_admin">管理者</string>
     <string name="user_role_moderator">モデレーター</string>
     <string name="user_role_officer">オフィサー</string>

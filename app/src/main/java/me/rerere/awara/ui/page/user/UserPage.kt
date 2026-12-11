@@ -3,11 +3,14 @@ package me.rerere.awara.ui.page.user
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState as collectFlowAsState
@@ -28,9 +31,9 @@ import me.rerere.awara.R
 import me.rerere.awara.data.source.stringResource as apiStringResource
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.common.ErrorStatus
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.ext.excludeBottom
 import me.rerere.awara.ui.component.iwara.comment.CommentImagePreviewDialog
 import me.rerere.awara.ui.page.follow.FollowTab
 import me.rerere.awara.ui.stores.LocalUserStore
@@ -41,7 +44,7 @@ import org.koin.androidx.compose.koinViewModel
 private const val AUTHOR_SEARCH_DEBOUNCE_MS = 400L
 
 /**
- * 用户主页路由入口，协调资料展示、拉黑与私信交互、分页内容展示及 ViewModel 事件反馈。
+ * 用户主页路由入口，协调沉浸式头部资料展示、顶栏搜索与社交操作、四标签分页内容及 ViewModel 事件反馈。
  *
  * @param vm 用户主页 ViewModel，默认由 Koin 注入
  */
@@ -73,6 +76,9 @@ fun UserPage(vm: UserVM = koinViewModel()) {
             blockedUsers = blockedUsers,
             unfollowFailed = vm.state.unfollowFailed,
         )
+    // 用户或黑名单状态变化时自动丢弃旧确认弹窗，避免对相反状态误操作
+    var showBlockConfirm by
+        rememberSaveable(targetUser?.id, interactionState.isBlocked) { mutableStateOf(false) }
 
     fun submitAuthorSearch(rawInput: String) {
         val trimmed = rawInput.trim()
@@ -121,6 +127,32 @@ fun UserPage(vm: UserVM = koinViewModel()) {
         onSubmit = { title, body -> vm.createConversation(title = title, body = body) },
     )
 
+    val blockActionLoading = vm.state.blockLoading || vm.state.followLoading
+    if (showBlockConfirm && targetUser != null && interactionState.canShowBlockAction) {
+        val confirmName = resolveBlockActionDisplayName(targetUser)
+        if (interactionState.isBlocked) {
+            UnblockUserConfirmation(
+                displayName = confirmName,
+                enabled = !blockActionLoading,
+                onDismiss = { showBlockConfirm = false },
+                onConfirm = {
+                    showBlockConfirm = false
+                    vm.unblockUser()
+                },
+            )
+        } else {
+            BlockUserConfirmation(
+                displayName = confirmName,
+                enabled = !blockActionLoading,
+                onDismiss = { showBlockConfirm = false },
+                onConfirm = {
+                    showBlockConfirm = false
+                    vm.blockUser()
+                },
+            )
+        }
+    }
+
     previewImageUrl?.let { url ->
         CommentImagePreviewDialog(
             imageUrl = url,
@@ -132,64 +164,71 @@ fun UserPage(vm: UserVM = koinViewModel()) {
     val profileDisplayName =
         resolveUserDisplayName(targetUser) ?: stringResource(R.string.user_unknown)
 
-    Scaffold(
-        topBar = {
-            UserTopAppBar(
-                displayName = profileDisplayName,
-                targetUser = targetUser,
-                interactionState = interactionState,
-                blockActionLoading = vm.state.blockLoading || vm.state.followLoading,
-                searchState =
-                    AuthorSearchBarState(
-                        active = searchActive,
-                        input = searchInput,
-                        canSearch = targetUsername != null,
-                        pendingFocus = pendingFocusSearch,
-                        onToggle = { active ->
-                            if (active) {
-                                searchActive = true
-                                pendingFocusSearch = true
-                            } else {
-                                exitAuthorSearch()
-                            }
-                        },
-                        onInputChange = { searchInput = it },
-                        onSubmit = { submitAuthorSearch(searchInput) },
-                        onFocusConsumed = { pendingFocusSearch = false },
-                    ),
-                onShare =
-                    targetUsername?.let { username ->
-                        {
-                            context.shareLink(
-                                "https://www.iwara.tv/profile/${Uri.encode(username)}"
-                            )
-                        }
-                    },
-                onBlock = vm::blockUser,
-                onUnblock = vm::unblockUser,
-                onOpenConversation = { conversationDialogState.open() },
-            )
-        }
-    ) { padding ->
+    // 用 Surface 承接背景色以自动提供深浅色主题的 LocalContentColor，避免未显式指定颜色的文本落回黑色
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (profileState == null) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding.excludeBottom()),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (vm.state.loading) {
-                    CircularProgressIndicator()
-                } else {
-                    ErrorStatus(
-                        message =
-                            vm.state.profileError?.asString() ?: stringResource(R.string.retry),
-                        onRetry = { vm.loadUser() },
-                    )
+            Column(modifier = Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = { Text(text = profileDisplayName) },
+                    navigationIcon = { BackButton() },
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (vm.state.loading) {
+                        CircularProgressIndicator()
+                    } else {
+                        ErrorStatus(
+                            message =
+                                vm.state.profileError?.asString() ?: stringResource(R.string.retry),
+                            onRetry = { vm.loadUser() },
+                        )
+                    }
                 }
             }
         } else {
             UserHeaderPagerLayout(
-                modifier = Modifier.fillMaxSize().padding(padding.excludeBottom()),
+                modifier = Modifier.fillMaxSize(),
                 collapseHeaderTrigger = collapseHeaderTrigger,
+                topBar = { collapseFraction ->
+                    UserImmersiveTopBar(
+                        displayName = profileDisplayName,
+                        targetUser = targetUser,
+                        collapseFraction = collapseFraction,
+                        interactionState = interactionState,
+                        blockActionLoading = blockActionLoading,
+                        searchState =
+                            AuthorSearchBarState(
+                                active = searchActive,
+                                input = searchInput,
+                                canSearch = targetUsername != null,
+                                pendingFocus = pendingFocusSearch,
+                                onToggle = { active ->
+                                    if (active) {
+                                        searchActive = true
+                                        pendingFocusSearch = true
+                                    } else {
+                                        exitAuthorSearch()
+                                    }
+                                },
+                                onInputChange = { searchInput = it },
+                                onSubmit = { submitAuthorSearch(searchInput) },
+                                onFocusConsumed = { pendingFocusSearch = false },
+                            ),
+                        onShare =
+                            targetUsername?.let { username ->
+                                {
+                                    context.shareLink(
+                                        "https://www.iwara.tv/profile/${Uri.encode(username)}"
+                                    )
+                                }
+                            },
+                        onRequestBlockDialog = { showBlockConfirm = true },
+                        onRetryUnfollow = vm::blockUser,
+                        onOpenConversation = { conversationDialogState.open() },
+                    )
+                },
                 header = {
                     UserHeaderContent(
                         profileState = profileState,
@@ -199,10 +238,12 @@ fun UserPage(vm: UserVM = koinViewModel()) {
                         friendStatus = vm.state.friendStatus,
                         friendLoading = vm.state.friendLoading,
                         followLoading = vm.state.followLoading,
+                        blockActionLoading = blockActionLoading,
                         expand = expand,
                         onChangeExpand = { expand = it },
                         onFollow = { vm.followOrUnfollow() },
                         onFriend = { vm.addOrRemoveFriend() },
+                        onBlockedPillClick = { showBlockConfirm = true },
                         onFollowersClick = {
                             targetUser?.id?.let { userId ->
                                 router.navigate(FollowTab.FOLLOWER.route(userId))

@@ -30,17 +30,44 @@ import kotlin.math.roundToInt
 
 /** 用户主页可折叠头部与下方分页器联动滚动的纯数学计算工具。 */
 internal object UserHeaderPagerMath {
-    /** 将头部垂直偏移量夹紧在 `[-headerHeightPx, 0f]` 安全区间内。 */
-    fun clampOffset(offsetPx: Float, headerHeightPx: Float): Float {
+    /** 计算头部可被向上收起的最大滚动行程（扣减顶部吸顶栏高度）。 */
+    fun calculateCollapsibleHeight(headerHeightPx: Float, pinnedHeightPx: Float = 0f): Float {
         if (headerHeightPx <= 0f) return 0f
-        return offsetPx.coerceIn(-headerHeightPx, 0f)
+        return (headerHeightPx - pinnedHeightPx.coerceAtLeast(0f)).coerceAtLeast(0f)
     }
 
-    /** 根据头部总高度与当前偏移量计算头部在视口内的可见高度。 */
-    fun calculateHeaderVisibleHeight(headerHeightPx: Float, offsetPx: Float): Float {
+    /** 将头部垂直偏移量夹紧在 `[-collapsibleHeight, 0f]` 安全区间内。 */
+    fun clampOffset(
+        offsetPx: Float,
+        headerHeightPx: Float,
+        pinnedHeightPx: Float = 0f,
+    ): Float {
+        val collapsibleHeight = calculateCollapsibleHeight(headerHeightPx, pinnedHeightPx)
+        if (collapsibleHeight <= 0f) return 0f
+        return offsetPx.coerceIn(-collapsibleHeight, 0f)
+    }
+
+    /** 根据头部总高度、吸顶栏高度与当前偏移量计算头部在视口内的可见高度。 */
+    fun calculateHeaderVisibleHeight(
+        headerHeightPx: Float,
+        offsetPx: Float,
+        pinnedHeightPx: Float = 0f,
+    ): Float {
         if (headerHeightPx <= 0f) return 0f
-        val clampedOffset = clampOffset(offsetPx, headerHeightPx)
+        val clampedOffset = clampOffset(offsetPx, headerHeightPx, pinnedHeightPx)
         return (headerHeightPx + clampedOffset).coerceIn(0f, headerHeightPx)
+    }
+
+    /** 根据当前头部偏移计算折叠进度（`0f` 为完全展开，`1f` 为完全吸顶）。 */
+    fun calculateCollapseFraction(
+        headerHeightPx: Float,
+        offsetPx: Float,
+        pinnedHeightPx: Float = 0f,
+    ): Float {
+        val collapsibleHeight = calculateCollapsibleHeight(headerHeightPx, pinnedHeightPx)
+        if (collapsibleHeight <= 0f) return 0f
+        val clampedOffset = clampOffset(offsetPx, headerHeightPx, pinnedHeightPx)
+        return (-clampedOffset / collapsibleHeight).coerceIn(0f, 1f)
     }
 
     /** 根据视口总高度与头部可见高度计算下方分页内容区可用高度。 */
@@ -55,11 +82,12 @@ internal object UserHeaderPagerMath {
         delta: Float,
         currentOffsetPx: Float,
         headerHeightPx: Float,
+        pinnedHeightPx: Float = 0f,
     ): Pair<Float, Float> {
         if (delta >= 0f || headerHeightPx <= 0f) {
-            return Pair(0f, clampOffset(currentOffsetPx, headerHeightPx))
+            return Pair(0f, clampOffset(currentOffsetPx, headerHeightPx, pinnedHeightPx))
         }
-        return consumeScrollDelta(delta, currentOffsetPx, headerHeightPx)
+        return consumeScrollDelta(delta, currentOffsetPx, headerHeightPx, pinnedHeightPx)
     }
 
     /** 在子列表触顶回弹后吸收向下滑动（`delta > 0`）以重新拉出头部，返回 `(实际消费位移, 新偏移量)`。 */
@@ -67,11 +95,12 @@ internal object UserHeaderPagerMath {
         delta: Float,
         currentOffsetPx: Float,
         headerHeightPx: Float,
+        pinnedHeightPx: Float = 0f,
     ): Pair<Float, Float> {
         if (delta <= 0f || headerHeightPx <= 0f) {
-            return Pair(0f, clampOffset(currentOffsetPx, headerHeightPx))
+            return Pair(0f, clampOffset(currentOffsetPx, headerHeightPx, pinnedHeightPx))
         }
-        return consumeScrollDelta(delta, currentOffsetPx, headerHeightPx)
+        return consumeScrollDelta(delta, currentOffsetPx, headerHeightPx, pinnedHeightPx)
     }
 
     /** 按给定垂直位移夹紧并计算实际消费的头部偏移，返回 `(实际消费位移, 新偏移量)`。 */
@@ -79,21 +108,25 @@ internal object UserHeaderPagerMath {
         delta: Float,
         currentOffsetPx: Float,
         headerHeightPx: Float,
+        pinnedHeightPx: Float = 0f,
     ): Pair<Float, Float> {
-        if (headerHeightPx <= 0f) return Pair(0f, 0f)
-        val clampedCurrent = clampOffset(currentOffsetPx, headerHeightPx)
-        val newOffset = (clampedCurrent + delta).coerceIn(-headerHeightPx, 0f)
+        val collapsibleHeight = calculateCollapsibleHeight(headerHeightPx, pinnedHeightPx)
+        if (collapsibleHeight <= 0f) return Pair(0f, 0f)
+        val clampedCurrent = clampOffset(currentOffsetPx, headerHeightPx, pinnedHeightPx)
+        val newOffset = (clampedCurrent + delta).coerceIn(-collapsibleHeight, 0f)
         return Pair(newOffset - clampedCurrent, newOffset)
     }
 }
 
 /**
- * 用户主页头部与标签分页器的嵌套滚动协调容器。
+ * 用户主页沉浸式头部、随滚渐变吸顶栏与标签分页器的嵌套滚动协调容器。
  *
- * 头部采用垂直无界测量获取真实全高，下方分页区高度随头部可见高度动态伸缩以防止底部页码条溢出屏幕。
+ * 头部采用垂直无界测量获取真实全高，下方分页区高度随头部可见高度动态伸缩，
+ * 完全收起时标签栏严丝合缝停留在 [topBar] 正下方。
  *
  * @param modifier 容器修饰符
- * @param collapseHeaderTrigger 正整数递增时触发一次头部收起，归零时复位触发记录
+ * @param collapseHeaderTrigger 正整数递增时触发一次头部收起至吸顶位，归零时复位触发记录
+ * @param topBar 悬浮于顶部的沉浸式应用栏，入参为当前头部折叠进度（`0f..1f`）
  * @param header 顶部资料区内容
  * @param pager 下方多标签分页内容
  */
@@ -101,27 +134,31 @@ internal object UserHeaderPagerMath {
 internal fun UserHeaderPagerLayout(
     modifier: Modifier = Modifier,
     collapseHeaderTrigger: Int = 0,
+    topBar: @Composable (collapseFraction: Float) -> Unit = {},
     header: @Composable () -> Unit,
     pager: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableStateOf(0f) }
+    var pinnedHeightPx by remember { mutableStateOf(0f) }
     var headerOffsetPx by remember { mutableStateOf(0f) }
     var lastHandledCollapseTrigger by remember { mutableIntStateOf(0) }
 
-    // 头部高度改变（展开/折叠/旋转）时立即重定位偏移，防止负高度或留白
-    LaunchedEffect(headerHeightPx) {
-        headerOffsetPx = UserHeaderPagerMath.clampOffset(headerOffsetPx, headerHeightPx)
+    // 头部或顶栏高度改变（展开/折叠/旋转）时立即重定位偏移，防止负高度或留白
+    LaunchedEffect(headerHeightPx, pinnedHeightPx) {
+        headerOffsetPx = UserHeaderPagerMath.clampOffset(headerOffsetPx, headerHeightPx, pinnedHeightPx)
     }
 
-    // 监听 trigger 与真实测量高度：首帧或重组时待 onSizeChanged 拿到有效高度后再执行一次收起
-    LaunchedEffect(collapseHeaderTrigger, headerHeightPx) {
+    // 监听 trigger 与真实测量高度：首帧或重组时待测得可折叠行程后再执行一次收起
+    LaunchedEffect(collapseHeaderTrigger, headerHeightPx, pinnedHeightPx) {
         if (collapseHeaderTrigger <= 0) {
             lastHandledCollapseTrigger = 0
             return@LaunchedEffect
         }
-        if (collapseHeaderTrigger != lastHandledCollapseTrigger && headerHeightPx > 0f) {
-            headerOffsetPx = -headerHeightPx
+        val collapsibleHeight =
+            UserHeaderPagerMath.calculateCollapsibleHeight(headerHeightPx, pinnedHeightPx)
+        if (collapseHeaderTrigger != lastHandledCollapseTrigger && collapsibleHeight > 0f) {
+            headerOffsetPx = -collapsibleHeight
             lastHandledCollapseTrigger = collapseHeaderTrigger
         }
     }
@@ -134,6 +171,7 @@ internal fun UserHeaderPagerLayout(
                         delta = available.y,
                         currentOffsetPx = headerOffsetPx,
                         headerHeightPx = headerHeightPx,
+                        pinnedHeightPx = pinnedHeightPx,
                     )
                 headerOffsetPx = newOffset
                 return Offset(0f, consumed)
@@ -149,6 +187,7 @@ internal fun UserHeaderPagerLayout(
                         delta = available.y,
                         currentOffsetPx = headerOffsetPx,
                         headerHeightPx = headerHeightPx,
+                        pinnedHeightPx = pinnedHeightPx,
                     )
                 headerOffsetPx = newOffset
                 return Offset(0f, consumedY)
@@ -159,9 +198,20 @@ internal fun UserHeaderPagerLayout(
     BoxWithConstraints(modifier = modifier.clipToBounds().nestedScroll(nestedScrollConnection)) {
         val totalHeightPx = constraints.maxHeight.toFloat()
 
-        val effectiveOffsetPx = UserHeaderPagerMath.clampOffset(headerOffsetPx, headerHeightPx)
+        val effectiveOffsetPx =
+            UserHeaderPagerMath.clampOffset(headerOffsetPx, headerHeightPx, pinnedHeightPx)
         val headerVisibleHeightPx =
-            UserHeaderPagerMath.calculateHeaderVisibleHeight(headerHeightPx, effectiveOffsetPx)
+            UserHeaderPagerMath.calculateHeaderVisibleHeight(
+                headerHeightPx = headerHeightPx,
+                offsetPx = effectiveOffsetPx,
+                pinnedHeightPx = pinnedHeightPx,
+            )
+        val collapseFraction =
+            UserHeaderPagerMath.calculateCollapseFraction(
+                headerHeightPx = headerHeightPx,
+                offsetPx = effectiveOffsetPx,
+                pinnedHeightPx = pinnedHeightPx,
+            )
 
         val pagerHeightPx =
             UserHeaderPagerMath.calculatePagerHeight(totalHeightPx, headerVisibleHeightPx)
@@ -182,6 +232,7 @@ internal fun UserHeaderPagerLayout(
                                         delta = delta,
                                         currentOffsetPx = headerOffsetPx,
                                         headerHeightPx = headerHeightPx,
+                                        pinnedHeightPx = pinnedHeightPx,
                                     )
                                 headerOffsetPx = newOffset
                                 consumed
@@ -192,7 +243,7 @@ internal fun UserHeaderPagerLayout(
             header()
         }
 
-        // 下方Tab与Pager区域高度跟随视口减去可见头部高度，避免底部页码溢出
+        // 下方Tab与Pager区域高度跟随视口减去可见头部高度，收起时恰好贴在顶栏正下方
         Box(
             modifier =
                 Modifier.fillMaxWidth().height(pagerHeightDp).offset {
@@ -200,6 +251,16 @@ internal fun UserHeaderPagerLayout(
                 }
         ) {
             pager()
+        }
+
+        // 悬浮沉浸式顶栏位于最上层，同步上报真实测量高度作为吸顶保留高度
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { pinnedHeightPx = it.height.toFloat() }
+        ) {
+            topBar(collapseFraction)
         }
     }
 }

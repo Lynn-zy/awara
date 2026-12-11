@@ -150,4 +150,64 @@ class UserHeaderPagerLayoutTest {
         assertEquals(240f, landscapePagerHeight, 0.001f)
         assertTrue(landscapePagerHeight >= 0f)
     }
+
+    @Test
+    fun testPinnedTopBarRetentionAndCollapseFraction() {
+        val headerHeight = 420f
+        val pinnedTopBarHeight = 120f
+        val viewportHeight = 1000f
+
+        assertEquals(
+            300f,
+            UserHeaderPagerMath.calculateCollapsibleHeight(headerHeight, pinnedTopBarHeight),
+            0.001f,
+        )
+        assertEquals(
+            0f,
+            UserHeaderPagerMath.calculateCollapseFraction(headerHeight, 0f, pinnedTopBarHeight),
+            0.001f,
+        )
+
+        // 向上滚动 150px：折叠进度 50%，可见高度 270px
+        val (consumedHalf, offsetHalf) =
+            UserHeaderPagerMath.consumePreScroll(-150f, 0f, headerHeight, pinnedTopBarHeight)
+        assertEquals(-150f, consumedHalf, 0.001f)
+        assertEquals(-150f, offsetHalf, 0.001f)
+        assertEquals(
+            0.5f,
+            UserHeaderPagerMath.calculateCollapseFraction(
+                headerHeight,
+                offsetHalf,
+                pinnedTopBarHeight,
+            ),
+            0.001f,
+        )
+
+        // 继续大幅上滑：最多收起至 -300px，保留 120px 顶栏高度，Pager 严丝合缝贴在顶栏下方
+        val (consumedRest, offsetMax) =
+            UserHeaderPagerMath.consumePreScroll(-500f, offsetHalf, headerHeight, pinnedTopBarHeight)
+        assertEquals(-150f, consumedRest, 0.001f)
+        assertEquals(-300f, offsetMax, 0.001f)
+        assertEquals(
+            1f,
+            UserHeaderPagerMath.calculateCollapseFraction(
+                headerHeight,
+                offsetMax,
+                pinnedTopBarHeight,
+            ),
+            0.001f,
+        )
+        val visibleAtPinned =
+            UserHeaderPagerMath.calculateHeaderVisibleHeight(
+                headerHeight,
+                offsetMax,
+                pinnedTopBarHeight,
+            )
+        assertEquals(pinnedTopBarHeight, visibleAtPinned, 0.001f)
+        assertEquals(
+            viewportHeight - pinnedTopBarHeight,
+            UserHeaderPagerMath.calculatePagerHeight(viewportHeight, visibleAtPinned),
+            0.001f,
+        )
+    }
 }

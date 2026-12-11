@@ -291,7 +291,6 @@
     <string name="cdn_connection_debug_connected">已連線：%1$s</string>
     <string name="cdn_connection_debug_idle">無</string>
     <string name="user_blocked">已封鎖</string>
-    <string name="user_not_blocked">未封鎖</string>
     <string name="blocklist_unblock_confirm">確認解除對 %1$s 的封鎖？線上清單將重新顯示其作品，但不會自動重新關注。</string>
     <string name="user_block">封鎖使用者</string>
     <string name="user_unblock">解除封鎖</string>
@@ -436,8 +435,8 @@
     <string name="user_header_image">主頁頭圖</string>
     <string name="user_joined_at">加入於 %1$s</string>
     <string name="user_last_seen_at">上次上線 %1$s</string>
-    <string name="user_follower_count">%1$s 粉絲</string>
-    <string name="user_following_count">%1$s 關注</string>
+    <string name="user_more_actions">更多選項</string>
+    <string name="user_followers_label">粉絲</string>
     <string name="user_role_admin">管理員</string>
     <string name="user_role_moderator">版主</string>
     <string name="user_role_officer">協管</string>

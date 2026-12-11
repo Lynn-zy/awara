@@ -1,5 +1,8 @@
 package me.rerere.awara.ui.page.user
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.user.BlockedUser
@@ -124,3 +127,38 @@ internal fun formatCompactCount(count: Int): String =
 
 private fun formatCompactUnit(value: Double, suffix: String): String =
     String.format(Locale.US, "%.1f", value).removeSuffix(".0") + suffix
+
+private val DATE_ONLY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+private val MONTH_DAY_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+/**
+ * 格式化作者主页账号加入日期（`yyyy-MM-dd`）。
+ *
+ * @param createdAt 服务端返回的注册时刻
+ * @param zoneId 格式化使用的本地时区
+ * @return 日期文本
+ */
+internal fun formatUserJoinDate(
+    createdAt: Instant,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String = DATE_ONLY_FORMATTER.format(createdAt.atZone(zoneId))
+
+/**
+ * 格式化作者主页上次在线时间（去掉秒数保持元信息精炼）：当年内显示 `MM-dd HH:mm`，跨年显示 `yyyy-MM-dd`。
+ *
+ * @param seenAt 服务端返回的上次在线时刻
+ * @param now 当前参考时刻
+ * @param zoneId 格式化使用的本地时区
+ * @return 精简后的时间文本
+ */
+internal fun formatUserLastSeen(
+    seenAt: Instant,
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val seenLocal = seenAt.atZone(zoneId)
+    val nowLocal = now.atZone(zoneId)
+    val formatter =
+        if (seenLocal.year == nowLocal.year) MONTH_DAY_TIME_FORMATTER else DATE_ONLY_FORMATTER
+    return formatter.format(seenLocal)
+}
