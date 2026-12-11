@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -72,7 +71,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,7 +98,9 @@ import me.rerere.awara.data.download.launchApkInstaller
 import me.rerere.awara.data.source.AppUpdateInfo
 import me.rerere.awara.data.source.normalizeVersionTag
 import me.rerere.awara.ui.LocalMessageProvider
+import me.rerere.awara.ui.component.iwara.appendLinkWithWebsiteIcon
 import me.rerere.awara.ui.component.iwara.findLinkAnnotationAt
+import me.rerere.awara.ui.component.iwara.rememberLinkIconInlineContent
 import org.koin.compose.koinInject
 
 private const val LINK_ANNOTATION_TAG = "link"
@@ -949,10 +949,18 @@ private fun ReleaseNoteRichText(
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val annotatedString =
+    val (annotatedString, linkIconHosts) =
         remember(spans, palette) {
-            buildAnnotatedString { appendReleaseNoteSpans(spans, palette) }
+            val hosts = linkedSetOf<String>()
+            val text = buildAnnotatedString { appendReleaseNoteSpans(spans, palette, hosts) }
+            text to hosts
         }
+    val inlineContent =
+        rememberLinkIconInlineContent(
+            hosts = linkIconHosts,
+            style = textStyle,
+            fallbackTint = palette.link.color,
+        )
     val hasLinks =
         remember(annotatedString) {
             annotatedString.getStringAnnotations(LINK_ANNOTATION_TAG, 0, annotatedString.length)
@@ -976,34 +984,40 @@ private fun ReleaseNoteRichText(
 
     Text(
         text = annotatedString,
+        inlineContent = inlineContent,
         style = textStyle,
         modifier = gestureModifier,
         onTextLayout = { layoutResult.value = it },
     )
 }
 
-@OptIn(ExperimentalTextApi::class)
 private fun AnnotatedString.Builder.appendReleaseNoteSpans(
     spans: List<ReleaseNoteSpan>,
     palette: ReleaseNoteInlinePalette,
+    linkIconHosts: MutableSet<String>,
 ) {
     for (span in spans) {
         when (span) {
             is ReleaseNoteSpan.Text -> append(span.text)
             is ReleaseNoteSpan.Bold -> {
-                withStyle(palette.bold) { appendReleaseNoteSpans(span.children, palette) }
+                withStyle(palette.bold) { appendReleaseNoteSpans(span.children, palette, linkIconHosts) }
             }
             is ReleaseNoteSpan.Italic -> {
-                withStyle(palette.italic) { appendReleaseNoteSpans(span.children, palette) }
+                withStyle(palette.italic) {
+                    appendReleaseNoteSpans(span.children, palette, linkIconHosts)
+                }
             }
             is ReleaseNoteSpan.Code -> {
                 // 前后添加窄空格为行内代码背景块提供轻微呼吸边距
                 withStyle(palette.code) { append("\u2009${span.code}\u2009") }
             }
             is ReleaseNoteSpan.Link -> {
-                withStyle(palette.link) {
-                    withAnnotation(LINK_ANNOTATION_TAG, span.url) { append(span.text) }
-                }
+                appendLinkWithWebsiteIcon(
+                    displayText = span.text,
+                    url = span.url,
+                    linkStyle = palette.link,
+                    linkIconHosts = linkIconHosts,
+                )
             }
         }
     }

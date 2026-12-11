@@ -1,8 +1,21 @@
 package me.rerere.awara.ui.component.iwara
 
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -10,12 +23,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -24,14 +45,65 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.util.Locale
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.awara.ui.theme.info
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.acceptChildren
 import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.ast.visitors.Visitor
 
 private val BARE_URL_REGEX = Regex("""(?i)\b(?:https?://|mailto:)[^\s<>"'`，。；！？、（）【】]+""")
+private val NON_PUBLIC_HOST_SUFFIXES = listOf(".local", ".localhost", ".internal", ".lan", ".home.arpa")
+
+private const val LINK_ICON_INLINE_ID_PREFIX = "rich_link_icon:"
+
+/** 内联网站图标占位替换文本：使用普通空格，经选择复制后粘贴到浏览器地址栏可自然裁剪而不残留不可见字符。 */
+internal const val LINK_ICON_ALT_TEXT = " "
+
+/** 富文本解析后的渲染模型：包含带点击注解与内联图标占位的文本，以及去重后的目标网站主机集合。 */
+@Stable
+internal data class RichTextRenderModel(
+    val text: AnnotatedString,
+    val linkIconHosts: Set<String>,
+)
+
+/** 生成指定网站主机对应的内联图标占位键。 */
+internal fun linkIconInlineId(host: String): String = "$LINK_ICON_INLINE_ID_PREFIX$host"
+
+/**
+ * 提取安全网页链接（仅 `http://` / `https://`）的规范化主机名；
+ * 非网页链接（如 `mailto:`）或不安全链接返回 `null`。
+ */
+internal fun extractWebLinkHost(url: String): String? {
+    val trimmed = url.trim()
+    if (!isSafeUrl(trimmed)) return null
+    val httpUrl = trimmed.toHttpUrlOrNull() ?: return null
+    return httpUrl.host.trimEnd('.').takeIf { it.isNotEmpty() }
+}
+
+/**
+ * 为公网域名构造站点 Favicon 请求地址；对 IP 地址或局域网保留主机返回 `null`，
+ * 由前端直接展示本地默认链接图标，避免无意义或泄露内网地址的外部请求。
+ */
+internal fun buildWebsiteFaviconUrl(host: String): String? {
+    val normalized = host.trim().lowercase(Locale.ROOT).trimEnd('.')
+    if (normalized.isEmpty()) return null
+    if (!normalized.contains('.')) return null
+    if (normalized.contains(':') || normalized.all { it.isDigit() || it == '.' }) return null
+    if (NON_PUBLIC_HOST_SUFFIXES.any { normalized.endsWith(it) }) return null
+    val encodedHost = URLEncoder.encode(normalized, StandardCharsets.UTF_8.name())
+    return "https://www.google.com/s2/favicons?domain=$encodedHost&sz=64"
+}
 
 /** 从普通文本中扫描出通过安全协议校验且已剥离尾部标点的裸 URL 区间。 */
 internal data class SafeUrlMatch(val start: Int, val end: Int, val url: String)
@@ -68,19 +140,70 @@ internal fun findSafeUrlsInPlainText(text: CharSequence): List<SafeUrlMatch> {
     return results
 }
 
-// 剔除URL尾部标点并将安全链接高亮，非安全或普通字符按原样输出
+/**
+ * 将普通文本中的安全裸 URL 高亮为可点击链接，并为网页链接前置网站图标占位，非安全或普通字符原样保留。
+ *
+ * @param builder 目标富文本构建器
+ * @param rawText 经 Markdown 初次解析后的富文本内容
+ * @param theme 富文本样式主题
+ * @param linkIconHosts 收集需挂载内联网站图标的规范化主机名集合（副作用：向其中追加新发现的主机名）
+ */
 @OptIn(ExperimentalTextApi::class)
 internal fun appendSafeTextAndUrls(
     builder: AnnotatedString.Builder,
     rawText: AnnotatedString,
     theme: RichTextTheme,
+    linkIconHosts: MutableSet<String>,
 ) {
-    val baseOffset = builder.length
-    builder.append(rawText)
-    for (match in findSafeUrlsInPlainText(rawText)) {
-        if (rawText.getStringAnnotations("link", match.start, match.end).isEmpty()) {
-            builder.addStyle(theme.link, baseOffset + match.start, baseOffset + match.end)
-            builder.addStringAnnotation("link", match.url, baseOffset + match.start, baseOffset + match.end)
+    val matches =
+        findSafeUrlsInPlainText(rawText).filter { match ->
+            rawText.getStringAnnotations("link", match.start, match.end).isEmpty()
+        }
+    if (matches.isEmpty()) {
+        builder.append(rawText)
+        return
+    }
+    var cursor = 0
+    for (match in matches) {
+        if (match.start > cursor) {
+            builder.append(rawText.subSequence(cursor, match.start))
+        }
+        builder.appendLinkWithWebsiteIcon(
+            displayText = rawText.subSequence(match.start, match.end),
+            url = match.url,
+            linkStyle = theme.link,
+            linkIconHosts = linkIconHosts,
+        )
+        cursor = match.end
+    }
+    if (cursor < rawText.length) {
+        builder.append(rawText.subSequence(cursor, rawText.length))
+    }
+}
+
+/**
+ * 向富文本构建器追加带点击注解的可点击链接；若链接为安全的 `http`/`https` 网页地址，
+ * 则在链接前追加内联网站图标占位，并将规范化主机名写入 [linkIconHosts]。
+ */
+@OptIn(ExperimentalTextApi::class)
+internal fun AnnotatedString.Builder.appendLinkWithWebsiteIcon(
+    displayText: CharSequence,
+    url: String,
+    linkStyle: SpanStyle,
+    linkIconHosts: MutableSet<String>,
+) {
+    val host = extractWebLinkHost(url)
+    withAnnotation("link", url) {
+        if (host != null) {
+            linkIconHosts.add(host)
+            appendInlineContent(id = linkIconInlineId(host), alternateText = LINK_ICON_ALT_TEXT)
+        }
+        withStyle(linkStyle) {
+            if (displayText is AnnotatedString) {
+                append(displayText)
+            } else {
+                append(displayText.toString())
+            }
         }
     }
 }
@@ -116,17 +239,23 @@ fun RichText(
     onLinkClick: (String) -> Unit,
     style: TextStyle = LocalTextStyle.current,
 ) {
+    val linkColor = MaterialTheme.colorScheme.info
     val richTextTheme =
         RichTextTheme(
             title1 = MaterialTheme.typography.titleLarge.toSpanStyle(),
             title2 = MaterialTheme.typography.titleMedium.toSpanStyle(),
             title3 = MaterialTheme.typography.titleSmall.toSpanStyle(),
-            link = SpanStyle(color = MaterialTheme.colorScheme.info),
+            link = SpanStyle(color = linkColor),
         )
-    val annotatedString =
-        remember(text, richTextTheme) {
-            buildAnnotatedString { toAnnotatedString(text, richTextTheme) }
-        }
+    val renderModel =
+        remember(text, richTextTheme) { buildRichTextRenderModel(text, richTextTheme) }
+    val annotatedString = renderModel.text
+    val inlineContent =
+        rememberLinkIconInlineContent(
+            hosts = renderModel.linkIconHosts,
+            style = style,
+            fallbackTint = linkColor,
+        )
     val layoutResult = remember { mutableStateOf<TextLayoutResult?>(null) }
     val longPressTimeoutMillis = LocalViewConfiguration.current.longPressTimeoutMillis
     val hasLinks =
@@ -155,11 +284,101 @@ fun RichText(
         }
     Text(
         text = annotatedString,
+        inlineContent = inlineContent,
         maxLines = maxLines,
         overflow = overflow,
         modifier = pressIndicator,
         onTextLayout = { layoutResult.value = it },
         style = style,
+    )
+}
+
+/**
+ * 根据目标网站主机集合与当前文本字号，构建并缓存内联网站图标的 [InlineTextContent] 映射。
+ */
+@Composable
+internal fun rememberLinkIconInlineContent(
+    hosts: Set<String>,
+    style: TextStyle,
+    fallbackTint: Color,
+): Map<String, InlineTextContent> {
+    val localTextStyle = LocalTextStyle.current
+    val resolvedFontSize =
+        when {
+            style.fontSize.isSpecified -> style.fontSize
+            localTextStyle.fontSize.isSpecified -> localTextStyle.fontSize
+            else -> 14.sp
+        }
+    return remember(hosts, resolvedFontSize, fallbackTint) {
+        if (hosts.isEmpty()) return@remember emptyMap()
+        val iconHeight = resolvedFontSize * 1.15f
+        val placeholderWidth = resolvedFontSize * 1.38f
+        hosts.associate { host ->
+            linkIconInlineId(host) to
+                InlineTextContent(
+                    placeholder =
+                        Placeholder(
+                            width = placeholderWidth,
+                            height = iconHeight,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                        )
+                ) {
+                    RichTextLinkFavicon(host = host, fallbackTint = fallbackTint)
+                }
+        }
+    }
+}
+
+@Composable
+private fun RichTextLinkFavicon(host: String, fallbackTint: Color) {
+    val context = LocalContext.current
+    val faviconUrl = remember(host) { buildWebsiteFaviconUrl(host) }
+    // 占位宽于高，左对齐正方形图标以自然留出右侧文字呼吸间距
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+        val iconModifier = Modifier.fillMaxHeight().aspectRatio(1f)
+        if (faviconUrl == null) {
+            LinkFallbackIcon(tint = fallbackTint, modifier = iconModifier)
+            return@Box
+        }
+        val request =
+            remember(context, faviconUrl) {
+                // 使用透明 Drawable 覆盖全局默认占位图/错误红叉，避免失败时触发无效资源解码
+                val transparent = ColorDrawable(AndroidColor.TRANSPARENT)
+                ImageRequest.Builder(context)
+                    .data(faviconUrl)
+                    .size(64)
+                    .crossfade(false)
+                    .placeholder(transparent)
+                    .error(transparent)
+                    .fallback(transparent)
+                    .build()
+            }
+        val painter = rememberAsyncImagePainter(model = request)
+        val isLoaded = painter.state is AsyncImagePainter.State.Success
+        Box(modifier = iconModifier, contentAlignment = Alignment.Center) {
+            Image(
+                painter = painter,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier =
+                    Modifier.fillMaxSize()
+                        .clip(RoundedCornerShape(3.dp))
+                        .alpha(if (isLoaded) 1f else 0f),
+            )
+            if (!isLoaded) {
+                LinkFallbackIcon(tint = fallbackTint, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkFallbackIcon(tint: Color, modifier: Modifier) {
+    Icon(
+        imageVector = Icons.Outlined.Link,
+        contentDescription = null,
+        tint = tint,
+        modifier = modifier,
     )
 }
 
@@ -171,18 +390,57 @@ data class RichTextTheme(
     val link: SpanStyle,
 )
 
-internal fun AnnotatedString.Builder.toAnnotatedString(text: String, theme: RichTextTheme) {
+/**
+ * 解析 Markdown 与裸链接并生成最终富文本渲染模型，同时收集所有需要挂载内联图标的网站主机名。
+ */
+internal fun buildRichTextRenderModel(text: String, theme: RichTextTheme): RichTextRenderModel {
     val syntaxTree = parseCommonMarkTree(text)
-    val rendered = buildAnnotatedString { handle(this, syntaxTree, text, theme) }
-    appendSafeTextAndUrls(this, rendered, theme)
+    val linkIconHosts = linkedSetOf<String>()
+    val rendered = buildAnnotatedString { handle(syntaxTree, text, theme, linkIconHosts) }
+    val finalText = buildAnnotatedString {
+        appendSafeTextAndUrls(this, rendered, theme, linkIconHosts)
+    }
+    return RichTextRenderModel(text = finalText, linkIconHosts = linkIconHosts)
+}
+
+private fun AnnotatedString.Builder.visitChildren(
+    parent: ASTNode,
+    text: String,
+    theme: RichTextTheme,
+    linkIconHosts: MutableSet<String>,
+) {
+    parent.acceptChildren(
+        object : Visitor {
+            override fun visitNode(node: ASTNode) {
+                handle(node, text, theme, linkIconHosts)
+            }
+        }
+    )
+}
+
+private fun extractInlineLinkParts(node: ASTNode, text: String): Pair<String, String> {
+    val textNode = node.children.firstOrNull { it.type.name == "LINK_TEXT" }
+    val destinationNode = node.children.firstOrNull { it.type.name == "LINK_DESTINATION" }
+    val displayText =
+        textNode?.let {
+            val raw = it.getTextInNode(text).toString()
+            if (raw.startsWith("[") && raw.endsWith("]")) raw.substring(1, raw.length - 1) else raw
+        } ?: ""
+    val destination =
+        destinationNode
+            ?.getTextInNode(text)
+            ?.toString()
+            ?.trim()
+            ?.removeSurrounding("<", ">") ?: ""
+    return displayText to destination
 }
 
 @OptIn(ExperimentalTextApi::class)
 private fun AnnotatedString.Builder.handle(
-    ctx: AnnotatedString.Builder,
     node: ASTNode,
     text: String,
     theme: RichTextTheme,
+    linkIconHosts: MutableSet<String>,
 ) {
     when (node.type.toString()) {
         "WHITE_SPACE" -> {
@@ -205,74 +463,57 @@ private fun AnnotatedString.Builder.handle(
         }
 
         "Markdown:ATX_1" -> {
-            ctx.pushStyle(theme.title1)
-            node.acceptChildren(
-                object : Visitor {
-                    override fun visitNode(node: ASTNode) {
-                        handle(ctx, node, text, theme)
-                    }
-                }
-            )
+            pushStyle(theme.title1)
+            visitChildren(node, text, theme, linkIconHosts)
             pop()
         }
 
         "Markdown:ATX_2" -> {
-            ctx.pushStyle(theme.title2)
-            node.acceptChildren(
-                object : Visitor {
-                    override fun visitNode(node: ASTNode) {
-                        handle(ctx, node, text, theme)
-                    }
-                }
-            )
+            pushStyle(theme.title2)
+            visitChildren(node, text, theme, linkIconHosts)
             pop()
         }
 
         "Markdown:ATX_3" -> {
-            ctx.pushStyle(theme.title3)
-            node.acceptChildren(
-                object : Visitor {
-                    override fun visitNode(node: ASTNode) {
-                        handle(ctx, node, text, theme)
-                    }
-                }
-            )
+            pushStyle(theme.title3)
+            visitChildren(node, text, theme, linkIconHosts)
             pop()
         }
 
-        "Markdown:INLINE_LINK" -> {
-            val textNode = node.children.firstOrNull { it.type.name == "LINK_TEXT" }
-            val destinationNode = node.children.firstOrNull { it.type.name == "LINK_DESTINATION" }
-            val displayText =
-                textNode?.let {
-                    val raw = it.getTextInNode(text).toString()
-                    if (raw.startsWith("[") && raw.endsWith("]")) raw.substring(1, raw.length - 1)
-                    else raw
-                } ?: ""
-            val destination =
-                destinationNode
-                    ?.getTextInNode(text)
-                    ?.toString()
-                    ?.trim()
-                    ?.removeSurrounding("<", ">") ?: ""
-            if (destination.isNotEmpty() && isSafeUrl(destination)) {
-                withStyle(theme.link) {
-                    withAnnotation("link", destination) { append(displayText) }
+        // 图片语法（![alt](url)）在纯富文本中保留可点击文本但不挂站点图标，避免与普通网页链接混淆
+        "Markdown:IMAGE" -> {
+            val linkNode = node.children.firstOrNull { it.type.name == "INLINE_LINK" }
+            if (linkNode == null) {
+                append(node.getTextInNode(text))
+                return
+            }
+            val (displayText, destination) = extractInlineLinkParts(linkNode, text)
+            if (destination.isNotEmpty() && displayText.isNotEmpty() && isSafeUrl(destination)) {
+                withAnnotation("link", destination) {
+                    withStyle(theme.link) { append(displayText) }
                 }
             } else {
                 append(displayText)
             }
         }
 
+        "Markdown:INLINE_LINK" -> {
+            val (displayText, destination) = extractInlineLinkParts(node, text)
+            if (destination.isNotEmpty() && displayText.isNotEmpty() && isSafeUrl(destination)) {
+                appendLinkWithWebsiteIcon(
+                    displayText = displayText,
+                    url = destination,
+                    linkStyle = theme.link,
+                    linkIconHosts = linkIconHosts,
+                )
+            } else {
+                append(displayText)
+            }
+        }
+
         "Markdown:STRONG" -> {
-            ctx.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-            node.acceptChildren(
-                object : Visitor {
-                    override fun visitNode(node: ASTNode) {
-                        handle(ctx, node, text, theme)
-                    }
-                }
-            )
+            pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+            visitChildren(node, text, theme, linkIconHosts)
             pop()
         }
 
@@ -282,13 +523,7 @@ private fun AnnotatedString.Builder.handle(
 
         else -> {
             if (node.children.isNotEmpty()) {
-                node.acceptChildren(
-                    object : Visitor {
-                        override fun visitNode(node: ASTNode) {
-                            handle(ctx, node, text, theme)
-                        }
-                    }
-                )
+                visitChildren(node, text, theme, linkIconHosts)
             }
         }
     }

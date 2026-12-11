@@ -5,8 +5,11 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private const val INLINE_CONTENT_ANNOTATION_TAG = "androidx.compose.foundation.text.inlineContent"
 
 class RichTextTest {
     private val theme =
@@ -17,26 +20,60 @@ class RichTextTest {
             link = SpanStyle(),
         )
 
+    private fun stripInlineIconPlaceholders(annotated: AnnotatedString): String {
+        val iconRanges =
+            annotated
+                .getStringAnnotations(INLINE_CONTENT_ANNOTATION_TAG, 0, annotated.length)
+                .sortedBy { it.start }
+        val result = StringBuilder(annotated.length)
+        var cursor = 0
+        for (range in iconRanges) {
+            assertEquals(LINK_ICON_ALT_TEXT, annotated.text.substring(range.start, range.end))
+            result.append(annotated.text, cursor, range.start)
+            cursor = range.end
+        }
+        result.append(annotated.text, cursor, annotated.length)
+        return result.toString()
+    }
+
     @Test
-    fun plainDescriptionUrlsRemainClickableAfterMarkdownParsing() {
+    fun plainDescriptionUrlsRemainClickableAndAttachWebsiteIconOnlyForHttpLinks() {
         val description = "地址：https://iwara.tv/video/abc123。\n邮箱 mailto:hello@example.com"
-        val result = buildAnnotatedString { toAnnotatedString(description, theme) }
-        assertEquals(description, result.text)
+        val model = buildRichTextRenderModel(description, theme)
+        val result = model.text
+        // 仅 http/https 链接前插入普通空格占位，按内联注解剔除后与原文逐字一致
+        assertEquals(description, stripInlineIconPlaceholders(result))
+        assertEquals(setOf("iwara.tv"), model.linkIconHosts)
         assertEquals(
             listOf("https://iwara.tv/video/abc123", "mailto:hello@example.com"),
             result.getStringAnnotations("link", 0, result.length).map { it.item },
         )
+        // 验证内联图标占位恰好位于网页链接起始处，并包含在 link 点击注解范围内
+        val inlineAnnotations =
+            result.getStringAnnotations(INLINE_CONTENT_ANNOTATION_TAG, 0, result.length)
+        assertEquals(1, inlineAnnotations.size)
+        val iconAnnotation = inlineAnnotations.single()
+        assertEquals(linkIconInlineId("iwara.tv"), iconAnnotation.item)
+        val linkAtIcon =
+            result.getStringAnnotations("link", iconAnnotation.start, iconAnnotation.start)
+        assertEquals("https://iwara.tv/video/abc123", linkAtIcon.single().item)
     }
 
     @Test
-    fun angleBracketUrlsRemainVisibleAndClickable() {
-        val result = buildAnnotatedString {
-            toAnnotatedString("<https://iwara.tv/video/abc123>", theme)
-        }
-        assertEquals("https://iwara.tv/video/abc123", result.text)
+    fun angleBracketUrlsRemainVisibleClickableAndAttachIcon() {
+        val model = buildRichTextRenderModel("<https://iwara.tv/video/abc123>", theme)
+        val result = model.text
+        assertEquals("https://iwara.tv/video/abc123", stripInlineIconPlaceholders(result))
+        assertEquals(setOf("iwara.tv"), model.linkIconHosts)
         assertEquals(
             "https://iwara.tv/video/abc123",
             result.getStringAnnotations("link", 0, result.length).single().item,
+        )
+        assertEquals(
+            listOf(linkIconInlineId("iwara.tv")),
+            result.getStringAnnotations(INLINE_CONTENT_ANNOTATION_TAG, 0, result.length).map {
+                it.item
+            },
         )
     }
 
@@ -64,14 +101,15 @@ class RichTextTest {
     @Test
     fun testAppendSafeTextAndUrlsPreservesOriginalCharacters() {
         val raw = "访问 https://iwara.tv/ 即可，或联系 mailto:admin@iwara.tv。还有javascript:test无效链接。"
-        val builder = buildAnnotatedString {
-            appendSafeTextAndUrls(this, AnnotatedString(raw), theme)
+        val hosts = linkedSetOf<String>()
+        val result = buildAnnotatedString {
+            appendSafeTextAndUrls(this, AnnotatedString(raw), theme, hosts)
         }
-        val resultText = builder.text
         // 确保无论链接是否有效，原始文本字符均完整保留不被吞没
-        assertEquals(raw, resultText)
+        assertEquals(raw, stripInlineIconPlaceholders(result))
+        assertEquals(setOf("iwara.tv"), hosts)
 
-        val linkAnnotations = builder.getStringAnnotations("link", 0, builder.length)
+        val linkAnnotations = result.getStringAnnotations("link", 0, result.length)
         val annotatedUrls = linkAnnotations.map { it.item }
         assertTrue(annotatedUrls.contains("https://iwara.tv/"))
         assertTrue(annotatedUrls.contains("mailto:admin@iwara.tv"))
@@ -81,25 +119,82 @@ class RichTextTest {
     @Test
     fun testTrailingPunctuationSanitization() {
         val raw = "参见(https://iwara.tv/help)."
-        val builder = buildAnnotatedString {
-            appendSafeTextAndUrls(this, AnnotatedString(raw), theme)
+        val hosts = linkedSetOf<String>()
+        val result = buildAnnotatedString {
+            appendSafeTextAndUrls(this, AnnotatedString(raw), theme, hosts)
         }
-        assertEquals(raw, builder.text)
-        val links = builder.getStringAnnotations("link", 0, builder.length)
+        assertEquals(raw, stripInlineIconPlaceholders(result))
+        assertEquals(setOf("iwara.tv"), hosts)
+        val links = result.getStringAnnotations("link", 0, result.length)
         assertEquals(1, links.size)
         // 链接后部的括号和句号被剥离为普通文本，不进入跳转URL
         assertEquals("https://iwara.tv/help", links.first().item)
     }
 
     @Test
-    fun testMarkdownInlineLinkSafeAndUnsafe() {
-        val markdown = "[安全链接](https://iwara.tv) 与 [危险脚本](javascript:alert(1))"
-        val builder = buildAnnotatedString { toAnnotatedString(markdown, theme) }
-        val links = builder.getStringAnnotations("link", 0, builder.length)
-        assertEquals(1, links.size)
-        assertEquals("https://iwara.tv", links.first().item)
-        // 不安全的危险链接不挂载注解，但展示文案完整保留
-        assertTrue(builder.text.contains("安全链接"))
-        assertTrue(builder.text.contains("危险脚本"))
+    fun testMarkdownInlineLinkSafeUnsafeAndNoDuplicateIconWhenLabelIsUrl() {
+        val markdown =
+            "[安全链接](https://Twitter.com/user) 与 [https://patreon.com/u](https://patreon.com/u) 与 [危险脚本](javascript:alert(1))"
+        val model = buildRichTextRenderModel(markdown, theme)
+        val result = model.text
+        val links = result.getStringAnnotations("link", 0, result.length)
+        assertEquals(
+            listOf("https://Twitter.com/user", "https://patreon.com/u"),
+            links.map { it.item },
+        )
+        assertEquals(setOf("twitter.com", "patreon.com"), model.linkIconHosts)
+        // 即使 Markdown 显示文字本身也是 URL，也不会被裸链接扫描重复插入第二个图标
+        val inlineIcons =
+            result.getStringAnnotations(INLINE_CONTENT_ANNOTATION_TAG, 0, result.length)
+        assertEquals(
+            listOf(linkIconInlineId("twitter.com"), linkIconInlineId("patreon.com")),
+            inlineIcons.map { it.item },
+        )
+        // 不安全的危险链接不挂载注解与图标，但展示文案完整保留
+        assertTrue(result.text.contains("安全链接"))
+        assertTrue(result.text.contains("危险脚本"))
+    }
+
+    @Test
+    fun markdownImageDoesNotAttachWebsiteIcon() {
+        val markdown = "![预览图](https://i.imgur.com/demo.png) 参考 [主页](https://x.com/demo)"
+        val model = buildRichTextRenderModel(markdown, theme)
+        val result = model.text
+        assertEquals(setOf("x.com"), model.linkIconHosts)
+        assertEquals(
+            listOf(linkIconInlineId("x.com")),
+            result.getStringAnnotations(INLINE_CONTENT_ANNOTATION_TAG, 0, result.length).map {
+                it.item
+            },
+        )
+        assertEquals(
+            listOf("https://i.imgur.com/demo.png", "https://x.com/demo"),
+            result.getStringAnnotations("link", 0, result.length).map { it.item },
+        )
+        assertEquals("预览图 参考 主页", stripInlineIconPlaceholders(result))
+    }
+
+    @Test
+    fun testExtractWebLinkHostAndFaviconUrlBoundaries() {
+        assertEquals("x.com", extractWebLinkHost("https://X.COM/creator"))
+        assertEquals("www.pixiv.net", extractWebLinkHost("http://www.pixiv.net/users/1"))
+        assertEquals("127.0.0.1", extractWebLinkHost("http://127.0.0.1:8080/test"))
+        assertNull(extractWebLinkHost("mailto:hello@example.com"))
+        assertNull(extractWebLinkHost("javascript:alert(1)"))
+
+        assertEquals(
+            "https://www.google.com/s2/favicons?domain=x.com&sz=64",
+            buildWebsiteFaviconUrl("X.COM."),
+        )
+        assertEquals(
+            "https://www.google.com/s2/favicons?domain=www.pixiv.net&sz=64",
+            buildWebsiteFaviconUrl("www.pixiv.net"),
+        )
+        // IP 地址、localhost 与局域网保留域名不向外部 Favicon 服务发请求
+        assertNull(buildWebsiteFaviconUrl("127.0.0.1"))
+        assertNull(buildWebsiteFaviconUrl("::1"))
+        assertNull(buildWebsiteFaviconUrl("localhost"))
+        assertNull(buildWebsiteFaviconUrl("nas.local"))
+        assertNull(buildWebsiteFaviconUrl("router.internal"))
     }
 }
