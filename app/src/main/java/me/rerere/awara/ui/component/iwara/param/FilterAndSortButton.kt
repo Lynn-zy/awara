@@ -58,8 +58,6 @@ import me.rerere.awara.ui.component.iwara.param.filter.rememberTagFilterSuggesti
 import me.rerere.awara.ui.component.iwara.param.filter.tagFilterSuggestionItems
 import org.koin.compose.koinInject
 
-private const val TAG_SECTION_ITEM_INDEX = 2
-
 /**
  * 底部栏排序与筛选组合按钮：点击筛选按钮打开本地草稿隔离的单页二段式筛选抽屉，
  * 仅在点击「确定」时通过 [onFiltersApply] 原子提交变更，关闭/取消不污染外层状态。
@@ -70,6 +68,7 @@ private const val TAG_SECTION_ITEM_INDEX = 2
  * @param sortOptions 可选排序项列表
  * @param filterValues 当前已生效的筛选条件列表
  * @param onFiltersApply 确认应用新筛选条件列表回调
+ * @param showRating 是否显示内容分级筛选区（作者页带 `user=` 查询时服务端忽略分级，可关闭）
  */
 @Composable
 fun FilterAndSort(
@@ -79,8 +78,13 @@ fun FilterAndSort(
     sortOptions: List<SortOption>,
     filterValues: List<FilterValue>,
     onFiltersApply: (List<FilterValue>) -> Unit,
+    showRating: Boolean = true,
 ) {
     var showFilter by remember { mutableStateOf(false) }
+    val visibleFilters =
+        remember(filterValues, showRating) {
+            if (showRating) filterValues else filterValues.filterNot { it.key == FilterKeys.RATING }
+        }
 
     // 外层使用 Box 统一约束，防止抽屉弹窗泄漏到外部 Row 参与 item 测量导致间距抖动
     Box(modifier = modifier) {
@@ -96,13 +100,13 @@ fun FilterAndSort(
                     Icon(Icons.Outlined.FilterList, null)
                 }
 
-                if (filterValues.isNotEmpty()) {
+                if (visibleFilters.isNotEmpty()) {
                     Badge(
                         modifier = Modifier.align(Alignment.TopEnd),
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
-                        Text(filterValues.size.toString())
+                        Text(visibleFilters.size.toString())
                     }
                 }
             }
@@ -110,7 +114,8 @@ fun FilterAndSort(
 
         if (showFilter) {
             MediaFilterSheet(
-                initialFilters = filterValues,
+                initialFilters = visibleFilters,
+                showRating = showRating,
                 onApply = onFiltersApply,
                 onDismissRequest = { showFilter = false },
             )
@@ -125,6 +130,7 @@ fun FilterAndSort(
 @Composable
 private fun MediaFilterSheet(
     initialFilters: List<FilterValue>,
+    showRating: Boolean,
     onApply: (List<FilterValue>) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -173,11 +179,12 @@ private fun MediaFilterSheet(
         },
         onDismissRequest = onDismissRequest,
     ) { sheetScope ->
+        val tagSectionItemIndex = if (showRating) 2 else 1
         // 监听非空关键词每次变化，确保用户从全屏拉回半屏后继续改词也能重新平滑展开。
-        LaunchedEffect(suggestionState.trimmedQuery) {
+        LaunchedEffect(suggestionState.trimmedQuery, tagSectionItemIndex) {
             if (suggestionState.trimmedQuery.isNotEmpty()) {
                 sheetScope.expandToFull()
-                listState.animateScrollToItem(index = TAG_SECTION_ITEM_INDEX)
+                listState.animateScrollToItem(index = tagSectionItemIndex)
             }
         }
 
@@ -204,20 +211,22 @@ private fun MediaFilterSheet(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        item(key = "section_rating") {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                FilterSectionHeader(
-                                    icon = Icons.Outlined.Shield,
-                                    title = stringResource(R.string.rating),
-                                )
-                                RatingFilter(
-                                    values = draftFilters,
-                                    onValueAdd = addDraftFilter,
-                                    onValueRemove = removeDraftFilter,
-                                )
+                        if (showRating) {
+                            item(key = "section_rating") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    FilterSectionHeader(
+                                        icon = Icons.Outlined.Shield,
+                                        title = stringResource(R.string.rating),
+                                    )
+                                    RatingFilter(
+                                        values = draftFilters,
+                                        onValueAdd = addDraftFilter,
+                                        onValueRemove = removeDraftFilter,
+                                    )
+                                }
                             }
                         }
 

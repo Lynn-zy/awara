@@ -40,7 +40,7 @@ fun FollowPage(vm: FollowVM = koinViewModel()) {
         }
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding.excludeBottom()).fillMaxSize()) {
-            val pagerState = rememberPagerState { 2 }
+            val pagerState = rememberPagerState(initialPage = vm.initialTabIndex) { 2 }
             val tabController = rememberPagerTabController(pagerState)
             BetterTabBar(selectedTabIndex = tabController.selectedPage) {
                 Tab(

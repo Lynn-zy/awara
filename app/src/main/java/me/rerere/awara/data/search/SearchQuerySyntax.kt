@@ -2,6 +2,7 @@ package me.rerere.awara.data.search
 
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import me.rerere.awara.data.entity.Tag
 
@@ -142,8 +143,35 @@ fun applyCjkExactMatch(rawKeyword: String, enabled: Boolean): String {
         }
 }
 
+private val YEAR_MONTH_FILTER_REGEX = Regex("""^(\d{4})(?:-(\d{1,2}))?$""")
+
 /**
- * 将自由关键词、已选标签与日期范围拼装为 Iwara `/search` 接口所需的 `query` 字符串。
+ * 将 `DateFilter` 产出的 `YYYY` 或 `YYYY-MM` 字符串转换为搜索日期区间；格式非法时返回 [SearchDateRange.EMPTY]。
+ *
+ * @param rawDate 年或年月筛选值（如 `"2025"`、`"2025-03"`）
+ * @return 对应的闭区间 [SearchDateRange]，无法解析时返回空区间
+ */
+fun parseYearMonthToSearchDateRange(rawDate: String): SearchDateRange {
+    val match = YEAR_MONTH_FILTER_REGEX.matchEntire(rawDate.trim()) ?: return SearchDateRange.EMPTY
+    val year = match.groupValues[1].toInt()
+    val monthText = match.groupValues[2]
+    if (monthText.isEmpty()) {
+        return SearchDateRange(
+            fromEpochDay = LocalDate.of(year, 1, 1).toEpochDay(),
+            toEpochDay = LocalDate.of(year, 12, 31).toEpochDay(),
+        )
+    }
+    val month = monthText.toInt()
+    if (month !in 1..12) return SearchDateRange.EMPTY
+    val yearMonth = YearMonth.of(year, month)
+    return SearchDateRange(
+        fromEpochDay = yearMonth.atDay(1).toEpochDay(),
+        toEpochDay = yearMonth.atEndOfMonth().toEpochDay(),
+    )
+}
+
+/**
+ * 将自由关键词、作者用户名、已选标签与日期范围拼装为 Iwara `/search` 接口所需的 `query` 字符串。
  *
  * 自由文本必须位于花括号筛选之前，否则服务端会静默丢弃花括号之后的自由文本；
  * 多个标签拆分为独立 `{tags:[...]}` 块以表示交集（AND）。
@@ -152,6 +180,7 @@ fun applyCjkExactMatch(rawKeyword: String, enabled: Boolean): String {
  * @param tags 参与交集筛选的原始标签 ID 列表
  * @param dateRange 发布/注册日期范围条件
  * @param exactMatch 是否对中文/日文关键词自动补双引号
+ * @param author 限定作者精确 `@username`（不含 `@`），为空时不拼接 `{author:...}`
  * @param zoneId 日期边界换算时区
  * @return 拼装后的完整 `query` 字符串；所有条件均为空时返回空串
  */
@@ -160,9 +189,11 @@ fun composeIwaraSearchQuery(
     tags: List<String>,
     dateRange: SearchDateRange = SearchDateRange.EMPTY,
     exactMatch: Boolean = true,
+    author: String? = null,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String {
     val processedKeyword = applyCjkExactMatch(keyword, enabled = exactMatch)
+    val cleanAuthor = author?.trim().orEmpty()
     val tagFilters =
         tags.asSequence()
             .map { it.trim() }
@@ -173,6 +204,7 @@ fun composeIwaraSearchQuery(
     val dateFilter = dateRange.toFilterToken(zoneId)
     return buildList {
             if (processedKeyword.isNotEmpty()) add(processedKeyword)
+            if (cleanAuthor.isNotEmpty()) add("{author:$cleanAuthor}")
             addAll(tagFilters)
             if (dateFilter != null) add(dateFilter)
         }

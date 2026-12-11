@@ -1,0 +1,131 @@
+package me.rerere.awara.ui.page.user
+
+import java.time.LocalDate
+import java.time.ZoneOffset
+import me.rerere.awara.data.repo.SearchSort
+import me.rerere.awara.data.search.composeIwaraSearchQuery
+import me.rerere.awara.data.search.parseYearMonthToSearchDateRange
+import me.rerere.awara.ui.component.iwara.param.FilterKeys
+import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.page.follow.FollowTab
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 验证作者详情页的作品列表参数构建、作者内搜索查询拼装、排序退化、路由枚举与计数格式化行为。 */
+class UserAuthorProfileFeaturesTest {
+
+    @Test
+    fun buildAuthorMediaListParamsStripsRatingAndNormalizesTagsAndSort() {
+        val params =
+            buildAuthorMediaListParams(
+                userId = "author-1",
+                page = 2,
+                sort = SearchSort.LIKES,
+                filters =
+                    listOf(
+                        FilterValue(FilterKeys.RATING, "ecchi"),
+                        FilterValue(FilterKeys.TAGS, "mmd"),
+                        FilterValue(FilterKeys.TAGS, "dance"),
+                        FilterValue(FilterKeys.TAGS, "mmd"),
+                        FilterValue(FilterKeys.DATE, "2025-03"),
+                    ),
+            )
+        assertEquals(
+            mapOf(
+                "tags" to "mmd,dance",
+                "date" to "2025-03",
+                "page" to "2",
+                "sort" to "likes",
+                "user" to "author-1",
+                "limit" to "32",
+            ),
+            params,
+        )
+
+        // 搜索模式专属的 relevance 排序在普通列表接口下回退为 date
+        val fallbackParams =
+            buildAuthorMediaListParams(
+                userId = "author-1",
+                page = 0,
+                sort = SearchSort.RELEVANCE,
+                filters = emptyList(),
+            )
+        assertEquals("date", fallbackParams["sort"])
+    }
+
+    @Test
+    fun parseYearMonthToSearchDateRangeHandlesYearMonthLeapYearAndInvalidInput() {
+        val fullYear = parseYearMonthToSearchDateRange("2025")
+        assertEquals(LocalDate.of(2025, 1, 1).toEpochDay(), fullYear.fromEpochDay)
+        assertEquals(LocalDate.of(2025, 12, 31).toEpochDay(), fullYear.toEpochDay)
+
+        val leapFeb = parseYearMonthToSearchDateRange("2024-02")
+        assertEquals(LocalDate.of(2024, 2, 1).toEpochDay(), leapFeb.fromEpochDay)
+        assertEquals(LocalDate.of(2024, 2, 29).toEpochDay(), leapFeb.toEpochDay)
+
+        assertTrue(parseYearMonthToSearchDateRange("2025-13").isEmpty)
+        assertTrue(parseYearMonthToSearchDateRange("invalid").isEmpty)
+    }
+
+    @Test
+    fun composeAuthorSearchQueryKeepsKeywordBeforeBraceFilters() {
+        val query =
+            composeIwaraSearchQuery(
+                keyword = "初音",
+                tags = listOf("mmd", "4k"),
+                dateRange = parseYearMonthToSearchDateRange("2025-01"),
+                exactMatch = true,
+                author = "creator_name",
+                zoneId = ZoneOffset.UTC,
+            )
+        assertEquals(
+            """"初音" {author:creator_name} {tags:[mmd]} {tags:[4k]} {date: [1735689600..1738367999]}""",
+            query,
+        )
+
+        val viaHelper =
+            buildAuthorSearchQuery(
+                keyword = "dance",
+                username = "creator_name",
+                filters =
+                    listOf(
+                        FilterValue(FilterKeys.TAGS, "mmd"),
+                        FilterValue(FilterKeys.RATING, "general"),
+                    ),
+            )
+        assertEquals("dance {author:creator_name} {tags:[mmd]}", viaHelper)
+    }
+
+    @Test
+    fun resolveAuthorSearchSortMapsUnsupportedListSortsToRelevance() {
+        assertEquals(SearchSort.DATE, resolveAuthorSearchSort(SearchSort.DATE))
+        assertEquals(SearchSort.VIEWS, resolveAuthorSearchSort(SearchSort.VIEWS))
+        assertEquals(SearchSort.LIKES, resolveAuthorSearchSort(SearchSort.LIKES))
+        assertEquals(SearchSort.RELEVANCE, resolveAuthorSearchSort(SearchSort.TRENDING))
+        assertEquals(SearchSort.RELEVANCE, resolveAuthorSearchSort(SearchSort.POPULARITY))
+        assertEquals(SearchSort.RELEVANCE, resolveAuthorSearchSort(SearchSort.RELEVANCE))
+    }
+
+    @Test
+    fun followTabResolvesRouteParamWithFallbackToFollowing() {
+        assertEquals(FollowTab.FOLLOWER, FollowTab.fromRouteParam("follower"))
+        assertEquals(FollowTab.FOLLOWER, FollowTab.fromRouteParam("FOLLOWER"))
+        assertEquals(FollowTab.FOLLOWING, FollowTab.fromRouteParam("following"))
+        assertEquals(FollowTab.FOLLOWING, FollowTab.fromRouteParam(null))
+        assertEquals(FollowTab.FOLLOWING, FollowTab.fromRouteParam("unknown"))
+        assertEquals(0, FollowTab.FOLLOWING.pageIndex)
+        assertEquals(1, FollowTab.FOLLOWER.pageIndex)
+    }
+
+    @Test
+    fun formatCompactCountFormatsHundredsThousandsAndMillions() {
+        assertEquals("0", formatCompactCount(0))
+        assertEquals("999", formatCompactCount(999))
+        assertEquals("1K", formatCompactCount(1_000))
+        assertEquals("1.5K", formatCompactCount(1_500))
+        assertEquals("12.3K", formatCompactCount(12_345))
+        assertEquals("1M", formatCompactCount(1_000_000))
+        assertEquals("2.4M", formatCompactCount(2_400_000))
+    }
+}

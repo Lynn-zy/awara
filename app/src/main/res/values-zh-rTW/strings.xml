@@ -429,6 +429,15 @@
     <string name="user_session_tap_to_retry">點擊重試</string>
     <string name="user_session_expired">登入已過期</string>
     <string name="user_session_relogin_hint">點擊重新登入</string>
+    <string name="copy_image_link">複製圖片連結</string>
+    <string name="user_search_works">搜尋該作者作品</string>
+    <string name="user_search_works_hint">搜尋該作者的作品…</string>
+    <string name="user_share_profile">分享作者主頁</string>
+    <string name="user_header_image">主頁頭圖</string>
+    <string name="user_joined_at">加入於 %1$s</string>
+    <string name="user_last_seen_at">上次上線 %1$s</string>
+    <string name="user_follower_count">%1$s 粉絲</string>
+    <string name="user_following_count">%1$s 關注</string>
     <string name="logout">登出</string>
     <string name="load_failed">載入失敗</string>
     <string name="unknown_error">未知錯誤</string>

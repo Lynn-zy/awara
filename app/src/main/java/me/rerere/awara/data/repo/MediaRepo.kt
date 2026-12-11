@@ -6,6 +6,7 @@ import me.rerere.awara.data.dto.PlaylistCreationDto
 import me.rerere.awara.data.entity.FavoriteImage
 import me.rerere.awara.data.entity.FavoriteVideo
 import me.rerere.awara.data.entity.Image
+import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.VideoFile
@@ -211,6 +212,34 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
             type = SearchType.USER.apiValue,
             sort = safeSort.apiValue,
         )
+    }
+
+    /**
+     * 通过 `/search?type=playlists` 检索播单（供作者主页内播单搜索使用）；非支持排序会自动归一化为相关度排序。
+     *
+     * @param query 完整搜索查询串（如 `关键词 {author:username}`）
+     * @param page 0 基页码
+     * @param sort 排序方式，默认按相关度排序
+     * @return 播单分页结果
+     */
+    suspend fun searchPlaylist(
+        query: String,
+        page: Int,
+        sort: SearchSort = SearchSort.RELEVANCE,
+    ): Pager<Playlist> {
+        val safeSort =
+            if (sort == SearchSort.RELEVANCE || sort == SearchSort.DATE) sort
+            else SearchSort.RELEVANCE
+        return iwaraAPI.searchPlaylist(
+            query = query,
+            page = page,
+            type = SEARCH_TYPE_PLAYLISTS,
+            sort = safeSort.apiValue,
+        )
+    }
+
+    private companion object {
+        const val SEARCH_TYPE_PLAYLISTS = "playlists"
     }
 
     /**

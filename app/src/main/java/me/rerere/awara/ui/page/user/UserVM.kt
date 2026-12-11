@@ -8,26 +8,34 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
+import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.dto.FriendStatus
 import me.rerere.awara.data.dto.ProfileDto
-import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.entity.Image
+import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
+import me.rerere.awara.data.repo.SearchSort
+import me.rerere.awara.data.repo.SearchType
 import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.data.search.composeIwaraSearchQuery
+import me.rerere.awara.data.search.parseYearMonthToSearchDateRange
 import me.rerere.awara.data.source.APIResult
+import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.onError
 import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.data.user.BlockUserResult
 import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.PagedListLoader
 import me.rerere.awara.ui.component.iwara.UiText
@@ -40,8 +48,93 @@ import me.rerere.awara.ui.component.iwara.comment.removeComment
 import me.rerere.awara.ui.component.iwara.comment.updateCommentBody
 import me.rerere.awara.ui.component.iwara.comment.updatePage
 import me.rerere.awara.ui.component.iwara.comment.updateTopStack
+import me.rerere.awara.ui.component.iwara.param.FilterKeys
+import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.component.iwara.param.normalizedFilters
+import me.rerere.awara.ui.component.iwara.param.toParams
 
 private const val TAG = "UserVM"
+
+/**
+ * 清洗并归一化作者主页筛选条件，移除服务端携带 `user=` 时会忽略的评级项。
+ *
+ * @param filters 原始筛选条件列表
+ * @return 去评级并归一化后的筛选条件列表
+ */
+internal fun normalizeAuthorFilters(filters: List<FilterValue>): List<FilterValue> =
+    filters.filterNot { it.key == FilterKeys.RATING }.normalizedFilters()
+
+/**
+ * 构建作者主页普通作品列表（`/videos`、`/images`）查询参数。
+ *
+ * 服务端在携带 `user=` 时会忽略 `rating`，因此显式剔除评级筛选项仅保留 `tags` 与 `date`；
+ * 非列表接口支持的排序（如搜索模式专属的 `relevance`）会自动回退为 [SearchSort.DATE]。
+ *
+ * @param userId 目标作者唯一用户 ID
+ * @param page 0 基页码
+ * @param sort 目标排序枚举
+ * @param filters 当前筛选条件列表（自动剔除评级并归一化）
+ * @param limit 单页条数上限，默认 `32`
+ * @return 可直接传入 `/videos` 或 `/images` 的查询参数映射
+ */
+internal fun buildAuthorMediaListParams(
+    userId: String,
+    page: Int,
+    sort: SearchSort,
+    filters: List<FilterValue>,
+    limit: Int = 32,
+): Map<String, String> {
+    val cleanFilters = normalizeAuthorFilters(filters)
+    val safeSort =
+        sort.takeIf { it in SearchType.VIDEO.availableSorts(isPureTagList = true) }
+            ?: SearchSort.DATE
+    return buildMap {
+        putAll(cleanFilters.toParams())
+        put("page", page.toString())
+        put("sort", safeSort.apiValue)
+        put("user", userId)
+        put("limit", limit.toString())
+    }
+}
+
+/**
+ * 将作者主页内搜索关键词、筛选标签与年月拼装为 `/search` 查询串（自动附加 `{author:username}`）。
+ *
+ * @param keyword 搜索关键词自由文本
+ * @param username 作者精确用户名（不含 `@`）
+ * @param filters 可选标签与年月筛选条件
+ * @return 拼装完成的 `/search` `query` 字符串
+ */
+internal fun buildAuthorSearchQuery(
+    keyword: String,
+    username: String,
+    filters: List<FilterValue> = emptyList(),
+): String {
+    val tags = filters.filter { it.key == FilterKeys.TAGS }.map { it.value }
+    val rawDate = filters.firstOrNull { it.key == FilterKeys.DATE }?.value.orEmpty()
+    val dateRange = parseYearMonthToSearchDateRange(rawDate)
+    return composeIwaraSearchQuery(
+        keyword = keyword,
+        tags = tags,
+        dateRange = dateRange,
+        exactMatch = true,
+        author = username,
+    )
+}
+
+/**
+ * 将作者主页作品排序映射为 `/search` 接口支持的排序；`trending`/`popularity` 自动退化为相关度排序。
+ *
+ * @param listSort 当前作品列表排序枚举
+ * @return 对应的 `/search` 支持排序枚举
+ */
+internal fun resolveAuthorSearchSort(listSort: SearchSort): SearchSort =
+    when (listSort) {
+        SearchSort.DATE,
+        SearchSort.VIEWS,
+        SearchSort.LIKES -> listSort
+        else -> SearchSort.RELEVANCE
+    }
 
 class UserVM(
     savedStateHandle: SavedStateHandle,
@@ -59,8 +152,24 @@ class UserVM(
     /** 与在线列表共用本机名单，但本主页的作品不做过滤。 */
     val blockedUsers = userBlocklist.entries
     private var profileJob: Job? = null
+    private var followerCountJob: Job? = null
+    private var followingCountJob: Job? = null
     // 层级或页码改变时取消旧请求，避免旧响应覆盖新栈顶。
     private var commentLoadJob: Job? = null
+
+    private suspend fun <T> fetchAuthorWorks(
+        searchBlock: suspend (username: String, keyword: String) -> Pager<T>,
+        listBlock: suspend (userId: String) -> Pager<T>,
+    ): Pager<T> {
+        val targetUser = requireNotNull(state.profile?.user)
+        val keyword = state.searchKeyword.trim()
+        val username = targetUser.username?.trim().orEmpty()
+        return if (keyword.isNotEmpty() && username.isNotEmpty()) {
+            searchBlock(username, keyword)
+        } else {
+            listBlock(targetUser.id)
+        }
+    }
 
     private val videoLoader =
         PagedListLoader<Video>(
@@ -69,14 +178,24 @@ class UserVM(
             getState = { state.videos },
             updateState = { videos -> state = state.copy(videos = videos) },
             fetchPage = { page ->
-                val targetUserId = requireNotNull(state.profile?.user?.id)
-                mediaRepo.getVideoList(
-                    mapOf(
-                        "page" to (page - 1).toString(),
-                        "sort" to "date",
-                        "user" to targetUserId,
-                        "limit" to "32",
-                    )
+                fetchAuthorWorks(
+                    searchBlock = { username, keyword ->
+                        mediaRepo.searchVideo(
+                            query = buildAuthorSearchQuery(keyword, username, state.videoFilters),
+                            page = page - 1,
+                            sort = resolveAuthorSearchSort(state.videoSort),
+                        )
+                    },
+                    listBlock = { userId ->
+                        mediaRepo.getVideoList(
+                            buildAuthorMediaListParams(
+                                userId = userId,
+                                page = page - 1,
+                                sort = state.videoSort,
+                                filters = state.videoFilters,
+                            )
+                        )
+                    },
                 )
             },
         )
@@ -88,14 +207,44 @@ class UserVM(
             getState = { state.images },
             updateState = { images -> state = state.copy(images = images) },
             fetchPage = { page ->
-                val targetUserId = requireNotNull(state.profile?.user?.id)
-                mediaRepo.getImageList(
-                    mapOf(
-                        "page" to (page - 1).toString(),
-                        "sort" to "date",
-                        "user" to targetUserId,
-                        "limit" to "32",
-                    )
+                fetchAuthorWorks(
+                    searchBlock = { username, keyword ->
+                        mediaRepo.searchImage(
+                            query = buildAuthorSearchQuery(keyword, username, state.imageFilters),
+                            page = page - 1,
+                            sort = resolveAuthorSearchSort(state.imageSort),
+                        )
+                    },
+                    listBlock = { userId ->
+                        mediaRepo.getImageList(
+                            buildAuthorMediaListParams(
+                                userId = userId,
+                                page = page - 1,
+                                sort = state.imageSort,
+                                filters = state.imageFilters,
+                            )
+                        )
+                    },
+                )
+            },
+        )
+
+    private val playlistLoader =
+        PagedListLoader<Playlist>(
+            scope = viewModelScope,
+            fallbackErrorResId = R.string.load_failed,
+            getState = { state.playlists },
+            updateState = { playlists -> state = state.copy(playlists = playlists) },
+            fetchPage = { page ->
+                fetchAuthorWorks(
+                    searchBlock = { username, keyword ->
+                        mediaRepo.searchPlaylist(
+                            query = buildAuthorSearchQuery(keyword, username),
+                            page = page - 1,
+                            sort = SearchSort.RELEVANCE,
+                        )
+                    },
+                    listBlock = { userId -> mediaRepo.getPlaylists(userId, page - 1) },
                 )
             },
         )
@@ -104,7 +253,7 @@ class UserVM(
         loadUser()
     }
 
-    /** 加载用户资料，并在资料就绪后触发视频、图片、留言与好友状态查询。 */
+    /** 加载用户资料，并在资料就绪后触发作品列表、播单、留言、关注粉丝数与好友状态查询。 */
     fun loadUser() {
         if (state.loading) return
         profileJob?.cancel()
@@ -124,8 +273,9 @@ class UserVM(
                                 )
                             loadVideoList()
                             loadImageList()
-                            // 用户资料加载成功后加载主页留言列表
+                            loadPlaylistList()
                             loadComments()
+                            loadFollowCounts()
                             loadFriendsStatus()
                         }
                         .onError { error ->
@@ -159,6 +309,30 @@ class UserVM(
             .onSuccess { state = state.copy(friendStatus = FriendStatus.parse(it.status)) }
     }
 
+    private fun loadFollowCounts() {
+        val targetUserId = state.profile?.user?.id ?: return
+        refreshFollowerCount(targetUserId)
+        refreshFollowingCount(targetUserId)
+    }
+
+    private fun refreshFollowerCount(targetUserId: String) {
+        followerCountJob?.cancel()
+        followerCountJob =
+            viewModelScope.launch {
+                runAPICatching { userRepo.getFollowerCount(targetUserId) }
+                    .onSuccess { count -> state = state.copy(followerCount = count) }
+            }
+    }
+
+    private fun refreshFollowingCount(targetUserId: String) {
+        followingCountJob?.cancel()
+        followingCountJob =
+            viewModelScope.launch {
+                runAPICatching { userRepo.getFollowingCount(targetUserId) }
+                    .onSuccess { count -> state = state.copy(followingCount = count) }
+            }
+    }
+
     fun followOrUnfollow() {
         if (state.followLoading || state.blockLoading) {
             return
@@ -170,15 +344,31 @@ class UserVM(
         // 已拉黑时允许取消残留关注，但不允许重新关注后悄悄绕过本地过滤。
         if (userBlocklist.isBlocked(targetUserId) && state.profile?.user?.following != true) return
 
+        val wasFollowing = state.profile?.user?.following == true
         viewModelScope.launch {
             state = state.copy(followLoading = true)
             runAPICatching {
-                if (state.profile?.user?.following == true) {
+                // 先取消尚未返回的首拉粉丝数请求，避免滞后旧响应覆盖关注变更后的计数
+                followerCountJob?.cancel()
+                if (wasFollowing) {
                     userRepo.unfollowUser(targetUserId)
                 } else {
                     userRepo.followUser(targetUserId)
                 }
-                state = state.copy(profile = userRepo.getProfile(id))
+                val refreshed = userRepo.getProfile(id)
+                val nowFollowing = refreshed.user?.following
+                val currentCount = state.followerCount
+                if (currentCount != null && nowFollowing != null && nowFollowing != wasFollowing) {
+                    val delta = if (nowFollowing) 1 else -1
+                    state =
+                        state.copy(
+                            profile = refreshed,
+                            followerCount = (currentCount + delta).coerceAtLeast(0),
+                        )
+                } else {
+                    state = state.copy(profile = refreshed)
+                    refreshFollowerCount(targetUserId)
+                }
             }
             state = state.copy(followLoading = false)
         }
@@ -200,12 +390,26 @@ class UserVM(
                     BlockUserResult.Blocked -> {
                         val profile = state.profile
                         if (profile?.user?.id == target.id) {
+                            val wasFollowing = profile.user.following
+                            if (wasFollowing) {
+                                followerCountJob?.cancel()
+                            }
+                            val updatedFollowerCount =
+                                if (wasFollowing) {
+                                    state.followerCount?.let { (it - 1).coerceAtLeast(0) }
+                                } else {
+                                    state.followerCount
+                                }
                             state =
                                 state.copy(
                                     profile =
                                         profile.copy(user = profile.user.copy(following = false)),
+                                    followerCount = updatedFollowerCount,
                                     unfollowFailed = false,
                                 )
+                            if (wasFollowing && updatedFollowerCount == null) {
+                                refreshFollowerCount(target.id)
+                            }
                         }
                         events.emit(UserVMEvent.BlocklistUpdated(true))
                     }
@@ -240,25 +444,161 @@ class UserVM(
         }
     }
 
-    /** 切换主页视频分页页码并加载对应页。 */
-    fun changeVideoPage(page: Int) =
+    /**
+     * 切换主页视频分页页码并加载对应页。
+     *
+     * @param page 1 基目标页码
+     * @return 对应的异步刷新句柄；资料尚未就绪时返回 `null`
+     */
+    fun changeVideoPage(page: Int): Deferred<RefreshResult>? =
         if (state.profile?.user?.id.isNullOrEmpty()) null else videoLoader.jumpPage(page)
 
-    /** 加载主页视频列表。 */
-    fun loadVideoList(force: Boolean = false) {
-        if (state.profile?.user?.id.isNullOrEmpty()) return
-        videoLoader.load(force = force)
+    /**
+     * 加载或下拉刷新主页视频列表。
+     *
+     * @param force 为 `true` 时无视缓存强制重新请求
+     * @param refresh 为 `true` 时按用户下拉刷新语义执行
+     * @return 对应的异步刷新句柄；资料尚未就绪时返回 `null`
+     */
+    fun loadVideoList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? {
+        if (state.profile?.user?.id.isNullOrEmpty()) return null
+        return videoLoader.load(force = force, refresh = refresh)
     }
 
-    /** 切换主页图片分页页码并加载对应页。 */
-    fun changeImagePage(page: Int) =
+    /**
+     * 切换视频排序并回到第 1 页重新加载；排序未变化时无副作用。
+     *
+     * @param sort 目标排序枚举
+     */
+    fun updateVideoSort(sort: SearchSort) {
+        if (state.videoSort == sort) return
+        state = state.copy(videoSort = sort)
+        if (!state.profile?.user?.id.isNullOrEmpty()) {
+            videoLoader.reloadFromFirstPage()
+        }
+    }
+
+    /**
+     * 原子应用视频标签/日期筛选并回到第 1 页重新加载；清洗后条件无变化时不触发重刷。
+     *
+     * @param filters 筛选抽屉确认提交的条件列表
+     * @return 对应的异步刷新句柄；条件未变或资料未就绪时返回 `null`
+     */
+    fun applyVideoFilters(filters: List<FilterValue>): Deferred<RefreshResult>? {
+        val cleanFilters = normalizeAuthorFilters(filters)
+        if (cleanFilters == state.videoFilters) return null
+        state = state.copy(videoFilters = cleanFilters)
+        return if (state.profile?.user?.id.isNullOrEmpty()) null
+        else videoLoader.reloadFromFirstPage()
+    }
+
+    /**
+     * 切换主页图片分页页码并加载对应页。
+     *
+     * @param page 1 基目标页码
+     * @return 对应的异步刷新句柄；资料尚未就绪时返回 `null`
+     */
+    fun changeImagePage(page: Int): Deferred<RefreshResult>? =
         if (state.profile?.user?.id.isNullOrEmpty()) null else imageLoader.jumpPage(page)
 
-    /** 加载主页图片列表。 */
-    fun loadImageList(force: Boolean = false) {
-        if (state.profile?.user?.id.isNullOrEmpty()) return
-        imageLoader.load(force = force)
+    /**
+     * 加载或下拉刷新主页图片列表。
+     *
+     * @param force 为 `true` 时无视缓存强制重新请求
+     * @param refresh 为 `true` 时按用户下拉刷新语义执行
+     * @return 对应的异步刷新句柄；资料尚未就绪时返回 `null`
+     */
+    fun loadImageList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? {
+        if (state.profile?.user?.id.isNullOrEmpty()) return null
+        return imageLoader.load(force = force, refresh = refresh)
     }
+
+    /**
+     * 切换图片排序并回到第 1 页重新加载；排序未变化时无副作用。
+     *
+     * @param sort 目标排序枚举
+     */
+    fun updateImageSort(sort: SearchSort) {
+        if (state.imageSort == sort) return
+        state = state.copy(imageSort = sort)
+        if (!state.profile?.user?.id.isNullOrEmpty()) {
+            imageLoader.reloadFromFirstPage()
+        }
+    }
+
+    /**
+     * 原子应用图片标签/日期筛选并回到第 1 页重新加载；清洗后条件无变化时不触发重刷。
+     *
+     * @param filters 筛选抽屉确认提交的条件列表
+     * @return 对应的异步刷新句柄；条件未变或资料未就绪时返回 `null`
+     */
+    fun applyImageFilters(filters: List<FilterValue>): Deferred<RefreshResult>? {
+        val cleanFilters = normalizeAuthorFilters(filters)
+        if (cleanFilters == state.imageFilters) return null
+        state = state.copy(imageFilters = cleanFilters)
+        return if (state.profile?.user?.id.isNullOrEmpty()) null
+        else imageLoader.reloadFromFirstPage()
+    }
+
+    /**
+     * 切换主页播单分页页码并加载对应页。
+     *
+     * @param page 1 基目标页码
+     * @return 对应的异步刷新句柄；资料尚未就绪时返回 `null`
+     */
+    fun changePlaylistPage(page: Int): Deferred<RefreshResult>? =
+        if (state.profile?.user?.id.isNullOrEmpty()) null else playlistLoader.jumpPage(page)
+
+    /**
+     * 加载或下拉刷新主页播单列表。
+     *
+     * @param force 为 `true` 时无视缓存强制重新请求
+     * @param refresh 为 `true` 时按用户下拉刷新语义执行
+     * @return 对应的异步刷新句柄；资料尚未就绪时返回 `null`
+     */
+    fun loadPlaylistList(
+        force: Boolean = false,
+        refresh: Boolean = false,
+    ): Deferred<RefreshResult>? {
+        if (state.profile?.user?.id.isNullOrEmpty()) return null
+        return playlistLoader.load(force = force, refresh = refresh)
+    }
+
+    /**
+     * 更新作者主页内搜索关键词，兼容转换视频/图片排序，并同步重置视频、图片、播单至第 1 页重新检索。
+     *
+     * @param keyword 新的搜索词，空白字符串表示退出搜索态回到常规作品列表
+     */
+    fun applyAuthorSearch(keyword: String) {
+        val normalized = keyword.trim()
+        if (normalized == state.searchKeyword) return
+        val enteringSearch = state.searchKeyword.isEmpty() && normalized.isNotEmpty()
+        val exitingSearch = state.searchKeyword.isNotEmpty() && normalized.isEmpty()
+        state =
+            state.copy(
+                searchKeyword = normalized,
+                videoSort =
+                    resolveSortForSearchTransition(state.videoSort, enteringSearch, exitingSearch),
+                imageSort =
+                    resolveSortForSearchTransition(state.imageSort, enteringSearch, exitingSearch),
+            )
+        if (!state.profile?.user?.id.isNullOrEmpty()) {
+            videoLoader.reloadFromFirstPage()
+            imageLoader.reloadFromFirstPage()
+            playlistLoader.reloadFromFirstPage()
+        }
+    }
+
+    private fun resolveSortForSearchTransition(
+        currentSort: SearchSort,
+        enteringSearch: Boolean,
+        exitingSearch: Boolean,
+    ): SearchSort =
+        when {
+            enteringSearch -> resolveAuthorSearchSort(currentSort)
+            exitingSearch && currentSort == SearchSort.RELEVANCE -> SearchSort.DATE
+            else -> currentSort
+        }
 
     fun addOrRemoveFriend() {
         val targetUserId = state.profile?.user?.id
@@ -562,10 +902,18 @@ class UserVM(
         val followLoading: Boolean = false,
         val profile: ProfileDto? = null,
         val profileError: UiText? = null,
+        val followerCount: Int? = null,
+        val followingCount: Int? = null,
         val friendStatus: FriendStatus = FriendStatus.NONE,
         val friendLoading: Boolean = false,
+        val searchKeyword: String = "",
+        val videoSort: SearchSort = SearchSort.DATE,
+        val videoFilters: List<FilterValue> = emptyList(),
+        val imageSort: SearchSort = SearchSort.DATE,
+        val imageFilters: List<FilterValue> = emptyList(),
         val videos: PagedFeedState<Video> = PagedFeedState(allowProbeBeyondMaxPage = true),
         val images: PagedFeedState<Image> = PagedFeedState(allowProbeBeyondMaxPage = true),
+        val playlists: PagedFeedState<Playlist> = PagedFeedState(),
         val commentState: CommentState = CommentState(),
         val commentPosting: Boolean = false,
         val conversationCreating: Boolean = false,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,22 +93,37 @@ internal object UserHeaderPagerMath {
  * 头部采用垂直无界测量获取真实全高，下方分页区高度随头部可见高度动态伸缩以防止底部页码条溢出屏幕。
  *
  * @param modifier 容器修饰符
+ * @param collapseHeaderTrigger 正整数递增时触发一次头部收起，归零时复位触发记录
  * @param header 顶部资料区内容
  * @param pager 下方多标签分页内容
  */
 @Composable
 internal fun UserHeaderPagerLayout(
     modifier: Modifier = Modifier,
+    collapseHeaderTrigger: Int = 0,
     header: @Composable () -> Unit,
     pager: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableStateOf(0f) }
     var headerOffsetPx by remember { mutableStateOf(0f) }
+    var lastHandledCollapseTrigger by remember { mutableIntStateOf(0) }
 
     // 头部高度改变（展开/折叠/旋转）时立即重定位偏移，防止负高度或留白
     LaunchedEffect(headerHeightPx) {
         headerOffsetPx = UserHeaderPagerMath.clampOffset(headerOffsetPx, headerHeightPx)
+    }
+
+    // 监听 trigger 与真实测量高度：首帧或重组时待 onSizeChanged 拿到有效高度后再执行一次收起
+    LaunchedEffect(collapseHeaderTrigger, headerHeightPx) {
+        if (collapseHeaderTrigger <= 0) {
+            lastHandledCollapseTrigger = 0
+            return@LaunchedEffect
+        }
+        if (collapseHeaderTrigger != lastHandledCollapseTrigger && headerHeightPx > 0f) {
+            headerOffsetPx = -headerHeightPx
+            lastHandledCollapseTrigger = collapseHeaderTrigger
+        }
     }
 
     val nestedScrollConnection = remember {

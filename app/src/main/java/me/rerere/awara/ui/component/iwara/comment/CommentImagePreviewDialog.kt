@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -41,14 +42,15 @@ import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.common.zoomable.rememberZoomState
 import me.rerere.awara.ui.component.common.zoomable.zoomable
+import me.rerere.awara.util.writeToClipboard
 import okhttp3.OkHttpClient
 import org.koin.compose.koinInject
 
 /**
- * 评论图片全屏预览弹窗
+ * 通用网络图片全屏预览弹窗（供评论内嵌图片、用户主页头图与头像共用）
  * - 采用系统全屏 Dialog，无 decorative 装饰卡片包裹
  * - 支持缩放拖动手势（复用已有 zoomable 手势）
- * - 提供关闭和本地保存图标
+ * - 提供关闭、复制链接和本地保存图标
  * - 基于 ActivityResultContracts.CreateDocument 实现保存，无需申请新存储权限
  *
  * @param imageUrl 待预览与保存的图片网络地址
@@ -124,7 +126,7 @@ fun CommentImagePreviewDialog(
                 modifier = Modifier.fillMaxSize().zoomable(zoomState),
             )
 
-            // 顶部操作工具栏：关闭与保存图标
+            // 顶部操作工具栏：关闭、复制链接与保存图标
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
@@ -149,6 +151,24 @@ fun CommentImagePreviewDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
+
+                IconButton(
+                    onClick = {
+                        context.writeToClipboard("image_url", imageUrl)
+                        Toast.makeText(
+                                context,
+                                context.getString(R.string.copied_to_clipboard),
+                                Toast.LENGTH_SHORT,
+                            )
+                            .show()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.copy_image_link),
+                        tint = Color.White,
+                    )
+                }
 
                 IconButton(
                     onClick = {

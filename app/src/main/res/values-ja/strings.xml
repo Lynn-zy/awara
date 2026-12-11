@@ -429,6 +429,15 @@
     <string name="user_session_tap_to_retry">タップして再試行</string>
     <string name="user_session_expired">ログインの有効期限切れ</string>
     <string name="user_session_relogin_hint">タップして再ログイン</string>
+    <string name="copy_image_link">画像リンクをコピー</string>
+    <string name="user_search_works">この作者の作品を検索</string>
+    <string name="user_search_works_hint">この作者の作品を検索…</string>
+    <string name="user_share_profile">プロフィールを共有</string>
+    <string name="user_header_image">ヘッダー画像</string>
+    <string name="user_joined_at">%1$s に参加</string>
+    <string name="user_last_seen_at">最終オンライン %1$s</string>
+    <string name="user_follower_count">%1$s フォロワー</string>
+    <string name="user_following_count">%1$s フォロー中</string>
     <string name="logout">ログアウト</string>
     <string name="load_failed">読み込みに失敗しました</string>
     <string name="unknown_error">不明なエラー</string>

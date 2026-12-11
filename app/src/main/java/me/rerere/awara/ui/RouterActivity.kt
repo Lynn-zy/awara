@@ -305,8 +305,16 @@ class RouterActivity : ComponentActivity() {
                 }
 
                 composable(
-                    route = "user/{userId}/follow",
-                    arguments = listOf(navArgument("userId") { type = NavType.StringType }),
+                    route = "user/{userId}/follow?tab={tab}",
+                    arguments =
+                        listOf(
+                            navArgument("userId") { type = NavType.StringType },
+                            navArgument("tab") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
                 ) {
                     FollowPage()
                 }

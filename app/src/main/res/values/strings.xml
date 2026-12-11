@@ -435,6 +435,15 @@
     <string name="user_session_tap_to_retry">Tap to retry</string>
     <string name="user_session_expired">Session expired</string>
     <string name="user_session_relogin_hint">Tap to sign in again</string>
+    <string name="copy_image_link">Copy image link</string>
+    <string name="user_search_works">Search author\'s works</string>
+    <string name="user_search_works_hint">Search this author\'s works…</string>
+    <string name="user_share_profile">Share profile</string>
+    <string name="user_header_image">Header image</string>
+    <string name="user_joined_at">Joined %1$s</string>
+    <string name="user_last_seen_at">Last seen %1$s</string>
+    <string name="user_follower_count">%1$s Followers</string>
+    <string name="user_following_count">%1$s Following</string>
     <string name="logout">Log out</string>
     <string name="load_failed">Failed to load</string>
     <string name="unknown_error">Unknown error</string>

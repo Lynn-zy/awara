@@ -254,4 +254,12 @@ interface IwaraAPI {
         @Query("page") page: Int,
         @Query("sort") sort: String,
     ): Pager<User>
+
+    @GET("/search")
+    suspend fun searchPlaylist(
+        @Query("type") type: String,
+        @Query("query") query: String,
+        @Query("page") page: Int,
+        @Query("sort") sort: String,
+    ): Pager<Playlist>
 }
