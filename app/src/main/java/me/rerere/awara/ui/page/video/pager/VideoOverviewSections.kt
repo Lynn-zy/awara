@@ -2,7 +2,14 @@ package me.rerere.awara.ui.page.video.pager
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DownloadDone
@@ -37,27 +46,34 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.Tag
@@ -179,24 +195,109 @@ internal fun VideoAuthorUnavailableCard() {
     }
 }
 
+internal const val MIN_TAG_FLING_VELOCITY_PX = 50f
+
 /**
- * 横向滑动隔离连接单例：在嵌套子横向列表消费完自身滚动后，拦截全部剩余横向位移与横向惯性余速，
- * 避免向外层分页容器（如简介/评论 `HorizontalPager`）冒泡；纵向分量保持透传，不影响列表上下滚动。
+ * 将水平手势位移或速度换算为 `LazyListState.dispatchRawDelta` 所需的滚动增量。
+ *
+ * LTR 下手指向左滑（负值）需正向滚出右侧标签，RTL 下方向相反。
+ *
+ * @param gestureDeltaX 水平手势位移或速度（像素或像素/秒）
+ * @param isRtl 当前界面是否为从右到左布局
+ * @return 传入 `LazyListState.dispatchRawDelta` 的有符号增量
  */
-internal val HorizontalScrollIsolationConnection: NestedScrollConnection =
-    object : NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset = Offset(x = available.x, y = 0f)
-
-        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-            Velocity(x = available.x, y = 0f)
-    }
+internal fun mapHorizontalGestureToListDelta(gestureDeltaX: Float, isRtl: Boolean): Float =
+    if (isRtl) gestureDeltaX else -gestureDeltaX
 
 /**
- * 基于共享标签芯片槽位渲染视频详情横向标签列表，支持四语言译名/原始 ID 一键切换、点击跳转标签搜索及长按查看复制。
+ * 判断单帧横向惯性衰减是否已触达列表边界，应立即终止动画避免空转。
+ *
+ * @param requestedDelta 本帧请求滚动的像素增量
+ * @param consumedDelta 列表实际消费的像素增量
+ * @return 触达边界返回 `true`
+ */
+internal fun shouldStopHorizontalFling(requestedDelta: Float, consumedDelta: Float): Boolean =
+    abs(requestedDelta) > 0.5f && abs(consumedDelta) < 0.5f
+
+/**
+ * 独立横向手势滚动修饰符：在 `Main` 阶段抢先消费横向拖拽并自行驱动 `LazyListState` 与样条惯性衰减。
+ *
+ * Compose 1.5.1 中子 `LazyRow` 的 `scrollable` 在惯性滚动期间会向上派发 `NestedScrollSource.Fling`，
+ * 若中途被打断（缺少 `finally` 清理），会导致外层 `LazyVerticalStaggeredGrid` 与 `HorizontalPager`
+ * 的 `isNestedFlinging` 卡死并连续吞掉后续点击。改为独立处理横向手势后，既阻断横向误触切页，
+ * 又不污染父容器嵌套滚动状态，纵向滑动仍完整透传。
+ */
+@Composable
+private fun Modifier.isolatedHorizontalScroll(listState: LazyListState): Modifier {
+    val coroutineScope = rememberCoroutineScope()
+    val decaySpec = rememberSplineBasedDecay<Float>()
+    val isRtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
+    val flingJobHolder = remember(listState) { AtomicReference<Job?>(null) }
+
+    return pointerInput(listState) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // 按下即停止上一次惯性滚动但不消费 DOWN，确保子标签点击/长按与外层列表上下滑动不受阻
+            flingJobHolder.getAndSet(null)?.cancel()
+
+            val velocityTracker = VelocityTracker()
+            velocityTracker.addPointerInputChange(down)
+
+            var overSlop = 0f
+            val drag =
+                awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                    change.consume()
+                    overSlop = over
+                } ?: return@awaitEachGesture
+
+            val rtl = isRtl
+            velocityTracker.addPointerInputChange(drag)
+            listState.dispatchRawDelta(mapHorizontalGestureToListDelta(overSlop, rtl))
+
+            val finishedNaturally =
+                horizontalDrag(drag.id) { change ->
+                    val deltaX = change.positionChange().x
+                    velocityTracker.addPointerInputChange(change)
+                    change.consume()
+                    if (deltaX != 0f) {
+                        listState.dispatchRawDelta(mapHorizontalGestureToListDelta(deltaX, rtl))
+                    }
+                }
+
+            if (!finishedNaturally) return@awaitEachGesture
+
+            val initialVelocity =
+                mapHorizontalGestureToListDelta(velocityTracker.calculateVelocity().x, rtl)
+            if (!initialVelocity.isFinite() || abs(initialVelocity) < MIN_TAG_FLING_VELOCITY_PX) {
+                return@awaitEachGesture
+            }
+
+            flingJobHolder
+                .getAndSet(
+                    coroutineScope.launch {
+                        var lastValue = 0f
+                        AnimationState(initialValue = 0f, initialVelocity = initialVelocity)
+                            .animateDecay(decaySpec) {
+                                val delta = value - lastValue
+                                lastValue = value
+                                if (delta == 0f) return@animateDecay
+                                val consumed = listState.dispatchRawDelta(delta)
+                                if (shouldStopHorizontalFling(delta, consumed)) {
+                                    cancelAnimation()
+                                }
+                            }
+                    }
+                )
+                ?.cancel()
+        }
+    }
+}
+
+/**
+ * 基于共享标签芯片槽位渲染视频详情横向标签列表，左侧固定四语言译名/原始 ID 一键切换按钮，
+ * 右侧独立横向滚动区域支持点击跳转标签搜索及长按查看复制。
+ *
+ * @param tags 当前视频的标签列表
  */
 @Composable
 internal fun VideoOverviewTagRow(tags: List<Tag>) {
@@ -207,65 +308,44 @@ internal fun VideoOverviewTagRow(tags: List<Tag>) {
     val context = LocalContext.current
     var showOriginal by remember(tags) { mutableStateOf(false) }
     var inspectedTag by remember { mutableStateOf<Tag?>(null) }
+    val listState = rememberLazyListState()
 
     val hasMeaningfulTranslation =
         remember(tags, locales, dictionaryVersion) {
             tags.any { tag -> tagI18NResolver.hasMeaningfulTranslation(tag.id, locales) }
         }
 
-    LazyRow(
-        // 将隔离连接置于 LazyRow 内部 scrollable 外层，阻止滑到尽头或标签不足一屏时触发简介/评论切页
-        modifier = Modifier.fillMaxWidth().nestedScroll(HorizontalScrollIsolationConnection),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (hasMeaningfulTranslation) {
-            item(key = "tag_translation_toggle") {
-                // 使用普通 Surface + 内部 clickable，避免 Material3 clickable Surface 的 48dp 最小触控框撑高整行
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Row(
-                        modifier =
-                            Modifier.clickable { showOriginal = !showOriginal }
-                                .padding(vertical = 4.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector =
-                                if (showOriginal) Icons.Outlined.Translate else Icons.Outlined.Tag,
-                            contentDescription =
-                                stringResource(
-                                    if (showOriginal) R.string.tag_show_translated
-                                    else R.string.tag_show_original
-                                ),
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text =
-                                stringResource(
-                                    if (showOriginal) R.string.tag_show_translated_short
-                                    else R.string.tag_show_original_short
-                                ),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-        }
-        items(items = tags, key = { it.id }) { tag ->
-            val label =
-                remember(tag.id, locales, showOriginal, dictionaryVersion) {
-                    if (showOriginal) tag.id else tagI18NResolver.displayName(tag, locales)
-                }
-            VideoOverviewTagChipSlot(
-                text = label,
-                onClick = { router.navigate("search?tag=${Uri.encode(tag.id)}") },
-                onLongClick = { inspectedTag = tag },
+            TagTranslationToggleChip(
+                showOriginal = showOriginal,
+                onClick = { showOriginal = !showOriginal },
             )
+        }
+
+        LazyRow(
+            state = listState,
+            // 关闭内置 scrollable，改由 isolatedHorizontalScroll 接管，避免 Compose 1.5.1 嵌套 Fling 卡死父容器吞点击
+            userScrollEnabled = false,
+            modifier = Modifier.weight(1f).isolatedHorizontalScroll(listState),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(items = tags, key = { it.id }) { tag ->
+                val label =
+                    remember(tag.id, locales, showOriginal, dictionaryVersion) {
+                        if (showOriginal) tag.id else tagI18NResolver.displayName(tag, locales)
+                    }
+                VideoOverviewTagChipSlot(
+                    text = label,
+                    onClick = { router.navigate("search?tag=${Uri.encode(tag.id)}") },
+                    onLongClick = { inspectedTag = tag },
+                )
+            }
         }
     }
 
@@ -287,6 +367,44 @@ internal fun VideoOverviewTagRow(tags: List<Tag>) {
             },
             onDismiss = { inspectedTag = null },
         )
+    }
+}
+
+@Composable
+private fun TagTranslationToggleChip(
+    showOriginal: Boolean,
+    onClick: () -> Unit,
+) {
+    // 使用普通 Surface + 内部 clickable，避免 Material3 clickable Surface 的 48dp 最小触控框撑高整行
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.clickable(onClick = onClick).padding(vertical = 4.dp, horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector =
+                    if (showOriginal) Icons.Outlined.Translate else Icons.Outlined.Tag,
+                contentDescription =
+                    stringResource(
+                        if (showOriginal) R.string.tag_show_translated
+                        else R.string.tag_show_original
+                    ),
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text =
+                    stringResource(
+                        if (showOriginal) R.string.tag_show_translated_short
+                        else R.string.tag_show_original_short
+                    ),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 
