@@ -39,6 +39,7 @@ import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
+import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.util.openUrl
 import me.rerere.compose_setting.preference.mmkvPreference
 import me.rerere.compose_setting.preference.rememberStringPreference
@@ -51,6 +52,7 @@ fun LoginPage(
     val context = LocalContext.current
     val messageProvider = LocalMessageProvider.current
     val router = LocalRouterProvider.current
+    val userStore = LocalUserStore.current
     var username by rememberStringPreference(key = "login.username", default = "")
     var password by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -62,7 +64,12 @@ fun LoginPage(
                     messageProvider.success {
                         Text(stringResource(R.string.login_success))
                     }
+                    val previousToken = mmkvPreference.getString("refresh_token", "").orEmpty()
                     mmkvPreference.putString("refresh_token", it.token)
+                    // putString 会同步通知 rememberStringPreference；仅令牌未变时手动触发补拉，避免双触发取消
+                    if (previousToken == it.token) {
+                        userStore.requestRecovery(force = true)
+                    }
                     router.navigate("index") {
                         popUpTo("login") {
                             inclusive = true

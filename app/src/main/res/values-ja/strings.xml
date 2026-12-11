@@ -424,6 +424,11 @@
     <string name="refresh_succeeded">更新しました</string>
     <string name="user_not_logged_in">未ログイン</string>
     <string name="user_logged_out">ログアウトしました</string>
+    <string name="user_session_recovering">ログインを復元中…</string>
+    <string name="user_session_recovery_failed">ログインを復元できませんでした</string>
+    <string name="user_session_tap_to_retry">タップして再試行</string>
+    <string name="user_session_expired">ログインの有効期限切れ</string>
+    <string name="user_session_relogin_hint">タップして再ログイン</string>
     <string name="logout">ログアウト</string>
     <string name="load_failed">読み込みに失敗しました</string>
     <string name="unknown_error">不明なエラー</string>

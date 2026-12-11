@@ -424,6 +424,11 @@
     <string name="refresh_succeeded">刷新成功</string>
     <string name="user_not_logged_in">未登录</string>
     <string name="user_logged_out">已登出</string>
+    <string name="user_session_recovering">正在恢复登录…</string>
+    <string name="user_session_recovery_failed">登录状态暂未恢复</string>
+    <string name="user_session_tap_to_retry">点击重试</string>
+    <string name="user_session_expired">登录已过期</string>
+    <string name="user_session_relogin_hint">点击重新登录</string>
     <string name="logout">退出登录</string>
     <string name="load_failed">加载失败</string>
     <string name="unknown_error">未知错误</string>

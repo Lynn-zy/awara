@@ -430,6 +430,11 @@
     <string name="download_link_author_failed">Could not link author: %1$s</string>
     <string name="user_not_logged_in">Not logged in</string>
     <string name="user_logged_out">Logged out</string>
+    <string name="user_session_recovering">Restoring session…</string>
+    <string name="user_session_recovery_failed">Session not restored</string>
+    <string name="user_session_tap_to_retry">Tap to retry</string>
+    <string name="user_session_expired">Session expired</string>
+    <string name="user_session_relogin_hint">Tap to sign in again</string>
     <string name="logout">Log out</string>
     <string name="load_failed">Failed to load</string>
     <string name="unknown_error">Unknown error</string>
