@@ -13,6 +13,7 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import me.rerere.awara.R
+import me.rerere.awara.ui.RouterActivity
 
 private const val TAG = "ContextUtil"
 
@@ -36,14 +37,14 @@ fun Context.openUrl(url: String) {
 
     val internalRoute = parseIwaraRoute(uri.toString())
     if (internalRoute != null) {
-        val routerActivity = findActivityOrNull() as? me.rerere.awara.ui.RouterActivity
-        if (routerActivity != null && !routerActivity.isFinishing && !routerActivity.isDestroyed) {
+        val routerActivity = findActiveRouterActivity()
+        if (routerActivity != null) {
             routerActivity.navigateToInternalRoute(internalRoute)
             return
         }
         val intent =
             Intent(Intent.ACTION_VIEW, uri).apply {
-                setClass(this@openUrl, me.rerere.awara.ui.RouterActivity::class.java)
+                setClass(this@openUrl, RouterActivity::class.java)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 if (this@openUrl !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -68,6 +69,29 @@ fun Context.openUrl(url: String) {
         return
     }
 
+    // 非 Iwara 官方域名的外部网页优先经宿主页走外链风险确认与站点信任判定
+    if (!isIwaraHost(uri.host)) {
+        val routerActivity = findActiveRouterActivity()
+        if (routerActivity != null) {
+            routerActivity.requestExternalWebLink(uri)
+            return
+        }
+    }
+
+    openExternalWebUrlDirectly(uri)
+}
+
+private fun Context.findActiveRouterActivity(): RouterActivity? =
+    (findActivityOrNull() as? RouterActivity)?.takeIf { !it.isFinishing && !it.isDestroyed }
+
+/**
+ * 跳过风险提示确认，直接通过系统浏览器打开已校验过的外部网页 [uri]。
+ *
+ * 副作用：启动外部浏览器 Activity，若设备无可用浏览器则弹出失败 Toast。
+ *
+ * @param uri 合法的 `http` 或 `https` 网页地址
+ */
+internal fun Context.openExternalWebUrlDirectly(uri: Uri) {
     val intent = createExternalWebIntent(uri)
     if (intent == null) {
         Toast.makeText(this, R.string.link_open_unavailable, Toast.LENGTH_SHORT).show()
@@ -163,8 +187,10 @@ internal fun queryHasOtherBrowsers(pm: PackageManager, selfPackage: String): Boo
 
 // 判断域名是否归属于Iwara业务站点
 internal fun isIwaraHost(host: String?): Boolean {
-    val h = host?.lowercase() ?: return false
-    return h == "iwara.tv" || h == "www.iwara.tv" || h.endsWith(".iwara.tv")
+    val normalized = host?.trim()?.lowercase()?.trimEnd('.') ?: return false
+    return normalized == "iwara.tv" ||
+        normalized == "www.iwara.tv" ||
+        normalized.endsWith(".iwara.tv")
 }
 
 // 构造外部网页跳转意图并规避特定链接回环

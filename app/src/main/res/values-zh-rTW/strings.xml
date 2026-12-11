@@ -626,4 +626,9 @@
     <string name="filter_sheet_subtitle_count">已選 %1$d 項條件</string>
     <string name="filter_clear">清空</string>
     <string name="filter_close">關閉</string>
+    <string name="external_link_dialog_title">即將開啟外部連結</string>
+    <string name="external_link_dialog_warning">即將離開 Awara 前往第三方網站，請確認連結安全後再繼續。</string>
+    <string name="external_link_trust_site">一律信任此網站（%1$s）</string>
+    <string name="external_link_continue">繼續前往</string>
+    <string name="external_link_copy">複製連結</string>
 </resources>

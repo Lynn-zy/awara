@@ -626,4 +626,9 @@
     <string name="filter_sheet_subtitle_count">%1$d 件の条件を適用中</string>
     <string name="filter_clear">クリア</string>
     <string name="filter_close">閉じる</string>
+    <string name="external_link_dialog_title">外部リンクを開きますか？</string>
+    <string name="external_link_dialog_warning">Awara を離れて外部サイトに移動します。リンク先の安全性を確認してから続行してください。</string>
+    <string name="external_link_trust_site">このサイト（%1$s）を常に信頼する</string>
+    <string name="external_link_continue">続行</string>
+    <string name="external_link_copy">リンクをコピー</string>
 </resources>

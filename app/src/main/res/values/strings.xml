@@ -634,4 +634,9 @@
     <string name="filter_sheet_subtitle_count">%1$d active filters</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_close">Close</string>
+    <string name="external_link_dialog_title">Open external link</string>
+    <string name="external_link_dialog_warning">You are leaving Awara to visit a third-party website. Please verify the link before continuing.</string>
+    <string name="external_link_trust_site">Always trust this site (%1$s)</string>
+    <string name="external_link_continue">Continue</string>
+    <string name="external_link_copy">Copy link</string>
 </resources>

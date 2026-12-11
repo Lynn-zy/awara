@@ -56,6 +56,7 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.awara.ui.theme.info
+import me.rerere.awara.util.formatAbbreviatedWebLinkLabel
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.acceptChildren
@@ -67,8 +68,8 @@ private val NON_PUBLIC_HOST_SUFFIXES = listOf(".local", ".localhost", ".internal
 
 private const val LINK_ICON_INLINE_ID_PREFIX = "rich_link_icon:"
 
-/** 内联网站图标占位替换文本：使用普通空格，经选择复制后粘贴到浏览器地址栏可自然裁剪而不残留不可见字符。 */
-internal const val LINK_ICON_ALT_TEXT = " "
+/** 内联网站图标占位替换文本：使用不换行空格（NBSP），既避免长链接在图标后折行拆开，又不会产生不可见乱码。 */
+internal const val LINK_ICON_ALT_TEXT = "\u00A0"
 
 /** 富文本解析后的渲染模型：包含带点击注解与内联图标占位的文本，以及去重后的目标网站主机集合。 */
 @Stable
@@ -183,7 +184,8 @@ internal fun appendSafeTextAndUrls(
 
 /**
  * 向富文本构建器追加带点击注解的可点击链接；若链接为安全的 `http`/`https` 网页地址，
- * 则在链接前追加内联网站图标占位，并将规范化主机名写入 [linkIconHosts]。
+ * 则在链接前追加内联网站图标占位，并将规范化主机名写入 [linkIconHosts]；
+ * 当展示文本与目标网页链接一致（裸链接或同址 Markdown 链接）时自动缩略为简洁站点名。
  */
 @OptIn(ExperimentalTextApi::class)
 internal fun AnnotatedString.Builder.appendLinkWithWebsiteIcon(
@@ -193,16 +195,22 @@ internal fun AnnotatedString.Builder.appendLinkWithWebsiteIcon(
     linkIconHosts: MutableSet<String>,
 ) {
     val host = extractWebLinkHost(url)
+    val resolvedDisplayText: CharSequence =
+        if (host != null && displayText.toString().trim().equals(url.trim(), ignoreCase = true)) {
+            formatAbbreviatedWebLinkLabel(url)
+        } else {
+            displayText
+        }
     withAnnotation("link", url) {
         if (host != null) {
             linkIconHosts.add(host)
             appendInlineContent(id = linkIconInlineId(host), alternateText = LINK_ICON_ALT_TEXT)
         }
         withStyle(linkStyle) {
-            if (displayText is AnnotatedString) {
-                append(displayText)
+            if (resolvedDisplayText is AnnotatedString) {
+                append(resolvedDisplayText)
             } else {
-                append(displayText.toString())
+                append(resolvedDisplayText.toString())
             }
         }
     }

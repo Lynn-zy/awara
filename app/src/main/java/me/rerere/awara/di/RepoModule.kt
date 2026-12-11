@@ -8,6 +8,7 @@ import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.page.setting.SettingKeys
+import me.rerere.awara.util.TrustedExternalLinkStore
 import me.rerere.compose_setting.preference.mmkvPreference
 import org.koin.dsl.module
 
@@ -17,6 +18,14 @@ val repoModule = module {
         UserBlocklist(
             readText = { mmkvPreference.getString("local.user_blocklist", "").orEmpty() },
             writeText = { mmkvPreference.putString("local.user_blocklist", it) },
+        )
+    }
+
+    // 外链已信任站点白名单，跨账号共用且登出不清除。
+    single {
+        TrustedExternalLinkStore(
+            readText = { mmkvPreference.getString("local.trusted_external_sites", "").orEmpty() },
+            writeText = { mmkvPreference.putString("local.trusted_external_sites", it) },
         )
     }
 

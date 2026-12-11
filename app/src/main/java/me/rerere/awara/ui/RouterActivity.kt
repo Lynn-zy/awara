@@ -40,6 +40,7 @@ import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.isTrustedAppUpdateUri
 import me.rerere.awara.ui.component.common.AppUpdateInstallHost
 import me.rerere.awara.ui.component.common.DialogProvider
+import me.rerere.awara.ui.component.common.ExternalLinkConfirmDialog
 import me.rerere.awara.ui.component.common.MessageProvider
 import me.rerere.awara.ui.page.download.DownloadHubPage
 import me.rerere.awara.ui.page.download.DownloadManagerPage
@@ -69,8 +70,13 @@ import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserStoreProvider
 import me.rerere.awara.ui.stores.collectAsState
 import me.rerere.awara.ui.theme.AwaraTheme
+import me.rerere.awara.util.TrustedExternalLinkStore
+import me.rerere.awara.util.openExternalWebUrlDirectly
 import me.rerere.awara.util.openUrl
 import me.rerere.awara.util.parseIwaraRoute
+import me.rerere.awara.util.resolveTrustedSiteKey
+import me.rerere.awara.util.shouldPromptExternalLinkConfirmation
+import org.koin.android.ext.android.inject
 import org.koin.compose.koinInject
 
 private const val TAG = "RouterActivity"
@@ -113,10 +119,12 @@ private fun resolveBackStackEntryRoute(entry: NavBackStackEntry?): String? {
 class RouterActivity : ComponentActivity() {
     private data class PendingRouteRequest(val token: Long, val route: String)
 
+    private val trustedExternalLinkStore: TrustedExternalLinkStore by inject()
     private var pendingDownloadRoute by mutableStateOf<String?>(null)
     private var requestedDownloadResourceId by mutableStateOf<String?>(null)
     private var pendingInstallUpdate by mutableStateOf<CompletedAppUpdate?>(null)
     private var pendingRoute by mutableStateOf<PendingRouteRequest?>(null)
+    private var pendingExternalLinkUrl by mutableStateOf<String?>(null)
     private var nextRouteToken: Long = 0L
 
     /**
@@ -126,6 +134,21 @@ class RouterActivity : ComponentActivity() {
      */
     internal fun navigateToInternalRoute(route: String) {
         pendingRoute = PendingRouteRequest(token = ++nextRouteToken, route = route)
+    }
+
+    /**
+     * 处理非 Iwara 官方站点的外部网页跳转请求：若该站点已被设为「一律信任」则直接打开浏览器，
+     * 否则弹出风险确认提示弹窗供用户核实链接。
+     *
+     * @param uri 已通过协议与主机校验的外部网页地址
+     */
+    internal fun requestExternalWebLink(uri: Uri) {
+        val url = uri.toString()
+        if (!shouldPromptExternalLinkConfirmation(url, trustedExternalLinkStore)) {
+            openExternalWebUrlDirectly(uri)
+            return
+        }
+        pendingExternalLinkUrl = url
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,6 +170,7 @@ class RouterActivity : ComponentActivity() {
                     )
             }
             savedInstanceState.getString("pending_route")?.let { navigateToInternalRoute(it) }
+            pendingExternalLinkUrl = savedInstanceState.getString("pending_external_link_url")
         }
         if (savedInstanceState == null) {
             readDownloadIntent(intent)
@@ -236,6 +260,7 @@ class RouterActivity : ComponentActivity() {
         outState.putString("pending_install_apk_uri", pendingInstallUpdate?.apkUriString)
         outState.putString("pending_install_version", pendingInstallUpdate?.version)
         outState.putString("pending_route", pendingRoute?.route)
+        outState.putString("pending_external_link_url", pendingExternalLinkUrl)
         super.onSaveInstanceState(outState)
     }
 
@@ -254,6 +279,21 @@ class RouterActivity : ComponentActivity() {
                         intent?.removeExtra(DownloadNotifications.EXTRA_UPDATE_VERSION)
                     },
                 )
+                pendingExternalLinkUrl?.let { targetUrl ->
+                    val siteKey = remember(targetUrl) { resolveTrustedSiteKey(targetUrl) }
+                    ExternalLinkConfirmDialog(
+                        url = targetUrl,
+                        siteKey = siteKey,
+                        onDismiss = { pendingExternalLinkUrl = null },
+                        onConfirm = { trustSite ->
+                            if (trustSite) {
+                                trustedExternalLinkStore.trust(requireNotNull(siteKey))
+                            }
+                            pendingExternalLinkUrl = null
+                            openExternalWebUrlDirectly(Uri.parse(targetUrl))
+                        },
+                    )
+                }
             }
         }
     }
