@@ -41,8 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -175,6 +180,22 @@ internal fun VideoAuthorUnavailableCard() {
 }
 
 /**
+ * 横向滑动隔离连接单例：在嵌套子横向列表消费完自身滚动后，拦截全部剩余横向位移与横向惯性余速，
+ * 避免向外层分页容器（如简介/评论 `HorizontalPager`）冒泡；纵向分量保持透传，不影响列表上下滚动。
+ */
+internal val HorizontalScrollIsolationConnection: NestedScrollConnection =
+    object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset = Offset(x = available.x, y = 0f)
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+            Velocity(x = available.x, y = 0f)
+    }
+
+/**
  * 基于共享标签芯片槽位渲染视频详情横向标签列表，支持四语言译名/原始 ID 一键切换、点击跳转标签搜索及长按查看复制。
  */
 @Composable
@@ -193,7 +214,8 @@ internal fun VideoOverviewTagRow(tags: List<Tag>) {
         }
 
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        // 将隔离连接置于 LazyRow 内部 scrollable 外层，阻止滑到尽头或标签不足一屏时触发简介/评论切页
+        modifier = Modifier.fillMaxWidth().nestedScroll(HorizontalScrollIsolationConnection),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
