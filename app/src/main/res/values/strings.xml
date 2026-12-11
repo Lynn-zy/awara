@@ -444,6 +444,12 @@
     <string name="user_last_seen_at">Last seen %1$s</string>
     <string name="user_follower_count">%1$s Followers</string>
     <string name="user_following_count">%1$s Following</string>
+    <string name="user_role_admin">Admin</string>
+    <string name="user_role_moderator">Moderator</string>
+    <string name="user_role_officer">Officer</string>
+    <string name="user_role_janitor">Community Assistant</string>
+    <string name="user_role_limited">Limited</string>
+    <string name="user_role_restricted">Restricted</string>
     <string name="logout">Log out</string>
     <string name="load_failed">Failed to load</string>
     <string name="unknown_error">Unknown error</string>

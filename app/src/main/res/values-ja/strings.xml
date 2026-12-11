@@ -438,6 +438,12 @@
     <string name="user_last_seen_at">最終オンライン %1$s</string>
     <string name="user_follower_count">%1$s フォロワー</string>
     <string name="user_following_count">%1$s フォロー中</string>
+    <string name="user_role_admin">管理者</string>
+    <string name="user_role_moderator">モデレーター</string>
+    <string name="user_role_officer">オフィサー</string>
+    <string name="user_role_janitor">コミュニティ・アシスタント</string>
+    <string name="user_role_limited">限定</string>
+    <string name="user_role_restricted">制限付き</string>
     <string name="logout">ログアウト</string>
     <string name="load_failed">読み込みに失敗しました</string>
     <string name="unknown_error">不明なエラー</string>

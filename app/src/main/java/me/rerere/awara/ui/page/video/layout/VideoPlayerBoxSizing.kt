@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -596,14 +597,15 @@ internal fun VideoOverviewAuthorCardSlot(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     avatar: @Composable (Modifier) -> Unit,
-    badge: @Composable () -> Unit,
+    badge: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Row(modifier = Modifier.padding(8.dp)) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
-                    modifier = Modifier.height(IntrinsicSize.Min),
+                    modifier =
+                        Modifier.defaultMinSize(minHeight = 40.dp).height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -614,11 +616,13 @@ internal fun VideoOverviewAuthorCardSlot(
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = nameMaxLines,
                         )
-                        Row(
-                            modifier = Modifier.padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            badge()
+                        if (badge != null) {
+                            Row(
+                                modifier = Modifier.padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                badge()
+                            }
                         }
                     }
                 }
