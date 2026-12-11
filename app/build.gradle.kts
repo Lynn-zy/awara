@@ -86,8 +86,8 @@ android {
         applicationId = "me.rerere.awara"
         minSdk = 26
         targetSdk = 33
-        versionCode = 44
-        versionName = "1.5.2"
+        versionCode = 45
+        versionName = "1.6.0"
 
         vectorDrawables { useSupportLibrary = true }
     }
