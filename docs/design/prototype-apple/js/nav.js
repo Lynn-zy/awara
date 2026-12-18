@@ -1,0 +1,1011 @@
+/* 导航栈、页面转场、手势仲裁、滚动物理、分页器与标签栏 */
+(() => {
+  const AW = window.AW;
+  const M = AW.M;
+  const SCREEN_W = 390;
+  const EDGE = 18;
+  const PARALLAX = 0.3;
+
+  // ---------------- 设备缩放与旋转 ----------------
+  const Device = (AW.Device = { scale: 1, angle: 0 });
+  const fitScale = (landscape) => {
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    const needW = landscape ? 866 : 412;
+    const needH = landscape ? 412 : 866;
+    return Math.min(1, (stage.width - 48) / needW, (stage.height - 48) / needH);
+  };
+  const applyDevice = () => {
+    const holder = document.querySelector('.device-holder');
+    const t = Math.abs(Device.angle) / 90;
+    Device.scale = M.lerp(fitScale(false), fitScale(true), t);
+    holder.style.transform = `scale(${Device.scale}) rotate(${Device.angle}deg)`;
+  };
+  Device.rotation = new M.Spring({ value: 0, ...M.SPRINGS.page, precision: 0.05, onUpdate: (value) => { Device.angle = value; applyDevice(); } });
+  /** 旋转设备框（横屏全屏时用），整台手机像被握在手里转过去 */
+  Device.rotate = (degrees) => Device.rotation.to(degrees);
+  window.addEventListener('resize', applyDevice);
+  Device.fit = applyDevice;
+
+  // ---------------- 滚动物理（鼠标拖动也有惯性和回弹） ----------------
+  const Scroll = (AW.Scroll = {});
+
+  // 只由回弹弹簧调用：拖动时也写进弹簧（set），松手才会从手指放开的位置接着走，不会先跳回弹簧记着的旧位置
+  const applyOverscroll = (scroller, offset) => {
+    scroller._over = offset;
+    // 用 translate 而不是 transform：transform 留给列表入场，两者会同时发生
+    const shift = (element, value) => { element.style.translate = value ? `0 ${value}px` : ''; };
+    const bodies = scroller._pull ? scroller._pull.bodies() : [];
+    const pulling = offset > 0 && bodies.length > 0;
+    bodies.forEach((element) => shift(element, pulling ? offset : 0));
+    // 列表放在随内容高的分页器里，往下走时不能被分页器的底边裁掉
+    scroller.classList.toggle('pulling', pulling);
+    shift(scroller.firstElementChild, pulling ? 0 : offset);
+    scroller._onOverscroll && scroller._onOverscroll(offset);
+    scroller._pull && scroller._pull.move(offset, bodies);
+  };
+  // 回弹的落点：正在下拉刷新时停在露出圈的位置，否则回到 0
+  const restingOverscroll = (scroller) => (scroller._pull ? scroller._pull.rest() : 0);
+  const overscrollSpring = (scroller) => {
+    if (!scroller._overSpring) {
+      scroller._overSpring = new M.Spring({ value: 0, ...M.SPRINGS.page, precision: 0.3, onUpdate: (value) => applyOverscroll(scroller, value) });
+    }
+    return scroller._overSpring;
+  };
+
+  /** 停住滚动容器里正在进行的惯性、回弹和程序滚动——手指一按下就抓住它 */
+  Scroll.stop = (scroller) => {
+    if (scroller._momentum) cancelAnimationFrame(scroller._momentum);
+    scroller._momentum = 0;
+    scroller._scrollSpring && scroller._scrollSpring.stop();
+    scroller._overSpring && scroller._overSpring.stop();
+  };
+
+  const bounce = (scroller, velocity) => {
+    overscrollSpring(scroller).to(restingOverscroll(scroller), { velocity: M.clamp(velocity, -2600, 2600) });
+  };
+
+  /** 松手后的惯性：速度按 0.998/ms 指数衰减，撞到边界时把剩余速度交给回弹弹簧 */
+  Scroll.momentum = (scroller, velocity) => {
+    Scroll.stop(scroller);
+    let last = performance.now();
+    let speed = velocity;
+    const step = (now) => {
+      const dt = Math.min(34, now - last);
+      last = now;
+      speed *= Math.pow(0.998, dt);
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      const next = scroller.scrollTop + (speed * dt) / 1000;
+      if (next < 0 || next > max) {
+        scroller.scrollTop = next < 0 ? 0 : max;
+        scroller._momentum = 0;
+        bounce(scroller, -speed);
+        return;
+      }
+      scroller.scrollTop = next;
+      if (Math.abs(speed) < 10) { scroller._momentum = 0; return; }
+      scroller._momentum = requestAnimationFrame(step);
+    };
+    scroller._momentum = requestAnimationFrame(step);
+  };
+
+  /** 弹簧滚动到指定位置（回顶、再次点按标签） */
+  Scroll.to = (scroller, top) => {
+    Scroll.stop(scroller);
+    if (!scroller._scrollSpring) {
+      scroller._scrollSpring = new M.Spring({ ...M.SPRINGS.page, precision: 0.5, onUpdate: (value) => { scroller.scrollTop = value; } });
+    }
+    const spring = scroller._scrollSpring;
+    spring.value = scroller.scrollTop;
+    spring.velocity = 0;
+    if (M.reduced()) { scroller.scrollTop = top; return; }
+    spring.to(top);
+  };
+
+  const mouseScrollCandidate = (scroller) => {
+    let startTop = 0;
+    return {
+      axis: 'y',
+      start() {
+        Scroll.stop(scroller);
+        scroller._held = true;
+        startTop = scroller.scrollTop - M.rubberbandInverse(scroller._over || 0, scroller.clientHeight);
+      },
+      move(dx, dy) {
+        const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const wanted = startTop - dy;
+        const height = scroller.clientHeight;
+        if (wanted < 0) {
+          scroller.scrollTop = 0;
+          overscrollSpring(scroller).set(M.rubberband(-wanted, height));
+        } else if (wanted > max) {
+          scroller.scrollTop = max;
+          overscrollSpring(scroller).set(-M.rubberband(wanted - max, height));
+        } else {
+          scroller.scrollTop = wanted;
+          if (scroller._over) overscrollSpring(scroller).set(0);
+        }
+      },
+      end(vx, vy) {
+        scroller._held = false;
+        if (scroller._over) {
+          // 拉过阈值松手：交给下拉刷新，内容停在露出圈的位置
+          const hold = scroller._pull ? scroller._pull.release() : 0;
+          overscrollSpring(scroller).to(hold, { velocity: vy * M.rubberbandSlope(scroller._over, scroller.clientHeight) });
+        } else if (Math.abs(vy) > 60) {
+          Scroll.momentum(scroller, -vy);
+        }
+        scroller._pull && scroller._pull.flush();
+      },
+      cancel() {
+        scroller._held = false;
+        if (scroller._over) overscrollSpring(scroller).to(restingOverscroll(scroller));
+        scroller._pull && scroller._pull.flush();
+      },
+    };
+  };
+
+  const PULL_THRESHOLD = 64;
+  const PULL_HOLD = 52;
+  const TAIL_GAP = 32;
+  /**
+   * 下拉刷新（iOS 的刷新控件）：在顶部往下拉，露出的空白里出现一个圈，随拉动距离画满；拉过 64px 轻震一下，
+   * 松手后内容停在下面、圈转起来，刷新完再收回去。没拉够松手就直接回弹。页面一般用 UI.bindRefresh，不直接调这个。
+   * 接在拖动的回弹上（原型里用鼠标拖动；滚轮滚到顶不会回弹，所以不会触发）。
+   * @param {HTMLElement} scroller 滚动容器
+   * @param {object} options
+   *   body 只让这些元素往下走（CSS 选择器）：顶部的标签栏、工具行留在原处，圈出现在它们下面；不给或找不到时整页一起走；
+   *   inset() 整页一起走时，露出空白的上沿（顶栏下沿）；light 圈用白色（叠在头图上时）；
+   *   tail() 给了就在底部往上拉也能刷新（对话：新内容在末尾），返回最后一条内容的元素，圈出现在它下面；
+   *   enabled() 此刻能不能刷新，不能时照常回弹、不出圈；
+   *   onRefresh(finish) 开始请求，数据到了调用 finish(apply)：apply 换上新内容。手指还按着时等松手再换，不从手指下面抽走列表
+   */
+  Scroll.bindPullRefresh = (scroller, { body = '', inset, tail, onRefresh, light = false, enabled = () => true }) => {
+    const indicator = document.createElement('div');
+    indicator.className = `ptr${light ? ' light' : ''}`;
+    indicator.innerHTML = '<svg viewBox="0 0 28 28" aria-hidden="true"><circle class="ptr-track" cx="14" cy="14" r="10"></circle><circle class="ptr-arc" cx="14" cy="14" r="10"></circle></svg>';
+    scroller.append(indicator);
+    let armed = false;
+    const pull = (scroller._pull = {
+      // 正在进行的刷新。页面重画后由新的滚动区接着用（见 Scroll.carryOver），所以记着当前是哪个滚动区
+      session: null,
+      bodies: () => (body ? [...scroller.querySelectorAll(body)] : []),
+      spin(on) { indicator.classList.toggle('spinning', on); },
+      move(offset, bodies) {
+        const { session } = pull;
+        if (!session && !enabled()) { indicator.style.opacity = '0'; armed = false; return; }
+        const atEnd = offset < 0;
+        // 底部往上拉只有给了 tail 才算；正在从顶部刷新时往上推也不算
+        const distance = atEnd && !tail ? 0 : Math.abs(offset);
+        const yOf = (edge) => (edge - scroller.getBoundingClientRect().top) / Device.scale + scroller.scrollTop;
+        // 圈在露出的空白正中；底部再加上最后一条内容和输入栏之间本来就有的间距
+        const center = atEnd
+          ? (tail ? yOf(tail().getBoundingClientRect().bottom) + (distance + TAIL_GAP) / 2 : 0)
+          : (bodies.length ? yOf(bodies[0].getBoundingClientRect().top) - offset : inset()) + offset / 2;
+        const progress = Math.min(1, distance / PULL_THRESHOLD);
+        indicator.style.transform = `translate3d(-50%, ${(center - 14).toFixed(1)}px, 0)`;
+        indicator.style.opacity = session ? (distance > 4 ? 1 : 0) : M.clamp((distance - 8) / 30, 0, 1).toFixed(3);
+        indicator.style.setProperty('--progress', progress.toFixed(3));
+        if (session) return;
+        if (progress >= 1 && !armed) { armed = true; M.haptic(); }
+        if (progress < 1) armed = false;
+      },
+      rest: () => (pull.session ? PULL_HOLD * pull.session.side : 0),
+      release() {
+        if (pull.session || !armed) return pull.rest();
+        const session = (pull.session = { scroller, held: null, side: Math.sign(scroller._over) });
+        armed = false;
+        pull.spin(true);
+        const complete = (apply) => {
+          apply();
+          const current = session.scroller;
+          current._pull.session = null;
+          current._pull.spin(false);
+          // apply 可能换掉了往下走的那块，先把它放到当前露出的位置，再收回去
+          applyOverscroll(current, current._over || 0);
+          overscrollSpring(current).to(0);
+        };
+        onRefresh((apply) => {
+          if (session.scroller._held) session.held = () => complete(apply);
+          else complete(apply);
+        });
+        return pull.rest();
+      },
+      /** 手指松开了：数据早就到了、一直等着换的，现在换 */
+      flush() {
+        const waiting = pull.session && pull.session.held;
+        if (waiting) { pull.session.held = null; waiting(); }
+      },
+    });
+  };
+
+  /**
+   * 末尾新增了内容：把底部露出的距离换成滚动距离，画面不动，之后再平滑滚到新的末尾。
+   * 新内容不够高、换不完的部分留给回弹。
+   */
+  Scroll.absorbEnd = (scroller) => {
+    const lifted = -(scroller._over || 0);
+    if (lifted <= 0) return;
+    const taken = Math.min(lifted, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+    overscrollSpring(scroller).set(taken - lifted);
+    scroller.scrollTop += taken;
+  };
+
+  /**
+   * 页面重画后，新的滚动区接着旧的露出位置和刷新状态走，不会一下跳回顶部。
+   * @param {HTMLElement} before 重画前的滚动区（已不在页面上）
+   * @param {HTMLElement} after 重画后对应的滚动区
+   */
+  Scroll.carryOver = (before, after) => {
+    const session = before._pull && before._pull.session;
+    if (session && after._pull) {
+      session.scroller = after;
+      after._pull.session = session;
+      after._pull.spin(true);
+    }
+    if (!before._over) return;
+    const { velocity } = overscrollSpring(before);
+    overscrollSpring(before).stop();
+    overscrollSpring(after).set(before._over);
+    overscrollSpring(after).to(restingOverscroll(after), { velocity });
+  };
+
+  const mouseHScrollCandidate = (scroller) => {
+    let startLeft = 0;
+    return {
+      axis: 'x',
+      // 只接还能滚的方向：滚到头再往外拖，交给外层（分页器、返回手势），和 Android 的嵌套滚动一样
+      accepts(dx) {
+        const max = scroller.scrollWidth - scroller.clientWidth;
+        return dx < 0 ? scroller.scrollLeft < max - 1 : scroller.scrollLeft > 1;
+      },
+      start() { startLeft = scroller.scrollLeft; },
+      move(dx) { scroller.scrollLeft = startLeft - dx; },
+      end() {},
+    };
+  };
+
+  /**
+   * 一级列表页的顶栏（发现、订阅）有两段收起，进度都写进顶栏，样式据此缩放标签、移动和裁切工具行：
+   * - --shrink 标签行从大标题收成紧凑标题（0 大，1 紧凑）：往下滚 1:1 收，往上滚不放大，只有靠近顶部或切换页面时放大；
+   * - --hide 工具行收进标签行下面（0 露出，1 收起）：往下滚 1:1 收，一往上滚（超过 6px）就整条弹回来，
+   *   停在半截时按最后的方向收完或放完。
+   * 两段都不超过已经滚过的距离，回到顶部一定完整露出。
+   * @param {HTMLElement[]} scrollers 共享这条顶栏的滚动容器（分页器的每一页各一个）
+   * @param {HTMLElement} header 顶栏
+   * @param {{tools: () => number, shrink: () => number}} ranges 工具行高度、标签从大到紧凑要滚过的距离
+   * @param {{shrink: number, hide: number}} memory 存在页面状态里的进度，页面重绘后原样接上
+   * @param {(scroller: HTMLElement) => boolean} isActive 只响应当前可见那一页的滚动
+   * @returns {{show: () => void}} show 恢复大标题并叫回工具行（切换页面、回顶时用）
+   */
+  Scroll.bindCollapsingHeader = (scrollers, header, ranges, memory, isActive = () => true) => {
+    const lastTops = new Map();
+    let upTravel = 0;
+    let lastDirection = 0;
+    let idleTimer = 0;
+    const progress = (key) => new M.Spring({ value: memory[key], ...M.SPRINGS.layout, precision: 0.002, onUpdate: (value) => {
+      memory[key] = value;
+      header.style.setProperty(`--${key}`, value.toFixed(3));
+    } });
+    const shrink = progress('shrink');
+    const hide = progress('hide');
+    shrink.set(memory.shrink);
+    hide.set(memory.hide);
+    // 页面重绘时 Nav.render 在挂载之后才把滚动位置恢复回去；等这一轮同步代码跑完再记起点，
+    // 恢复位置带来的那次滚动事件就不会被当成「往下滚了一大段」
+    queueMicrotask(() => scrollers.forEach((scroller) => lastTops.set(scroller, scroller.scrollTop)));
+    const onScroll = (event) => {
+      const scroller = event.currentTarget;
+      if (!lastTops.has(scroller)) return;
+      const top = Math.max(0, scroller.scrollTop);
+      const delta = top - lastTops.get(scroller);
+      lastTops.set(scroller, top);
+      if (!isActive(scroller) || !delta) return;
+      const shrinkSpan = ranges.shrink();
+      const toolsSpan = ranges.tools();
+      const shrinkCeiling = Math.min(1, top / shrinkSpan);
+      const hideCeiling = Math.min(1, top / toolsSpan);
+      if (delta > 0) {
+        upTravel = 0;
+        lastDirection = 1;
+        shrink.set(Math.min(shrinkCeiling, shrink.value + delta / shrinkSpan));
+        hide.set(Math.min(hideCeiling, hide.value + delta / toolsSpan));
+      } else {
+        lastDirection = -1;
+        upTravel -= delta;
+        if (shrink.value > shrinkCeiling) shrink.set(shrinkCeiling);
+        if (upTravel >= 6 && hide.target !== 0) hide.to(0);
+        else if (hide.value > hideCeiling) hide.set(hideCeiling);
+      }
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (hide.running || hide.value <= 0 || hide.value >= 1) return;
+        hide.to(lastDirection > 0 && top > toolsSpan ? 1 : 0);
+      }, 140);
+    };
+    scrollers.forEach((scroller) => scroller.addEventListener('scroll', onScroll, { passive: true }));
+    return { show: () => { shrink.to(0); hide.to(0); } };
+  };
+
+  /** 二级页的大标题：标题卷进导航栏时，栏内小标题和材质随滚动淡入；顶部回弹时大标题轻微放大 */
+  Scroll.bindLargeTitle = (page) => {
+    const scroller = page.el.querySelector('.scroller');
+    const navbar = page.el.querySelector('.navbar');
+    const title = page.el.querySelector('.large-title');
+    if (!scroller || !navbar) return;
+    // 一级页的大标题贴着状态栏、本身就在导航栏范围里：等它快卷走了材质才出现，否则一滚动就被模糊盖住
+    const root = scroller.firstElementChild.classList.contains('pad-root');
+    const update = () => {
+      const top = scroller.scrollTop;
+      const titleHeight = title ? title.offsetHeight : 0;
+      const materialStart = root ? titleHeight * 0.6 : 0;
+      navbar.style.setProperty('--bar-o', M.clamp((top - materialStart) / 10, 0, 1).toFixed(3));
+      const titleProgress = title ? M.clamp((top - titleHeight * 0.45) / (titleHeight * 0.4), 0, 1) : 1;
+      navbar.style.setProperty('--title-o', titleProgress.toFixed(3));
+    };
+    scroller.addEventListener('scroll', update, { passive: true });
+    if (title) {
+      scroller._onOverscroll = (offset) => {
+        title.style.transform = offset > 0 ? `scale(${1 + Math.min(offset, 120) / 700})` : '';
+      };
+    }
+    update();
+  };
+
+  // ---------------- 分页器：左右滑动切换 ----------------
+  /**
+   * 横向分页。进度 p 是浮点的页索引，跟手 1:1，两端橡皮筋，松手后按动量投射决定落在哪一页。
+   * @param {HTMLElement} element .pager 容器，内含 .pager-track > .pager-page
+   * @param {object} options index 初始页；onProgress(p) 每帧回调；onChange(i) 落定回调
+   */
+  class Pager {
+    constructor(element, { index = 0, onProgress, onChange } = {}) {
+      this.el = element;
+      this.track = element.querySelector('.pager-track');
+      this.count = this.track.children.length;
+      this.index = index;
+      this.onProgress = onProgress;
+      this.onChange = onChange;
+      this.spring = new M.Spring({ value: index, ...M.SPRINGS.page, precision: 0.0006, onUpdate: (value) => this.apply(value) });
+      element.pagerCtl = this;
+      this.apply(index);
+    }
+    width() { return this.el.clientWidth || SCREEN_W; }
+    apply(progress) {
+      this.progress = progress;
+      this.track.style.transform = `translate3d(${-progress * 100}%,0,0)`;
+      this.onProgress && this.onProgress(progress);
+    }
+    go(index, velocity) {
+      const target = M.clamp(index, 0, this.count - 1);
+      const changed = target !== this.index;
+      this.index = target;
+      this.spring.value = this.progress;
+      this.spring.to(target, { velocity: velocity || 0 });
+      if (changed) this.onChange && this.onChange(target);
+    }
+    candidate() {
+      let startProgress = 0;
+      return {
+        axis: 'x',
+        start: () => { this.spring.stop(); startProgress = this.progress; },
+        move: (dx) => {
+          const width = this.width();
+          let next = startProgress - dx / width;
+          const maxIndex = this.count - 1;
+          if (next < 0) next = -M.rubberband(-next * width, width) / width;
+          if (next > maxIndex) next = maxIndex + M.rubberband((next - maxIndex) * width, width) / width;
+          this.apply(next);
+        },
+        end: (vx) => {
+          const width = this.width();
+          const projected = this.progress - M.project(vx) / width;
+          const base = Math.round(startProgress);
+          const target = M.clamp(Math.round(projected), base - 1, base + 1);
+          this.go(target, -vx / width);
+        },
+        cancel: () => this.go(this.index),
+      };
+    }
+  }
+  AW.Pager = Pager;
+
+  // ---------------- 导航栈 ----------------
+  const Nav = (AW.Nav = {});
+  let screen;
+  let stackEl;
+  let rootLayer;
+  let tabbar;
+  const visual = []; // 视觉上的层：root 之上依次是 push 进来的页面（包括正在退出的）
+  const logical = []; // 逻辑栈：不含正在退出的页面
+  const tabPages = {};
+  let pidSeq = 0;
+  Nav.currentTab = 'discover';
+  const TABS = [
+    { name: 'discover', label: '发现', icon: 'compass' },
+    { name: 'subs', label: '订阅', icon: 'stack', needsLogin: true },
+    { name: 'library', label: '库', icon: 'books' },
+    { name: 'me', label: '我的', icon: 'user-circle' },
+  ];
+  const unreadCount = () => AW.UI.unreadMessages() + AW.UI.unreadNotifications();
+  const visibleTabs = () => TABS.filter((tab) => !tab.needsLogin || AW.loggedIn());
+
+  const makePage = (name, params = {}) => ({ pid: ++pidSeq, name, params, def: AW.screens[name], state: {}, cleanup: [] });
+
+  /** 渲染一个页面；重绘时保留各滚动容器的位置，以及下拉露出的距离和正在进行的刷新 */
+  const renderPage = (page) => {
+    const scrollers = [...page.el.querySelectorAll('.scroller, .sheet-body')].map((el) => ({ el, top: el.scrollTop }));
+    page.cleanup.forEach((fn) => fn());
+    page.cleanup = [];
+    page.el.innerHTML = page.def.render(page);
+    page.def.mount && page.def.mount(page);
+    [...page.el.querySelectorAll('.scroller, .sheet-body')].forEach((el, i) => {
+      const before = scrollers[i];
+      if (!before) return;
+      if (before.top) el.scrollTop = before.top;
+      Scroll.carryOver(before.el, el);
+    });
+  };
+  Nav.render = renderPage;
+
+  Nav.pageOf = (element) => {
+    const host = element && element.closest('[data-pid]');
+    if (!host) return null;
+    const pid = Number(host.dataset.pid);
+    return [...visual, ...Object.values(tabPages)].find((page) => page.pid === pid) || null;
+  };
+  Nav.top = () => logical[logical.length - 1] || tabPages[Nav.currentTab];
+  Nav.depth = () => logical.length;
+  Nav.tabPage = (name) => tabPages[name];
+
+  const layerTransform = (page) => {
+    const x = (page.ownX || 0) + (page.parallax || 0);
+    page.layer.style.transform = x ? `translate3d(${x}px,0,0)` : '';
+  };
+  const belowOf = (page) => {
+    const index = visual.indexOf(page);
+    return index > 0 ? visual[index - 1] : index === 0 ? rootEntry : null;
+  };
+  let rootEntry;
+
+  const applyX = (page, x) => {
+    page.ownX = x;
+    const progress = 1 - x / SCREEN_W;
+    if (M.reduced()) {
+      page.layer.style.opacity = progress.toFixed(3);
+      page.ownX = 0;
+      layerTransform(page);
+    } else {
+      page.layer.style.opacity = '';
+      layerTransform(page);
+      page.layer.classList.toggle('has-edge-shadow', x > 0.5);
+    }
+    const below = belowOf(page);
+    if (below) {
+      below.layer.classList.remove('covered');
+      below.parallax = M.reduced() ? 0 : -(SCREEN_W - x) * PARALLAX * (x < SCREEN_W ? 1 : 0);
+      layerTransform(below);
+      const dim = below.layer.querySelector(':scope > .dim');
+      if (dim) dim.style.opacity = (progress * (AW.effectiveTheme() === 'dark' ? 0.32 : 0.12)).toFixed(3);
+    }
+    Nav.updateChrome();
+  };
+
+  /** 页面彻底离开：从可见栈移走、执行清理、删掉图层 */
+  const discard = (page) => {
+    page.spring.stop();
+    visual.splice(visual.indexOf(page), 1);
+    page.cleanup.forEach((fn) => fn());
+    page.def.onLeave && page.def.onLeave(page);
+    page.layer.remove();
+  };
+
+  const settle = (page) => {
+    if (page.leaving) {
+      const below = belowOf(page);
+      if (below) {
+        below.parallax = 0;
+        layerTransform(below);
+        const dim = below.layer.querySelector(':scope > .dim');
+        if (dim) dim.style.opacity = 0;
+      }
+      discard(page);
+    } else {
+      const below = belowOf(page);
+      if (below && page.ownX === 0) below.layer.classList.add('covered');
+      page.layer.classList.remove('has-edge-shadow');
+    }
+    Nav.updateChrome();
+  };
+
+  /** 推入新页面，从右侧以临界阻尼弹簧滑入；下层页面视差后退并变暗 */
+  Nav.push = (name, params = {}, { instant = false } = {}) => {
+    const covered = Nav.top();
+    if (covered && covered.def.onCover) covered.def.onCover(covered);
+    const page = makePage(name, params);
+    page.layer = document.createElement('section');
+    page.layer.className = `layer ${page.def.layerClass || ''}`;
+    page.layer.dataset.pid = page.pid;
+    page.el = document.createElement('div');
+    page.el.className = 'page-host';
+    page.el.style.cssText = 'position:absolute;inset:0';
+    page.layer.append(page.el, Object.assign(document.createElement('div'), { className: 'dim' }));
+    stackEl.append(page.layer);
+    renderPage(page);
+    visual.push(page);
+    logical.push(page);
+    page.spring = new M.Spring({ value: SCREEN_W, ...M.SPRINGS.page, precision: 0.2, onUpdate: (x) => applyX(page, x), onRest: () => settle(page) });
+    if (instant) page.spring.jump(0);
+    else {
+      applyX(page, SCREEN_W);
+      page.spring.to(0);
+    }
+    page.def.onShow && page.def.onShow(page);
+    return page;
+  };
+
+  /**
+   * 弹出顶层页面；velocity 来自边缘手势，交给弹簧继续走完。
+   * count 大于 1 时一次退多层（像 iOS 的 popToViewController）：中间的页面直接移走，只有最上面一层滑出。
+   */
+  Nav.pop = (velocity = 0, { count = 1 } = {}) => {
+    const page = logical.pop();
+    if (!page) return false;
+    // 退出的页面里正在输入：键盘和页面一起开始退场，不等页面滑出才收
+    if (page.el.contains(document.activeElement)) document.activeElement.blur();
+    for (let i = 1; i < count && logical.length; i++) discard(logical.pop());
+    page.leaving = true;
+    page.spring.to(SCREEN_W, { velocity });
+    const below = Nav.top();
+    below && below.def && below.def.onShow && below.def.onShow(below);
+    return true;
+  };
+
+  /** 系统返回：键盘开着时先收键盘，再关浮层，再退页面，最后回到「发现」 */
+  Nav.back = () => {
+    if (AW.Boot && AW.Boot.blocking()) return;
+    if (AW.Keyboard && AW.Keyboard.dismiss()) return;
+    if (AW.UI && AW.UI.closeTop()) return;
+    if (AW.Player && AW.Player.fullscreen) { AW.Player.exitFullscreen(); return; }
+    if (Nav.pop()) return;
+    if (Nav.currentTab !== 'discover') Nav.switchTab('discover');
+  };
+
+  Nav.replaceTop = (name, params) => {
+    const page = Nav.top();
+    if (!page || !logical.length) return;
+    page.params = params;
+    page.state = {};
+    renderPage(page);
+    page.def.onShow && page.def.onShow(page);
+  };
+
+  /** 设置或登录状态变化后重绘所有页面；except 指定的页面跳过 */
+  Nav.refreshAll = (except) => {
+    if (!AW.loggedIn() && Nav.currentTab === 'subs') Nav.currentTab = 'discover';
+    renderTabbar();
+    for (const page of Object.values(tabPages)) if (page !== except) renderPage(page);
+    for (const page of visual) if (!page.leaving && page !== except) renderPage(page);
+    Nav.switchTab(Nav.currentTab, { silent: true });
+  };
+
+  /** 状态栏颜色跟随最上面那一层，转场时取过半的那一层 */
+  Nav.updateChrome = () => {
+    if (!screen) return;
+    let top = tabPages[Nav.currentTab];
+    for (const page of visual) if ((page.ownX || 0) < SCREEN_W / 2 && !(M.reduced() && page.leaving)) top = page;
+    // darkCover：页面上盖着黑底的大图预览
+    const style = top && top.darkCover ? 'light' : top && top.def.statusBar ? top.def.statusBar(top) : 'auto';
+    screen.classList.toggle('sb-light', style === 'light');
+    screen.classList.toggle('sb-dark', style === 'dark');
+  };
+
+  // ---------------- 一级页与标签栏 ----------------
+  const lens = { spring: null, x: 0 };
+  const tabMetrics = () => {
+    const buttons = [...tabbar.querySelectorAll('.tab')];
+    const barRect = tabbar.getBoundingClientRect();
+    return buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return { name: button.dataset.tab, x: (rect.left - barRect.left) / Device.scale, w: rect.width / Device.scale };
+    });
+  };
+  const placeLens = (x) => {
+    lens.x = x;
+    const lensEl = tabbar.querySelector('.tab-lens');
+    if (lensEl) lensEl.style.transform = `translate3d(${x}px,0,0) scale(${lens.scale || 1})`;
+  };
+
+  const renderTabbar = () => {
+    const tabs = visibleTabs();
+    // 私信和通知的入口在「我的」里，有未读时在这个标签上提示
+    const hasUnread = AW.loggedIn() && unreadCount() > 0;
+    tabbar.innerHTML = `<div class="tab-lens"></div>${tabs
+      .map((tab) => `<button class="tab" data-tab="${tab.name}">${AW.icon(tab.icon)}${AW.icon(tab.icon, 'fill')}<span>${tab.label}</span>${tab.name === 'me' && hasUnread ? '<i class="tab-dot"></i>' : ''}</button>`)
+      .join('')}`;
+    tabbar.style.setProperty('--tabs', tabs.length);
+    requestAnimationFrame(() => {
+      const metric = tabMetrics().find((item) => item.name === Nav.currentTab);
+      if (metric) { lens.spring.value = metric.x; placeLens(metric.x); }
+    });
+  };
+
+  Nav.switchTab = (name, { silent = false } = {}) => {
+    if (!tabPages[name]) return;
+    const reselect = name === Nav.currentTab && !silent;
+    Nav.currentTab = name;
+    for (const [tabName, page] of Object.entries(tabPages)) page.el.classList.toggle('inactive', tabName !== name);
+    tabbar.querySelectorAll('.tab').forEach((button) => button.classList.toggle('on', button.dataset.tab === name));
+    const metric = tabMetrics().find((item) => item.name === name);
+    if (metric) lens.spring.to(metric.x);
+    const page = tabPages[name];
+    if (reselect) {
+      const scroller = page.el.querySelector('.pager-page.current .scroller, .scroller');
+      if (scroller) Scroll.to(scroller, 0);
+      page.header && page.header.show();
+    }
+    if (!silent) page.def.onShow && page.def.onShow(page);
+    Nav.updateChrome();
+  };
+
+  // 标签栏的选中透镜可以按住拖动：跟手、两端橡皮筋、松手按动量吸附到最近的标签
+  const bindTabbarDrag = () => {
+    lens.spring = new M.Spring({ ...M.SPRINGS.control, precision: 0.2, onUpdate: placeLens });
+    lens.scaleSpring = new M.Spring({ value: 1, ...M.SPRINGS.lift, precision: 0.002, onUpdate: (value) => { lens.scale = value; placeLens(lens.x); } });
+    tabbar.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.stopPropagation();
+      const metrics = tabMetrics();
+      const barRect = tabbar.getBoundingClientRect();
+      const local = (clientX) => (clientX - barRect.left) / Device.scale;
+      const startX = local(event.clientX);
+      const pressed = metrics.find((item) => startX >= item.x && startX <= item.x + item.w) || metrics[0];
+      const current = metrics.find((item) => item.name === Nav.currentTab) || metrics[0];
+      const tracker = new M.VelocityTracker();
+      let dragging = false;
+      let lensStart = lens.x;
+      const pressedButton = tabbar.querySelector(`.tab[data-tab="${pressed.name}"]`);
+      pressedButton.classList.add('is-pressed');
+      if (pressed.name === current.name) lens.scaleSpring.to(1.12);
+      tabbar.setPointerCapture(event.pointerId);
+      const onMove = (moveEvent) => {
+        const x = local(moveEvent.clientX);
+        tracker.add(x, 0);
+        if (!dragging && Math.abs(x - startX) > M.GESTURE.slop && pressed.name === current.name) {
+          dragging = true;
+          lens.spring.stop();
+          lensStart = lens.x - (x - startX);
+          pressedButton.classList.remove('is-pressed');
+        }
+        if (dragging) {
+          const min = metrics[0].x;
+          const max = metrics[metrics.length - 1].x;
+          let next = lensStart + (x - startX);
+          if (next < min) next = min - M.rubberband(min - next, 120);
+          if (next > max) next = max + M.rubberband(next - max, 120);
+          lens.spring.set(next);
+        }
+      };
+      const onUp = (upEvent) => {
+        tabbar.removeEventListener('pointermove', onMove);
+        tabbar.removeEventListener('pointerup', onUp);
+        tabbar.removeEventListener('pointercancel', onUp);
+        pressedButton.classList.remove('is-pressed');
+        lens.scaleSpring.to(1);
+        if (dragging) {
+          const velocity = tracker.velocity().x;
+          const projected = lens.x + M.project(velocity, 0.97);
+          const nearest = metrics.reduce((best, item) => (Math.abs(item.x - projected) < Math.abs(best.x - projected) ? item : best));
+          lens.spring.to(nearest.x, { velocity, damping: M.releaseDamping(velocity) });
+          M.haptic();
+          Nav.switchTab(nearest.name);
+          return;
+        }
+        if (upEvent.type === 'pointercancel') return;
+        Nav.switchTab(pressed.name);
+      };
+      tabbar.addEventListener('pointermove', onMove);
+      tabbar.addEventListener('pointerup', onUp);
+      tabbar.addEventListener('pointercancel', onUp);
+    });
+  };
+
+  // ---------------- 手势仲裁 ----------------
+  const G = { active: null, suppressClick: false };
+  // 可以用鼠标拖动滚动、并能被按下抓停惯性的容器
+  // 能被手指（原型里是鼠标）拖动滚动的容器；抽屉里的候选面板（.search-panel）嵌在抽屉内容里，按最里层的那个算
+  const SCROLLABLE = '.scroller, .sheet-body, .alert-scroll, .search-panel';
+  const localPoint = (event) => {
+    const rect = screen.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) / Device.scale, y: (event.clientY - rect.top) / Device.scale };
+  };
+  const pressableSelector = '[data-act], .cell, .vrow, .prow-item, .vcard, .icard, .sug-row, button, .chip';
+  /** 离手指最近的那一层说了算：可按的元素按下即反馈；带 data-nopress 的元素自己没有反馈，也挡住外层（比如行里的拖动把手） */
+  const pressableAt = (target) => {
+    const nearest = target.closest(`[data-nopress], ${pressableSelector}`);
+    return nearest && !nearest.matches('[data-nopress]') ? nearest : null;
+  };
+
+  // Android 系统返回手势：边缘拉出一个跟手的返回气泡
+  const backHint = () => document.querySelector('.back-hint');
+  const hintSpring = new M.Spring({ value: 0, ...M.SPRINGS.control, precision: 0.2, onUpdate: (value) => placeHint(value) });
+  let hintSide = 'left';
+  const placeHint = (pull) => {
+    const hint = backHint();
+    if (!hint) return;
+    const shown = Math.min(pull, 64);
+    hint.style.opacity = M.clamp(pull / 40, 0, 1).toFixed(3);
+    hint.style.left = hintSide === 'left' ? '0px' : '';
+    hint.style.right = hintSide === 'right' ? '0px' : '';
+    hint.style.transform = `translate3d(${hintSide === 'left' ? shown - 40 : 40 - shown}px,0,0) scale(${0.7 + M.clamp(pull / 64, 0, 1) * 0.3})`;
+    const icon = hint.querySelector('i');
+    if (icon) icon.style.transform = `rotate(${hintSide === 'left' ? 0 : 180}deg)`;
+  };
+
+  const edgeCandidate = (side, y) => {
+    const interactive = side === 'left' && !AW.UI.hasOverlay() && logical.length > 0;
+    if (interactive) {
+      const page = logical[logical.length - 1];
+      let startX = 0;
+      return {
+        axis: 'x',
+        accepts: (dx) => dx > 0,
+        start() { page.spring.stop(); startX = page.ownX || 0; if (M.reduced()) startX = (1 - parseFloat(page.layer.style.opacity || 1)) * SCREEN_W; },
+        move(dx) {
+          let x = startX + dx;
+          if (x < 0) x = -M.rubberband(-x, SCREEN_W) * 0.4;
+          page.spring.set(x);
+        },
+        end(vx) {
+          const projected = page.ownX + M.project(vx);
+          if (projected > SCREEN_W / 2 && logical[logical.length - 1] === page) {
+            Nav.pop(vx);
+          } else {
+            page.spring.to(0, { velocity: vx });
+          }
+        },
+        cancel() { page.spring.to(0); },
+      };
+    }
+    const hint = backHint();
+    return {
+      axis: 'x',
+      accepts: (dx) => (side === 'left' ? dx > 0 : dx < 0),
+      start() {
+        hintSide = side;
+        hintSpring.stop();
+        if (hint) hint.style.top = `${M.clamp(y - 60, 60, 700)}px`;
+      },
+      move(dx) { hintSpring.set(M.rubberband(Math.abs(dx), 300, 0.9)); },
+      end(vx) {
+        const pull = hintSpring.value + M.project(Math.abs(vx), 0.99) * 0.2;
+        hintSpring.to(0);
+        if (pull > 48) { M.haptic(); Nav.back(); }
+      },
+      cancel() { hintSpring.to(0); },
+    };
+  };
+
+  const collectCandidates = (event, point, target) => {
+    const list = [];
+    const landscape = screen.classList.contains('landscape');
+    if (!landscape && !(AW.Boot && AW.Boot.blocking())) {
+      if (point.x < EDGE) list.push(edgeCandidate('left', point.y));
+      else if (point.x > SCREEN_W - EDGE) list.push(edgeCandidate('right', point.y));
+    }
+    // 自带手势的元素（左滑操作行、月历翻页、滚轮）挂 gestureCtl；只取离手指最近的一个，排在抽屉和滚动前面
+    for (let node = target; node && node !== screen; node = node.parentElement) {
+      if (node.gestureCtl) { list.push(node.gestureCtl.candidate()); break; }
+    }
+    // 横排货架嵌在分页器里（视频页「简介 | 评论」）：先滚货架，所以排在分页器前面
+    const hscroll = event.pointerType === 'mouse' && target.closest('.chips.scroll, .hscroll');
+    if (hscroll) list.push(mouseHScrollCandidate(hscroll));
+    const pager = target.closest('.pager');
+    if (pager && pager.pagerCtl && !pager.pagerCtl.locked) list.push(pager.pagerCtl.candidate());
+    const sheet = target.closest('.sheet');
+    if (sheet && sheet.sheetCtl) {
+      const candidate = sheet.sheetCtl.candidate(target);
+      if (candidate) list.push(candidate);
+    }
+    if (event.pointerType === 'mouse') {
+      const scroller = target.closest(SCROLLABLE);
+      if (scroller) list.push(mouseScrollCandidate(scroller));
+    }
+    return list;
+  };
+
+  // 滚动区里等着出反馈的那一项（见 M.GESTURE.pressDelayMs）
+  let pendingPress = null;
+  let pressTimer = 0;
+  const clearPress = () => {
+    clearTimeout(pressTimer);
+    pendingPress = null;
+    screen.querySelectorAll('.is-pressed').forEach((element) => element.classList.remove('is-pressed'));
+  };
+  /**
+   * 按下反馈：滚动区外的按钮（导航栏、标签栏、顶栏工具行）按下即反馈；滚动区里的项推迟一个点按时长，
+   * 这段时间里判定成滚动就什么都不出现，免得每次开始滚动都闪一下灰底或缩一下。
+   */
+  const pressDown = (pressable, inScroller) => {
+    if (!inScroller) { pressable.classList.add('is-pressed'); return; }
+    pendingPress = pressable;
+    pressTimer = setTimeout(() => {
+      pendingPress = null;
+      if (screen.contains(pressable)) pressable.classList.add('is-pressed');
+    }, M.GESTURE.pressDelayMs);
+  };
+  /** 点得比推迟时长还快：抬手时补上反馈，按下的过渡走完（--dur-press）再松开，松开照常淡出 */
+  const pressTap = () => {
+    const element = pendingPress;
+    clearPress();
+    element.classList.add('is-pressed');
+    setTimeout(() => element.classList.remove('is-pressed'), parseFloat(getComputedStyle(screen).getPropertyValue('--dur-press')) || 80);
+  };
+
+  const onPointerDown = (event) => {
+    if (event.button !== 0 || G.active) return;
+    G.suppressClick = false;
+    const target = event.target;
+    const point = localPoint(event);
+    // 按下即反馈，不等松手（滚动区里的项推迟一个点按时长，见 pressDown）
+    const pressable = pressableAt(target);
+    const scroller = target.closest(SCROLLABLE);
+    if (pressable && screen.contains(pressable)) pressDown(pressable, !!scroller);
+    // 抓住正在惯性滚动的列表：这一下只是停住，不算点按
+    if (scroller && (scroller._momentum || (scroller._overSpring && scroller._overSpring.running) || (scroller._scrollSpring && scroller._scrollSpring.running))) {
+      Scroll.stop(scroller);
+      clearPress();
+      G.suppressClick = true;
+    }
+    const tracker = new M.VelocityTracker();
+    tracker.add(point.x, point.y);
+    G.active = { id: event.pointerId, scroller, x0: point.x, y0: point.y, tracker, claimed: null, decided: false, candidates: collectCandidates(event, point, target), slopX: 0, slopY: 0 };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+  };
+
+  const onPointerMove = (event) => {
+    const active = G.active;
+    if (!active || event.pointerId !== active.id) return;
+    const point = localPoint(event);
+    active.tracker.add(point.x, point.y);
+    const dx = point.x - active.x0;
+    const dy = point.y - active.y0;
+    if (!active.decided) {
+      if (Math.hypot(dx, dy) < M.GESTURE.slop) return;
+      active.decided = true;
+      G.suppressClick = true;
+      clearPress();
+      const axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      // axis 为 'any' 的候选（长按抬起后拖动的行）不限方向
+      active.claimed = active.candidates.find((candidate) => (candidate.axis === axis || candidate.axis === 'any') && (!candidate.accepts || candidate.accepts(dx, dy))) || null;
+      if (!active.claimed) return;
+      active.slopX = dx;
+      active.slopY = dy;
+      active.claimed.start && active.claimed.start();
+      try { screen.setPointerCapture(event.pointerId); } catch (error) { /* 指针已结束 */ }
+    }
+    if (active.claimed) active.claimed.move(dx - active.slopX, dy - active.slopY);
+  };
+
+  /** 回弹到一半被按住又没拖动（或手势给了别人）：松手后接着收回去，不会停在半路 */
+  const resumeBounce = (scroller, velocity) => {
+    if (scroller && scroller._over && !scroller._overSpring.running) overscrollSpring(scroller).to(restingOverscroll(scroller), { velocity });
+  };
+
+  const finish = () => {
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerCancel);
+    G.active = null;
+  };
+  const onPointerUp = (event) => {
+    const active = G.active;
+    if (!active || event.pointerId !== active.id) return;
+    const velocity = active.tracker.velocity();
+    if (active.claimed) active.claimed.end(velocity.x, velocity.y);
+    resumeBounce(active.scroller, 0);
+    if (pendingPress && !active.decided) pressTap();
+    else requestAnimationFrame(clearPress);
+    finish();
+    // 拖动后紧跟的 click 在本轮事件里就会到；没到的话也不能一直压着，否则会吞掉之后键盘触发的点击
+    if (G.suppressClick) setTimeout(() => { G.suppressClick = false; }, 0);
+  };
+  const onPointerCancel = (event) => {
+    const active = G.active;
+    if (!active || event.pointerId !== active.id) return;
+    if (active.claimed && active.claimed.cancel) active.claimed.cancel();
+    resumeBounce(active.scroller, 0);
+    clearPress();
+    finish();
+  };
+
+  const onClick = (event) => {
+    if (G.suppressClick) {
+      G.suppressClick = false;
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
+    const actionEl = event.target.closest('[data-act]');
+    if (!actionEl || !screen.contains(actionEl)) return;
+    const handler = AW.actions[actionEl.dataset.act];
+    if (!handler) { console.warn('未定义的动作', actionEl.dataset.act); return; }
+    event.preventDefault();
+    handler(actionEl, event, Nav.pageOf(actionEl));
+  };
+
+  Nav.suppressNextClick = () => {
+    G.suppressClick = true;
+    setTimeout(() => { G.suppressClick = false; }, 0);
+  };
+  /** 这个指针是否落在 Android 返回手势的边缘区域（横屏全屏时不算） */
+  Nav.isEdgePoint = (event) => {
+    if (screen.classList.contains('landscape')) return false;
+    const { x } = localPoint(event);
+    return x < EDGE || x > SCREEN_W - EDGE;
+  };
+
+  // ---------------- 启动 ----------------
+  Nav.init = () => {
+    screen = document.getElementById('screen');
+    stackEl = document.getElementById('stack');
+    rootLayer = document.createElement('section');
+    rootLayer.className = 'layer root';
+    rootEntry = { layer: rootLayer, def: {}, ownX: 0, parallax: 0 };
+    tabbar = document.createElement('nav');
+    tabbar.className = 'tabbar float-glass';
+    for (const tab of TABS) {
+      const page = makePage(tab.name);
+      page.el = document.createElement('div');
+      page.el.className = `tabpage ${page.def.layerClass || ''}`;
+      page.el.dataset.pid = page.pid;
+      page.layer = rootLayer;
+      tabPages[tab.name] = page;
+      rootLayer.append(page.el);
+    }
+    rootLayer.append(tabbar, Object.assign(document.createElement('div'), { className: 'dim' }));
+    stackEl.append(rootLayer);
+    for (const page of Object.values(tabPages)) renderPage(page);
+    bindTabbarDrag();
+    renderTabbar();
+    Nav.switchTab(Nav.currentTab, { silent: true });
+
+    screen.addEventListener('pointerdown', onPointerDown);
+    screen.addEventListener('click', onClick, true);
+    screen.addEventListener('wheel', (event) => {
+      const scroller = event.target.closest(SCROLLABLE);
+      if (!scroller) return;
+      // 滚轮接管滚动，但回弹照常走完（不给速度，沿用当时的）
+      Scroll.stop(scroller);
+      resumeBounce(scroller);
+    }, { passive: true });
+    // 单按拖动是滚动，不选字，和手机一样；否则从简介、评论文字上起手会选中文字，再拖就成了「拖走文字」，滚不动。双击照常选词
+    let pressCount = 0;
+    screen.addEventListener('mousedown', (event) => { pressCount = event.detail; }, true);
+    screen.addEventListener('selectstart', (event) => {
+      const origin = event.target.nodeType === Node.TEXT_NODE ? event.target.parentElement : event.target;
+      if (pressCount === 1 && !origin.closest('input, textarea')) event.preventDefault();
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); Nav.back(); }
+    });
+  };
+
+  /** 控制面板跳页：清空栈、切到对应标签，再无动画地推入目标页 */
+  Nav.jump = ({ tab = 'discover', pages = [], then } = {}) => {
+    AW.UI.closeAll();
+    AW.Player && AW.Player.exitFullscreen(true);
+    // discard 会先停掉转场弹簧：否则正在退出的页面落定时还会回头改 visual，误删别的页面
+    while (visual.length) discard(visual[visual.length - 1]);
+    logical.length = 0;
+    rootEntry.parallax = 0;
+    layerTransform(rootEntry);
+    rootLayer.classList.remove('covered');
+    rootLayer.querySelector(':scope > .dim').style.opacity = 0;
+    Nav.switchTab(tab, { silent: true });
+    for (const [name, params] of pages) Nav.push(name, params, { instant: true });
+    Nav.updateChrome();
+    if (then) setTimeout(then, 60);
+  };
+})();

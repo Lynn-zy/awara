@@ -1,0 +1,364 @@
+/* 设计令牌、字体排印、设备框与控制面板 */
+
+:root {
+  --font: 'Inter', 'Noto Sans SC', 'PingFang SC', -apple-system, system-ui, 'Microsoft YaHei', sans-serif;
+  --stage-bg: #e9e9ee;
+  --panel-bg: rgba(246, 246, 248, 0.86);
+  --panel-label: #1d1d1f;
+  --panel-label2: rgba(60, 60, 67, 0.62);
+  --panel-sep: rgba(60, 60, 67, 0.16);
+  --panel-fill: rgba(120, 120, 128, 0.14);
+  --panel-tint: #0a6fd8;
+}
+body.host-dark {
+  --stage-bg: #101012;
+  --panel-bg: rgba(28, 28, 30, 0.86);
+  --panel-label: #f5f5f7;
+  --panel-label2: rgba(235, 235, 245, 0.6);
+  --panel-sep: rgba(84, 84, 88, 0.5);
+  --panel-fill: rgba(120, 120, 128, 0.26);
+  --panel-tint: #4aa3ff;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font);
+  font-optical-sizing: auto;
+  background: var(--stage-bg);
+  color: var(--panel-label);
+  overflow: hidden;
+  transition: background-color 400ms ease;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+
+/* ---------- 应用内的颜色与字阶 ---------- */
+.screen {
+  /* 字阶固定，不随字号设置缩放（主人 12-17 定：应用不做字号缩放） */
+  --t-large: 32px;
+  --t-title1: 26px;
+  --t-title2: 22px;
+  --t-title3: 19px;
+  --t-headline: 16.5px;
+  --t-body: 16px;
+  --t-callout: 15px;
+  --t-subhead: 14px;
+  --t-footnote: 13px;
+  --t-caption: 12px;
+  --t-caption2: 11px;
+  --status-h: 34px;
+  --bar-h: 46px;
+  --tabbar-h: 60px;
+  --tabbar-bottom: 26px;
+  /* 圆角阶梯：按元素大小取档，同一类元素同一档；胶囊形一律 999px，细线按粗细取半不进阶梯 */
+  --radius-xs: 6px;      /* 文字标签、角标、播放器描边标签、最小缩略图、连续气泡的内侧角 */
+  --radius-s: 8px;       /* 小缩略图、小控件（搜索条件块、日期块、评论里的文字按钮、滚轮选中带） */
+  --radius-m: 10px;      /* 缩略图、输入框、评论图片 */
+  --radius-l: 12px;      /* 卡片和封面、警告框里的作品行与长正文、引用块 */
+  --radius-xl: 14px;     /* 分组、动作按钮、拖动抬起的行 */
+  --radius-2xl: 18px;    /* 聊天气泡及其骨架、头像拼图 */
+  --radius-popup: 20px;  /* 菜单、警告框 */
+  --radius-sheet: 28px;  /* 底部抽屉、全屏表单、图片信息抽屉的上沿 */
+  --hair: 0.5px;
+  --spring-ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+  /* 动效令牌：同一种反馈全站共用这一组数值，组件里不写具体时长和缩放比例 */
+  --dur-press: 80ms;           /* 按下：缩小、变淡 */
+  --dur-settle: 240ms;         /* 松手复原（缩小回弹、整行高亮褪去、变淡恢复），也用于状态切换里的位移 */
+  --dur-fade: 200ms;           /* 状态变化：颜色、底色、透明度、显隐 */
+  --dur-spin: 800ms;           /* 转圈一周；减少动态效果时放慢到三倍 */
+  --press-scale-card: 0.97;    /* 卡片、封面 */
+  --press-scale-control: 0.95; /* 按钮、胶囊、标签、动作按钮 */
+  --press-scale-icon: 0.88;    /* 圆形图标按钮 */
+  --press-dim: 0.5;            /* 文字按钮、导航栏按钮按下变淡 */
+}
+
+.theme-light {
+  color-scheme: light;
+  --bg: #f2f2f7;
+  --bg-plain: #ffffff;
+  --bg2: #ffffff;
+  --role-admin-fill: rgba(217, 131, 80, 0.18);
+  --role-admin-text: #8f4918;
+  --role-moderator-fill: rgba(152, 137, 255, 0.16);
+  --role-moderator-text: #5342c6;
+  --role-premium-fill: rgba(255, 98, 205, 0.15);
+  --role-premium-text: #ad1d7f;
+  --role-restricted-fill: rgba(215, 0, 21, 0.12);
+  --role-restricted-text: #b5000f;
+  --bg3: #f2f2f7;
+  --bg-elevated: #ffffff;
+  --bg-lifted: #ffffff;        /* 拖动排序抬起的行 */
+  --label: #000000;
+  --label2: rgba(60, 60, 67, 0.76);
+  --label3: rgba(60, 60, 67, 0.32);
+  --label4: rgba(60, 60, 67, 0.18);
+  --sep: rgba(60, 60, 67, 0.22);
+  --fill: rgba(120, 120, 128, 0.2);
+  --fill2: rgba(120, 120, 128, 0.16);
+  --fill3: rgba(118, 118, 128, 0.12);
+  --fill4: rgba(116, 116, 128, 0.08);
+  --press: rgba(0, 0, 0, 0.07);
+  /* 浅色下语义色比 Apple 系统色深一档：作文字放在灰底上也有 4.5:1，作底色时白字也清楚 */
+  --tint: #0a6cd2;
+  --tint-soft: rgba(10, 108, 210, 0.12);
+  --tint-fill: #0a6cd2;        /* 上面放白字、白图标的实心底（实心按钮、选中胶囊、勾选圈、我发的气泡） */
+  --tint-on-soft: #085aaf;     /* 浅强调底上的强调色文字和图标（浅色按钮、小标签、搜索条件块），底色叠在灰底上也有 4.5:1 */
+  --on-tint: #ffffff;
+  --red: #d70015;
+  --red-fill: #d70015;         /* 上面放白字的红底（角标、左滑删除） */
+  --orange: #a85700;          /* 比 Apple 的高对比橙更偏黄：和红色拉开色相，「等待重试」和「失败」一眼能分开 */
+  --green: #217d38;
+  --indigo: #5856d6;
+  --pink: #d30f45;
+  --teal: #30a2bd;
+  --gray: #8e8e93;
+  --mat: rgba(250, 250, 252, 0.72);
+  --mat-thick: rgba(250, 250, 252, 0.86);
+  --mat-solid: #f9f9fb;
+  --mat-edge: rgba(255, 255, 255, 0.7);
+  --seg-thumb: #ffffff;
+  --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --shadow-sheet: 0 -6px 40px rgba(0, 0, 0, 0.14);
+  --scrim: rgba(0, 0, 0, 0.32);
+  --sb-fg: #000000;
+  --handle: rgba(0, 0, 0, 0.82);
+}
+
+.theme-dark {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-plain: #000000;
+  --bg2: #1c1c1e;
+  --role-admin-fill: rgba(217, 131, 80, 0.24);
+  --role-admin-text: #f6c186;
+  --role-moderator-fill: rgba(152, 137, 255, 0.24);
+  --role-moderator-text: #c8beff;
+  --role-premium-fill: rgba(255, 98, 205, 0.22);
+  --role-premium-text: #ff9ce0;
+  --role-restricted-fill: rgba(255, 69, 58, 0.16);
+  --role-restricted-text: #ff6961;
+  --bg3: #2c2c2e;
+  --bg-elevated: #1c1c1e;
+  --bg-lifted: #2c2c2e;        /* 深色下抬起的行提亮一档，和分组底色分开 */
+  --label: #ffffff;
+  --label2: rgba(235, 235, 245, 0.66);
+  --label3: rgba(235, 235, 245, 0.32);
+  --label4: rgba(235, 235, 245, 0.18);
+  --sep: rgba(84, 84, 88, 0.62);
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill2: rgba(120, 120, 128, 0.32);
+  --fill3: rgba(118, 118, 128, 0.24);
+  --fill4: rgba(118, 118, 128, 0.18);
+  --press: rgba(255, 255, 255, 0.1);
+  --tint: #3d9cff;
+  --tint-soft: rgba(61, 156, 255, 0.18);
+  /* 深色下文字要亮、放白字的底要暗，一个色值满足不了：实心底单独用暗一档的蓝和红 */
+  --tint-fill: #0a6fd8;
+  --tint-on-soft: #8bc4ff;
+  --on-tint: #ffffff;
+  --red: #ff453a;
+  --red-fill: #d70015;
+  --orange: #ff9f0a;
+  --green: #30d158;
+  --indigo: #8c89ff;
+  --pink: #ff375f;
+  --teal: #40c8e0;
+  --gray: #8e8e93;
+  --mat: rgba(28, 28, 30, 0.7);
+  --mat-thick: rgba(36, 36, 38, 0.86);
+  --mat-solid: #1c1c1e;
+  --mat-edge: rgba(255, 255, 255, 0.14);
+  --seg-thumb: #636366;
+  --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-sheet: 0 -6px 40px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --sb-fg: #ffffff;
+  --handle: rgba(255, 255, 255, 0.86);
+}
+
+/* 「跟随壁纸取色」开启时用一组示意的壁纸色代替 Awara 蓝 */
+.theme-light.wallpaper-color { --tint: #2a7a66; --tint-soft: rgba(42, 122, 102, 0.13); --tint-fill: #2a7a66; --tint-on-soft: #236655; }
+.theme-dark.wallpaper-color { --tint: #5cc8a8; --tint-soft: rgba(92, 200, 168, 0.18); --tint-fill: #2a7a66; --tint-on-soft: #86d6be; }
+
+.screen {
+  font-family: var(--font);
+  font-optical-sizing: auto;
+  font-size: var(--t-body);
+  line-height: 1.47;
+  letter-spacing: -0.006em;
+  color: var(--label);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 字阶：字距随字号变化，大字收紧、小字放松；行距随字号反向变化 */
+.t-large { font-size: var(--t-large); line-height: 1.16; font-weight: 700; letter-spacing: -0.024em; }
+.t-title1 { font-size: var(--t-title1); line-height: 1.2; font-weight: 700; letter-spacing: -0.021em; }
+.t-title2 { font-size: var(--t-title2); line-height: 1.26; font-weight: 700; letter-spacing: -0.018em; }
+.t-title3 { font-size: var(--t-title3); line-height: 1.3; font-weight: 600; letter-spacing: -0.014em; }
+.t-headline { font-size: var(--t-headline); line-height: 1.36; font-weight: 600; letter-spacing: -0.01em; }
+.t-body { font-size: var(--t-body); line-height: 1.47; letter-spacing: -0.006em; }
+.t-callout { font-size: var(--t-callout); line-height: 1.45; letter-spacing: -0.004em; }
+.t-subhead { font-size: var(--t-subhead); line-height: 1.42; letter-spacing: -0.002em; }
+.t-footnote { font-size: var(--t-footnote); line-height: 1.38; letter-spacing: 0; }
+.t-caption { font-size: var(--t-caption); line-height: 1.34; letter-spacing: 0.008em; }
+.t-caption2 { font-size: var(--t-caption2); line-height: 1.3; letter-spacing: 0.016em; }
+.num { font-variant-numeric: tabular-nums; }
+.c2 { color: var(--label2); }
+.c3 { color: var(--label3); }
+.tint { color: var(--tint); }
+.danger { color: var(--red); }
+.medium { font-weight: 500; }
+.semibold { font-weight: 600; }
+.clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---------- 舞台与设备框 ---------- */
+.stage {
+  position: fixed;
+  inset: 0 0 0 312px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.device-holder { position: relative; width: 412px; height: 866px; }
+.device {
+  position: absolute;
+  inset: 0;
+  padding: 11px;
+  border-radius: 58px;
+  background: #0b0b0d;
+  box-shadow:
+    inset 0 0 0 1.5px #2a2a2e,
+    inset 0 0 0 3px #0b0b0d,
+    0 40px 80px rgba(0, 0, 0, 0.28),
+    0 8px 20px rgba(0, 0, 0, 0.18);
+  transform-origin: 50% 50%;
+}
+.screen {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  border-radius: 47px;
+  overflow: hidden;
+  background: var(--bg-plain);
+  isolation: isolate;
+  touch-action: pan-y;
+  cursor: default;
+}
+.device .side-button { position: absolute; right: -3px; width: 3px; border-radius: 0 2px 2px 0; background: #1d1d21; }
+
+/* Android 状态栏与手势导航条 */
+.statusbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--status-h);
+  padding: 0 26px 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 60;
+  color: var(--sb-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  transition: color var(--dur-settle) ease, opacity var(--dur-fade) ease;
+}
+.statusbar .sb-icons { display: flex; gap: 5px; align-items: center; font-size: 15px; }
+.statusbar .camera { position: absolute; left: 50%; top: 10px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: #050506; box-shadow: inset 0 0 0 2px #121216; }
+.screen.sb-light { --sb-fg: #ffffff; }
+.screen.sb-dark { --sb-fg: #000000; }
+.screen.immersive .statusbar,
+.screen.immersive .navhandle { opacity: 0; }
+
+.navhandle {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 112px;
+  height: 4.5px;
+  margin-left: -56px;
+  border-radius: 3px;
+  background: var(--handle);
+  z-index: 60;
+  pointer-events: none;
+  transition: background-color var(--dur-settle) ease, opacity var(--dur-fade) ease;
+}
+.screen.sb-light .navhandle { background: rgba(255, 255, 255, 0.86); }
+
+/* Android 返回手势的边缘提示 */
+.back-hint {
+  position: absolute;
+  top: 0;
+  width: 40px;
+  height: 120px;
+  z-index: 70;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+.back-hint-knob {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--mat-thick);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--shadow-float);
+  color: var(--label);
+  font-size: 18px;
+}
+
+/* ---------- 控制面板（原型外壳，不属于应用） ---------- */
+.panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 312px;
+  padding: 22px 18px 28px;
+  overflow-y: auto;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6);
+  backdrop-filter: blur(30px) saturate(1.6);
+  border-right: 0.5px solid var(--panel-sep);
+  font-size: 13px;
+  line-height: 1.4;
+  scrollbar-width: thin;
+  z-index: 10;
+}
+.panel h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.panel .lede { margin: 4px 0 18px; color: var(--panel-label2); font-size: 12px; }
+.panel h2 { margin: 20px 0 8px; font-size: 11.5px; font-weight: 600; color: var(--panel-label2); letter-spacing: 0.02em; }
+.panel .prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
+.panel .prow > span { color: var(--panel-label); }
+.pseg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--panel-fill); }
+.pseg button { min-width: 52px; padding: 4px 10px; border-radius: 6px; font-size: 12.5px; color: var(--panel-label); transition: background-color 160ms ease, box-shadow 160ms ease; }
+.pseg button.on { background: var(--seg-on, #fff); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); font-weight: 600; }
+body.host-dark .pseg button.on { --seg-on: #5a5a5e; }
+.panel select { font: inherit; font-size: 12.5px; padding: 4px 8px; border-radius: 7px; border: 0.5px solid var(--panel-sep); background: var(--panel-fill); color: var(--panel-label); }
+.pswitch { position: relative; width: 38px; height: 23px; border-radius: 12px; background: var(--panel-fill); transition: background-color 200ms ease; }
+.pswitch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 19px; height: 19px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 260ms var(--spring-ease, ease); }
+.pswitch.on { background: #34c759; }
+.pswitch.on::after { transform: translateX(15px); }
+.pjump { display: flex; flex-wrap: wrap; gap: 6px; }
+.pjump button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--panel-fill);
+  font-size: 12.5px;
+  color: var(--panel-label);
+  transition: transform 120ms ease-out, background-color 150ms ease;
+}
+.pjump button:hover { background: color-mix(in srgb, var(--panel-tint) 16%, var(--panel-fill)); }
+.pjump button:active { transform: scale(0.95); }
+.pjump .pj-group { width: 100%; margin-top: 6px; font-size: 11.5px; color: var(--panel-label2); }
+.panel .phint { margin-top: 18px; padding: 10px 12px; border-radius: 10px; background: var(--panel-fill); color: var(--panel-label2); font-size: 12px; }
+.panel .phint b { color: var(--panel-label); font-weight: 600; }
+.panel .pactions { display: flex; gap: 8px; margin-top: 14px; }
+.panel .pactions button { flex: 1; padding: 8px 0; border-radius: 9px; background: var(--panel-fill); font-size: 12.5px; font-weight: 600; color: var(--panel-tint); }
