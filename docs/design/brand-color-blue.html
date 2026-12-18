@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=800">
+<title>Awara · 品牌色 · 蓝</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Roboto:wght@400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap" rel="stylesheet">
+<style>
+  .dark { --bg:#111418; --sc:#1D2024; --sch:#272A2E; --on:#DFE3E8; --onv:#BFC7D3; --ol:#89919D; --olv:#404751; --pri:#9DCAFF; --on-pri:#033352; --sec-c:#37485C; --on-sec-c:#D2E4FD; --err:#FFB4AB; --on-err:#690005; }
+  .light { --bg:#F6FAFF; --sc:#EBEEF3; --sch:#E5E8EE; --on:#191C1F; --onv:#404751; --ol:#707883; --olv:#BFC7D3; --pri:#04639A; --on-pri:#FFFFFF; --sec-c:#D2E4FD; --on-sec-c:#091D2E; --err:#B3261E; --on-err:#FFFFFF; }
+
+    * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:800px; height:844px; overflow:hidden; background:#060606; color:var(--on); font-family:Roboto, "Noto Sans SC", sans-serif; -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums; }
+  .phone { position:absolute; top:0; width:390px; height:844px; overflow:hidden; background:var(--bg); }
+  .p1 { left:0; } .p2 { left:410px; }
+  .ms { font-family:"Material Symbols Outlined"; font-size:24px; line-height:1; }
+  .status { height:24px; padding:0 20px; display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:500; }
+  .status .ms { font-size:16px; }
+  .topbar { height:56px; padding:0 4px 0 16px; display:flex; align-items:center; }
+  .tabs { flex:1; display:flex; gap:20px; height:56px; }
+  .tabs b, .tabs span { font-size:20px; font-weight:500; display:flex; align-items:center; position:relative; }
+  .tabs span { color:var(--onv); }
+  .tabs b::after { content:""; position:absolute; left:0; right:0; bottom:8px; height:3px; border-radius:3px 3px 0 0; background:var(--pri); }
+  .ib { width:48px; height:48px; display:flex; align-items:center; justify-content:center; position:relative; color:var(--onv); }
+  .count { position:absolute; top:8px; right:8px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--err); color:var(--on-err); font-size:11px; font-weight:500; line-height:16px; text-align:center; }
+  .tools { height:48px; padding:0 12px 0 16px; display:flex; align-items:center; gap:8px; }
+  .chip { height:32px; padding:0 10px 0 8px; border-radius:8px; border:1px solid var(--olv); color:var(--onv); font-size:14px; font-weight:500; display:flex; align-items:center; gap:4px; white-space:nowrap; }
+  .chip .ms { font-size:18px; }
+  .chip i { font-style:normal; min-width:18px; height:18px; border-radius:9px; background:var(--pri); color:var(--on-pri); font-size:11px; line-height:18px; text-align:center; }
+  .seg { margin-left:auto; display:flex; height:32px; border:1px solid var(--ol); border-radius:16px; overflow:hidden; }
+  .seg span { padding:0 12px; display:flex; align-items:center; gap:4px; font-size:13px; font-weight:500; color:var(--onv); }
+  .seg span + span { border-left:1px solid var(--ol); }
+  .seg .on { background:var(--sec-c); color:var(--on); }
+  .seg .ms { font-size:17px; }
+  .grid { padding:4px 12px 0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px 8px; }
+  .card { background:var(--sc); border-radius:12px; overflow:hidden; }
+  .cover { height:130px; position:relative; }
+  .strip { position:absolute; left:0; right:0; bottom:0; height:28px; padding:6px 8px 0; display:flex; align-items:center; justify-content:space-between;
+    background:linear-gradient(transparent, rgba(0,0,0,.72)); font-size:11px; font-weight:500; color:rgba(255,255,255,.88); }
+  .strip b { padding:1px 5px; border-radius:4px; background:rgba(0,0,0,.55); color:#fff; font-weight:500; }
+  .priv { position:absolute; left:6px; top:6px; padding:1px 6px; border-radius:4px; background:var(--err); color:var(--on-err); font-size:11px; font-weight:500; }
+  .seen .cover::after { content:""; position:absolute; inset:0; background:rgba(18,19,22,.4); }
+  .prog { position:absolute; left:0; bottom:0; height:3px; background:var(--pri); z-index:1; }
+  .t { padding:8px 10px 0; font-size:13px; line-height:18px; font-weight:500; height:44px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .seen .t { color:var(--onv); }
+  .who { height:30px; padding:0 10px; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--onv); white-space:nowrap; overflow:hidden; }
+  .av { width:20px; height:20px; border-radius:50%; flex:none; }
+  .float { position:absolute; left:50%; bottom:92px; transform:translateX(-50%); display:flex; gap:8px; }
+  .float > div { height:40px; border-radius:20px; background:var(--sch); display:flex; align-items:center; font-size:14px; color:var(--onv); box-shadow:0 4px 12px rgba(0,0,0,.5); }
+  .float .ms { font-size:20px; width:40px; text-align:center; }
+  .float b { color:var(--pri); font-weight:500; }
+  .nav { position:absolute; left:0; right:0; bottom:0; height:80px; display:flex; padding-top:12px; background:var(--sc); }
+  .nav div { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12px; font-weight:500; color:var(--onv); position:relative; }
+  .nav .pill { width:64px; height:32px; border-radius:16px; display:flex; align-items:center; justify-content:center; }
+  .nav .on .pill { background:var(--sec-c); color:var(--on); } .nav .on { color:var(--on); }
+  .nav .dot { position:absolute; top:2px; left:calc(50% + 10px); width:6px; height:6px; border-radius:50%; background:var(--err); }
+  .player { height:243px; position:relative; }
+  .player .bar { position:absolute; left:0; right:0; top:24px; height:48px; padding:0 4px; display:flex; align-items:center; background:linear-gradient(rgba(0,0,0,.55), transparent); color:#fff; }
+  .player .bar .ms { width:44px; text-align:center; }
+  .scrub { position:absolute; left:12px; right:12px; bottom:12px; display:flex; align-items:center; gap:8px; font-size:11px; font-weight:500; color:#fff; }
+  .scrub i { flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.3); position:relative; }
+  .scrub i::before { content:""; position:absolute; left:0; top:0; bottom:0; width:33%; border-radius:2px; background:var(--pri); }
+  .dtabs { height:48px; display:flex; padding:0 16px; gap:28px; border-bottom:1px solid var(--olv); font-size:15px; font-weight:500; color:var(--onv); }
+  .dtabs b, .dtabs span { display:flex; align-items:center; position:relative; font-weight:500; }
+  .dtabs b { color:var(--pri); }
+  .dtabs b::after { content:""; position:absolute; left:0; right:0; bottom:0; height:3px; border-radius:3px 3px 0 0; background:var(--pri); }
+  .body { padding:14px 16px 0; }
+  .vt { font-size:17px; line-height:24px; font-weight:500; }
+  .stat { margin-top:6px; font-size:12px; color:var(--ol); }
+  .acts { margin-top:14px; display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .act { height:56px; border-radius:12px; background:var(--sc); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:12px; color:var(--onv); }
+  .act.on { background:var(--sec-c); color:var(--on); }
+  .author { margin-top:14px; padding:10px 12px; border-radius:12px; background:var(--sc); display:flex; align-items:center; gap:10px; }
+  .author .av { width:40px; height:40px; }
+  .author div { flex:1; } .author b { font-size:14px; font-weight:500; display:block; } .author small { font-size:11.5px; color:var(--ol); }
+  .follow { height:36px; padding:0 18px; border-radius:18px; display:flex; align-items:center; background:var(--pri); color:var(--on-pri); font-size:13px; font-weight:500; }
+  .tags { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .tags span { height:28px; padding:0 10px; border-radius:8px; border:1px solid var(--olv); font-size:12px; color:var(--onv); display:flex; align-items:center; }
+  .c1 { background:radial-gradient(ellipse 60% 70% at 50% -10%, rgba(255,214,240,.7), transparent 60%), radial-gradient(ellipse at 25% 110%, #7B3BE0, transparent 60%), linear-gradient(#2A1552, #0D0820); }
+  .c2 { background:radial-gradient(ellipse at 72% 18%, #FFA6D2 0, transparent 45%), linear-gradient(170deg, #22306A, #0A0F26); }
+  .c3 { background:repeating-linear-gradient(100deg, rgba(220,240,255,.08) 0 1px, transparent 1px 7px), radial-gradient(ellipse at 60% 90%, rgba(255,190,90,.45), transparent 55%), linear-gradient(160deg, #1D3B4F, #0B1418); }
+  .c4 { background:radial-gradient(circle at 38% 32%, #FFC06A 0, transparent 30%), radial-gradient(circle at 72% 58%, #FF3D6E 0, transparent 34%), #2B0B1D; }
+  .c5 { background:conic-gradient(from 160deg at 30% -5%, transparent 0 8deg, rgba(255,255,255,.35) 10deg 22deg, transparent 24deg), linear-gradient(#141A33 70%, #2C2346); }
+  .c6 { background:radial-gradient(ellipse at 50% 0, rgba(140,255,240,.45), transparent 60%), linear-gradient(#0B4A5E, #021A24); }
+  .a1 { background:linear-gradient(135deg,#5B6BFF,#B9C2FF); } .a2 { background:linear-gradient(135deg,#FF8FB8,#FFD3E3); } .a3 { background:linear-gradient(135deg,#3FBFA0,#B7F0DE); }
+  .a4 { background:linear-gradient(135deg,#FF8A3D,#FFD1A6); } .a5 { background:linear-gradient(135deg,#9C6BFF,#E0CCFF); } .a6 { background:linear-gradient(135deg,#2FB5E8,#BDEBFF); }
+  .nav .on .pill { color:var(--on-sec-c); }
+  .light .float > div { box-shadow:0 2px 8px rgba(0,0,0,.18); }
+  .light .seg .on, .light .chip.on { color:var(--on-sec-c); }
+</style>
+</head>
+<body>
+<section class="phone p1 dark">
+  <div class="status"><span>22:48</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="topbar">
+    <div class="tabs"><b>视频</b><span>图片</span></div>
+    <div class="ib"><span class="ms">search</span></div>
+    <div class="ib"><span class="ms">mail</span><span class="count">2</span></div>
+    <div class="ib"><span class="ms">notifications</span><span class="count">5</span></div>
+  </div>
+  <div class="tools">
+    <div class="chip"><span class="ms">sort</span>日期<span class="ms">arrow_drop_down</span></div>
+    <div class="chip"><span class="ms">tune</span>筛选<i>2</i></div>
+    <div class="seg"><span>瀑布</span><span class="on">分页</span></div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="cover c1"><div class="strip"><span>♥ 1.8k · 3 小时前</span><b>04:18</b></div></div>
+      <div class="t">【MMD】ヒバナ · 4K 60fps 舞台灯光版</div><div class="who"><i class="av a1"></i>KuroStudio_Official</div></div>
+    <div class="card seen"><div class="cover c2"><div class="strip"><span>♥ 942 · 5 小时前</span><b>03:39</b></div><i class="prog" style="width:100%"></i></div>
+      <div class="t">【原神MMD】神里绫华 · 千本桜 雪夜版</div><div class="who"><i class="av a2"></i>AoiRender</div></div>
+    <div class="card"><div class="cover c3"><div class="strip"><span>♥ 3.2k · 昨天</span><b>06:12</b></div></div>
+      <div class="t">Blender 角色布料解算 · 雨夜街景长镜头</div><div class="who"><i class="av a3"></i>MinaWorks 3D 工作室</div></div>
+    <div class="card"><div class="cover c4"><span class="priv">私享</span><div class="strip"><span>♥ 615 · 昨天</span><b>02:54</b></div></div>
+      <div class="t">【崩铁MMD】花火 · ラビットホール</div><div class="who"><i class="av a4"></i>Sora3D</div></div>
+    <div class="card"><div class="cover c5"><div class="strip"><span>♥ 480 · 2 天前</span><b>05:06</b></div></div>
+      <div class="t">双人舞台镜头衔接 · 恋爱サーキュレーション</div><div class="who"><i class="av a5"></i>RikuMotion</div></div>
+    <div class="card"><div class="cover c6"><div class="strip"><span>♥ 2.1k · 2 天前</span><b>01:47</b></div></div>
+      <div class="t">水下体积光与焦散测试 · 初音ミク</div><div class="who"><i class="av a6"></i>NekoLab</div></div>
+  </div>
+  <div class="float"><div><span class="ms">vertical_align_top</span></div><div><span class="ms">chevron_left</span><b>3</b>&nbsp;/ 48<span class="ms">chevron_right</span></div></div>
+  <nav class="nav">
+    <div class="on"><span class="pill"><span class="ms" style="font-variation-settings:'FILL' 1">explore</span></span>发现</div>
+    <div><span class="pill"><span class="ms">subscriptions</span></span><i class="dot"></i>订阅</div>
+    <div><span class="pill"><span class="ms">video_library</span></span>库</div>
+    <div><span class="pill"><span class="ms">person</span></span>我的</div>
+  </nav>
+</section>
+<section class="phone p2 light">
+  <div class="status"><span>22:48</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="topbar">
+    <div class="tabs"><b>视频</b><span>图片</span></div>
+    <div class="ib"><span class="ms">search</span></div>
+    <div class="ib"><span class="ms">mail</span><span class="count">2</span></div>
+    <div class="ib"><span class="ms">notifications</span><span class="count">5</span></div>
+  </div>
+  <div class="tools">
+    <div class="chip"><span class="ms">sort</span>日期<span class="ms">arrow_drop_down</span></div>
+    <div class="chip"><span class="ms">tune</span>筛选<i>2</i></div>
+    <div class="seg"><span>瀑布</span><span class="on">分页</span></div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="cover c1"><div class="strip"><span>♥ 1.8k · 3 小时前</span><b>04:18</b></div></div>
+      <div class="t">【MMD】ヒバナ · 4K 60fps 舞台灯光版</div><div class="who"><i class="av a1"></i>KuroStudio_Official</div></div>
+    <div class="card seen"><div class="cover c2"><div class="strip"><span>♥ 942 · 5 小时前</span><b>03:39</b></div><i class="prog" style="width:100%"></i></div>
+      <div class="t">【原神MMD】神里绫华 · 千本桜 雪夜版</div><div class="who"><i class="av a2"></i>AoiRender</div></div>
+    <div class="card"><div class="cover c3"><div class="strip"><span>♥ 3.2k · 昨天</span><b>06:12</b></div></div>
+      <div class="t">Blender 角色布料解算 · 雨夜街景长镜头</div><div class="who"><i class="av a3"></i>MinaWorks 3D 工作室</div></div>
+    <div class="card"><div class="cover c4"><span class="priv">私享</span><div class="strip"><span>♥ 615 · 昨天</span><b>02:54</b></div></div>
+      <div class="t">【崩铁MMD】花火 · ラビットホール</div><div class="who"><i class="av a4"></i>Sora3D</div></div>
+    <div class="card"><div class="cover c5"><div class="strip"><span>♥ 480 · 2 天前</span><b>05:06</b></div></div>
+      <div class="t">双人舞台镜头衔接 · 恋爱サーキュレーション</div><div class="who"><i class="av a5"></i>RikuMotion</div></div>
+    <div class="card"><div class="cover c6"><div class="strip"><span>♥ 2.1k · 2 天前</span><b>01:47</b></div></div>
+      <div class="t">水下体积光与焦散测试 · 初音ミク</div><div class="who"><i class="av a6"></i>NekoLab</div></div>
+  </div>
+  <div class="float"><div><span class="ms">vertical_align_top</span></div><div><span class="ms">chevron_left</span><b>3</b>&nbsp;/ 48<span class="ms">chevron_right</span></div></div>
+  <nav class="nav">
+    <div class="on"><span class="pill"><span class="ms" style="font-variation-settings:'FILL' 1">explore</span></span>发现</div>
+    <div><span class="pill"><span class="ms">subscriptions</span></span><i class="dot"></i>订阅</div>
+    <div><span class="pill"><span class="ms">video_library</span></span>库</div>
+    <div><span class="pill"><span class="ms">person</span></span>我的</div>
+  </nav>
+</section>
+</body>
+</html>

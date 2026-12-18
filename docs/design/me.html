@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=390"><title>Awara · 我的</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Roboto:wght@400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#111418; --sc:#1D2024; --sch:#272A2E; --on:#DFE3E8; --onv:#BFC7D3; --ol:#89919D; --olv:#404751; --pri:#9DCAFF; --on-pri:#033352; --sec-c:#37485C; --on-sec-c:#D2E4FD; --err:#FFB4AB; --on-err:#690005; --err-c:#93000A; --on-err-c:#FFDAD6; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:390px; height:844px; overflow:hidden; position:relative; background:var(--bg); color:var(--on); font-family:Roboto, "Noto Sans SC", sans-serif; -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums; }
+  .ms { font-family:"Material Symbols Outlined"; font-size:24px; line-height:1; }
+  .status { height:24px; padding:0 20px; display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:500; }
+  .status .ms { font-size:16px; }
+  .topbar { height:64px; padding:0 4px 0 16px; display:flex; align-items:center; }
+  .topbar h1 { flex:1; font-size:22px; font-weight:400; }
+  .ib { width:48px; height:48px; display:flex; align-items:center; justify-content:center; position:relative; color:var(--onv); }
+  .count { position:absolute; top:8px; right:8px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--err); color:var(--on-err); font-size:11px; font-weight:500; line-height:16px; text-align:center; }
+  .sub { padding:16px 16px 6px; font-size:14px; font-weight:500; color:var(--pri); }
+  .row { min-height:72px; padding:8px 16px; display:flex; align-items:center; gap:16px; }
+  .lead { width:40px; height:40px; border-radius:50%; background:var(--sec-c); color:var(--on-sec-c); display:flex; align-items:center; justify-content:center; flex:none; }
+  .lead .ms { font-size:22px; }
+  .txt { flex:1; min-width:0; }
+  .txt b { display:block; font-size:16px; font-weight:400; line-height:24px; }
+  .txt small { display:block; font-size:14px; line-height:20px; color:var(--onv); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .trail { font-size:12px; color:var(--onv); flex:none; }
+  .chev { color:var(--onv); flex:none; }
+  .bar { margin-top:8px; height:4px; border-radius:2px; background:var(--sec-c); overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--pri); border-radius:2px; }
+  .div { height:1px; background:var(--olv); margin:4px 16px; }
+  .chips { display:flex; gap:8px; padding:4px 16px 8px; overflow:hidden; }
+  .chip { height:32px; padding:0 12px; border-radius:8px; border:1px solid var(--olv); color:var(--onv); font-size:14px; font-weight:500; display:flex; align-items:center; gap:6px; white-space:nowrap; flex:none; }
+  .chip.on { background:var(--sec-c); border-color:transparent; color:var(--on-sec-c); padding-left:8px; }
+  .chip .ms { font-size:18px; }
+  .chip em { font-style:normal; color:var(--pri); }
+  .mrow { display:flex; gap:12px; padding:6px 16px; align-items:flex-start; }
+  .th { width:120px; height:87px; border-radius:10px; position:relative; overflow:hidden; flex:none; }
+  .dur { position:absolute; right:5px; bottom:5px; padding:1px 5px; border-radius:4px; background:rgba(0,0,0,.65); color:#fff; font-size:11px; font-weight:500; }
+  .prog { position:absolute; left:0; bottom:0; height:3px; background:var(--pri); }
+  .mi { flex:1; min-width:0; }
+  .mi .t { font-size:14px; line-height:20px; height:40px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .mi .by { margin-top:4px; font-size:12.5px; color:var(--onv); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi .src { margin-top:2px; font-size:12px; color:var(--ol); }
+  .mi .src b { color:var(--pri); font-weight:500; }
+  .day { padding:14px 16px 4px; font-size:14px; font-weight:500; color:var(--onv); }
+  .time { width:40px; flex:none; padding-top:2px; font-size:12px; color:var(--ol); }
+  .nav { position:absolute; left:0; right:0; bottom:0; height:80px; display:flex; padding-top:12px; background:var(--sc); }
+  .nav div { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12px; font-weight:500; color:var(--onv); position:relative; }
+  .nav .pill { width:64px; height:32px; border-radius:16px; display:flex; align-items:center; justify-content:center; }
+  .nav .on .pill { background:var(--sec-c); color:var(--on-sec-c); } .nav .on { color:var(--on); }
+  .nav .dot { position:absolute; top:2px; left:calc(50% + 10px); width:6px; height:6px; border-radius:50%; background:var(--err); }
+  .prof { display:flex; align-items:center; gap:16px; padding:8px 16px 12px; }
+  .prof .av { width:64px; height:64px; border-radius:50%; flex:none; background:radial-gradient(circle at 35% 30%, #FFC9B8, #C2577E 70%); }
+  .prof .nm { flex:1; min-width:0; }
+  .prof .nm b { display:block; font-size:22px; font-weight:400; line-height:28px; }
+  .prof .nm small { font-size:14px; color:var(--onv); }
+  .c1 { background:radial-gradient(ellipse 60% 70% at 50% -10%, rgba(255,214,240,.7), transparent 60%), radial-gradient(ellipse at 25% 110%, #7B3BE0, transparent 60%), linear-gradient(#2A1552, #0D0820); }
+  .c2 { background:radial-gradient(ellipse at 72% 18%, #FFA6D2 0, transparent 45%), linear-gradient(170deg, #22306A, #0A0F26); }
+  .c3 { background:repeating-linear-gradient(100deg, rgba(220,240,255,.08) 0 1px, transparent 1px 7px), radial-gradient(ellipse at 60% 90%, rgba(255,190,90,.45), transparent 55%), linear-gradient(160deg, #1D3B4F, #0B1418); }
+  .c4 { background:radial-gradient(circle at 38% 32%, #FFC06A 0, transparent 30%), radial-gradient(circle at 72% 58%, #FF3D6E 0, transparent 34%), #2B0B1D; }
+  .c6 { background:radial-gradient(ellipse at 50% 0, rgba(140,255,240,.45), transparent 60%), linear-gradient(#0B4A5E, #021A24); }
+  .c7 { background:radial-gradient(ellipse at 50% 120%, #FF7A3D, transparent 60%), linear-gradient(#3B1E12, #120806); }
+  .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; padding:4px 16px 8px; }
+  .tile { height:76px; border-radius:12px; background:var(--sc); padding:12px; display:flex; flex-direction:column; justify-content:space-between; position:relative; }
+  .tile b { font-size:24px; font-weight:400; } .tile span { font-size:12px; color:var(--onv); }
+  .tile em { position:absolute; right:10px; top:12px; font-style:normal; font-size:11px; padding:0 6px; border-radius:8px; background:var(--err); color:var(--on-err); line-height:16px; }
+
+</style></head><body>
+<div class="status"><span>22:48</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+<div class="topbar"><h1>我的</h1><div class="ib"><span class="ms">search</span></div><div class="ib"><span class="ms">mail</span><span class="count">2</span></div><div class="ib"><span class="ms">notifications</span><span class="count">5</span></div></div>
+<div class="prof"><i class="av"></i><div class="nm"><b>AoiFan</b><small>@aoifan · 查看我的主页</small></div><span class="ms chev">chevron_right</span></div>
+<div class="stats"><div class="tile"><b>128</b><span>关注</span></div><div class="tile"><b>12</b><span>粉丝</span></div><div class="tile"><b>8</b><span>好友</span><em>2</em></div></div>
+<div class="row"><span class="lead"><span class="ms">block</span></span><div class="txt"><b>黑名单</b><small>本机屏蔽 3 位作者</small></div><span class="ms chev">chevron_right</span></div>
+<div class="row"><span class="lead"><span class="ms">settings</span></span><div class="txt"><b>设置</b><small>外观与浏览、播放、下载与存储</small></div><span class="ms chev">chevron_right</span></div>
+<div class="row"><span class="lead"><span class="ms">info</span></span><div class="txt"><b>关于与更新</b><small>当前版本 1.6.0 · 已是最新</small></div><span class="ms chev">chevron_right</span></div>
+<div class="row"><span class="lead"><span class="ms">logout</span></span><div class="txt"><b>退出登录</b><small>退出后订阅、播单和最爱不可用</small></div></div>
+<nav class="nav"><div><span class="pill"><span class="ms">explore</span></span>发现</div><div><span class="pill"><span class="ms">subscriptions</span></span><i class="dot"></i>订阅</div><div><span class="pill"><span class="ms">video_library</span></span>库</div><div class="on"><span class="pill"><span class="ms" style="font-variation-settings:'FILL' 1">person</span></span>我的</div></nav>
+</body></html>
