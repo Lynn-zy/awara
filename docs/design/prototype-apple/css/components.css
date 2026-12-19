@@ -60,7 +60,8 @@
   scrollbar-width: none;
 }
 .scroller::-webkit-scrollbar { display: none; }
-.scroll-content { min-height: 100%; position: relative; }
+/* 扣除底部键盘让位伪元素（.scroller::after）高度，避免不满一屏页面在键盘弹出时凭空多出幽灵可滚距离 */
+.scroll-content { min-height: calc(100% - max(0px, calc(var(--ime, 0px) - 18px))); position: relative; }
 .pad-nav { padding-top: calc(var(--status-h) + var(--bar-h)); }
 .pad-tabbar { padding-bottom: calc(var(--tabbar-h) + var(--tabbar-bottom) + 24px); }
 .pad-safe { padding-bottom: 40px; }
