@@ -1,0 +1,18 @@
+Third-Party Icon & Font Asset Notices
+
+This application bundles the following third-party icon and font assets:
+
+1. Material Symbols Outlined
+   - Source: https://github.com/google/material-design-icons
+   - License: Apache License, Version 2.0
+   - License file: LICENSE-MATERIAL-SYMBOLS.txt
+
+2. Phosphor Icons (v2.1.x Core)
+   - Source: https://github.com/phosphor-icons/core
+   - License: MIT License
+   - License file: LICENSE-PHOSPHOR.txt
+
+3. Plus Jakarta Sans (Variable Font)
+   - Source: https://github.com/tokotype/PlusJakartaSans (distributed via Google Fonts)
+   - License: SIL Open Font License, Version 1.1
+   - License file: LICENSE-PLUS-JAKARTA-SANS.txt
