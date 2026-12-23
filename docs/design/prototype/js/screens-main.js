@@ -97,6 +97,8 @@
     document.getElementById('screen').classList.remove('sb-light');
   };
 
+  const splashLayer = () => bootLayer('splash', `<div class="splash-icon">${AW.appIcon(96)}</div>`);
+
   let bootTimer = 0;
   /** 收起启动流程（控制面板跳到别的页面时）：删掉启动画面和协议页、取消还没走完的计时，应用直接显示 */
   Boot.cancel = () => {
@@ -115,7 +117,7 @@
     const stack = document.getElementById('stack');
     stack.style.opacity = 0;
     Boot.showing = 'splash';
-    const splash = bootLayer('splash', `<div class="splash-icon">${AW.appIcon(96)}</div>`);
+    const splash = splashLayer();
     const accountBefore = AW.S.account;
     if (accountBefore === 'ok') AW.S.account = 'recovering';
     bootTimer = setTimeout(() => {
@@ -126,6 +128,37 @@
       if (forceEula || !AW.S.eulaAccepted) Boot.showEula();
       else enterApp();
     }, 1150);
+  };
+
+  /**
+   * 用启动画面盖住当前界面（切换界面风格时用）：和冷启动是同一个画面，只是淡入盖上来。
+   * @returns {Promise<string>} 盖严之后给出启动画面的底色，交给另一套风格接着演
+   */
+  Boot.cover = () => new Promise((resolve) => {
+    Boot.cancel();
+    Boot.showing = 'splash';
+    const splash = splashLayer();
+    const mark = splash.querySelector('.splash-icon');
+    splash.style.opacity = 0;
+    const spring = new M.Spring({ value: 0, ...M.SPRINGS.fade, precision: 0.004, onUpdate: (value) => {
+      splash.style.opacity = value.toFixed(3);
+      if (!M.reduced()) mark.style.transform = `scale(${0.88 + 0.12 * value})`;
+    } });
+    spring.allowInReducedMotion = true;
+    spring.to(1, { onRest: () => resolve(getComputedStyle(splash).backgroundColor) });
+  });
+  /** 接着另一套风格的启动画面往下演：直接盖严，底色从对方的颜色过渡到自己的 */
+  Boot.coverFrom = (color) => {
+    Boot.cancel();
+    Boot.showing = 'splash';
+    const splash = splashLayer();
+    splash.animate({ backgroundColor: [color, getComputedStyle(splash).backgroundColor] }, { duration: 200, easing: 'ease' });
+  };
+  /** 揭开启动画面，露出下面的界面，和冷启动进入应用时一样 */
+  Boot.uncover = () => {
+    Boot.showing = null;
+    dismissLayer(document.querySelector('.boot-layer.splash'), { lift: true });
+    materializeApp();
   };
 
   // ================= 一级页公共部分 =================

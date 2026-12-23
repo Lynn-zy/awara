@@ -59,7 +59,7 @@
     AW.Keyboard.init();
     AW.Device.fit();
     AW.Panel.init();
-    if (!AW.Handoff.resume()) AW.Boot.start();
+    AW.Handoff.start();
   </script>
   <span id="app-ready" hidden></span>
 </body>

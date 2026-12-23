@@ -159,7 +159,8 @@
       page.el.querySelectorAll('[data-setting-seg]').forEach((segEl) => {
         const key = segEl.dataset.settingSeg;
         if (key === 'uiStyle') {
-          UI.bindSeg(segEl, { index: 1, onSettle: () => AW.Handoff.switchTo('../prototype/index.html') });
+          UI.bindSeg(segEl, { index: 1, onSettle: () => AW.Handoff.switchStyle() });
+          setTimeout(() => AW.Handoff.prepare(), 600); // 等推入动画走完再加载，免得卡住转场
           return;
         }
         const index = key === 'theme' ? THEMES.indexOf(AW.S.theme) : AW.S.layout === 'grid' ? 0 : 1;

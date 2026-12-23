@@ -162,7 +162,8 @@
       page.el.querySelectorAll('[data-setting-seg]').forEach((segEl) => {
         const key = segEl.dataset.settingSeg;
         if (key === 'uiStyle') {
-          UI.bindSeg(segEl, { index: 0, onSettle: () => AW.Handoff.switchTo('../prototype-apple/index.html') });
+          UI.bindSeg(segEl, { index: 0, onSettle: () => AW.Handoff.switchStyle() });
+          setTimeout(() => AW.Handoff.prepare(), 600); // 等推入动画走完再加载，免得卡住转场
           return;
         }
         const SEG_MAP = {

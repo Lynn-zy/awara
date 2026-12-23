@@ -55,14 +55,14 @@
   /**
    * 修改设置：写入本机、刷新外观，并在需要时重绘页面。
    * @param {object} patch 要改的设置项
-   * @param {object} options except 不重绘的页面
+   * @param {object} options except 不重绘的页面；instant 为 true 时深浅切换不播过渡
    */
-  AW.setS = (patch, { except } = {}) => {
+  AW.setS = (patch, { except, instant = false } = {}) => {
     const changed = Object.keys(patch).filter((key) => AW.S[key] !== patch[key]);
     if (!changed.length) return;
     Object.assign(AW.S, patch);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(AW.S)); } catch (error) { /* 无痕模式忽略 */ }
-    AW.applyLook();
+    AW.applyLook({ instant });
     for (const listener of [...listeners]) listener(changed);
     if (changed.some((key) => STRUCTURAL_KEYS.has(key)) && AW.Nav) AW.Nav.refreshAll(except);
   };
@@ -74,7 +74,7 @@
 
   AW.resetAll = () => {
     try { localStorage.removeItem(STORAGE_KEY); } catch (error) { /* 忽略 */ }
-    location.reload();
+    AW.Handoff.reload();
   };
 
   const hostPrefersDark = matchMedia('(prefers-color-scheme: dark)');
@@ -110,7 +110,7 @@
 
   let lookApplied = false;
   /** 把主题、壁纸动态色、减少动态效果、工作模式等落到 DOM 上 */
-  AW.applyLook = () => {
+  AW.applyLook = ({ instant = false } = {}) => {
     const screen = document.getElementById('screen');
     if (!screen) return;
     const dark = AW.effectiveTheme() === 'dark';
@@ -119,7 +119,7 @@
       screen.classList.toggle('theme-light', !dark);
       document.body.classList.toggle('host-dark', dark);
     };
-    const switching = lookApplied && screen.classList.contains('theme-dark') !== dark;
+    const switching = lookApplied && !instant && screen.classList.contains('theme-dark') !== dark;
     lookApplied = true;
     if (switching && document.startViewTransition) {
       document.startViewTransition(paintTheme).ready.catch(() => {});

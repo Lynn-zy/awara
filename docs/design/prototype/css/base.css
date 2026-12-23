@@ -859,3 +859,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
       0 16px 36px rgba(6, 10, 18, 0.24);
   }
 }
+
+/* ---------- 切换界面风格（js/handoff.js）：两套风格叠在同一页，没轮到的那套隐身等着 ---------- */
+.style-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 100; }
+.style-idle .panel, .style-idle .stage { opacity: 0; }
+body.style-idle { background: transparent; transition: none; }

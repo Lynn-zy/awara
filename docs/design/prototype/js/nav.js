@@ -1179,13 +1179,27 @@
     });
   };
 
+  /** 关掉所有浮层和全屏，页面栈清空，只剩一级页 */
+  const clearStack = () => {
+    AW.UI.closeAll();
+    AW.Player && AW.Player.exitFullscreen(true);
+    // discard 会先停掉转场弹簧：否则正在退出的页面落定时还会回头改 visual，误删别的页面
+    while (visual.length) discard(visual[visual.length - 1]);
+    logical.length = 0;
+    rootEntry.parallax = 0;
+    layerTransform(rootEntry);
+    rootLayer.classList.remove('covered');
+    rootLayer.querySelector(':scope > .dim').style.opacity = 0;
+  };
+
   const scrollersOf = (page) => [...page.el.querySelectorAll('.scroller')];
   const describePage = (page) => ({ name: page.name, params: page.params, state: page.state, scrolls: scrollersOf(page).map((element) => element.scrollTop) });
   const restoreScrolls = (page, scrolls) => scrollersOf(page).forEach((element, i) => { element.scrollTop = scrolls[i] || 0; });
   /** 记下当前标签、各一级页和页面栈的状态与滚动位置，切换界面风格时交给另一套风格（js/handoff.js） */
   Nav.snapshot = () => ({ tab: Nav.currentTab, tabs: Object.values(tabPages).map(describePage), stack: logical.map(describePage) });
-  /** 按 Nav.snapshot 的结果原样恢复，不播转场；在 Nav.init 之后调用一次 */
+  /** 按 Nav.snapshot 的结果原样恢复，不播转场 */
   Nav.restore = ({ tab, tabs, stack }) => {
+    clearStack();
     tabs.forEach(({ name, state, scrolls }) => {
       const page = tabPages[name];
       page.state = state;
@@ -1199,15 +1213,7 @@
 
   /** 控制面板跳页：清空栈、切到对应标签，再无动画地推入目标页 */
   Nav.jump = ({ tab = 'discover', pages = [], then } = {}) => {
-    AW.UI.closeAll();
-    AW.Player && AW.Player.exitFullscreen(true);
-    // discard 会先停掉转场弹簧：否则正在退出的页面落定时还会回头改 visual，误删别的页面
-    while (visual.length) discard(visual[visual.length - 1]);
-    logical.length = 0;
-    rootEntry.parallax = 0;
-    layerTransform(rootEntry);
-    rootLayer.classList.remove('covered');
-    rootLayer.querySelector(':scope > .dim').style.opacity = '0';
+    clearStack();
     Nav.switchTab(tab, { silent: true });
     for (const [name, params] of pages) Nav.push(name, params, { instant: true });
     Nav.updateChrome();

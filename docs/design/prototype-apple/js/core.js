@@ -58,14 +58,14 @@
   /**
    * 修改设置：写入本机、刷新外观，并在需要时重绘页面。
    * @param {object} patch 要改的设置项
-   * @param {object} options except 不重绘的页面（发起修改的设置页自己负责动画，不被重绘打断）
+   * @param {object} options except 不重绘的页面（发起修改的设置页自己负责动画，不被重绘打断）；instant 为 true 时深浅切换不播过渡
    */
-  AW.setS = (patch, { except } = {}) => {
+  AW.setS = (patch, { except, instant = false } = {}) => {
     const changed = Object.keys(patch).filter((key) => AW.S[key] !== patch[key]);
     if (!changed.length) return;
     Object.assign(AW.S, patch);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(AW.S)); } catch (error) { /* 无痕模式下写不进去也不影响原型 */ }
-    AW.applyLook();
+    AW.applyLook({ instant });
     for (const listener of [...listeners]) listener(changed);
     if (changed.some((key) => STRUCTURAL_KEYS.has(key)) && AW.Nav) AW.Nav.refreshAll(except);
   };
@@ -76,7 +76,7 @@
   };
   AW.resetAll = () => {
     try { localStorage.removeItem(STORAGE_KEY); } catch (error) { /* 同上 */ }
-    location.reload();
+    AW.Handoff.reload();
   };
 
   const hostPrefersDark = matchMedia('(prefers-color-scheme: dark)');
@@ -119,7 +119,7 @@
 
   let lookApplied = false;
   /** 把主题、字号、透明度、工作模式等设置落到 DOM 上 */
-  AW.applyLook = () => {
+  AW.applyLook = ({ instant = false } = {}) => {
     const screen = document.getElementById('screen');
     if (!screen) return;
     const dark = AW.effectiveTheme() === 'dark';
@@ -129,7 +129,7 @@
       document.body.classList.toggle('host-dark', dark);
     };
     // 深浅切换用浏览器默认的整页交叉淡入淡出（250ms），Apple 要求避免亮度突然跳变；只变透明度，减少动态效果时同样保留。首次上色不过渡
-    const switching = lookApplied && screen.classList.contains('theme-dark') !== dark;
+    const switching = lookApplied && !instant && screen.classList.contains('theme-dark') !== dark;
     lookApplied = true;
     if (switching && document.startViewTransition) {
       // 被下一次切换打断、或浏览器拿不到画面时会放弃淡入淡出，ready 随之 reject；主题照样换好，这里接住，免得报未处理的拒绝
