@@ -50,6 +50,9 @@ val LocalDarkMode = staticCompositionLocalOf<Boolean> {
  */
 internal fun ColorScheme.withTonalContainers(): ColorScheme =
     copy(
+        surfaceBright = surface,
+        surfaceDim = surface,
+        surfaceContainerLowest = surface,
         surfaceContainerLow = surfaceColorAtElevation(1.dp),
         surfaceContainer = surfaceColorAtElevation(3.dp),
         surfaceContainerHigh = surfaceColorAtElevation(6.dp),
