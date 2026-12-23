@@ -4,9 +4,11 @@
 .pager { position: absolute; inset: 0; overflow: hidden; }
 .pager-track { position: absolute; inset: 0; will-change: transform; }
 .pager-page { position: absolute; top: 0; bottom: 0; width: 100%; }
-.pager.flow { position: relative; inset: auto; }
+/* 分页器随内容高；内容不满一屏时撑到页面底部，列表下面的空白处也能左右滑动切换标签 */
+.scroll-content:has(> .pager.flow) { display: flex; flex-direction: column; }
+.pager.flow { position: relative; inset: auto; flex: 1 0 auto; }
 .pager.flow .pager-page { bottom: auto; }
-/* 下拉时列表往下走、标签栏不动：列表下沿会超出分页器（高度等于列表），不裁掉；左右两边的页由滚动区裁 */
+/* 下拉时列表往下走、标签栏不动：列表下沿会超出分页器，不裁掉；左右两边的页由滚动区裁 */
 .scroller.pulling .pager.flow { overflow: visible; }
 
 /* 抽屉向下多延伸一截：上拉越界时下面不会露底。键盘弹出时整体顶到键盘上方、最高高度相应变矮；
