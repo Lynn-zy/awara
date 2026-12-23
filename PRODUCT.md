@@ -55,7 +55,7 @@ android
 - 图标：`doc/icon.png`，黑底白色多边形菱形，内含播放三角，纯黑白几何造型。
 - 壁纸取色（Material You）不再是必须保留的承诺，可以改为 Awara 自有的固定配色。
 - 第三方项目，与 Iwara 官方无关；不得冒用官方品牌。
-- **当前版本的视觉方向：标准 Material 3（常规样子）。** 2026-12-14 经四轮方向比较后选定：按 Material 3 的组件与规范做到品类最好的水准，不夹带个性化装饰。做工标杆是 Google 官方 App（YouTube、Google Photos、Play 商店）、PiliPlus / PiliPala、Pixiv 官方 App、Telegram Android：对齐它们的间距、层级、动效与状态处理，不照搬它们的外观。
+- **视觉方向：Material 3 和 Apple 两种界面风格。** 用户在设置里切换，默认是 Material 3（2026-12-23 定，取代 12-14 选的「只做标准 Material 3」）。两种风格只在外观、动效和控件样式上不同，页面内容和操作必须一致。外观以 `docs/design/prototype/` 和 `docs/design/prototype-apple/` 两份原型为准，开发顺序见 `docs/design/redesign-plan.md`。做工标杆是 Google 官方 App（YouTube、Google Photos、Play 商店）、PiliPlus / PiliPala、Pixiv 官方 App、Telegram Android：对齐它们的间距、层级、动效与状态处理，不照搬它们的外观。
 - **后续迭代的备选视觉：「墨线圆角」。** 墨黑底、1px 细墨线勾边的圆角卡片、旁白框式角标、专色青 `#2FA6FF` 只标当前位置与主操作，选中态用深青色调容器，网点只留在顶栏底纹与已看封面。首页与视频详情的草图存档在 `docs/design/ink-rounded-option.html`。
 
 ## Evidence on Hand
