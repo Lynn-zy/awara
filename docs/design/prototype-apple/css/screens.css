@@ -394,7 +394,7 @@
 }
 /* 底部只留出右下角浮动按钮的位置（.float-dock.low 距底 28px），最后一行不被它挡住；留言页再加输入栏高度 */
 .author-scroller .scroll-content { padding-bottom: calc(28px + 46px + 12px + var(--composer-space, 0px)); }
-/* 头图 2:1（主人 12-18 定）：没有头图或是纯色图的作者，头图太高反而空；标准 1500×430 头图露出中间约 57%，点开能看完整的 */
+/* 头图 2:1（用户 12-18 定）：没有头图或是纯色图的作者，头图太高反而空；标准 1500×430 头图露出中间约 57%，点开能看完整的 */
 .hero { position: relative; aspect-ratio: 2 / 1; transform-origin: 50% 100%; }
 .hero-shade { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, 0.32), transparent 40%, transparent 70%, color-mix(in srgb, var(--bg-plain) 35%, transparent)); }
 .ahead { position: relative; padding: 0 16px 12px; }

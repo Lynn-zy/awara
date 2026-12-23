@@ -159,15 +159,7 @@
       page.el.querySelectorAll('[data-setting-seg]').forEach((segEl) => {
         const key = segEl.dataset.settingSeg;
         if (key === 'uiStyle') {
-          const seg = UI.bindSeg(segEl, { index: 1, onSettle: (i) => {
-            if (i !== 0) return;
-            // 这份原型只有 Apple 风格：滑块退回来，另一种风格去看 Material 3 原型
-            requestAnimationFrame(() => seg.select(1));
-            UI.snack('正式 App 中可一键切换至 Material 3 主题；当前原型请对比 prototype', {
-              iconName: 'palette',
-              action: { label: '打开对比', handler: () => window.open('../prototype/index.html', '_blank', 'noopener') },
-            });
-          } });
+          UI.bindSeg(segEl, { index: 1, onSettle: () => AW.Handoff.switchTo('../prototype/index.html') });
           return;
         }
         const index = key === 'theme' ? THEMES.indexOf(AW.S.theme) : AW.S.layout === 'grid' ? 0 : 1;

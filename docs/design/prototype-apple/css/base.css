@@ -36,7 +36,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 /* ---------- 应用内的颜色与字阶 ---------- */
 .screen {
-  /* 字阶固定，不随字号设置缩放（主人 12-17 定：应用不做字号缩放） */
+  /* 字阶固定，不随字号设置缩放（用户 12-17 定：应用不做字号缩放） */
   --t-large: 32px;
   --t-title1: 26px;
   --t-title2: 22px;

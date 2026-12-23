@@ -253,7 +253,7 @@
   });
 
   // 身份和账号状态徽标：普通用户不显示，未知的身份原样显示，会员另加一个（规则同现有应用 resolveUserRoleBadges）。
-  // 译名按官网账号页对各角色的职能说明起（主人 12-18 定），从高到低：管理员（全部功能）、高级版主（编辑页面和规则、可用 PURGE）、
+  // 译名按官网账号页对各角色的职能说明起（用户 12-18 定），从高到低：管理员（全部功能）、高级版主（编辑页面和规则、可用 PURGE）、
   // 版主（封禁用户、编辑删除内容）、社区助理（看私密视频和管理后台、发警告）；受限是新注册用户的默认状态，封禁只给被封禁的用户
   const ROLE_BADGES = { admin: ['管理员', 'role-admin'], officer: ['高级版主', 'role-moderator'], moderator: ['版主', 'role-moderator'], janitor: ['社区助理', 'role-moderator'], limited: ['受限', ''], restricted: ['封禁', 'role-restricted'] };
   /**

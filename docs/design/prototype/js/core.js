@@ -108,6 +108,7 @@
     return true;
   };
 
+  let lookApplied = false;
   /** 把主题、壁纸动态色、减少动态效果、工作模式等落到 DOM 上 */
   AW.applyLook = () => {
     const screen = document.getElementById('screen');
@@ -118,7 +119,8 @@
       screen.classList.toggle('theme-light', !dark);
       document.body.classList.toggle('host-dark', dark);
     };
-    const switching = (screen.classList.contains('theme-dark') || screen.classList.contains('theme-light')) && screen.classList.contains('theme-dark') !== dark;
+    const switching = lookApplied && screen.classList.contains('theme-dark') !== dark;
+    lookApplied = true;
     if (switching && document.startViewTransition) {
       document.startViewTransition(paintTheme).ready.catch(() => {});
     } else {
@@ -189,5 +191,7 @@
     tagOriginal: false,
     recentSearches: ['千本桜', 'Ray-MMD 布光', '花火', '神里绫华'],
     update: { version: '1.7.0', sizeMb: 17.2, found: false, ignored: false },
+    batchDoneMb: 0, // 这一批里已经下完、移出列表的任务体积（MB），算下载总进度用
+    historyRetention: '永久', // 历史记录保留范围
   };
 })();

@@ -5,7 +5,8 @@
 ## 打开方式
 
 - **直接打开**：双击 `docs/design/prototype/index.html` 用 Chrome 打开即可（纯静态脚本，不依赖构建或本地服务）。
-- **本地静态服务**：使用 `.claude/launch.json` 中的 `prototype` 配置（`127.0.0.1:5179`）。
+- **本地静态服务**：使用 `.claude/launch.json` 中的 `prototype` 配置，打开 `http://127.0.0.1:5179/prototype/`。
+- **切换到 Apple 风格**：在「设置 → 外观与浏览 → 界面风格」里直接切，会接着当前页面用。两个原型文件夹要放在同一级目录。
 - 字体（Plus Jakarta Sans、Roboto、Roboto Mono、Noto Sans SC）和图标（Material Symbols Outlined 可变字体）通过 Google Fonts 加载，离线环境会回退系统字体并缺失符号字形。
 
 ## 目录结构
@@ -22,6 +23,7 @@ docs/design/prototype/
     ├── icons.js           # 语义图标名 → Material Symbols Outlined 映射表
     ├── data.js            # 虚构业务数据与刷新增量队列
     ├── core.js            # 全局状态持久化、外观应用（主题 / 壁纸取色 / 减少动态效果 / 工作模式）
+    ├── handoff.js         # 切换界面风格时把当前状态交给另一份原型（和 Apple 版同名文件内容相同，两份一起改）
     ├── nav.js             # 导航栈、64dp Flexible NavigationBar、Android 预测性返回、Contained Loading 下拉刷新与 Ripple
     ├── ui.js              # 列表卡片、分段按钮、PrimaryTabRow 与分页器联动、7 形状加载器、下载摘要 Wavy 进度条、浮层与表单
     ├── keyboard.js        # 模拟软键盘与 --ime 键盘避让
@@ -84,7 +86,7 @@ docs/design/prototype/
 
 两套原型共用完全一致的 48 个路由入口、状态结构与业务交互，对应正式 App 设置中的「外观与浏览 → 界面风格（Material 3 / Apple）」。
 
-**两版只能在外观、动效和控件样式上不同，同一个操作的结果必须一样**（12-23 逐页对照并补齐）。完整规则写在 [Apple 版 README 的「和 Material 3 版共用的操作规则」](../prototype-apple/README.md#和-material-3-版共用的操作规则12-23-定)：按住选中项拖动切换、从哪里起手能下拉刷新、全屏表单下拉关闭、系统返回的先后顺序、播单勾选、下载总进度。改动操作时两份原型一起改。这一版的画法：
+**两版只能在外观、动效和控件样式上不同，同一个操作的结果必须一样**（12-23 逐页对照并补齐）。完整规则写在 [Apple 版 README 的「和 Material 3 版共用的操作规则」](../prototype-apple/README.md#和-material-3-版共用的操作规则12-23-定)：按住选中项拖动切换、从哪里起手能下拉刷新、全屏表单下拉关闭、系统返回的先后顺序、播单勾选、下载总进度、切换风格时保留哪些状态。改动操作时两份原型一起改。这一版的画法：
 
 - 底栏拖动时，指示胶囊从标签上换成底栏上单独的一颗（`.tab-drag-pill`）跟着手指走，经过的标签随之变成选中样式，落定后换回标签自己的胶囊。
 - 分段按钮拖动时，选中底色从按钮换到容器上（`.seg.is-dragging::before`）跟着手指走；点按时仍是直接切换底色。

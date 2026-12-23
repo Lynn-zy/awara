@@ -605,10 +605,11 @@
   };
 
   /** 推入新页面：M3 共享轴风格顺滑推入，下层页面轻微视差后退并变暗 */
-  Nav.push = (name, params = {}, { instant = false } = {}) => {
+  Nav.push = (name, params = {}, { instant = false, state = {} } = {}) => {
     const covered = Nav.top();
     if (covered && covered.def.onCover) covered.def.onCover(covered);
     const page = makePage(name, params);
+    page.state = state;
     page.layer = document.createElement('section');
     page.layer.className = `layer ${page.def.layerClass || ''}`;
     page.layer.dataset.pid = page.pid;
@@ -1176,6 +1177,24 @@
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') { event.preventDefault(); Nav.back(); }
     });
+  };
+
+  const scrollersOf = (page) => [...page.el.querySelectorAll('.scroller')];
+  const describePage = (page) => ({ name: page.name, params: page.params, state: page.state, scrolls: scrollersOf(page).map((element) => element.scrollTop) });
+  const restoreScrolls = (page, scrolls) => scrollersOf(page).forEach((element, i) => { element.scrollTop = scrolls[i] || 0; });
+  /** 记下当前标签、各一级页和页面栈的状态与滚动位置，切换界面风格时交给另一套风格（js/handoff.js） */
+  Nav.snapshot = () => ({ tab: Nav.currentTab, tabs: Object.values(tabPages).map(describePage), stack: logical.map(describePage) });
+  /** 按 Nav.snapshot 的结果原样恢复，不播转场；在 Nav.init 之后调用一次 */
+  Nav.restore = ({ tab, tabs, stack }) => {
+    tabs.forEach(({ name, state, scrolls }) => {
+      const page = tabPages[name];
+      page.state = state;
+      renderPage(page);
+      restoreScrolls(page, scrolls);
+    });
+    Nav.switchTab(tab, { silent: true });
+    stack.forEach(({ name, params, state, scrolls }) => restoreScrolls(Nav.push(name, params, { instant: true, state }), scrolls));
+    Nav.updateChrome();
   };
 
   /** 控制面板跳页：清空栈、切到对应标签，再无动画地推入目标页 */

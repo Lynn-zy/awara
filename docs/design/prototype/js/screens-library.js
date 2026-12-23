@@ -19,10 +19,8 @@
   const active = () => AW.D.tasks.filter((task) => task.state === 'downloading');
   // 和应用的 filterPausableTasks 一致：全部暂停覆盖下载中、排队、等待重试；全部开始只恢复已暂停（filterManualResumableTasks）
   const PAUSABLE = new Set(['downloading', 'queued', 'retry']);
-  // 本批次已完成任务累计体积（MB）：任意任务完成出队时无缝转入此处，保证总进度分母与分子守恒不回缩
-  let batchDoneMb = 0;
   const nonFailedTasks = () => AW.D.tasks.filter((task) => task.state !== 'failed');
-  const syncBatchDone = () => { if (!nonFailedTasks().length) batchDoneMb = 0; };
+  const syncBatchDone = () => { if (!nonFailedTasks().length) AW.R.batchDoneMb = 0; };
 
   /**
    * 全局下载总进度（按体积加权 + 本批次已完成累加）：
@@ -31,9 +29,9 @@
    */
   Tasks.overallProgress = () => {
     const pool = nonFailedTasks();
-    if (!pool.length) { batchDoneMb = 0; return 0; }
-    let totalMb = batchDoneMb;
-    let doneMb = batchDoneMb;
+    if (!pool.length) { AW.R.batchDoneMb = 0; return 0; }
+    let totalMb = AW.R.batchDoneMb;
+    let doneMb = AW.R.batchDoneMb;
     for (const task of pool) {
       const size = sizeOf(task);
       totalMb += size;
@@ -137,7 +135,7 @@
         task.speed = M.clamp(task.speed + (Math.random() - 0.5) * 0.4, 0.6, 3.4);
         task.progress = Math.min(1, task.progress + (task.speed * 0.5) / sizeOf(task) * 0.8);
         if (task.progress >= 1) {
-          batchDoneMb += sizeOf(task);
+          AW.R.batchDoneMb += sizeOf(task);
           AW.D.tasks.splice(AW.D.tasks.indexOf(task), 1);
           if (task.app) {
             UI.snack(`${task.app} 已下载完成，点击立即安装`, { iconName: 'check-circle', action: { label: '安装', handler: () => UI.snack('原型里不会真的安装应用') } });
@@ -1057,7 +1055,6 @@
     ownBack: (page) => UI.inlineSearchBack(page),
   };
 
-  let retention = '永久';
   AW.defineActions({
     'history.search': (element, event, page) => UI.toggleInlineSearch(page),
     'history.more': (element, event, page) => UI.menu(element, [
@@ -1065,14 +1062,14 @@
         const options = ['永久', '一个月（30 天）', '一周'];
         UI.sheet({
           title: '历史记录保留范围',
-          body: `<div class="sheet-list">${options.map((option) => UI.cell({ title: option, className: option === retention ? 'is-selected' : '', tappable: true, attrs: `data-retention="${option}"`, trail: option === retention ? `<span class="tint">${icon('check', 'bold')}</span>` : '' })).join('')}</div><div class="sheet-note t-footnote c2">超出保留范围的历史记录会被删除。</div>`,
+          body: `<div class="sheet-list">${options.map((option) => UI.cell({ title: option, className: option === AW.R.historyRetention ? 'is-selected' : '', tappable: true, attrs: `data-retention="${option}"`, trail: option === AW.R.historyRetention ? `<span class="tint">${icon('check', 'bold')}</span>` : '' })).join('')}</div><div class="sheet-note t-footnote c2">超出保留范围的历史记录会被删除。</div>`,
           onMount: (sheet, api) => {
             sheet.addEventListener('click', (event2) => {
               const cell = event2.target.closest('[data-retention]');
               if (!cell) return;
-              retention = cell.dataset.retention;
+              AW.R.historyRetention = cell.dataset.retention;
               api.close();
-              UI.snack(`保留范围：${retention}`);
+              UI.snack(`保留范围：${AW.R.historyRetention}`);
             });
           },
         });

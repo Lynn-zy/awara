@@ -117,6 +117,7 @@
     return true;
   };
 
+  let lookApplied = false;
   /** 把主题、字号、透明度、工作模式等设置落到 DOM 上 */
   AW.applyLook = () => {
     const screen = document.getElementById('screen');
@@ -128,7 +129,8 @@
       document.body.classList.toggle('host-dark', dark);
     };
     // 深浅切换用浏览器默认的整页交叉淡入淡出（250ms），Apple 要求避免亮度突然跳变；只变透明度，减少动态效果时同样保留。首次上色不过渡
-    const switching = (screen.classList.contains('theme-dark') || screen.classList.contains('theme-light')) && screen.classList.contains('theme-dark') !== dark;
+    const switching = lookApplied && screen.classList.contains('theme-dark') !== dark;
+    lookApplied = true;
     if (switching && document.startViewTransition) {
       // 被下一次切换打断、或浏览器拿不到画面时会放弃淡入淡出，ready 随之 reject；主题照样换好，这里接住，免得报未处理的拒绝
       document.startViewTransition(paintTheme).ready.catch(() => {});
@@ -225,5 +227,7 @@
     recentSearches: ['千本桜', 'Ray-MMD 布光', '花火', '神里绫华'],
     // 模拟一个刚发布的新版本：检查更新后 found 变为 true，「我的」与设置里的版本摘要随之改变
     update: { version: '1.7.0', sizeMb: 17.2, found: false, ignored: false },
+    batchDoneMb: 0, // 这一批里已经下完、移出列表的任务体积（MB），算下载总进度用
+    historyRetention: '永久', // 历史记录保留范围
   };
 })();

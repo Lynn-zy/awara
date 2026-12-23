@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/regular/style.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/fill/style.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/bold/style.css" />
+  <!-- 脚本跑完、颜色和页面都就位后再画第一帧，否则深色下会先闪一下浅色底 -->
+  <link rel="expect" href="#app-ready" blocking="render" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/screens.css" />
@@ -40,6 +42,7 @@
   <script src="js/motion.js"></script>
   <script src="js/data.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/handoff.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/keyboard.js"></script>
@@ -58,7 +61,8 @@
     AW.Keyboard.init();
     AW.Device.fit();
     AW.Panel.init();
-    AW.Boot.start();
+    if (!AW.Handoff.resume()) AW.Boot.start();
   </script>
+  <span id="app-ready" hidden></span>
 </body>
 </html>
