@@ -60,6 +60,19 @@ private val DarkPreviewPalette =
         accent = Color(0xFF7CC0FF),
     )
 
+private val CatalogByCategory = AwaraIcons.catalog.groupBy { it.category }
+
+private val FilledIconCount = AwaraIcons.catalog.count { it.hasFilled }
+
+private val BrandWeightSamples =
+    listOf(
+        "400 Regular" to FontWeight.Normal,
+        "500 Medium" to FontWeight.Medium,
+        "600 SemiBold" to FontWeight.SemiBold,
+        "700 Bold" to FontWeight.Bold,
+        "800 ExtraBold" to FontWeight.ExtraBold,
+    )
+
 /**
  * 全量图标与标题字体预览画廊。
  *
@@ -72,15 +85,15 @@ private val DarkPreviewPalette =
  * @param columns 每行展示的图标卡片列数
  */
 @Composable
-fun AwaraIconsPreviewGallery(
+internal fun AwaraIconsPreviewGallery(
     darkTheme: Boolean,
     modifier: Modifier = Modifier,
-    columns: Int = 3,
+    columns: Int = 2,
 ) {
+    require(columns > 0) { "columns must be positive" }
     val palette = if (darkTheme) DarkPreviewPalette else LightPreviewPalette
     val materialIcons = AwaraIcons.MaterialSymbols
     val phosphorIcons = AwaraIcons.Phosphor
-    val groupedCatalog = AwaraIcons.catalog.groupBy { it.category }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -96,7 +109,7 @@ fun AwaraIconsPreviewGallery(
         ) {
             FontSpecimenCard(palette = palette, darkTheme = darkTheme)
 
-            groupedCatalog.forEach { (category, entries) ->
+            CatalogByCategory.forEach { (category, entries) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "${category.label} (${entries.size})",
@@ -139,7 +152,6 @@ private fun FontSpecimenCard(
     palette: PreviewPalette,
     darkTheme: Boolean,
 ) {
-    val filledCount = AwaraIcons.catalog.count { it.hasFilled }
     Column(
         modifier =
             Modifier
@@ -161,7 +173,7 @@ private fun FontSpecimenCard(
                 ),
         )
         Text(
-            text = "共 ${AwaraIcons.catalog.size} 个语义用途 · 其中 $filledCount 个含实心变体 · Material Symbols + Phosphor 双套",
+            text = "共 ${AwaraIcons.catalog.size} 个语义用途 · 其中 $FilledIconCount 个含实心变体 · Material Symbols + Phosphor 双套",
             style =
                 TextStyle(
                     fontFamily = AwaraFonts.Plain,
@@ -175,13 +187,7 @@ private fun FontSpecimenCard(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            listOf(
-                "400 Regular" to FontWeight.Normal,
-                "500 Medium" to FontWeight.Medium,
-                "600 SemiBold" to FontWeight.SemiBold,
-                "700 Bold" to FontWeight.Bold,
-                "800 ExtraBold" to FontWeight.ExtraBold,
-            ).forEach { (label, weight) ->
+            BrandWeightSamples.forEach { (label, weight) ->
                 Text(
                     text = label,
                     style =
@@ -327,22 +333,22 @@ private fun LabeledGlyph(
     name = "Awara Icons Gallery - Light",
     showBackground = true,
     uiMode = Configuration.UI_MODE_NIGHT_NO,
-    widthDp = 820,
-    heightDp = 3600,
+    widthDp = 1200,
+    heightDp = 3400,
 )
 @Composable
 private fun AwaraIconsGalleryLightPreview() {
-    AwaraIconsPreviewGallery(darkTheme = false, columns = 4)
+    AwaraIconsPreviewGallery(darkTheme = false, columns = 6)
 }
 
 @Preview(
     name = "Awara Icons Gallery - Dark",
     showBackground = true,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
-    widthDp = 820,
-    heightDp = 3600,
+    widthDp = 1200,
+    heightDp = 3400,
 )
 @Composable
 private fun AwaraIconsGalleryDarkPreview() {
-    AwaraIconsPreviewGallery(darkTheme = true, columns = 4)
+    AwaraIconsPreviewGallery(darkTheme = true, columns = 6)
 }

@@ -13,7 +13,7 @@ internal object PhosphorIconSet : AwaraIconSet {
     override val arrowUp: ImageVector by lazyAwaraIcon("ph.arrowUp", 256f, 256f, "M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z")
     override val arrowDown: ImageVector by lazyAwaraIcon("ph.arrowDown", 256f, 256f, "M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z")
     override val scrollToTop: ImageVector by lazyAwaraIcon("ph.scrollToTop", 256f, 256f, "M205.66,138.34a8,8,0,0,1-11.32,11.32L136,91.31V224a8,8,0,0,1-16,0V91.31L61.66,149.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0ZM216,32H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z")
-    override val chevronLeft: ImageVector by lazyAwaraIcon("ph.chevronLeft", 256f, 256f, "M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z", autoMirror = true)
+    override val chevronLeft: ImageVector get() = back
     override val chevronRight: ImageVector by lazyAwaraIcon("ph.chevronRight", 256f, 256f, "M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z", autoMirror = true)
     override val chevronUp: ImageVector by lazyAwaraIcon("ph.chevronUp", 256f, 256f, "M213.66,165.66a8,8,0,0,1-11.32,0L128,91.31,53.66,165.66a8,8,0,0,1-11.32-11.32l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,213.66,165.66Z")
     override val chevronDown: ImageVector by lazyAwaraIcon("ph.chevronDown", 256f, 256f, "M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z")

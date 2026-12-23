@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * Material Symbols Outlined 矢量图标实现（Apache 2.0）。
  *
  * 路径数据提取自上游官方 SVG，通过懒加载按需构建并缓存为 [ImageVector]。
+ * 注：少数旧版导出图标（rename、relevance、imageBroken、autoPlay）上游采用 24×24 视口且无纵向偏移，其余统一为 960×960 视口并平移 960。
  */
 internal object MaterialSymbolsIconSet : AwaraIconSet {
     override val back: ImageVector by lazyAwaraIcon("ms.back", 960f, 960f, "m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z", translationY = 960f, autoMirror = true)
@@ -49,7 +50,7 @@ internal object MaterialSymbolsIconSet : AwaraIconSet {
     override val link: ImageVector by lazyAwaraIcon("ms.link", 960f, 960f, "M440-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h160v80H280q-50 0-85 35t-35 85q0 50 35 85t85 35h160v80ZM320-440v-80h320v80H320Zm200 160v-80h160q50 0 85-35t35-85q0-50-35-85t-85-35H520v-80h160q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H520Z", translationY = 960f)
     override val linkFilled: ImageVector get() = link
     override val more: ImageVector by lazyAwaraIcon("ms.more", 960f, 960f, "M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z", translationY = 960f)
-    override val moreCircle: ImageVector by lazyAwaraIcon("ms.moreCircle", 960f, 960f, "M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z", translationY = 960f)
+    override val moreCircle: ImageVector get() = more
     override val dragHandle: ImageVector by lazyAwaraIcon("ms.dragHandle", 960f, 960f, "M360-160q-33 0-56.5-23.5T280-240q0-33 23.5-56.5T360-320q33 0 56.5 23.5T440-240q0 33-23.5 56.5T360-160Zm240 0q-33 0-56.5-23.5T520-240q0-33 23.5-56.5T600-320q33 0 56.5 23.5T680-240q0 33-23.5 56.5T600-160ZM360-400q-33 0-56.5-23.5T280-480q0-33 23.5-56.5T360-560q33 0 56.5 23.5T440-480q0 33-23.5 56.5T360-400Zm240 0q-33 0-56.5-23.5T520-480q0-33 23.5-56.5T600-560q33 0 56.5 23.5T680-480q0 33-23.5 56.5T600-400ZM360-640q-33 0-56.5-23.5T280-720q0-33 23.5-56.5T360-800q33 0 56.5 23.5T440-720q0 33-23.5 56.5T360-640Zm240 0q-33 0-56.5-23.5T520-720q0-33 23.5-56.5T600-800q33 0 56.5 23.5T680-720q0 33-23.5 56.5T600-640Z", translationY = 960f)
     override val logout: ImageVector by lazyAwaraIcon("ms.logout", 960f, 960f, "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h280v80H200Zm440-160-55-58 102-102H360v-80h327L585-622l55-58 200 200-200 200Z", translationY = 960f, autoMirror = true)
     override val sort: ImageVector by lazyAwaraIcon("ms.sort", 960f, 960f, "M120-240v-80h240v80H120Zm0-200v-80h480v80H120Zm0-200v-80h720v80H120Z", translationY = 960f, autoMirror = true)
