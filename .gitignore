@@ -16,10 +16,7 @@ local.properties
 *.keystore
 /keystore.properties
 
-# Impeccable 设计 skill：第三方文件只放在本机，换机器重新执行 npx impeccable install
-/.claude/skills/impeccable/
-/.claude/agents/impeccable-*.md
-/.agent/skills/impeccable/
+# Antigravity 的 impeccable 钩子，路径指向本机安装的插件
 /.agents/hooks.json
 
 # impeccable-ignore-start
