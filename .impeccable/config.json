@@ -1,0 +1,38 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-19T03:57:51.018Z",
+        "reason": "Material Design 3 default typeface per material-3 skill"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/prototype/index.html"
+        ],
+        "createdAt": "2026-12-19T03:57:51.121Z",
+        "reason": "L31 back-hint-knob is a 34px circular Material Symbols icon badge, not prose text"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "docs/design/prototype/index.html"
+        ],
+        "createdAt": "2026-12-19T03:57:51.235Z",
+        "reason": "Device bezel (.device) wrapping simulated screen (.screen) is the phone prototype frame, not nested UI cards"
+      },
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-12-19T05:51:49.040Z",
+        "reason": "M3 Expressive Brand typeface geometric Google Sans Flex web substitute in docs/design/prototype"
+      }
+    ]
+  }
+}
