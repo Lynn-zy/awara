@@ -560,12 +560,22 @@
     return true;
   };
 
-  /** 系统返回：键盘开着时先收键盘，再关浮层，再退页面，最后回到「发现」 */
+  /** 顶层页面自己要先处理的返回（退出多选、关掉行内搜索），由页面定义里的 ownBack(page) 给出；没有时是 null */
+  const ownBack = () => {
+    const page = Nav.top();
+    return (page.def.ownBack && page.def.ownBack(page)) || null;
+  };
+  /** 此刻返回会不会直接退出顶层页面，判断顺序和 Nav.back 一致。会退出时，边缘手势才让页面跟着手指走 */
+  const backLeavesPage = () => logical.length > 0 && !AW.Keyboard.isOpen() && !AW.UI.hasOverlay() && !AW.Player.fullscreen && !ownBack();
+
+  /** 系统返回：键盘开着时先收键盘，再关浮层，再退出全屏，再交给页面自己处理，再退页面，最后回到「发现」 */
   Nav.back = () => {
     if (AW.Boot && AW.Boot.blocking()) return;
     if (AW.Keyboard && AW.Keyboard.dismiss()) return;
     if (AW.UI && AW.UI.closeTop()) return;
     if (AW.Player && AW.Player.fullscreen) { AW.Player.exitFullscreen(); return; }
+    const handle = ownBack();
+    if (handle) { handle(); return; }
     if (Nav.pop()) return;
     if (Nav.currentTab !== 'discover') Nav.switchTab('discover');
   };
@@ -647,70 +657,68 @@
     Nav.updateChrome();
   };
 
-  // 标签栏的选中透镜可以按住拖动：跟手、两端橡皮筋、松手按动量吸附到最近的标签
+  // 标签栏的选中透镜可以按住拖动：跟手、两端橡皮筋、松手按动量吸附到最近的标签；从别的标签上起手拖不响应
   const bindTabbarDrag = () => {
     lens.spring = new M.Spring({ ...M.SPRINGS.control, precision: 0.2, onUpdate: placeLens });
     lens.scaleSpring = new M.Spring({ value: 1, ...M.SPRINGS.lift, precision: 0.002, onUpdate: (value) => { lens.scale = value; placeLens(lens.x); } });
+    const isCurrent = (target) => {
+      const tab = target.closest('.tab');
+      return !!tab && tab.dataset.tab === Nav.currentTab;
+    };
+    // 按住选中的标签时透镜放大一点，松手收回
+    const release = () => {
+      lens.scaleSpring.to(1);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
     tabbar.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      event.stopPropagation();
-      const metrics = tabMetrics();
-      const barRect = tabbar.getBoundingClientRect();
-      const local = (clientX) => (clientX - barRect.left) / Device.scale;
-      const startX = local(event.clientX);
-      const pressed = metrics.find((item) => startX >= item.x && startX <= item.x + item.w) || metrics[0];
-      const current = metrics.find((item) => item.name === Nav.currentTab) || metrics[0];
-      const tracker = new M.VelocityTracker();
-      let dragging = false;
-      let lensStart = lens.x;
-      const pressedButton = tabbar.querySelector(`.tab[data-tab="${pressed.name}"]`);
-      pressedButton.classList.add('is-pressed');
-      if (pressed.name === current.name) lens.scaleSpring.to(1.12);
-      tabbar.setPointerCapture(event.pointerId);
-      const onMove = (moveEvent) => {
-        const x = local(moveEvent.clientX);
-        tracker.add(x, 0);
-        if (!dragging && Math.abs(x - startX) > M.GESTURE.slop && pressed.name === current.name) {
-          dragging = true;
-          lens.spring.stop();
-          lensStart = lens.x - (x - startX);
-          pressedButton.classList.remove('is-pressed');
-        }
-        if (dragging) {
-          const min = metrics[0].x;
-          const max = metrics[metrics.length - 1].x;
-          let next = lensStart + (x - startX);
-          if (next < min) next = min - M.rubberband(min - next, 120);
-          if (next > max) next = max + M.rubberband(next - max, 120);
-          lens.spring.set(next);
-        }
-      };
-      const onUp = (upEvent) => {
-        tabbar.removeEventListener('pointermove', onMove);
-        tabbar.removeEventListener('pointerup', onUp);
-        tabbar.removeEventListener('pointercancel', onUp);
-        pressedButton.classList.remove('is-pressed');
-        lens.scaleSpring.to(1);
-        if (dragging) {
-          const velocity = tracker.velocity().x;
-          const projected = lens.x + M.project(velocity, 0.97);
-          const nearest = metrics.reduce((best, item) => (Math.abs(item.x - projected) < Math.abs(best.x - projected) ? item : best));
-          lens.spring.to(nearest.x, { velocity, damping: M.releaseDamping(velocity) });
-          M.haptic();
-          Nav.switchTab(nearest.name);
-          return;
-        }
-        if (upEvent.type === 'pointercancel') return;
-        Nav.switchTab(pressed.name);
-      };
-      tabbar.addEventListener('pointermove', onMove);
-      tabbar.addEventListener('pointerup', onUp);
-      tabbar.addEventListener('pointercancel', onUp);
+      if (event.button !== 0 || !isCurrent(event.target)) return;
+      lens.scaleSpring.to(1.12);
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+    });
+    tabbar.gestureCtl = {
+      candidate: (target) => {
+        const onLens = isCurrent(target);
+        let metrics = [];
+        let startX = 0;
+        return {
+          axis: 'x',
+          accepts: () => onLens,
+          start: () => { lens.spring.stop(); metrics = tabMetrics(); startX = lens.x; },
+          move: (dx) => {
+            const min = metrics[0].x;
+            const max = metrics[metrics.length - 1].x;
+            let x = startX + dx;
+            if (x < min) x = min - M.rubberband(min - x, 120);
+            if (x > max) x = max + M.rubberband(x - max, 120);
+            lens.spring.set(x);
+          },
+          end: (vx) => {
+            const projected = lens.x + M.project(vx, 0.97);
+            const nearest = metrics.reduce((best, item) => (Math.abs(item.x - projected) < Math.abs(best.x - projected) ? item : best));
+            lens.spring.to(nearest.x, { velocity: vx, damping: M.releaseDamping(vx) });
+            M.haptic();
+            // 拖一圈又放回原来的标签，只归位；不算再点一次，不回顶
+            if (nearest.name !== Nav.currentTab) Nav.switchTab(nearest.name);
+          },
+          cancel: () => lens.spring.to(metrics.find((item) => item.name === Nav.currentTab).x),
+        };
+      },
+    };
+    tabbar.addEventListener('click', (event) => {
+      const tab = event.target.closest('.tab');
+      if (tab) Nav.switchTab(tab.dataset.tab);
     });
   };
 
   // ---------------- 手势仲裁 ----------------
-  const G = { active: null, suppressClick: false };
+  const G = { active: null, suppressClick: false, afterPress: [] };
+  /**
+   * 会重绘页面的操作放在这里做：手指还按着就等松手、这一下点按处理完再做，免得正按着的按钮被换掉、点按丢失；没按着时立即做。
+   * @param {() => void} callback 要做的操作
+   */
+  Nav.afterPress = (callback) => { if (G.active) G.afterPress.push(callback); else callback(); };
   // 可以用鼠标拖动滚动、并能被按下抓停惯性的容器
   // 能被手指（原型里是鼠标）拖动滚动的容器；抽屉里的候选面板（.search-panel）嵌在抽屉内容里，按最里层的那个算
   const SCROLLABLE = '.scroller, .sheet-body, .alert-scroll, .search-panel';
@@ -742,8 +750,7 @@
   };
 
   const edgeCandidate = (side, y) => {
-    const interactive = side === 'left' && !AW.UI.hasOverlay() && logical.length > 0;
-    if (interactive) {
+    if (side === 'left' && backLeavesPage()) {
       const page = logical[logical.length - 1];
       let startX = 0;
       return {
@@ -767,6 +774,8 @@
       };
     }
     const hint = backHint();
+    // 按下的地方可能已经让键盘收起了（点空白收键盘），这一次返回仍然只算收键盘
+    const keyboardOpen = AW.Keyboard.isOpen();
     return {
       axis: 'x',
       accepts: (dx) => (side === 'left' ? dx > 0 : dx < 0),
@@ -779,7 +788,9 @@
       end(vx) {
         const pull = hintSpring.value + M.project(Math.abs(vx), 0.99) * 0.2;
         hintSpring.to(0);
-        if (pull > 48) { M.haptic(); Nav.back(); }
+        if (pull <= 48) return;
+        M.haptic();
+        if (keyboardOpen) AW.Keyboard.dismiss(); else Nav.back();
       },
       cancel() { hintSpring.to(0); },
     };
@@ -792,9 +803,9 @@
       if (point.x < EDGE) list.push(edgeCandidate('left', point.y));
       else if (point.x > SCREEN_W - EDGE) list.push(edgeCandidate('right', point.y));
     }
-    // 自带手势的元素（左滑操作行、月历翻页、滚轮）挂 gestureCtl；只取离手指最近的一个，排在抽屉和滚动前面
+    // 自带手势的元素（左滑操作行、月历翻页、滚轮、分段控件、标签栏）挂 gestureCtl；只取离手指最近的一个，排在抽屉和滚动前面
     for (let node = target; node && node !== screen; node = node.parentElement) {
-      if (node.gestureCtl) { list.push(node.gestureCtl.candidate()); break; }
+      if (node.gestureCtl) { list.push(node.gestureCtl.candidate(target)); break; }
     }
     // 横排货架嵌在分页器里（视频页「简介 | 评论」）：先滚货架，所以排在分页器前面
     const hscroll = event.pointerType === 'mouse' && target.closest('.chips.scroll, .hscroll');
@@ -898,6 +909,8 @@
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
     G.active = null;
+    // click 紧跟在 pointerup 后面派发，等它处理完
+    setTimeout(() => G.afterPress.splice(0).forEach((callback) => callback()), 0);
   };
   const onPointerUp = (event) => {
     const active = G.active;

@@ -103,7 +103,7 @@
       <div class="pjump">${jumps}</div>
       <div class="phint">
         <b>手势</b>：从屏幕左边缘向右拖是返回，页面跟手、松手按速度决定退出或回位；右边缘拖出返回气泡，与 Android 系统返回一致。<b>Esc</b> 也等于系统返回。<br>
-        鼠标在列表上拖动可以滚动，松手有惯性，到顶到底会回弹；抽屉、Snackbar、开关、分段控件、底部标签栏的选中块都可以按住拖。
+        鼠标在列表上拖动可以滚动，松手有惯性，到顶到底会回弹；抽屉、全屏表单、Snackbar、开关、分段控件、底部标签栏的选中块都可以按住拖。
       </div>
       <div class="pactions"><button data-paction="restart">重新启动</button><button data-paction="reset">重置原型</button></div>`;
   };

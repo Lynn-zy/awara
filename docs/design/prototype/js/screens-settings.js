@@ -162,13 +162,12 @@
       page.el.querySelectorAll('[data-setting-seg]').forEach((segEl) => {
         const key = segEl.dataset.settingSeg;
         if (key === 'uiStyle') {
-          let segApi;
-          segApi = UI.bindSeg(segEl, {
+          const seg = UI.bindSeg(segEl, {
             index: 0,
             onSettle: (i) => {
               if (i !== 1) return;
               // 原型页面固定展示 Material 3；切回选中态并提示打开 Apple 风格原型对照
-              requestAnimationFrame(() => segApi && segApi.select(0));
+              requestAnimationFrame(() => seg.select(0));
               UI.snack('正式 App 中可一键切换至 Apple 风格主题；当前原型请对比 prototype-apple', {
                 iconName: 'style',
                 action: {

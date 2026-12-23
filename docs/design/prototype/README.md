@@ -82,7 +82,15 @@ docs/design/prototype/
 
 ## 与 `prototype-apple` 双主题同构对照
 
-两套原型共用完全一致的 48 个路由入口、状态结构与业务交互，对应正式 App 设置中的「外观与浏览 → 界面风格（Material 3 / Apple）」：
+两套原型共用完全一致的 48 个路由入口、状态结构与业务交互，对应正式 App 设置中的「外观与浏览 → 界面风格（Material 3 / Apple）」。
+
+**两版只能在外观、动效和控件样式上不同，同一个操作的结果必须一样**（12-23 逐页对照并补齐）。完整规则写在 [Apple 版 README 的「和 Material 3 版共用的操作规则」](../prototype-apple/README.md#和-material-3-版共用的操作规则12-23-定)：按住选中项拖动切换、从哪里起手能下拉刷新、全屏表单下拉关闭、系统返回的先后顺序、播单勾选、下载总进度。改动操作时两份原型一起改。这一版的画法：
+
+- 底栏拖动时，指示胶囊从标签上换成底栏上单独的一颗（`.tab-drag-pill`）跟着手指走，经过的标签随之变成选中样式，落定后换回标签自己的胶囊。
+- 分段按钮拖动时，选中底色从按钮换到容器上（`.seg.is-dragging::before`）跟着手指走；点按时仍是直接切换底色。
+- 标签页拖动时，指示条和页面一起 1:1 跟手。
+- 全屏表单往下拖开时，上沿两角从直角变成 28px 圆角；深色下底色同时从纯黑换成 `surface-container`，否则和底下的纯黑页面分不出边缘。
+- 返回会先收键盘、关浮层、退出多选或关掉行内搜索时，边缘手势只拉出返回胶囊，不播放预测性返回的缩放预览。
 
 | 维度 | Material 3 Expressive 原型 (`docs/design/prototype/`) | Apple 原型 (`docs/design/prototype-apple/`) |
 | --- | --- | --- |
@@ -90,10 +98,10 @@ docs/design/prototype/
 | 图标与状态栏 | Material Symbols Outlined（`js/icons.js` 映射）+ Pixel 三角信号 | Phosphor Icons 2.1.2 + 柱状信号 |
 | 色彩与材质 | 默认纯黑 OLED 暗面（`#000000` + 零色相 5 级中性灰阶）与纯净浅面；开启壁纸取色按 Neutral `Chroma = 6` 克制叠加微青动态色相，零毛玻璃 | 纯黑 OLED 深色 + 毛玻璃（`.glass` / `.float-glass`）+「降低透明度」设置 |
 | 底部导航 | 64dp Flexible NavigationBar（另加 24dp 手势导航区）+ 56×32dp 胶囊指示器 + Emphasized 标签 | 悬浮玻璃标签栏 + 透镜滑块 |
-| 顶栏与返回 | 50px 左对齐 TopAppBar + `arrow_back` + 双边缘 Android 预测性返回 | 居中标题栏 + `caret-left` + 左边缘整页跟手右滑返回 |
+| 顶栏与返回 | 50px 左对齐 TopAppBar + `arrow_back` + 双边缘 Android 预测性返回 | 居中标题栏 + `caret-left` + 左边缘整页跟手右滑返回、右边缘返回气泡 |
 | 列表与菜单 | 无边框 Expressive 分段容器（外 20px / 内 4px / 2px 缝）、无 `>` 箭头、Vertical Segmented Menu（`secondary-container` 高亮） | iOS Inset Grouped 列表 + 实心彩色圆角图标块 + 披露箭头 |
 | 内容切换 | PrimaryTabRow（可左右滑动，指示条与文案同宽） | 带悬浮白滑块的分段控件 |
 | 开关与按钮组 | 52×32px M3 Switch、无硬边框圆角胶囊分段按钮（只切显示方式，设置页上下舒展）与筛选芯片、视频详情 4 操作按钮统一 `16px`（`CornerLarge`）圆角 | 51×31px iOS Switch、带悬浮白滑块的分段控件 |
-| 加载与进度 | 48dp Contained 7 形状变形 Loading Indicator、下载摘要 Wavy 波浪总进度条、播放器直线进度条 | 线性进度条与旋转菊花 |
+| 加载与进度 | 48dp Contained 7 形状变形 Loading Indicator、下载摘要 Wavy 波浪总进度条、播放器直线进度条 | 旋转菊花、下载摘要直线总进度条、播放器直线进度条 |
 | 抽屉与弹窗 | 底层静止的 ModalBottomSheet（平铺 `.sheet-list`）、左对齐 AlertDialog、OutlinedTextField 全屏表单 | 底层推远缩放的 Sheet、居中分隔线 AlertDialog |
-| 专属设置项 | 新增「界面风格（Material 3 / Apple）」，移除「降低透明度」 | 提供「降低透明度」设置项 |
+| 设置项 | 有「界面风格（Material 3 / Apple）」；没有「降低透明度」，因为没有毛玻璃 | 有「界面风格（Material 3 / Apple）」和「降低透明度」 |

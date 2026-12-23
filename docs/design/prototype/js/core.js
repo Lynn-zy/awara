@@ -5,7 +5,6 @@
 
   const defaults = {
     eulaAccepted: false,
-    uiStyle: 'm3', // 设置里的「界面风格」示意：m3 Material 3 | apple Apple 风格
     theme: 'dark', // 设置里的「深色模式」：system | light | dark
     layout: 'grid', // 作品列表布局：grid 双列卡片 | list 单列列表
     feedMode: 'page', // 发现页、订阅页、作者主页作品、评论等共用的浏览方式：page 分页 | flow 瀑布

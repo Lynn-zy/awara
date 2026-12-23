@@ -362,97 +362,113 @@
   };
 
   /**
-   * 绑定分段控件：点按切换，按住滑块可以拖动；可与分页器联动。
-   * @param {object} options index 初始选中；onSelect(i) 选中变化时立即调用；
-   *   onSettle(i) 滑块到位后调用：会重绘这个控件所在页面的设置写在这里，滑块不会半路被重绘打断；
-   *   onScrub(p) 拖动滑块时的连续位置
-   * @returns {{setPos(p:number):void, select(i:number):void}} 控制句柄
+   * 按住选中的那一格横着拖：位置 1:1 跟手，两端到头为止，松手按动量落到最近的一格。分段按钮和标签页共用。
+   * 从别的格子起手、或者竖着拖都不接，交给外层，所以从这些控件上往下拉照样能滚动和刷新。
+   * @param {HTMLElement} element 容器，每一格是一个等宽的 button
+   * @param {object} options index() 当前选中的格；position() 此刻的位置（浮点格索引）；
+   *   onDrag(position) 拖动中的位置；onDrop(index, velocity) 松手后落到哪一格、当时的速度（格/秒）
    */
-  UI.bindSeg = (element, { index = 0, onSelect, onSettle, onScrub } = {}) => {
-    const buttons = [...element.querySelectorAll('[data-seg-index]')];
-    const count = buttons.length;
-    let current = index;
-    let settling = null;
-    const setPos = (value) => {
-      element.style.setProperty('--pos', value.toFixed(4));
-      const nearest = M.clamp(Math.round(value), 0, count - 1);
-      buttons.forEach((button, i) => button.classList.toggle('on', i === nearest));
-      // 滑块离目标不到 5% 格宽就算到位，肉眼已经看不出差别
-      if (settling !== null && Math.abs(value - settling) < 0.05) {
-        const target = settling;
-        settling = null;
-        onSettle && onSettle(target);
-      }
+  const bindThumbDrag = (element, { index, position, onDrag, onDrop }) => {
+    const buttons = [...element.querySelectorAll('button')];
+    const last = buttons.length - 1;
+    const step = () => element.offsetWidth / buttons.length;
+    element.gestureCtl = {
+      candidate: (target) => {
+        const onThumb = buttons.indexOf(target.closest('button')) === index();
+        let start = 0;
+        let dragged = 0;
+        return {
+          axis: 'x',
+          accepts: () => onThumb,
+          start: () => { start = position(); dragged = start; },
+          move: (dx) => { dragged = M.clamp(start + dx / step(), 0, last); onDrag(dragged); },
+          end: (vx) => {
+            const velocity = vx / step();
+            onDrop(M.clamp(Math.round(dragged + M.project(velocity, 0.99)), 0, last), velocity);
+          },
+          cancel: () => onDrop(index(), 0),
+        };
+      },
     };
-    const changeTo = (target) => {
-      M.haptic('tick');
-      settling = target;
-      onSelect && onSelect(target);
-    };
-    const spring = new M.Spring({ value: index, ...M.SPRINGS.control, precision: 0.001, onUpdate: setPos });
-    const select = (i, velocity = 0) => {
-      const target = M.clamp(i, 0, count - 1);
-      const changed = target !== current;
-      current = target;
-      spring.value = parseFloat(element.style.getPropertyValue('--pos')) || spring.value;
-      if (changed) changeTo(target);
-      spring.to(target, { velocity });
-    };
-    element.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      event.stopPropagation();
-      const rect = element.getBoundingClientRect();
-      const segmentWidth = rect.width / count;
-      const startIndex = M.clamp(Math.floor((event.clientX - rect.left) / segmentWidth), 0, count - 1);
-      const tracker = new M.VelocityTracker();
-      let dragging = false;
-      const onThumb = startIndex === current;
-      buttons[startIndex].classList.add('is-pressed');
-      element.setPointerCapture(event.pointerId);
-      const onMove = (moveEvent) => {
-        const position = (moveEvent.clientX - rect.left) / segmentWidth - 0.5;
-        tracker.add(position, 0);
-        if (!dragging && onThumb && Math.abs(moveEvent.clientX - event.clientX) > M.GESTURE.slop) { dragging = true; buttons[startIndex].classList.remove('is-pressed'); }
-        if (dragging) {
-          const clamped = M.clamp(position, 0, count - 1);
-          spring.set(clamped);
-          onScrub && onScrub(clamped);
-        }
-      };
-      const onUp = (upEvent) => {
-        element.removeEventListener('pointermove', onMove);
-        element.removeEventListener('pointerup', onUp);
-        element.removeEventListener('pointercancel', onUp);
-        buttons.forEach((button) => button.classList.remove('is-pressed'));
-        if (upEvent.type === 'pointercancel') return;
-        if (dragging) {
-          const projected = spring.value + M.project(tracker.velocity().x, 0.99);
-          const target = M.clamp(Math.round(projected), 0, count - 1);
-          const changed = target !== current;
-          current = target;
-          if (changed) changeTo(target);
-          spring.to(target, { velocity: tracker.velocity().x });
-          if (!changed) onScrub && onScrub(target);
-          return;
-        }
-        const upIndex = M.clamp(Math.floor((upEvent.clientX - rect.left) / segmentWidth), 0, count - 1);
-        if (upIndex === startIndex) select(startIndex);
-      };
-      element.addEventListener('pointermove', onMove);
-      element.addEventListener('pointerup', onUp);
-      element.addEventListener('pointercancel', onUp);
-    });
-    setPos(index);
-    return { setPos: (value) => { spring.set(value); }, select, get index() { return current; } };
   };
 
-  /** 分页器与分段控件（或任意进度显示）联动的便捷封装 */
+  /** 把滑块画到 position（浮点格索引），离它最近的那一格算选中 */
+  const paintSeg = (element, position) => {
+    const buttons = [...element.querySelectorAll('[data-seg-index]')];
+    const nearest = M.clamp(Math.round(position), 0, buttons.length - 1);
+    element.style.setProperty('--pos', position.toFixed(4));
+    buttons.forEach((button, i) => button.classList.toggle('on', i === nearest));
+  };
+
+  /**
+   * 绑定分段控件：点按切换，按住滑块可以拖动。切换内容的（接分页器）用 UI.linkPager。
+   * @param {object} options index 初始选中；onSelect(i) 选中变化时立即调用；
+   *   onSettle(i) 滑块到位后调用：会重绘这个控件所在页面的设置写在这里，滑块不会半路被重绘打断
+   * @returns {{select: (i: number) => void}} 控制句柄
+   */
+  UI.bindSeg = (element, { index = 0, onSelect, onSettle } = {}) => {
+    let current = index;
+    let settled = index;
+    let dragging = false;
+    // 滑块离目标不到 5% 格宽就算到位，肉眼已经看不出差别
+    const settle = () => {
+      if (current === settled || Math.abs(spring.value - current) >= 0.05) return;
+      settled = current;
+      onSettle && onSettle(current);
+    };
+    const spring = new M.Spring({ value: index, ...M.SPRINGS.control, precision: 0.001, onUpdate: (position) => {
+      paintSeg(element, position);
+      if (!dragging && current !== settled) AW.Nav.afterPress(settle);
+    } });
+    const select = (target, velocity = 0) => {
+      dragging = false;
+      if (target !== current) {
+        current = target;
+        M.haptic('tick');
+        onSelect && onSelect(target);
+      }
+      spring.to(target, { velocity });
+    };
+    element.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-seg-index]');
+      if (!button) return;
+      event.stopPropagation();
+      select(Number(button.dataset.segIndex));
+    });
+    bindThumbDrag(element, {
+      index: () => current,
+      position: () => spring.value,
+      onDrag: (position) => { dragging = true; spring.set(position); },
+      onDrop: select,
+    });
+    paintSeg(element, index);
+    return { select };
+  };
+
+  /** 标签和分页器联动：点标签翻页，按住选中的标签拖动时页面 1:1 跟着走 */
+  const bindPagerTabs = (element, pager) => {
+    const buttons = [...element.querySelectorAll('button')];
+    element.addEventListener('click', (event) => {
+      const target = buttons.indexOf(event.target.closest('button'));
+      if (target < 0) return;
+      event.stopPropagation();
+      if (target !== pager.index) M.haptic('tick');
+      pager.go(target);
+    });
+    bindThumbDrag(element, {
+      index: () => pager.index,
+      position: () => pager.progress,
+      onDrag: (position) => { pager.spring.stop(); pager.apply(position); },
+      onDrop: (target, velocity) => { if (target !== pager.index) M.haptic('tick'); pager.go(target, velocity); },
+    });
+  };
+
+  /** 分段控件当标签页用：滑块由分页器的进度驱动，左右滑内容、点标签、拖滑块是同一件事 */
   UI.linkPager = (page, pagerEl, segEl, { index = 0, onChange, onProgress } = {}) => {
-    let seg = null;
     const pager = new AW.Pager(pagerEl, {
       index,
       onProgress: (progress) => {
-        seg && seg.setPos(progress);
+        paintSeg(segEl, progress);
         onProgress && onProgress(progress);
       },
       onChange: (i) => {
@@ -460,10 +476,7 @@
         onChange && onChange(i);
       },
     });
-    if (segEl) {
-      seg = UI.bindSeg(segEl, { index, onSelect: (i) => pager.go(i), onScrub: (p) => { pager.spring.stop(); pager.apply(p); } });
-      seg.setPos(index);
-    }
+    bindPagerTabs(segEl, pager);
     return pager;
   };
 
@@ -1002,6 +1015,8 @@
     box.querySelector('input').focus({ preventScroll: true });
     UI.springHeight(box, true, { from: 0 });
   };
+  /** 行内搜索开着时，返回先关掉搜索；给页面定义的 ownBack 用，没开时是 null */
+  UI.inlineSearchBack = (page) => (page.state.searching ? () => UI.toggleInlineSearch(page) : null);
   UI.bindInlineSearch = (page) => {
     const input = page.el.querySelector('[data-inline-search]');
     if (!input) return;

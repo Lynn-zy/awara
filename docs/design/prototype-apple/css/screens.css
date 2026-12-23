@@ -176,8 +176,8 @@
 }
 .act-btn i { font-size: 23px; }
 .act-btn.on { color: var(--pink); background: color-mix(in srgb, var(--pink) 8%, transparent); }
-/* 下载按钮的状态：下载中用强调色，已下载用绿色（和本地视频页的「已下载」一致） */
-.act-btn.is-downloading { color: var(--tint-on-soft); background: var(--tint-soft); }
+/* 播单按钮加进过播单时用强调色；下载按钮的状态：下载中用强调色，已下载用绿色（和本地视频页的「已下载」一致） */
+.act-btn.is-downloading, .act-btn.is-saved { color: var(--tint-on-soft); background: var(--tint-soft); }
 .act-btn.is-downloaded { color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
 .author-card { margin: 0 0 16px; }
 .author-card .cell { min-height: 64px; }
@@ -593,6 +593,7 @@
 .swipe-btn { width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: var(--red-fill); color: #fff; font-size: var(--t-caption); font-weight: 600; }
 .swipe-btn i { font-size: 20px; transform: scale(calc(0.6 + min(var(--reveal), 1) * 0.4)); }
 .task-summary { padding: 14px 16px 14px; background: var(--fill4); }
+.task-summary .progress-line { margin-top: 12px; }
 .ts-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
 /* 下载任务：通栏列表，标题两行；状态色只定义一次，状态文字和环形进度都读 --state-color */
 .task-list { padding-bottom: 8px; }

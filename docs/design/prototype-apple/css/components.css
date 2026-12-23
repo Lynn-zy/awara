@@ -595,7 +595,7 @@
   padding: 2px;
   border-radius: 9px;
   background: var(--fill3);
-  touch-action: none;
+  touch-action: pan-y;
   --n: 2;
   --pos: 0;
 }

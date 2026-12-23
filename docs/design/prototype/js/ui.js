@@ -6,6 +6,17 @@
   const UI = (AW.UI = {});
   const SCREEN_H = 844;
 
+  /**
+   * 去掉一个状态类，并且这次样式变化不播过渡。拖动时临时画的选中底色换回按钮自己的底色时用：
+   * 位置和颜色都一样，播过渡反而会闪一下。
+   */
+  UI.swapWithoutTransition = (element, className) => {
+    element.classList.add('no-transition');
+    element.classList.remove(className);
+    void element.offsetWidth; // 立刻按新样式排一次版，去掉 no-transition 后就没有变化可播了
+    element.classList.remove('no-transition');
+  };
+
   // ================= 片段 =================
   const heart = icon('heart', 'fill');
 
@@ -456,7 +467,7 @@
    */
   UI.primaryTabsHtml = (labels, index = 0, attrs = '') => `
     <div class="m3-tabs" role="tablist" ${attrs}>
-      ${labels.map((label, i) => `<button class="m3-tab${i === index ? ' is-on' : ''}" data-tab="${i}" role="tab" aria-selected="${i === index}"><span class="m3-tab-label">${label}</span></button>`).join('')}
+      ${labels.map((label, i) => `<button class="m3-tab${i === index ? ' is-on' : ''}" role="tab" aria-selected="${i === index}"><span class="m3-tab-label">${label}</span></button>`).join('')}
       <span class="m3-tab-ind" aria-hidden="true"></span>
     </div>`;
 
@@ -627,38 +638,78 @@
   };
 
   /**
-   * 绑定分段按钮：点击立即切换 .on 与 aria-pressed，短促过渡后触发 onSettle。
+   * 按住选中的那一格横着拖：位置 1:1 跟手，两端到头为止，松手按动量落到最近的一格。分段按钮和标签页共用。
+   * 从别的格子起手、或者竖着拖都不接，交给外层，所以从这些控件上往下拉照样能滚动和刷新。
+   * @param {HTMLElement} element 容器，每一格是一个等宽的 button
+   * @param {object} options index() 当前选中的格；position() 此刻的位置（浮点格索引）；
+   *   onDrag(position) 拖动中的位置；onDrop(index, velocity) 松手后落到哪一格、当时的速度（格/秒）
+   */
+  const bindThumbDrag = (element, { index, position, onDrag, onDrop }) => {
+    const buttons = [...element.querySelectorAll('button')];
+    const last = buttons.length - 1;
+    const step = () => element.offsetWidth / buttons.length;
+    element.gestureCtl = {
+      candidate: (target) => {
+        const onThumb = buttons.indexOf(target.closest('button')) === index();
+        let start = 0;
+        let dragged = 0;
+        return {
+          axis: 'x',
+          accepts: () => onThumb,
+          start: () => { start = position(); dragged = start; },
+          move: (dx) => { dragged = M.clamp(start + dx / step(), 0, last); onDrag(dragged); },
+          end: (vx) => {
+            const velocity = vx / step();
+            onDrop(M.clamp(Math.round(dragged + M.project(velocity, 0.99)), 0, last), velocity);
+          },
+          cancel: () => onDrop(index(), 0),
+        };
+      },
+    };
+  };
+
+  /**
+   * 绑定分段按钮：点击立即切换；按住选中的那一格横着拖时，选中底色 1:1 跟手，松手落到最近的一格。
    * @param {HTMLElement} element .seg 容器
-   * @param {object} options index 初始选中；onSelect(i) 选中变化时立即调用；onSettle(i) 短促过渡到位后调用
-   * @returns {{setPos(p:number):void, select(i:number):void, index:number}} 控制句柄
+   * @param {object} options index 初始选中；onSelect(i) 选中变化时立即调用；
+   *   onSettle(i) 底色到位后调用：会重绘这个控件所在页面的设置写在这里，不会半路被重绘打断
+   * @returns {{select: (i: number) => void}} 控制句柄
    */
   UI.bindSeg = (element, { index = 0, onSelect, onSettle } = {}) => {
     const buttons = [...element.querySelectorAll('[data-seg-index]')];
-    const count = buttons.length;
     let current = index;
+    let settled = index;
     let settleTimer = 0;
-    const paint = (value) => {
-      element.style.setProperty('--pos', value.toFixed(4));
-      const nearest = M.clamp(Math.round(value), 0, count - 1);
+    const paint = (position) => {
+      const shown = M.clamp(position, 0, buttons.length - 1);
+      element.style.setProperty('--pos', shown.toFixed(4));
       buttons.forEach((button, i) => {
-        const active = i === nearest;
+        const active = i === Math.round(shown);
         button.classList.toggle('on', active);
         button.classList.toggle('is-on', active);
         button.setAttribute('aria-pressed', String(active));
       });
     };
-    const select = (i) => {
-      const target = M.clamp(i, 0, count - 1);
-      const changed = target !== current;
+    // 平时底色画在选中的按钮上，拖动时换成容器上一块跟手的底色（.seg.is-dragging::before），落定再换回来
+    const thumb = new M.Spring({ value: index, ...M.SPRINGS.control, precision: 0.004, onUpdate: paint });
+    const choose = (target) => {
+      if (target === current) return;
       current = target;
-      paint(target);
-      if (!changed) return;
       M.haptic('tick');
       onSelect && onSelect(target);
+    };
+    const settle = () => AW.Nav.afterPress(() => {
+      if (thumb.running) return; // 等松手的这段时间又被拖走了，这次松手后会再落定一次
+      UI.swapWithoutTransition(element, 'is-dragging');
+      if (current === settled) return;
+      settled = current;
+      onSettle && onSettle(current);
+    });
+    const select = (target) => {
+      choose(target);
+      thumb.set(target);
       clearTimeout(settleTimer);
-      if (!onSettle) return;
-      if (M.reduced()) { onSettle(target); return; }
-      settleTimer = setTimeout(() => onSettle(target), 120);
+      if (M.reduced()) settle(); else settleTimer = setTimeout(settle, 120);
     };
     element.addEventListener('click', (event) => {
       const button = event.target.closest('[data-seg-index]');
@@ -666,24 +717,22 @@
       event.stopPropagation();
       select(Number(button.dataset.segIndex));
     });
+    bindThumbDrag(element, {
+      index: () => current,
+      position: () => thumb.value,
+      onDrag: (position) => { clearTimeout(settleTimer); element.classList.add('is-dragging'); thumb.set(position); },
+      onDrop: (target, velocity) => { choose(target); thumb.to(target, { velocity, onRest: settle }); },
+    });
     paint(index);
-    return {
-      setPos: (value) => {
-        current = M.clamp(Math.round(value), 0, count - 1);
-        paint(value);
-      },
-      select,
-      get index() { return current; },
-    };
+    return { select };
   };
 
   /**
-   * 绑定 M3 PrimaryTabRow（.m3-tabs）：选中态和底部指示条都由分页器的进度驱动，左右滑动时 1:1 跟手。
+   * 画 M3 PrimaryTabRow（.m3-tabs）：选中态和底部指示条都由分页器的进度驱动，左右滑动时 1:1 跟手。
    * @param {HTMLElement} element .m3-tabs 容器
-   * @param {{onSelect: (i: number) => void}} options 点了某个标签
    * @returns {(progress: number) => void} 按分页器进度（浮点页索引）刷新
    */
-  const bindPrimaryTabs = (element, { onSelect }) => {
+  const primaryTabsPainter = (element) => {
     const buttons = [...element.querySelectorAll('.m3-tab')];
     const labels = buttons.map((button) => button.querySelector('.m3-tab-label'));
     const indicator = element.querySelector('.m3-tab-ind');
@@ -706,13 +755,6 @@
       indicator.style.transform = `translate3d(${M.lerp(from.left, to.left, t).toFixed(2)}px,0,0)`;
       indicator.style.width = `${M.lerp(from.width, to.width, t).toFixed(2)}px`;
     };
-    element.addEventListener('click', (event) => {
-      const button = event.target.closest('.m3-tab');
-      if (!button) return;
-      event.stopPropagation();
-      M.haptic('tick');
-      onSelect(Number(button.dataset.tab));
-    });
     // 页面挂载时可能还没排版、字体可能还没到，量好后再画一次
     const repaint = () => { if (element.isConnected) paint(); };
     requestAnimationFrame(repaint);
@@ -720,9 +762,27 @@
     return paint;
   };
 
-  /** 把标签页接到分页器上：点标签翻页，左右滑动时标签跟着走 */
+  /** 标签和分页器联动：点标签翻页，按住选中的标签拖动时页面 1:1 跟着走 */
+  const bindPagerTabs = (element, pager) => {
+    const buttons = [...element.querySelectorAll('button')];
+    element.addEventListener('click', (event) => {
+      const target = buttons.indexOf(event.target.closest('button'));
+      if (target < 0) return;
+      event.stopPropagation();
+      if (target !== pager.index) M.haptic('tick');
+      pager.go(target);
+    });
+    bindThumbDrag(element, {
+      index: () => pager.index,
+      position: () => pager.progress,
+      onDrag: (position) => { pager.spring.stop(); pager.apply(position); },
+      onDrop: (target, velocity) => { if (target !== pager.index) M.haptic('tick'); pager.go(target, velocity); },
+    });
+  };
+
+  /** 把标签页接到分页器上：左右滑内容、点标签、按住选中的标签拖动是同一件事 */
   UI.linkPager = (page, pagerEl, tabsEl, { index = 0, onChange, onProgress } = {}) => {
-    const paintTabs = bindPrimaryTabs(tabsEl, { onSelect: (i) => pager.go(i) });
+    const paintTabs = primaryTabsPainter(tabsEl);
     const pager = new AW.Pager(pagerEl, {
       index,
       onProgress: (progress) => {
@@ -734,6 +794,7 @@
         onChange && onChange(i);
       },
     });
+    bindPagerTabs(tabsEl, pager);
     return pager;
   };
 
@@ -1217,6 +1278,8 @@
     box.querySelector('input').focus({ preventScroll: true });
     UI.springHeight(box, true, { from: 0 });
   };
+  /** 行内搜索开着时，返回先关掉搜索；给页面定义的 ownBack 用，没开时是 null */
+  UI.inlineSearchBack = (page) => (page.state.searching ? () => UI.toggleInlineSearch(page) : null);
   UI.bindInlineSearch = (page) => {
     const input = page.el.querySelector('[data-inline-search]');
     if (!input) return;
@@ -1312,7 +1375,7 @@
 
   /**
    * M3 ModalBottomSheet / Full-Screen Dialog：
-   * 底层页面保持静止（无底层推远缩放），只显示 .scrim 暗幕与弹簧滑入；底部抽屉支持跟手下拉关闭。
+   * 底层页面保持静止（无底层推远缩放），只显示 .scrim 暗幕与弹簧滑入；底部抽屉和全屏表单都能跟手下拉关闭。
    * @param {object} options title / headLeft / headRight / body / foot / onMount / onClose / form / className
    * @returns {{el: HTMLElement, close: Function}} 句柄
    */
@@ -1343,6 +1406,8 @@
         sheet.style.transform = `translate3d(0,${y}px,0)`;
       }
       scrim.style.opacity = progress.toFixed(3);
+      // 全屏表单离开屏幕顶边时，上沿两角随拉开的距离变圆，贴回顶边时恢复直角
+      if (form) sheet.style.setProperty('--lift', M.clamp(y / 56, 0, 1).toFixed(3));
     };
     const spring = new M.Spring({ value: SCREEN_H, ...M.SPRINGS.sheet, precision: 0.3, onUpdate: apply });
     spring.allowInReducedMotion = true;
@@ -1360,32 +1425,31 @@
     };
     const entry = register({ kind: 'sheet', close: () => close(), destroy, el: element });
     scrim.addEventListener('click', () => close());
-    if (!form) {
-      sheet.sheetCtl = {
-        candidate: (target) => {
-          const handleArea = target.closest('.grabber-zone, .sheet-head, .sheet-foot');
-          const inBody = target.closest('.sheet-body');
-          if (!handleArea && !inBody) return null;
-          let start = 0;
-          return {
-            axis: 'y',
-            accepts: (dx, dy) => (handleArea ? true : bodyEl.scrollTop <= 0 && dy > 0),
-            start: () => { spring.stop(); start = spring.value; },
-            move: (dx, dy) => {
-              let y = start + dy;
-              if (y < 0) y = -M.rubberband(-y, SCREEN_H, 0.3);
-              spring.set(y);
-            },
-            end: (vx, vy) => {
-              const projected = spring.value + M.project(vy);
-              if (projected > height() * 0.45) close(vy);
-              else spring.to(0, { velocity: vy, damping: M.releaseDamping(vy) });
-            },
-            cancel: () => spring.to(0),
-          };
-        },
-      };
-    }
+    sheet.sheetCtl = {
+      candidate: (target) => {
+        const handleArea = target.closest('.grabber-zone, .sheet-head, .form-head, .sheet-foot');
+        const inBody = target.closest('.sheet-body');
+        if (!handleArea && !inBody) return null;
+        let start = 0;
+        return {
+          axis: 'y',
+          accepts: (dx, dy) => (handleArea ? true : bodyEl.scrollTop <= 0 && dy > 0),
+          start: () => { spring.stop(); start = spring.value; },
+          move: (dx, dy) => {
+            let y = start + dy;
+            // 全屏表单已经贴着屏幕顶边，不能再往上拉
+            if (y < 0) y = form ? 0 : -M.rubberband(-y, SCREEN_H, 0.3);
+            spring.set(y);
+          },
+          end: (vx, vy) => {
+            const projected = spring.value + M.project(vy);
+            if (projected > height() * 0.45) close(vy);
+            else spring.to(0, { velocity: vy, damping: M.releaseDamping(vy) });
+          },
+          cancel: () => spring.to(0),
+        };
+      },
+    };
     apply(height());
     spring.value = height();
     requestAnimationFrame(() => spring.to(0));

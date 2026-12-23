@@ -6,6 +6,16 @@
   const screens = AW.screens;
   const P = AW.Player;
 
+  /** 每个视频加进了哪些播单：详情页的「播单」按钮和播单抽屉都读它，勾选后记住 */
+  const videoPlaylistsOf = (id) => {
+    const map = (AW.R.videoPlaylists ??= {});
+    if (!map[id]) {
+      const existing = AW.D.playlists.filter((list) => Array.isArray(list.items) && list.items.includes(id)).map((list) => list.id);
+      map[id] = new Set(existing.length ? existing : id === 'v2' ? ['p1', 'p2'] : []);
+    }
+    return map[id];
+  };
+
   // ================= 评论组件（视频评论与作者留言共用） =================
   // 评论按页存放：第 1 页的键就是视频 ID 或 author:作者，之后的页是「键@页码」
   const COMMENTS_PER_PAGE = 20;
@@ -486,6 +496,12 @@
     return `<button class="act-btn" data-act="video.download" data-id="${id}">${icon('download-simple')}<span>下载</span></button>`;
   };
 
+  /** 播单按钮：加进了任一播单时图标填充、用强调色底 */
+  const playlistButtonHtml = (id) => {
+    const inPlaylist = AW.loggedIn() && videoPlaylistsOf(id).size > 0;
+    return `<button class="act-btn${inPlaylist ? ' is-saved' : ''}" data-act="video.playlist" data-id="${id}">${icon('playlist', inPlaylist ? 'fill' : '')}<span>播单</span></button>`;
+  };
+
   // 简介里的网址做成可点的链接，显示时去掉协议、过长的截短（和现有应用缩略显示裸链接一致）；换行照原样
   const URL_PATTERN = /https?:\/\/\S+/g;
   const shortUrl = (url) => {
@@ -549,7 +565,7 @@
         ${item.description ? UI.foldText(richText(item.description), { key: 'desc', page, className: 'intro-desc' }) : ''}
         <div class="action-row">
           <button class="act-btn${liked ? ' on' : ''}" data-act="video.like" data-id="${id}">${icon('heart', liked ? 'fill' : '')}<span class="num">${esc(likeCount)}</span></button>
-          <button class="act-btn" data-act="video.playlist" data-id="${id}">${icon('playlist')}<span>播单</span></button>
+          ${playlistButtonHtml(id)}
           ${downloadButtonHtml(id)}
           <button class="act-btn" data-act="video.share" data-id="${id}">${icon('export')}<span>分享</span></button>
         </div>
@@ -727,9 +743,18 @@
     snackBottom: (page) => (page.state.tab === 1 ? 142 : 40),
   };
 
-  const openPlaylistSheet = () => {
+  /** 「保存到播单」抽屉：点「完成」才记住勾选，直接关掉不算；videoId 是要加入的视频，triggerEl 是点开它的按钮 */
+  const openPlaylistSheet = (videoId = 'v2', triggerEl = null) => {
     if (!AW.loggedIn()) { AW.Nav.push('login'); return; }
-    const chosen = new Set(['p1', 'p2']);
+    const saved = videoPlaylistsOf(videoId);
+    const chosen = new Set(saved);
+    const save = () => {
+      saved.clear();
+      chosen.forEach((listId) => saved.add(listId));
+      const root = triggerEl ? triggerEl.closest('.layer') : document;
+      const button = root && root.querySelector(`[data-act="video.playlist"][data-id="${videoId}"]`);
+      if (button) button.outerHTML = playlistButtonHtml(videoId);
+    };
     const rows = () => AW.D.playlists.map((list) => `
       <div class="cell" data-pl-id="${list.id}" role="checkbox" aria-checked="${chosen.has(list.id)}">
         <span class="check${chosen.has(list.id) ? ' on' : ''}">${icon('check', 'bold')}</span>
@@ -761,7 +786,7 @@
           }
           const action = event.target.closest('[data-sheet]');
           if (!action) return;
-          if (action.dataset.sheet === 'done') { api.close(); UI.snack(chosen.size ? `已加入 ${chosen.size} 个播单` : '未加入播单'); }
+          if (action.dataset.sheet === 'done') { save(); api.close(); UI.snack(chosen.size ? `已加入 ${chosen.size} 个播单` : '未加入播单'); }
           if (action.dataset.sheet === 'new') {
             UI.alert({
               title: '新建播单',
@@ -928,7 +953,7 @@
       }
       M.haptic();
     },
-    'video.playlist': () => openPlaylistSheet(),
+    'video.playlist': (element) => openPlaylistSheet(element.dataset.id, element),
     'video.likes': (element) => openLikesSheet(element.dataset.id),
     'video.download': (element) => openDownloadSheet(element.dataset.id),
     'video.share': () => UI.snack('链接已复制', { iconName: 'link' }),

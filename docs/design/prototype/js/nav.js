@@ -648,12 +648,22 @@
     return true;
   };
 
-  /** 系统返回：键盘开着时先收键盘，再关浮层，再退页面，最后回到「发现」 */
+  /** 顶层页面自己要先处理的返回（退出多选、关掉行内搜索），由页面定义里的 ownBack(page) 给出；没有时是 null */
+  const ownBack = () => {
+    const page = Nav.top();
+    return (page.def.ownBack && page.def.ownBack(page)) || null;
+  };
+  /** 此刻返回会不会直接退出顶层页面，判断顺序和 Nav.back 一致。会退出时，边缘手势才让页面跟着手指走 */
+  const backLeavesPage = () => logical.length > 0 && !AW.Keyboard.isOpen() && !AW.UI.hasOverlay() && !AW.Player.fullscreen && !ownBack();
+
+  /** 系统返回：键盘开着时先收键盘，再关浮层，再退出全屏，再交给页面自己处理，再退页面，最后回到「发现」 */
   Nav.back = () => {
     if (AW.Boot && AW.Boot.blocking()) return;
     if (AW.Keyboard && AW.Keyboard.dismiss()) return;
     if (AW.UI && AW.UI.closeTop()) return;
     if (AW.Player && AW.Player.fullscreen) { AW.Player.exitFullscreen(); return; }
+    const handle = ownBack();
+    if (handle) { handle(); return; }
     if (Nav.pop()) return;
     if (Nav.currentTab !== 'discover') Nav.switchTab('discover');
   };
@@ -705,6 +715,67 @@
     });
   };
 
+  /**
+   * 底栏按住选中的标签可以左右拖：指示胶囊 1:1 跟手、两端橡皮筋，松手按动量落到最近的标签并切过去。
+   * 平时胶囊画在各个标签自己身上（点按时从中间展开），拖动时换成底栏上单独的一颗，落定后再换回来。
+   */
+  const bindTabbarDrag = () => {
+    const pill = document.createElement('span');
+    pill.className = 'tab-drag-pill';
+    const tabs = () => [...tabbar.querySelectorAll('.tab')];
+    const restX = (tab) => tab.offsetLeft + tab.querySelector('.tab-pill').offsetLeft;
+    const nearestTo = (x) => tabs().reduce((best, tab) => (Math.abs(restX(tab) - x) < Math.abs(restX(best) - x) ? tab : best));
+    const spring = new M.Spring({ ...M.SPRINGS.control, precision: 0.2, onUpdate: (x) => { pill.style.transform = `translate3d(${x.toFixed(2)}px,0,0)`; } });
+    const settle = () => {
+      spring.stop();
+      pill.remove();
+      AW.UI.swapWithoutTransition(tabbar, 'is-dragging');
+    };
+    tabbar.gestureCtl = {
+      candidate: (target) => {
+        const pressed = target.closest('.tab');
+        let startX = 0;
+        const drop = (tab, velocity) => {
+          spring.to(restX(tab), { velocity, damping: M.releaseDamping(velocity), onRest: settle });
+          // 拖一圈又放回原来的标签，只归位；不算再点一次，不回顶
+          if (tab.dataset.tab !== Nav.currentTab) Nav.switchTab(tab.dataset.tab);
+          else tabs().forEach((item) => item.classList.toggle('on', item === tab));
+        };
+        return {
+          axis: 'x',
+          accepts: () => !!pressed && pressed.dataset.tab === Nav.currentTab,
+          start: () => {
+            startX = pill.isConnected ? spring.value : restX(pressed);
+            pill.style.top = `${pressed.offsetTop + pressed.querySelector('.tab-pill').offsetTop}px`;
+            tabbar.prepend(pill);
+            tabbar.classList.add('is-dragging');
+            spring.set(startX);
+          },
+          move: (dx) => {
+            const all = tabs();
+            const min = restX(all[0]);
+            const max = restX(all[all.length - 1]);
+            let x = startX + dx;
+            if (x < min) x = min - M.rubberband(min - x, 120);
+            if (x > max) x = max + M.rubberband(x - max, 120);
+            spring.set(x);
+            const nearest = nearestTo(x);
+            all.forEach((tab) => tab.classList.toggle('on', tab === nearest));
+          },
+          end: (vx) => { M.haptic('tick'); drop(nearestTo(spring.value + M.project(vx, 0.97)), vx); },
+          cancel: () => drop(tabs().find((tab) => tab.dataset.tab === Nav.currentTab), 0),
+        };
+      },
+    };
+    tabbar.addEventListener('click', (event) => {
+      const button = event.target.closest('.tab[data-tab]');
+      if (!button) return;
+      if (pill.isConnected) settle();
+      M.haptic('tick');
+      Nav.switchTab(button.dataset.tab);
+    });
+  };
+
   Nav.switchTab = (name, { silent = false } = {}) => {
     if (!tabPages[name]) return;
     const reselect = name === Nav.currentTab && !silent;
@@ -726,7 +797,12 @@
   };
 
   // ---------------- 手势仲裁 ----------------
-  const G = { active: null, suppressClick: false };
+  const G = { active: null, suppressClick: false, afterPress: [] };
+  /**
+   * 会重绘页面的操作放在这里做：手指还按着就等松手、这一下点按处理完再做，免得正按着的按钮被换掉、点按丢失；没按着时立即做。
+   * @param {() => void} callback 要做的操作
+   */
+  Nav.afterPress = (callback) => { if (G.active) G.afterPress.push(callback); else callback(); };
   // 能被手指（原型里是鼠标）拖动滚动的容器；抽屉里的候选面板（.search-panel）嵌在抽屉内容里，按最里层的那个算
   const SCROLLABLE = '.scroller, .sheet-body, .alert-scroll, .search-panel';
   const localPoint = (event) => {
@@ -758,8 +834,7 @@
 
   const edgeCandidate = (side, y) => {
     const hint = backHint();
-    const predictive = !AW.UI.hasOverlay() && logical.length > 0;
-    if (predictive) {
+    if (backLeavesPage()) {
       const page = logical[logical.length - 1];
       let startPull = 0;
       const snapBack = () => {
@@ -806,6 +881,8 @@
         },
       };
     }
+    // 按下的地方可能已经让键盘收起了（点空白收键盘），这一次返回仍然只算收键盘
+    const keyboardOpen = AW.Keyboard.isOpen();
     return {
       axis: 'x',
       accepts: (dx) => (side === 'left' ? dx > 0 : dx < 0),
@@ -818,7 +895,9 @@
       end(vx) {
         const pull = hintSpring.value + M.project(Math.abs(vx), 0.99) * 0.2;
         hintSpring.to(0);
-        if (pull > 48) { M.haptic(); Nav.back(); }
+        if (pull <= 48) return;
+        M.haptic();
+        if (keyboardOpen) AW.Keyboard.dismiss(); else Nav.back();
       },
       cancel() { hintSpring.to(0); },
     };
@@ -831,9 +910,9 @@
       if (point.x < EDGE) list.push(edgeCandidate('left', point.y));
       else if (point.x > SCREEN_W - EDGE) list.push(edgeCandidate('right', point.y));
     }
-    // 自带手势的元素（左滑操作行、月历翻页、滚轮）挂 gestureCtl；只取离手指最近的一个，排在抽屉和滚动前面
+    // 自带手势的元素（左滑操作行、月历翻页、滚轮、分段按钮、标签页、底栏）挂 gestureCtl；只取离手指最近的一个，排在抽屉和滚动前面
     for (let node = target; node && node !== screen; node = node.parentElement) {
-      if (node.gestureCtl) { list.push(node.gestureCtl.candidate()); break; }
+      if (node.gestureCtl) { list.push(node.gestureCtl.candidate(target)); break; }
     }
     // 横排货架嵌在分页器里（视频页「简介 | 评论」）：先滚货架，所以排在分页器前面
     const hscroll = event.pointerType === 'mouse' && target.closest('.chips.scroll, .hscroll');
@@ -1002,6 +1081,8 @@
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
     G.active = null;
+    // click 紧跟在 pointerup 后面派发，等它处理完
+    setTimeout(() => G.afterPress.splice(0).forEach((callback) => callback()), 0);
   };
   const onPointerUp = (event) => {
     const active = G.active;
@@ -1072,12 +1153,7 @@
     rootLayer.append(tabbar, Object.assign(document.createElement('div'), { className: 'dim' }));
     stackEl.append(rootLayer);
     for (const page of Object.values(tabPages)) renderPage(page);
-    tabbar.addEventListener('click', (event) => {
-      const button = event.target.closest('.tab[data-tab]');
-      if (!button) return;
-      M.haptic('tick');
-      Nav.switchTab(button.dataset.tab);
-    });
+    bindTabbarDrag();
     renderTabbar();
     Nav.switchTab(Nav.currentTab, { silent: true });
 

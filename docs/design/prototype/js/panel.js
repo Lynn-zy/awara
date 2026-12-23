@@ -106,7 +106,7 @@
       <div class="pjump">${jumps}</div>
       <div class="phint">
         <b>手势</b>：从屏幕左边缘或右边缘向内拖动触发 Android 预测性返回，顶层页面跟手缩放并露出返回箭头，松手按距离或速度决定退出或回位；<b>Esc</b> 同样等于系统返回。<br>
-        鼠标在列表上拖动可以滚动，松手有惯性并触发回弹；下拉刷新弹出悬浮圆盘，抽屉、Snackbar、M3 开关与分段按钮均可直接拖动或点按交互。
+        鼠标在列表上拖动可以滚动，松手有惯性并触发回弹；下拉刷新弹出悬浮圆盘，抽屉、全屏表单、Snackbar、开关、分段按钮、标签页和底栏选中的标签都可以按住拖。
       </div>
       <div class="pactions"><button data-paction="restart">重新启动</button><button data-paction="reset">重置原型</button></div>`;
   };

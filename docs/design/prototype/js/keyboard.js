@@ -189,6 +189,9 @@
     if (!spring.running && gap < anchor.keepGap) AW.Scroll.to(scroller, scroller.scrollTop + (anchor.keepGap - gap) / AW.Device.scale);
   };
 
+  /** 键盘是否弹着（正在弹出也算） */
+  Keyboard.isOpen = () => shown;
+
   /**
    * 系统返回：键盘开着时第一下只收起键盘（Android 的行为），不退页面。
    * @returns {boolean} 是否收起了键盘（收起了就不再往下处理返回）

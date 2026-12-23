@@ -458,6 +458,11 @@
     page.state.selected = firstId ? [firstId] : [];
     AW.Nav.render(page);
   };
+  const stopSelecting = (page) => {
+    page.state.selecting = false;
+    page.state.selected = [];
+    AW.Nav.render(page);
+  };
   /** 两个列表页共用：不在多选时可以左滑删除；任何时候长按一行都进入多选（已经在多选时长按等于勾选） */
   const bindDownloadedRows = (page) => {
     const scroller = page.el.querySelector('.scroller');
@@ -509,6 +514,8 @@
     },
     // 从作者文件夹回来时重画：那边可能删除或关联过
     onShow: (page) => AW.Nav.render(page),
+    // 返回先退出多选，再关掉搜索，最后才离开页面（和现有应用一致）
+    ownBack: (page) => (page.state.selecting ? () => stopSelecting(page) : UI.inlineSearchBack(page)),
   };
 
   // ================= 作者文件夹 =================
@@ -534,6 +541,7 @@
       AW.Scroll.bindLargeTitle(page);
       bindDownloadedRows(page);
     },
+    ownBack: (page) => (page.state.selecting ? () => stopSelecting(page) : null),
   };
 
   /** 删掉已下载的视频：对应的行收起后重画，提示删了几个 */
@@ -632,18 +640,14 @@
       AW.Nav.render(page);
     },
     'dlsel.start': (element, event, page) => startSelecting(page, null),
-    'dlsel.done': (element, event, page) => { page.state.selecting = false; page.state.selected = []; AW.Nav.render(page); },
+    'dlsel.done': (element, event, page) => stopSelecting(page),
     'dlsel.all': (element, event, page) => {
       const all = page.state.selectableIds;
       page.state.selected = page.state.selected.length === all.length ? [] : [...all];
       AW.Nav.render(page);
     },
     'dlsel.delete': (element, event, page) => confirmDelete(page.state.selected, page),
-    'dlsel.link': (element, event, page) => openLinkAuthor(page.state.selected.map((id) => AW.D.downloaded.find((entry) => entry.video === id)), () => {
-      page.state.selecting = false;
-      page.state.selected = [];
-      AW.Nav.render(page);
-    }),
+    'dlsel.link': (element, event, page) => openLinkAuthor(page.state.selected.map((id) => AW.D.downloaded.find((entry) => entry.video === id)), () => stopSelecting(page)),
   });
 
   // ================= 关联作者 =================
@@ -1050,6 +1054,7 @@
       AW.Scroll.bindLargeTitle(page);
       UI.bindInlineSearch(page);
     },
+    ownBack: (page) => UI.inlineSearchBack(page),
   };
 
   let retention = '永久';

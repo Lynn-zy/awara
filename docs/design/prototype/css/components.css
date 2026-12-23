@@ -218,6 +218,7 @@
   position: relative;
   display: flex;
   align-items: stretch;
+  touch-action: pan-y;
   height: 42px;
   background: var(--md-sys-color-surface);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
@@ -881,7 +882,7 @@
   gap: 2px;
   border-radius: var(--md-sys-shape-corner-full);
   background: var(--md-sys-color-surface-container-high);
-  touch-action: none;
+  touch-action: pan-y;
   --n: 2;
   --pos: 0;
 }
@@ -914,6 +915,19 @@
 .seg button:not(.on):not(.is-on).is-pressed {
   background: var(--state-press);
 }
+/* 按住选中的那一格拖动时，选中底色从按钮换到容器上跟着手指走；--pos 是浮点的格索引 */
+.seg.is-dragging::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px - 2px * (var(--n) - 1)) / var(--n));
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-secondary-container);
+  transform: translateX(calc(var(--pos) * (100% + 2px)));
+}
+.seg.is-dragging button { background: transparent; transition: color var(--dur-exp-default-effects) var(--ease-exp-default-effects); }
 /* 紧凑 32px 工具行胶囊槽：padding 3px × 2 + button 26px = 32px，与左侧 32px 全圆 FilterChip 精准齐平 */
 .seg.seg-compact button {
   height: 26px;
@@ -988,7 +1002,7 @@
 .m3-field + .group-footer { margin: 8px 20px 18px; }
 .sheet .m3-field { --md-field-bg: var(--md-sys-color-surface-container); }
 .theme-light .sheet .m3-field { --md-field-bg: var(--md-sys-color-surface-container-lowest); }
-.form-sheet .m3-field { --md-field-bg: var(--md-sys-color-surface); }
+.form-sheet .m3-field { --md-field-bg: var(--form-bg); }
 .group .m3-field { --md-field-bg: var(--md-surface-card); }
 .m3-field:focus-within {
   border-color: var(--md-sys-color-primary);
@@ -1442,10 +1456,13 @@
 /* M3 Full-Screen Dialog（全屏 surface，56px 左对齐 Brand 标题） */
 .form-sheet {
   top: 0;
-  border-radius: 0;
+  --form-corner: calc(var(--lift, 0) * var(--md-sys-shape-corner-extra-large));
+  border-radius: var(--form-corner) var(--form-corner) 0 0;
   max-height: none;
   padding-top: var(--status-h);
-  background: var(--md-sys-color-surface);
+  /* 往下拖开时换成容器色：深色下表单和底下的页面都是纯黑，不换就看不出表单的边缘 */
+  --form-bg: color-mix(in srgb, var(--md-sys-color-surface-container) calc(var(--lift, 0) * 100%), var(--md-sys-color-surface));
+  background: var(--form-bg);
   box-shadow: none;
 }
 .form-sheet .group > .cell,
@@ -1477,6 +1494,8 @@
 .form-head .nav-btn.confirm { font-weight: 700; margin-left: auto; }
 
 .hidden { display: none !important; }
+/* 见 UI.swapWithoutTransition */
+.no-transition, .no-transition *, .no-transition *::before { transition: none !important; }
 
 /* 拖动排序抬起的行 */
 .is-lifted {

@@ -19,15 +19,37 @@
   const active = () => AW.D.tasks.filter((task) => task.state === 'downloading');
   // 和应用的 filterPausableTasks 一致：全部暂停覆盖下载中、排队、等待重试；全部开始只恢复已暂停（filterManualResumableTasks）
   const PAUSABLE = new Set(['downloading', 'queued', 'retry']);
+  // 本批次已完成任务累计体积（MB）：任意任务完成出队时无缝转入此处，保证总进度分母与分子守恒不回缩
+  let batchDoneMb = 0;
+  const nonFailedTasks = () => AW.D.tasks.filter((task) => task.state !== 'failed');
+  const syncBatchDone = () => { if (!nonFailedTasks().length) batchDoneMb = 0; };
+
+  /**
+   * 全局下载总进度（按体积加权 + 本批次已完成累加）：
+   * 任意任务（含 APP 更新）在 99% → 100% 完成移出队列瞬间，分子分母严格守恒，总进度条绝不倒退。
+   * @returns {number} 0..1 区间内的总进度
+   */
+  Tasks.overallProgress = () => {
+    const pool = nonFailedTasks();
+    if (!pool.length) { batchDoneMb = 0; return 0; }
+    let totalMb = batchDoneMb;
+    let doneMb = batchDoneMb;
+    for (const task of pool) {
+      const size = sizeOf(task);
+      totalMb += size;
+      doneMb += size * M.clamp(task.progress, 0, 1);
+    }
+    return totalMb > 0 ? M.clamp(doneMb / totalMb, 0, 1) : 0;
+  };
 
   /** 库首页摘要：下载中的任务数、剩余时间、总进度 */
   Tasks.summary = () => {
     const running = active();
+    const progress = Tasks.overallProgress();
     if (!running.length) {
       const waiting = AW.D.tasks.length;
-      return { text: waiting ? `${waiting} 个任务未在下载` : '没有下载任务', progress: 0 };
+      return { text: waiting ? `${waiting} 个任务未在下载` : '没有下载任务', progress };
     }
-    const progress = running.reduce((sum, task) => sum + task.progress, 0) / running.length;
     const remaining = Math.max(...running.map((task) => ((1 - task.progress) * sizeOf(task)) / Math.max(0.3, task.speed)));
     return { text: `${running.length} 个任务下载中 · 剩余约 ${Math.max(1, Math.round(remaining / 60))} 分钟`, progress };
   };
@@ -72,11 +94,13 @@
   Tasks.setState = (task, state) => {
     task.state = state;
     task.speed = 0;
+    syncBatchDone();
     schedule();
     notify(true);
   };
   Tasks.remove = (task) => {
     AW.D.tasks.splice(AW.D.tasks.indexOf(task), 1);
+    syncBatchDone();
     schedule();
     notify(true);
   };
@@ -113,6 +137,7 @@
         task.speed = M.clamp(task.speed + (Math.random() - 0.5) * 0.4, 0.6, 3.4);
         task.progress = Math.min(1, task.progress + (task.speed * 0.5) / sizeOf(task) * 0.8);
         if (task.progress >= 1) {
+          batchDoneMb += sizeOf(task);
           AW.D.tasks.splice(AW.D.tasks.indexOf(task), 1);
           if (task.app) {
             UI.snack(`${task.app} 已下载完成，点击立即安装`, { iconName: 'check-circle', action: { label: '安装', handler: () => UI.snack('原型里不会真的安装应用') } });
@@ -131,7 +156,7 @@
         if (task.wait <= 0) { task.wait = 0; task.attempt = (task.attempt || 1) + 1; task.state = 'queued'; task.speed = 0; structural = true; }
       }
     }
-    if (structural) schedule();
+    if (structural) { syncBatchDone(); schedule(); }
     notify(structural);
   }, 500);
 
@@ -235,6 +260,7 @@
         <div class="ts-top"><b class="t-title2 num" data-live="speed">${Tasks.speed().toFixed(1)} MB/s</b>
           <button class="btn btn-tinted" data-act="task.toggleAll" ${pausable || resumable ? '' : 'disabled'}>${icon(pausable ? 'pause' : 'play', 'fill')}${pausable ? '全部暂停' : '全部开始'}</button></div>
         <div class="t-footnote c2" data-live="counts">${taskCounts()}</div>
+        ${AW.D.tasks.length ? `<div class="progress-line"><i data-live="overall" style="transform:scaleX(${Tasks.overallProgress()})"></i></div>` : ''}
       </div>`;
       const list = AW.D.tasks.length ? `<div class="task-list">${AW.D.tasks.map(taskRow).join('')}</div>` : UI.empty('download-simple', '没有下载任务');
       return UI.secondaryPage({ title: '下载任务', actions: UI.navIcon('dots-three-circle', 'task.menu', '', 0, '更多'), body: summary + list });
@@ -254,6 +280,8 @@
         if (structural) { if (!dragging()) renderTasks(page); return; }
         const speed = page.el.querySelector('[data-live="speed"]');
         if (speed) speed.textContent = `${Tasks.speed().toFixed(1)} MB/s`;
+        const overall = page.el.querySelector('[data-live="overall"]');
+        if (overall) overall.style.transform = `scaleX(${Tasks.overallProgress()})`;
         for (const task of AW.D.tasks) {
           const row = page.el.querySelector(`[data-task="${task.id}"]`);
           if (!row) continue;
@@ -403,6 +431,11 @@
     page.state.selected = firstId ? [firstId] : [];
     AW.Nav.render(page);
   };
+  const stopSelecting = (page) => {
+    page.state.selecting = false;
+    page.state.selected = [];
+    AW.Nav.render(page);
+  };
   /** 两个列表页共用：不在多选时可以左滑删除；任何时候长按一行都进入多选（已经在多选时长按等于勾选） */
   const bindDownloadedRows = (page) => {
     const scroller = page.el.querySelector('.scroller');
@@ -454,6 +487,8 @@
     },
     // 从作者文件夹回来时重画：那边可能删除或关联过
     onShow: (page) => AW.Nav.render(page),
+    // 返回先退出多选，再关掉搜索，最后才离开页面（和现有应用一致）
+    ownBack: (page) => (page.state.selecting ? () => stopSelecting(page) : UI.inlineSearchBack(page)),
   };
 
   // ================= 作者文件夹 =================
@@ -479,6 +514,7 @@
       AW.Scroll.bindLargeTitle(page);
       bindDownloadedRows(page);
     },
+    ownBack: (page) => (page.state.selecting ? () => stopSelecting(page) : null),
   };
 
   /**
@@ -582,18 +618,14 @@
       AW.Nav.render(page);
     },
     'dlsel.start': (element, event, page) => startSelecting(page, null),
-    'dlsel.done': (element, event, page) => { page.state.selecting = false; page.state.selected = []; AW.Nav.render(page); },
+    'dlsel.done': (element, event, page) => stopSelecting(page),
     'dlsel.all': (element, event, page) => {
       const all = page.state.selectableIds;
       page.state.selected = page.state.selected.length === all.length ? [] : [...all];
       AW.Nav.render(page);
     },
     'dlsel.delete': (element, event, page) => confirmDelete(page.state.selected, page),
-    'dlsel.link': (element, event, page) => openLinkAuthor(page.state.selected.map((id) => AW.D.downloaded.find((entry) => entry.video === id)), () => {
-      page.state.selecting = false;
-      page.state.selected = [];
-      AW.Nav.render(page);
-    }),
+    'dlsel.link': (element, event, page) => openLinkAuthor(page.state.selected.map((id) => AW.D.downloaded.find((entry) => entry.video === id)), () => stopSelecting(page)),
   });
 
   // ================= 关联作者 =================
@@ -940,7 +972,7 @@
       return UI.secondaryPage({
         title: '扫描结果',
         body: `
-          <div class="group scan-summary"><div class="cell"><span class="cell-icon" style="background:var(--teal)">${icon('folder-open', 'fill')}</span><div class="cell-body"><div class="t-headline">扫描到 ${results.ready.length + results.exists.length + results.unmatched.length} 个视频</div><div class="cell-sub">${esc(importState.folder)}${importState.recursive ? ' · 包含子文件夹' : ''}</div></div></div></div>
+          <div class="group scan-summary"><div class="cell" data-nopress><span class="cell-icon" style="background:var(--teal)">${icon('folder-open', 'fill')}</span><div class="cell-body"><div class="t-headline">扫描到 ${results.ready.length + results.exists.length + results.unmatched.length} 个视频</div><div class="cell-sub">${esc(importState.folder)}${importState.recursive ? ' · 包含子文件夹' : ''}</div></div></div></div>
           <div class="seg-wrap">${UI.segHtml([`可导入 ${results.ready.length}`, `已存在 ${results.exists.length}`, `未匹配 ${results.unmatched.length}`], page.state.filter, 'data-scan-seg', true)}</div>
           ${UI.pagerHtml(pages, page.state.filter)}
           <div style="height:96px"></div>`,
@@ -991,6 +1023,7 @@
       AW.Scroll.bindLargeTitle(page);
       UI.bindInlineSearch(page);
     },
+    ownBack: (page) => UI.inlineSearchBack(page),
   };
 
   let retention = '永久';

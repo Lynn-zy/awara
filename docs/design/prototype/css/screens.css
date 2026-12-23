@@ -105,6 +105,18 @@
 }
 .tab.on .tab-pill { color: var(--md-sys-color-on-secondary-container); }
 .tab.on .tab-pill::before { opacity: 1; transform: scaleX(1); }
+/* 按住拖动时跟手的那一颗指示胶囊（见 nav.js 的 bindTabbarDrag）；这时各标签自己的先藏起来 */
+.tab-drag-pill {
+  position: absolute;
+  left: 0;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-secondary-container);
+  pointer-events: none;
+  will-change: transform;
+}
+.tabbar.is-dragging .tab-pill::before { opacity: 0; transition: none; }
 .tab.on .tab-pill .ms:not(.ms-fill) { display: none; }
 .tab.on .tab-pill .ms.ms-fill { display: inline-flex; }
 .tab-dot {
