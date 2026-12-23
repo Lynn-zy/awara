@@ -107,7 +107,7 @@ private fun BoxScope.MessageList(
         items(messages) { message ->
             OutlinedCard(
                 modifier = Modifier
-                    .animateItemPlacement()
+                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
                     .padding(2.dp),
                 shape = MaterialTheme.shapes.medium,
             ) {

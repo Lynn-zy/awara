@@ -3,7 +3,7 @@ package me.rerere.awara.ui.page.video.pager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -298,7 +298,7 @@ fun PlaylistSheet(
                     }
                     else -> {
                         // 关闭透明窗口内易触发背景镂空的原生 EdgeEffect，由外层独立拉伸修饰符承接触底弹性动效。
-                        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                        CompositionLocalProvider(LocalOverscrollFactory provides null) {
                             LazyColumn(
                                 state = listState,
                                 modifier =

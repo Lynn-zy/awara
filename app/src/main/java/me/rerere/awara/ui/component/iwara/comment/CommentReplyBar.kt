@@ -3,7 +3,7 @@ package me.rerere.awara.ui.component.iwara.comment
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.with
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -67,10 +67,10 @@ internal fun CommentBottomBar(
         label = "ReplyBar",
         transitionSpec = {
             if (targetState) {
-                slideInHorizontally(initialOffsetX = { -it }) with
+                slideInHorizontally(initialOffsetX = { -it }) togetherWith
                     slideOutHorizontally(targetOffsetX = { -it })
             } else {
-                slideInHorizontally(initialOffsetX = { it }) with
+                slideInHorizontally(initialOffsetX = { it }) togetherWith
                     slideOutHorizontally(targetOffsetX = { it })
             }
         },
@@ -155,7 +155,7 @@ private fun CommentReplyComposerBar(
                         )
                     },
                     colors =
-                        TextFieldDefaults.textFieldColors(
+                        TextFieldDefaults.colors(
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent,
                         ),

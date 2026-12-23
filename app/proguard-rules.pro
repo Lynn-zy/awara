@@ -36,6 +36,10 @@
 -dontwarn org.openjsse.**
 -dontwarn org.conscrypt.**
 
+# WorkManager 用反射调用无参构造函数创建 InputMerger，它自带的规则没有保留构造函数，
+# 缺了这条，所有下载任务都会在启动时失败
+-keep class * extends androidx.work.InputMerger { <init>(); }
+
 # libmpv JNI 绑定类与回调接口必须保留方法签名及类名
 -keep class dev.jdtech.mpv.MPVLib { *; }
 -keep interface dev.jdtech.mpv.MPVLib$EventObserver { *; }

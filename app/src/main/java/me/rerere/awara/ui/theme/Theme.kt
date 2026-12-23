@@ -4,11 +4,11 @@ import android.app.Activity
 import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.page.setting.DarkModeOption
@@ -28,13 +29,32 @@ import me.rerere.compose_setting.preference.rememberIntPreference
 
 private const val TAG = "Theme"
 
-private val darkColorScheme = darkColorScheme()
+private val DarkSurface = Color(0xFF1C1B1F)
 
-private val lightColorScheme = lightColorScheme()
+private val LightSurface = Color(0xFFFFFBFE)
+
+private val darkColorScheme =
+    darkColorScheme(background = DarkSurface, surface = DarkSurface).withTonalContainers()
+
+private val lightColorScheme =
+    lightColorScheme(background = LightSurface, surface = LightSurface).withTonalContainers()
 
 val LocalDarkMode = staticCompositionLocalOf<Boolean> {
     error("No dark mode provided")
 }
+
+/**
+ * 按底色叠加主色的方式推出 `surfaceContainer` 系列颜色，供弹窗、菜单、卡片和导航栏使用。
+ *
+ * 现有页面按这种叠色设计。Material3 自带的是一组固定颜色，与壁纸或封面取出的配色对不上。
+ */
+internal fun ColorScheme.withTonalContainers(): ColorScheme =
+    copy(
+        surfaceContainerLow = surfaceColorAtElevation(1.dp),
+        surfaceContainer = surfaceColorAtElevation(3.dp),
+        surfaceContainerHigh = surfaceColorAtElevation(6.dp),
+        surfaceContainerHighest = surfaceVariant,
+    )
 
 @Composable
 fun AwaraTheme(
@@ -55,8 +75,7 @@ fun AwaraTheme(
     }
     val colorScheme = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (!lightMode) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            wallpaperColorScheme(LocalContext.current, lightMode).withTonalContainers()
         }
 
         lightMode -> lightColorScheme

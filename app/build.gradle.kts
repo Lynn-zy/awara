@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    kotlin("android")
     kotlin("plugin.serialization")
     kotlin("plugin.compose")
     id("com.google.devtools.ksp")
@@ -80,7 +79,7 @@ val generateRobolectricDepsProperties by tasks.registering {
 
 android {
     namespace = "me.rerere.awara"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "me.rerere.awara"
@@ -181,25 +180,23 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.1")
 
     // Android KTX
-    implementation("androidx.core:core-ktx:1.10.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.1")
-    implementation("androidx.activity:activity-compose:1.7.1")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
     // MDC (仅用于提供动态取色算法，用于在视频页面动态取色)
     implementation("com.google.android.material:material:1.9.0")
 
     // Compose
-    // implementation(platform("androidx.compose:compose-bom:2023.01.00"))
-    // 依据 APK 内嵌 META-INF version 文件统一升级 Compose 构件。
-    val composeVersion = "1.5.1"
-    implementation("androidx.compose.ui:ui:$composeVersion")
-    implementation("androidx.compose.ui:ui-graphics:$composeVersion")
-    implementation("androidx.compose.ui:ui-tooling-preview:$composeVersion")
-    implementation("androidx.compose.ui:ui-util:$composeVersion")
-    implementation("androidx.compose.material3:material3:1.1.0-rc01")
-    implementation("androidx.compose.material3:material3-window-size-class:1.1.0-rc01")
-    implementation("androidx.compose.material:material-icons-extended:$composeVersion")
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.ui:ui-util")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3-window-size-class")
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Media3 (从 ExoPlayer 2.18.6 迁移，保留原 umbrella 对应的核心、流媒体与 UI 模块)
     val media3Version = "1.11.1"
