@@ -8,6 +8,8 @@ on:
   pull_request:
     branches:
       - main
+      # 重新设计的集成分支，做好后再合并到 main
+      - ui-design
 
 # 同一分支有新提交时自动取消进行中的旧任务，节约构建资源
 concurrency:

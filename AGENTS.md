@@ -48,3 +48,7 @@
 ### Domain docs
 
 探索代码库前、命名领域概念或核查架构决策冲突时：单上下文布局，读取根目录 `GLOSSARY.md` 与 `docs/adr/`（文件缺失时静默继续）。详见 `docs/agents/domain.md`。
+
+### 重新设计的分工协作
+
+认领、实现、评审或接手带 `track:logic` / `track:visual` 标签的 issue 与对应 PR 时：先读 `docs/agents/collaboration.md`，按其中的分支、评审、合并与书写要求执行。
