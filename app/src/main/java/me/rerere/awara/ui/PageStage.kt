@@ -52,6 +52,12 @@ internal class PageMotion(entry: NavBackStackEntry, startsAside: Boolean) {
     /** 已经返回，走完就收走 */
     var isLeaving by mutableStateOf(false)
 
+    /** 打开上面那一页时顺便关掉了它：留在原位，等上面盖严再收走 */
+    var isReplaced = false
+
+    /** 按返回按钮离开的动画 */
+    var departure: Job? = null
+
     /** 预览往回收的动画 */
     var recovery: Job? = null
 
@@ -103,6 +109,9 @@ internal class PageStage(
                 val page = PageMotion(entry, startsAside = opens)
                 pages.add(page)
                 if (opens) {
+                    // 导航库可能先报告关掉旧页面，再报告打开新页面，这时旧页面刚要离开、还没动
+                    pages.filter { it.isLeaving && it.aside.value == 0f && it.preview == 0f }
+                        .forEach(::hold)
                     oldTop?.let(::recover)
                     pushIn(page)
                 }
@@ -125,16 +134,26 @@ internal class PageStage(
     }
 
     private fun pushOut(page: PageMotion) {
+        removeReplaced()
         page.isLeaving = true
-        scope.launch {
-            page.aside.animateTo(1f, spec(THRESHOLD))
-            remove(page)
-        }
+        page.departure =
+            scope.launch {
+                page.aside.animateTo(1f, spec(THRESHOLD))
+                remove(page)
+            }
     }
+
+    private fun hold(page: PageMotion) {
+        page.departure?.cancel()
+        page.isReplaced = true
+    }
+
+    private fun removeReplaced() = pages.filter { it.isReplaced }.forEach(::remove)
 
     /** 手指把当前页拖到了预览的 [preview] */
     fun drag(preview: Float, swipeEdge: Int) {
         val page = top ?: return
+        removeReplaced()
         if (page.isCovering) {
             page.isCovering = false
             visiblePages.filter { !it.isLeaving }.forEach { navigator.prepare(it.entry) }
@@ -190,6 +209,7 @@ internal class PageStage(
         page.isCovering = true
         page.centering?.cancel()
         page.parallax = 1f
+        if (page == top) removeReplaced()
         finishIfStill()
     }
 

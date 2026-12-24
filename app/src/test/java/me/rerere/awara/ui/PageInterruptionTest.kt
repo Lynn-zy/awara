@@ -293,6 +293,32 @@ class PageInterruptionTest {
         assertEquals("淡掉的页面不能挡住点按", 1, redTaps)
     }
 
+    /** 登录成功就是这样：打开新首页，同时关掉登录页 */
+    @Test
+    fun aReplacedPageStaysPutUntilItIsCovered() = onPages("green") { screen ->
+        navController.navigate("blue") { popUpTo("green") { inclusive = true } }
+        repeat(30) {
+            screen.frames(1)
+            val bare = screen.scanline().filter { it.red > 0.3f && it.green < 0.1f }
+            assertEquals("第 $it 帧露出了最下面一页", emptyList<Color>(), bare)
+        }
+        screen.settle()
+        assertEquals(setOf(Color.Blue), screen.scanline().toSet())
+        navController.popBackStack()
+        screen.settle()
+        assertEquals(setOf(Color.Red), screen.scanline().toSet())
+    }
+
+    @Test
+    fun goingBackWhileReplacingLeavesNothingBehind() = onPages("green") { screen ->
+        navController.navigate("blue") { popUpTo("green") { inclusive = true } }
+        screen.frames(5)
+        navController.popBackStack()
+        screen.settle()
+        assertEquals("red", currentRoute)
+        assertEquals(setOf(Color.Red), screen.scanline().toSet())
+    }
+
     @Test
     fun replacingAPageKeepsTheOrder() = onPages("green") { screen ->
         navController.navigate("blue") { popUpTo("green") { inclusive = true } }
