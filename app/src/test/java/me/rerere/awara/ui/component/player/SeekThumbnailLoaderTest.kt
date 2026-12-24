@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -417,36 +418,42 @@ class SeekThumbnailLoaderTest {
         assertThrows(IOException::class.java) { next.consume(1) }
     }
 
-    /** 生产默认配置下，本地来源首帧不应被前置 100ms 防抖阻塞，且快速连续拖动不应因反复取消而零产出。 */
+    /** 生产默认配置下，本地来源首帧不应被前置防抖阻塞，且快速连续拖动不应因反复取消而零产出。 */
     @Test
     fun defaultLocalRequestsDeliverWithoutArtificialDebounceOrCancelStarvation() =
         runBlocking<Unit> {
-            val completedFrames = mutableListOf<Long>()
+            val decoded = (1..4).associate { it * 1000L to CompletableDeferred<Unit>() }
+            val startedFrames = mutableListOf<Long>()
             // 不传 intervalMs，直接检验生产环境真实默认行为
             val loader =
                 SeekThumbnailLoader(
                     scope = this,
                     frameBytes = { _: String -> 1 },
                     loadFrame = { request ->
-                        kotlinx.coroutines.delay(25)
-                        completedFrames += request.positionMs
+                        startedFrames += request.positionMs
+                        decoded.getValue(request.positionMs).await()
                         "frame_${request.positionMs}"
                     },
+                    // 宽限期由别的用例覆盖；这里放长，免得机器卡顿时误取消
+                    localGraceCancelMs = 60_000L,
                 )
             try {
-                // 模拟手指每隔 15ms 连续划过 4 个秒级分桶（单帧本地解码需 25ms）
-                for (sec in 1..4) {
+                loader.request(local(1000L))
+                // 只让出执行权，不等待时间：有任何前置延迟，这里就还没开始解码
+                repeat(10) { yield() }
+                assertEquals(listOf(1000L), startedFrames)
+
+                // 第一帧还在解码时，手指又划过 3 个秒级分桶
+                for (sec in 2..4) {
                     loader.request(local(sec * 1000L))
-                    if (sec < 4) kotlinx.coroutines.delay(15)
+                    yield()
                 }
-                // 停在 4000ms 后应在 80ms 内拿到目标帧（旧实现因 100ms 前置延迟 + 反复 cancel 必然超时失败）
-                val ready =
-                    withTimeout(80) {
-                        loader.state.first {
-                            it.request?.positionMs == 4000L && it.frame == "frame_4000"
-                        }
-                    }
+                decoded.values.forEach { it.complete(Unit) }
+                val ready = withTimeout(2000) { loader.state.first { it.frame != null } }
+                assertEquals(4000L, ready.request?.positionMs)
                 assertEquals("frame_4000", ready.frame)
+                assertEquals("划过的中间位置不用解码", listOf(1000L, 4000L), startedFrames)
+
                 // 首帧在滑动途中已完成解码并进入缓存，回拖到 1000ms 应立即同步命中缓存（loading == false）
                 loader.request(local(1000L))
                 assertEquals("frame_1000", loader.state.value.frame)

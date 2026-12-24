@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+      # 合并后跑一次，给后续 PR 留下最新的缓存
+      - ui-design
   pull_request:
     branches:
       - main
@@ -21,8 +23,17 @@ permissions:
 
 jobs:
   verify:
-    name: 编译、单测与 Lint 检查
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      # 一项失败时另一项照常跑完，一次看到全部问题
+      fail-fast: false
+      matrix:
+        include:
+          - name: 单元测试
+            task: testDebugUnitTest
+          - name: Release Lint
+            task: lintVitalRelease
     steps:
       - name: 检出源码
         uses: actions/checkout@v7
@@ -35,8 +46,11 @@ jobs:
 
       - name: 配置 Gradle 与依赖缓存
         uses: gradle/actions/setup-gradle@v6
+        with:
+          # PR 只读取目标分支存下的缓存，不另存一份
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: 执行单元测试与 Release Lint 校验
+      - name: 执行${{ matrix.name }}
         run: |
           chmod +x ./gradlew
-          ./gradlew testDebugUnitTest lintVitalRelease --no-daemon -Dorg.gradle.java.home="${JAVA_HOME}"
+          ./gradlew ${{ matrix.task }} --build-cache --no-daemon -Dorg.gradle.java.home="${JAVA_HOME}"

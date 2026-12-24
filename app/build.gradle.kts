@@ -159,6 +159,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.dependsOn(generateRobolectricDepsProperties)
+            // 按测试类分给几个进程同时跑；进程再多，启动模拟环境的开销就盖过收益
+            it.maxParallelForks =
+                (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
             it.inputs.file(robolectricDepsPropertiesFile)
             it.systemProperty(
                 "robolectric-deps.properties",
