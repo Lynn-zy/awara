@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -51,7 +52,6 @@ import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraProgressBar
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
-import me.rerere.awara.ui.component.awara.AwaraSwitch
 import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
@@ -210,16 +210,11 @@ private fun ComponentGalleryScaffold(
                         footer =
                             "上方顶栏在列表滚动后以容器色区分层次；底部导航当前位于「${GalleryBottomBarItems[bottomTab].label}」，「我的」带未读红点"
                     ) {
-                        item(
+                        switchItem(
                             title = "禁用底部导航「订阅」项",
                             subtitle = "开启后可直接核对底部导航禁用态与不可点击行为",
-                            trailing = {
-                                AwaraSwitch(
-                                    checked = disableSubscriptionTab,
-                                    onCheckedChange = { disableSubscriptionTab = it },
-                                )
-                            },
-                            onClick = { disableSubscriptionTab = !disableSubscriptionTab },
+                            checked = disableSubscriptionTab,
+                            onCheckedChange = { disableSubscriptionTab = it },
                         )
                     }
                 }
@@ -274,11 +269,11 @@ private fun ThemePreviewPanel(
                 )
             }
         }
-        item(
+        switchItem(
             title = "减少动态效果",
             subtitle = "位移与形变改为淡入淡出或静止，波浪进度展平为直线",
-            trailing = { AwaraSwitch(checked = reducedMotion, onCheckedChange = onReducedMotionChange) },
-            onClick = { onReducedMotionChange(!reducedMotion) },
+            checked = reducedMotion,
+            onCheckedChange = onReducedMotionChange,
         )
     }
 }
@@ -404,26 +399,28 @@ private fun SwitchShowcase() {
     var switchOff by remember { mutableStateOf(false) }
 
     AwaraListGroup {
-        item(
+        switchItem(
             title = "默认开启",
-            subtitle = "点击切换滑块与勾选图标",
-            trailing = { AwaraSwitch(checked = switchOn, onCheckedChange = { switchOn = it }) },
-            onClick = { switchOn = !switchOn },
+            subtitle = "点击整行切换滑块与勾选图标",
+            checked = switchOn,
+            onCheckedChange = { switchOn = it },
         )
-        item(
+        switchItem(
             title = "默认关闭",
-            trailing = { AwaraSwitch(checked = switchOff, onCheckedChange = { switchOff = it }) },
-            onClick = { switchOff = !switchOff },
+            checked = switchOff,
+            onCheckedChange = { switchOff = it },
         )
-        item(
+        switchItem(
             title = "禁用开启",
+            checked = true,
+            onCheckedChange = {},
             enabled = false,
-            trailing = { AwaraSwitch(checked = true, onCheckedChange = {}, enabled = false) },
         )
-        item(
+        switchItem(
             title = "禁用关闭",
+            checked = false,
+            onCheckedChange = {},
             enabled = false,
-            trailing = { AwaraSwitch(checked = false, onCheckedChange = {}, enabled = false) },
         )
     }
 }
@@ -516,6 +513,7 @@ private fun ButtonShowcase() {
 @Composable
 private fun FilterChipShowcase() {
     var chipSelected by remember { mutableStateOf(true) }
+    var filterTagSelected by remember { mutableStateOf(true) }
     var chipCount by remember { mutableIntStateOf(3) }
     val icons = Awara.icons
 
@@ -528,6 +526,7 @@ private fun FilterChipShowcase() {
             selected = false,
             onClick = { chipSelected = !chipSelected },
             trailingIcon = icons.arrowDown,
+            role = Role.Button,
         )
         AwaraFilterChip(
             label = "筛选",
@@ -535,12 +534,19 @@ private fun FilterChipShowcase() {
             onClick = { chipCount = (chipCount + 1) % 5 },
             leadingIcon = icons.filter,
             count = chipCount,
+            role = Role.Button,
+        )
+        AwaraFilterChip(
+            label = "全年龄",
+            selected = filterTagSelected,
+            onClick = { filterTagSelected = !filterTagSelected },
         )
         AwaraFilterChip(
             label = "已选标签",
             selected = true,
             onClick = { chipSelected = !chipSelected },
             trailingIcon = icons.close,
+            role = Role.Button,
         )
         AwaraFilterChip(
             label = "禁用未选",
@@ -590,6 +596,14 @@ private fun ListGroupShowcase() {
             leadingTone = AwaraItemTone.Success,
             selected = listSelectedIndex == 2,
             onClick = { listSelectedIndex = 2 },
+        )
+        item(
+            title = "下载文件夹",
+            leadingIcon = icons.folder,
+            leadingTone = AwaraItemTone.Neutral,
+            trailingText = "/storage/emulated/0/Download/Awara/Iwara 视频/2026 年 12 月/下载",
+            selected = listSelectedIndex == 3,
+            onClick = { listSelectedIndex = 3 },
         )
         item(
             title = "禁用列表项",

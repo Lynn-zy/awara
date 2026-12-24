@@ -79,7 +79,7 @@ private fun MaterialSegmentedControl(
 ) {
     val colors = Awara.colors
     val slotHeight = if (compact) MATERIAL_COMPACT_SLOT_HEIGHT else MATERIAL_REGULAR_SLOT_HEIGHT
-    val horizontalPadding = if (compact) 10.dp else 14.dp
+    val horizontalPadding = if (compact) 10.dp else 12.dp
     val textStyle = if (compact) Awara.typography.caption else Awara.typography.subhead
     val pillHeight = slotHeight + MATERIAL_TRACK_PADDING * 2
     val thumbPosition by

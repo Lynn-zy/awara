@@ -59,10 +59,12 @@ private fun MaterialLoadingIndicator(
     val reduced = Awara.motion.reduced
 
     if (progress != null) {
-        val clamped = { progress().coerceIn(0f, 1f) }
+        // 减少动态效果时保持静态几何图形，不随手势进度变形或旋转（对齐 prototype/js/nav.js）
+        val effectiveProgress: () -> Float =
+            if (reduced) ({ 0f }) else ({ progress().coerceIn(0f, 1f) })
         if (prominent) {
             ContainedLoadingIndicator(
-                progress = clamped,
+                progress = effectiveProgress,
                 modifier = modifier.size(LOADER_CONTAINER_SIZE),
                 containerColor = colors.accentContainer,
                 indicatorColor = colors.onAccentContainer,
@@ -70,7 +72,7 @@ private fun MaterialLoadingIndicator(
             )
         } else {
             LoadingIndicator(
-                progress = clamped,
+                progress = effectiveProgress,
                 modifier = modifier.size(LOADER_CONTAINER_SIZE),
                 color = colors.accent,
             )
@@ -149,7 +151,11 @@ private fun AppleLoadingIndicator(
             val stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(color = colors.fillSecondary, style = stroke)
             val sweep =
-                if (progress != null) progress().coerceIn(0f, 1f) * 300f else 90f
+                when {
+                    progress == null -> 90f
+                    reduced -> 270f
+                    else -> progress().coerceIn(0f, 1f) * 300f
+                }
             val angle = (angleState?.value ?: 0f) - 90f
             rotate(degrees = angle) {
                 drawArc(

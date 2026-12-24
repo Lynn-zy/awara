@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -54,6 +55,7 @@ private val CHIP_BADGE_HEIGHT = 18.dp
  * @param trailingIcon 可选后置图标（如下拉箭头、删除叉）
  * @param count 可选已选数量徽标，大于 0 时显示
  * @param enabled 是否可点
+ * @param role 无障碍语义角色：筛选切换项使用默认 [Role.Checkbox]，打开排序/筛选菜单或删除标签等动作项传入 [Role.Button]
  */
 @Composable
 fun AwaraFilterChip(
@@ -65,6 +67,7 @@ fun AwaraFilterChip(
     trailingIcon: ImageVector? = null,
     count: Int? = null,
     enabled: Boolean = true,
+    role: Role = Role.Checkbox,
 ) {
     when (Awara.style) {
         AwaraStyle.Material3 ->
@@ -77,6 +80,7 @@ fun AwaraFilterChip(
                 trailingIcon,
                 count,
                 enabled,
+                role,
             )
         AwaraStyle.Apple ->
             AppleFilterChip(
@@ -88,6 +92,7 @@ fun AwaraFilterChip(
                 trailingIcon,
                 count,
                 enabled,
+                role,
             )
     }
 }
@@ -102,6 +107,7 @@ private fun MaterialFilterChip(
     trailingIcon: ImageVector?,
     count: Int?,
     enabled: Boolean,
+    role: Role,
 ) {
     val colors = Awara.colors
     val containerColor by
@@ -125,6 +131,7 @@ private fun MaterialFilterChip(
         trailingIcon = trailingIcon,
         count = count,
         enabled = enabled,
+        role = role,
         shape = CircleShape,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -149,6 +156,7 @@ private fun AppleFilterChip(
     trailingIcon: ImageVector?,
     count: Int?,
     enabled: Boolean,
+    role: Role,
 ) {
     val colors = Awara.colors
     FilterChipFrame(
@@ -160,6 +168,7 @@ private fun AppleFilterChip(
         trailingIcon = trailingIcon,
         count = count,
         enabled = enabled,
+        role = role,
         shape = RoundedCornerShape(Awara.shapes.small),
         containerColor = if (selected) colors.accentSoft else colors.fillTertiary,
         contentColor = if (selected) colors.onAccentSoft else colors.label,
@@ -184,6 +193,7 @@ private fun FilterChipFrame(
     trailingIcon: ImageVector?,
     count: Int?,
     enabled: Boolean,
+    role: Role,
     shape: Shape,
     containerColor: Color,
     contentColor: Color,
@@ -196,20 +206,32 @@ private fun FilterChipFrame(
     val colors = Awara.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val actionModifier =
+        if (role == Role.Checkbox) {
+            Modifier.toggleable(
+                value = selected,
+                enabled = enabled,
+                role = Role.Checkbox,
+                interactionSource = interactionSource,
+                indication = null,
+                onValueChange = { onClick() },
+            )
+        } else {
+            Modifier.clickable(
+                enabled = enabled,
+                role = role,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+        }
 
     Box(
         modifier =
             modifier
                 .defaultMinSize(minWidth = CHIP_TOUCH_MIN_SIZE, minHeight = CHIP_TOUCH_MIN_SIZE)
                 .alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA)
-                .toggleable(
-                    value = selected,
-                    enabled = enabled,
-                    role = Role.Checkbox,
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onValueChange = { onClick() },
-                ),
+                .then(actionModifier),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -241,7 +263,12 @@ private fun FilterChipFrame(
                         tint = contentColor,
                     )
                 }
-                AwaraText(text = label, style = textStyle, maxLines = 1)
+                AwaraText(
+                    text = label,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = textStyle,
+                    maxLines = 1,
+                )
                 if (count != null && count > 0) {
                     Box(
                         modifier =

@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.style
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
@@ -116,6 +117,12 @@ internal class ComposeTestScreen(
     }
 
     fun density(): Float = activity.resources.displayMetrics.density
+
+    /** 将当前画面渲染到位图，供像素级动效或视觉不变性测试比对。 */
+    fun renderToBitmap(width: Int = 800, height: Int = 1720): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            composeView.draw(Canvas(bitmap))
+        }
 
     private fun inputNode() = nodes().first { SemanticsActions.SetText in it.config }
 

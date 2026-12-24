@@ -1,13 +1,18 @@
 package me.rerere.awara.ui.style
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +24,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.dp
+import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraBottomBar
 import me.rerere.awara.ui.component.awara.AwaraBottomBarItem
 import me.rerere.awara.ui.component.awara.AwaraButton
@@ -395,6 +403,198 @@ class AwaraComponentsTest {
             screen.settle()
             assertNotNull(screen.findText("基础控件展示"))
             assertNotNull(screen.findText("核心颜色角色"))
+        }
+    }
+
+    @Test
+    fun listGroupLongTrailingTextPreservesTitleWidth() = inBothStyles { style ->
+        val longPath = "/storage/emulated/0/Download/Awara/Iwara 视频/2026 年 12 月/下载"
+        runCompose(
+            content = {
+                Styled(style) {
+                    AwaraListGroup {
+                        item(title = "下载文件夹", trailingText = longPath, onClick = {})
+                        item(title = "历史保留", trailingText = "最近 90 天", onClick = {})
+                    }
+                }
+            }
+        ) { screen ->
+            val titleLayout = screen.textLayout("下载文件夹")
+            assertTrue("$style 标题宽度被挤没：${titleLayout.size.width}px", titleLayout.size.width > 0)
+            assertFalse("$style 标题不应被省略", titleLayout.isLineEllipsized(0))
+            assertTrue("$style 长路径行尾应被省略", screen.textLayout(longPath).isLineEllipsized(0))
+            assertFalse("$style 短行尾不应被省略", screen.textLayout("最近 90 天").isLineEllipsized(0))
+        }
+    }
+
+    @Test
+    fun listGroupSwitchItemMergesIntoSingleSwitchControl() = inBothStyles { style ->
+        var checked by mutableStateOf(false)
+        var disabledToggled = false
+        runCompose(
+            content = {
+                Styled(style) {
+                    AwaraListGroup {
+                        switchItem(
+                            title = "减少动态效果",
+                            subtitle = "关闭位移与形变动画",
+                            checked = checked,
+                            onCheckedChange = { checked = it },
+                        )
+                        switchItem(
+                            title = "禁用开关项",
+                            checked = true,
+                            onCheckedChange = { disabledToggled = true },
+                            enabled = false,
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            val activeNodes = screen.clickableNodes()
+            assertEquals("$style 带开关的列表行应合并为单个可交互控件", 1, activeNodes.size)
+            val switchNode = activeNodes.single()
+            assertEquals("$style 语义角色应为 Switch", Role.Switch, switchNode.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(
+                "$style 初始应为关闭态",
+                ToggleableState.Off,
+                switchNode.config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+
+            screen.clickText("减少动态效果")
+            screen.settle()
+            assertTrue("$style 点击整行后应切换为开启", checked)
+            assertEquals(
+                "$style 切换后语义应为开启态",
+                ToggleableState.On,
+                requireNotNull(screen.findText("减少动态效果"))
+                    .config
+                    .getOrNull(SemanticsProperties.ToggleableState),
+            )
+
+            val disabledNode = requireNotNull(screen.findText("禁用开关项"))
+            assertTrue("$style 禁用开关行应带 Disabled 语义", SemanticsProperties.Disabled in disabledNode.config)
+            assertEquals(Role.Switch, disabledNode.config.getOrNull(SemanticsProperties.Role))
+            assertFalse("$style 禁用开关不应触发回调", disabledToggled)
+        }
+    }
+
+    @Test
+    fun progressLoadingIndicatorStaysStaticUnderReducedMotion() = inBothStyles { style ->
+        for (reduced in listOf(true, false)) {
+            var progress by mutableFloatStateOf(0.1f)
+            runCompose(
+                content = {
+                    AwaraStyleProvider(
+                        style = style,
+                        darkTheme = false,
+                        reducedMotion = reduced,
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                            AwaraLoadingIndicator(prominent = true, progress = { progress })
+                        }
+                    }
+                }
+            ) { screen ->
+                val before = screen.renderToBitmap(width = 200, height = 200)
+                progress = 0.5f
+                screen.settle()
+                val after = screen.renderToBitmap(width = 200, height = 200)
+
+                var changedPixels = 0
+                for (y in 0 until before.height) {
+                    for (x in 0 until before.width) {
+                        if (before.getPixel(x, y) != after.getPixel(x, y)) changedPixels++
+                    }
+                }
+                if (reduced) {
+                    assertEquals("$style 减少动态效果下进度变化不应引起图形变形或旋转", 0, changedPixels)
+                } else {
+                    assertTrue("$style 正常模式下进度变化应驱动加载图形变化", changedPixels > 0)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun filterChipLongLabelKeepsBadgeVisibleAndRespectsRole() = inBothStyles { style ->
+        val longLabel = "这是一段非常非常长的中文筛选标题"
+        runCompose(
+            content = {
+                Styled(style) {
+                    Column {
+                        AwaraFilterChip(
+                            label = longLabel,
+                            selected = true,
+                            onClick = {},
+                            modifier = Modifier.width(180.dp),
+                            count = 12,
+                            trailingIcon = Awara.icons.close,
+                            role = Role.Button,
+                        )
+                        AwaraFilterChip(
+                            label = "全年龄",
+                            selected = false,
+                            onClick = {},
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            val badgeLayout = screen.textLayout("12")
+            assertTrue("$style 数量徽标宽度被挤没：${badgeLayout.size.width}px", badgeLayout.size.width > 0)
+            assertFalse("$style 数量徽标不应被省略", badgeLayout.isLineEllipsized(0))
+
+            val actionChip = requireNotNull(screen.findText(longLabel))
+            assertEquals("$style 动作型筛选芯片应为 Button", Role.Button, actionChip.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(
+                "$style 动作型筛选芯片不应暴露复选框选中语义",
+                null,
+                actionChip.config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+
+            val toggleChip = requireNotNull(screen.findText("全年龄"))
+            assertEquals("$style 切换型筛选芯片应为 Checkbox", Role.Checkbox, toggleChip.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(
+                ToggleableState.Off,
+                toggleChip.config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+        }
+    }
+
+    @Test
+    fun bottomBarUnreadBadgeExposesAccessibilityDescription() = inBothStyles { style ->
+        runCompose(
+            content = {
+                Styled(style) {
+                    AwaraBottomBar(
+                        items =
+                            listOf(
+                                AwaraBottomBarItem("发现", { it.discover }, { it.discoverFilled }),
+                                AwaraBottomBarItem(
+                                    "我的",
+                                    { it.profile },
+                                    { it.profileFilled },
+                                    hasBadge = true,
+                                ),
+                            ),
+                        selectedIndex = 0,
+                        onSelect = {},
+                    )
+                }
+            }
+        ) { screen ->
+            val unreadText = screen.activity.getString(R.string.unread_indicator)
+            val profileNode = requireNotNull(screen.findText("我的"))
+            val discoverNode = requireNotNull(screen.findText("发现"))
+            assertTrue(
+                "$style 带未读红点的底栏项缺少无障碍描述",
+                profileNode.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(unreadText) == true,
+            )
+            assertFalse(
+                "$style 无未读红点的底栏项不应包含未读描述",
+                discoverNode.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(unreadText) == true,
+            )
         }
     }
 

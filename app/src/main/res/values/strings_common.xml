@@ -2,4 +2,5 @@
 <resources>
     <string name="navigate_back">Back</string>
     <string name="clear_input">Clear input</string>
+    <string name="unread_indicator">Unread</string>
 </resources>

@@ -116,7 +116,7 @@ internal fun AwaraStyleProvider(
                 }
             if (reducedMotion) base.copy(motion = base.motion.reduce()) else base
         }
-    val motionScheme = rememberMotionScheme(reducedMotion)
+    val motionScheme = remember(tokens.motion) { tokens.motion.toMotionScheme() }
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme,
         shapes = MaterialTheme.shapes,

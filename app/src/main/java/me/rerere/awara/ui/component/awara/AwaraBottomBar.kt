@@ -38,9 +38,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.theme.icon.AwaraIconSet
@@ -98,6 +102,7 @@ private fun MaterialBottomBar(
 ) {
     val colors = Awara.colors
     val reducedMotion = Awara.motion.reduced
+    val unreadDescription = stringResource(R.string.unread_indicator)
     Row(
         modifier =
             modifier
@@ -194,6 +199,7 @@ private fun MaterialBottomBar(
                                     .border(2.dp, colors.bar, CircleShape)
                                     .padding(2.dp)
                                     .background(colors.dangerFill, CircleShape)
+                                    .semantics { contentDescription = unreadDescription }
                         )
                     }
                 }
@@ -220,6 +226,7 @@ private fun AppleBottomBar(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
+    val unreadDescription = stringResource(R.string.unread_indicator)
     val position by
         animateFloatAsState(
             targetValue = selectedIndex.toFloat(),
@@ -278,6 +285,7 @@ private fun AppleBottomBar(
                                     .offset(x = 5.dp, y = (-2).dp)
                                     .size(BADGE_DOT_SIZE)
                                     .background(colors.dangerFill, CircleShape)
+                                    .semantics { contentDescription = unreadDescription }
                         )
                     }
                 }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +42,7 @@ import me.rerere.awara.ui.style.AwaraColors
 import me.rerere.awara.ui.style.AwaraStyle
 
 private val LIST_ITEM_MIN_HEIGHT = 56.dp
+private val TRAILING_TEXT_MAX_WIDTH = 156.dp
 private val MATERIAL_ICON_BADGE_SIZE = 34.dp
 private val MATERIAL_ICON_SIZE = 18.dp
 private val APPLE_ICON_BADGE_SIZE = 30.dp
@@ -64,8 +67,8 @@ interface AwaraListGroupScope {
      * @param subtitle 可选副标题说明
      * @param leadingIcon 可选行首图标
      * @param leadingTone 行首图标色调
-     * @param trailingText 可选行尾文本（如当前选中值）
-     * @param trailing 可选自定义行尾控件（如 [AwaraSwitch]）
+     * @param trailingText 可选行尾文本（如当前选中值；过长时限制宽度并省略以保证标题可见）
+     * @param trailing 可选自定义行尾控件；带开关的行请使用 [switchItem] 以合并无障碍语义
      * @param selected 是否处于选中态
      * @param destructive 是否为危险操作（标题使用危险红）
      * @param enabled 是否可交互
@@ -82,6 +85,27 @@ interface AwaraListGroupScope {
         destructive: Boolean = false,
         enabled: Boolean = true,
         onClick: (() -> Unit)? = null,
+    )
+
+    /**
+     * 添加带开关的列表项。整行合并为单一开关无障碍节点，点击整行即可切换状态。
+     *
+     * @param title 主标题
+     * @param checked 当前开关状态
+     * @param onCheckedChange 切换状态回调
+     * @param subtitle 可选副标题说明
+     * @param leadingIcon 可选行首图标
+     * @param leadingTone 行首图标色调
+     * @param enabled 是否可交互
+     */
+    fun switchItem(
+        title: String,
+        checked: Boolean,
+        onCheckedChange: (Boolean) -> Unit,
+        subtitle: String? = null,
+        leadingIcon: ImageVector? = null,
+        leadingTone: AwaraItemTone = AwaraItemTone.Accent,
+        enabled: Boolean = true,
     )
 
     /** 添加自定义内容行（如内嵌上下排布的分段按钮项），自动继承分组圆角与间距。 */
@@ -110,6 +134,19 @@ private sealed interface ListGroupEntry {
         override val enabled: Boolean,
         override val onClick: (() -> Unit)?,
     ) : ListGroupEntry
+
+    data class SwitchItem(
+        val title: String,
+        val subtitle: String?,
+        val leadingIcon: ImageVector?,
+        val leadingTone: AwaraItemTone,
+        val checked: Boolean,
+        val onCheckedChange: (Boolean) -> Unit,
+        override val enabled: Boolean,
+    ) : ListGroupEntry {
+        override val selected: Boolean = false
+        override val onClick: (() -> Unit)? = null
+    }
 
     data class Custom(
         override val selected: Boolean,
@@ -146,6 +183,27 @@ private class ListGroupBuilder : AwaraListGroupScope {
                 destructive = destructive,
                 enabled = enabled,
                 onClick = onClick,
+            )
+    }
+
+    override fun switchItem(
+        title: String,
+        checked: Boolean,
+        onCheckedChange: (Boolean) -> Unit,
+        subtitle: String?,
+        leadingIcon: ImageVector?,
+        leadingTone: AwaraItemTone,
+        enabled: Boolean,
+    ) {
+        entries +=
+            ListGroupEntry.SwitchItem(
+                title = title,
+                subtitle = subtitle,
+                leadingIcon = leadingIcon,
+                leadingTone = leadingTone,
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
             )
     }
 
@@ -351,27 +409,42 @@ private fun ListGroupRowContent(
     val spacing = Awara.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val clickAction = entry.onClick
+    val rowIndication = if (useRipple) ripple(bounded = true, color = contentColor) else null
     val rowModifier =
         Modifier.fillMaxWidth()
             .clip(shape)
             .background(backgroundColor)
-            .alpha(if (entry.enabled) 1f else DISABLED_CONTENT_ALPHA)
-            .semantics {
-                if (entry.selected) selected = true
-                if (!entry.enabled && clickAction == null) disabled()
-            }
             .then(
-                if (clickAction != null) {
-                    Modifier.clickable(
-                        interactionSource = if (useRipple) interactionSource else null,
-                        indication =
-                            if (useRipple) ripple(bounded = true, color = contentColor) else null,
-                        enabled = entry.enabled,
-                        role = Role.Button,
-                        onClick = clickAction,
-                    )
-                } else {
-                    Modifier
+                when (entry) {
+                    is ListGroupEntry.SwitchItem ->
+                        Modifier.toggleable(
+                            value = entry.checked,
+                            enabled = entry.enabled,
+                            role = Role.Switch,
+                            interactionSource = interactionSource,
+                            indication = rowIndication,
+                            onValueChange = entry.onCheckedChange,
+                        )
+                    else ->
+                        Modifier.alpha(if (entry.enabled) 1f else DISABLED_CONTENT_ALPHA)
+                            .semantics {
+                                if (entry.selected) selected = true
+                                if (!entry.enabled && clickAction == null) disabled()
+                            }
+                            .then(
+                                if (clickAction != null) {
+                                    Modifier.clickable(
+                                        interactionSource =
+                                            if (useRipple) interactionSource else null,
+                                        indication = rowIndication,
+                                        enabled = entry.enabled,
+                                        role = Role.Button,
+                                        onClick = clickAction,
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                 }
             )
             .heightIn(min = LIST_ITEM_MIN_HEIGHT)
@@ -382,6 +455,45 @@ private fun ListGroupRowContent(
             is ListGroupEntry.Custom -> {
                 Box(modifier = rowModifier, contentAlignment = Alignment.CenterStart) {
                     entry.content()
+                }
+            }
+            is ListGroupEntry.SwitchItem -> {
+                val contentAlpha = if (entry.enabled) 1f else DISABLED_CONTENT_ALPHA
+                Row(
+                    modifier = rowModifier,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.content),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (entry.leadingIcon != null) {
+                        Box(modifier = Modifier.alpha(contentAlpha)) {
+                            badge(entry.leadingIcon, entry.leadingTone)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).alpha(contentAlpha),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        AwaraText(
+                            text = entry.title,
+                            style = Awara.typography.body.copy(fontWeight = FontWeight.Medium),
+                            color = contentColor,
+                            maxLines = 2,
+                        )
+                        if (entry.subtitle != null) {
+                            AwaraText(
+                                text = entry.subtitle,
+                                style = Awara.typography.subhead,
+                                color = secondaryColor,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                    AwaraSwitch(
+                        checked = entry.checked,
+                        onCheckedChange = null,
+                        enabled = entry.enabled,
+                        interactionSource = interactionSource,
+                    )
                 }
             }
             is ListGroupEntry.Standard -> {
@@ -420,6 +532,8 @@ private fun ListGroupRowContent(
                     if (entry.trailingText != null) {
                         AwaraText(
                             text = entry.trailingText,
+                            // 限制行尾文字最大宽度并省略，避免长路径把标题挤没
+                            modifier = Modifier.widthIn(max = TRAILING_TEXT_MAX_WIDTH),
                             style = Awara.typography.subhead,
                             color = secondaryColor,
                             maxLines = 1,
