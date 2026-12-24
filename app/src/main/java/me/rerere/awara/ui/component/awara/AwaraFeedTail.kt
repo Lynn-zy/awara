@@ -1,10 +1,15 @@
 package me.rerere.awara.ui.component.awara
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,13 +20,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.iwara.FeedTail
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.style.Awara
+
+private val FEED_TAIL_MIN_HEIGHT = 64.dp
+private val FEED_TAIL_LOADER_SIZE = 24.dp
 
 /**
  * 瀑布列表的末尾：加载中、加载失败、等待手动继续或已经到底。
@@ -30,38 +38,103 @@ import me.rerere.awara.ui.style.Awara
  */
 @Composable
 fun AwaraFeedTail(tail: FeedTail, onLoadNext: () -> Unit, modifier: Modifier = Modifier) {
-    val (message, action) =
-        when (tail) {
-            FeedTail.Ready,
-            FeedTail.Loading -> stringResource(R.string.feed_tail_loading) to null
-            is FeedTail.Failed -> tail.message.asString() to stringResource(R.string.retry)
-            FeedTail.Paused ->
-                stringResource(R.string.feed_tail_paused) to
-                    stringResource(R.string.feed_tail_continue)
-            FeedTail.End -> stringResource(R.string.feed_tail_end) to null
-        }
-    Column(
+    val colors = Awara.colors
+    Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .then(
-                    if (action == null) Modifier
-                    else
-                        Modifier.clickable(
-                            interactionSource = null,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onLoadNext,
-                        )
+                .heightIn(min = FEED_TAIL_MIN_HEIGHT)
+                .padding(horizontal = Awara.spacing.pageEdge, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (tail) {
+            FeedTail.Ready,
+            FeedTail.Loading -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AwaraLoadingIndicator(
+                        prominent = false,
+                        modifier = Modifier.size(FEED_TAIL_LOADER_SIZE),
+                    )
+                    AwaraText(
+                        text = stringResource(R.string.feed_tail_loading),
+                        style = Awara.typography.footnote,
+                        color = colors.labelSecondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+            is FeedTail.Failed -> {
+                FeedTailActionPrompt(
+                    message = tail.message.asString(),
+                    actionLabel = stringResource(R.string.retry),
+                    showRefreshIcon = true,
+                    onAction = onLoadNext,
                 )
-                .heightIn(min = 64.dp),
-        verticalArrangement = Arrangement.Center,
+            }
+            FeedTail.Paused -> {
+                FeedTailActionPrompt(
+                    message = stringResource(R.string.feed_tail_paused),
+                    actionLabel = stringResource(R.string.feed_tail_continue),
+                    showRefreshIcon = false,
+                    onAction = onLoadNext,
+                )
+            }
+            FeedTail.End -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier.weight(1f)
+                                .height(Awara.spacing.hairline)
+                                .background(colors.separator)
+                    )
+                    AwaraText(
+                        text = stringResource(R.string.feed_tail_end),
+                        style = Awara.typography.footnote,
+                        color = colors.labelSecondary,
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier =
+                            Modifier.weight(1f)
+                                .height(Awara.spacing.hairline)
+                                .background(colors.separator)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedTailActionPrompt(
+    message: String,
+    actionLabel: String,
+    showRefreshIcon: Boolean,
+    onAction: () -> Unit,
+) {
+    Column(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AwaraText(message, style = Awara.typography.footnote, color = Awara.colors.labelSecondary)
-        if (action != null) {
-            AwaraText(action, style = Awara.typography.footnote, color = Awara.colors.accent)
-        }
+        AwaraText(
+            text = message,
+            style = Awara.typography.footnote.copy(textAlign = TextAlign.Center),
+            color = Awara.colors.labelSecondary,
+        )
+        // 小号按钮自带上下各 8dp 透明触控补白，底部收窄外边距保持上下视觉留白对称
+        AwaraButton(
+            text = actionLabel,
+            onClick = onAction,
+            variant = AwaraButtonVariant.Secondary,
+            size = AwaraButtonSize.Small,
+            icon = if (showRefreshIcon) Awara.icons.refresh else null,
+        )
     }
 }
 

@@ -67,6 +67,18 @@ internal class ComposeTestScreen(
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
         }
 
+    /** 按未合并语义树查找指定文字节点，用于断言单个文本的独立边界位置。 */
+    fun findUnmergedText(text: String): SemanticsNode? =
+        semantics.unmergedRootSemanticsNode.withDescendants().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+        }
+
+    /** 按未合并语义树查找指定 `testTag` 节点。 */
+    fun findTestTag(tag: String): SemanticsNode? =
+        semantics.unmergedRootSemanticsNode.withDescendants().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }
+
     fun findContentDescription(description: String): SemanticsNode? =
         nodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {

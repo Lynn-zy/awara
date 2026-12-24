@@ -4,4 +4,7 @@
     <string name="feed_tail_paused">表示できる内容がないページが続いています</string>
     <string name="feed_tail_continue">続けて読み込む</string>
     <string name="feed_tail_end">これ以上ありません</string>
+    <string name="media_image_count_accessibility">画像 %1$d 枚</string>
+    <string name="media_watch_progress_accessibility">視聴済み %1$d%%</string>
+    <string name="media_likes_accessibility">%1$s いいね</string>
 </resources>

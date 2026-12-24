@@ -4,4 +4,7 @@
     <string name="feed_tail_paused">连续几页都没有可显示的内容</string>
     <string name="feed_tail_continue">继续加载</string>
     <string name="feed_tail_end">已经到底了</string>
+    <string name="media_image_count_accessibility">共 %1$d 张图片</string>
+    <string name="media_watch_progress_accessibility">已观看 %1$d%%</string>
+    <string name="media_likes_accessibility">%1$s 人喜欢</string>
 </resources>

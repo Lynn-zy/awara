@@ -2,6 +2,7 @@ package me.rerere.awara.ui.page.lab
 
 import android.app.Activity
 import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,6 +59,7 @@ import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
 import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
@@ -69,6 +73,23 @@ private val GalleryBottomBarItems =
         AwaraBottomBarItem("库", { it.library }, { it.libraryFilled }),
         AwaraBottomBarItem("我的", { it.profile }, { it.profileFilled }, hasBadge = true),
     )
+
+private enum class GalleryTab(val label: String) {
+    Controls("基础控件"),
+    Media("卡片与列表"),
+    Density("一屏密度"),
+}
+
+internal data class GalleryPreviewEnv(
+    val darkTheme: Boolean,
+    val onDarkThemeChange: (Boolean) -> Unit,
+    val wallpaperColor: Boolean,
+    val onWallpaperColorChange: (Boolean) -> Unit,
+    val reducedMotion: Boolean,
+    val onReducedMotionChange: (Boolean) -> Unit,
+    val workMode: Boolean,
+    val onWorkModeChange: (Boolean) -> Unit,
+)
 
 /**
  * 实验室组件展示页：在浅色/深色与默认/壁纸取色四套主题下集中展示全部基础控件与状态。
@@ -92,6 +113,7 @@ fun ComponentGalleryPage(
     var darkTheme by remember { mutableStateOf(initialDarkTheme) }
     var wallpaperColor by remember { mutableStateOf(initialWallpaperColor) }
     var reducedMotion by remember { mutableStateOf(initialReducedMotion) }
+    var workMode by remember { mutableStateOf(false) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -113,32 +135,47 @@ fun ComponentGalleryPage(
         reducedMotion = reducedMotion,
         wallpaperColor = wallpaperColor,
     ) {
-        ComponentGalleryScaffold(
-            darkTheme = darkTheme,
-            onDarkThemeChange = { darkTheme = it },
-            wallpaperColor = wallpaperColor,
-            onWallpaperColorChange = { wallpaperColor = it },
-            reducedMotion = reducedMotion,
-            onReducedMotionChange = { reducedMotion = it },
-            onBack = onBack,
-        )
+        CompositionLocalProvider(LocalWorkMode provides workMode) {
+            ComponentGalleryScaffold(
+                env =
+                    GalleryPreviewEnv(
+                        darkTheme = darkTheme,
+                        onDarkThemeChange = { darkTheme = it },
+                        wallpaperColor = wallpaperColor,
+                        onWallpaperColorChange = { wallpaperColor = it },
+                        reducedMotion = reducedMotion,
+                        onReducedMotionChange = { reducedMotion = it },
+                        workMode = workMode,
+                        onWorkModeChange = { workMode = it },
+                    ),
+                onBack = onBack,
+            )
+        }
     }
 }
 
 @Composable
 private fun ComponentGalleryScaffold(
-    darkTheme: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit,
-    wallpaperColor: Boolean,
-    onWallpaperColorChange: (Boolean) -> Unit,
-    reducedMotion: Boolean,
-    onReducedMotionChange: (Boolean) -> Unit,
+    env: GalleryPreviewEnv,
     onBack: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val controlsListState = rememberLazyListState()
+    val mediaListState = rememberLazyListState()
+    val densityGridState = rememberLazyGridState()
+    var galleryTab by remember { mutableStateOf(GalleryTab.Controls) }
     val elevatedTopBar by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            when (galleryTab) {
+                GalleryTab.Controls ->
+                    controlsListState.firstVisibleItemIndex > 0 ||
+                        controlsListState.firstVisibleItemScrollOffset > 0
+                GalleryTab.Media ->
+                    mediaListState.firstVisibleItemIndex > 0 ||
+                        mediaListState.firstVisibleItemScrollOffset > 0
+                GalleryTab.Density ->
+                    densityGridState.firstVisibleItemIndex > 0 ||
+                        densityGridState.firstVisibleItemScrollOffset > 0
+            }
         }
     }
     var topBarBookmarkSelected by remember { mutableStateOf(false) }
@@ -152,27 +189,59 @@ private fun ComponentGalleryScaffold(
         }
     val icons = Awara.icons
 
+    BackHandler(enabled = galleryTab == GalleryTab.Density) { galleryTab = GalleryTab.Media }
+
     AwaraPage(
         topBar = {
-            AwaraTopBar(
-                title = "基础控件展示",
-                onBack = onBack,
-                elevated = elevatedTopBar,
-                actions = {
-                    AwaraIconButton(
-                        icon = icons.search,
-                        contentDescription = "搜索",
-                        onClick = {},
+            if (galleryTab == GalleryTab.Density) {
+                // 一屏密度视图不叠展示页标签栏，严格还原发现页 50dp 顶栏高度以便同屏对比
+                AwaraTopBar(
+                    title = "发现 · 视频",
+                    onBack = { galleryTab = GalleryTab.Media },
+                    elevated = elevatedTopBar,
+                    actions = {
+                        AwaraIconButton(
+                            icon = icons.search,
+                            contentDescription = "搜索",
+                            onClick = {},
+                        )
+                        AwaraIconButton(
+                            icon = icons.brightness,
+                            contentDescription = "切换深浅色",
+                            selected = env.darkTheme,
+                            onClick = { env.onDarkThemeChange(!env.darkTheme) },
+                        )
+                    },
+                )
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AwaraTopBar(
+                        title = "基础控件展示",
+                        onBack = onBack,
+                        elevated = elevatedTopBar,
+                        actions = {
+                            AwaraIconButton(
+                                icon = icons.search,
+                                contentDescription = "搜索",
+                                onClick = {},
+                            )
+                            AwaraIconButton(
+                                icon =
+                                    if (topBarBookmarkSelected) icons.playlistCheck
+                                    else icons.playlistAdd,
+                                contentDescription = "播单",
+                                selected = topBarBookmarkSelected,
+                                onClick = { topBarBookmarkSelected = !topBarBookmarkSelected },
+                            )
+                        },
                     )
-                    AwaraIconButton(
-                        icon =
-                            if (topBarBookmarkSelected) icons.playlistCheck else icons.playlistAdd,
-                        contentDescription = "播单",
-                        selected = topBarBookmarkSelected,
-                        onClick = { topBarBookmarkSelected = !topBarBookmarkSelected },
+                    AwaraTabRow(
+                        tabs = GalleryTab.entries.map { it.label },
+                        selectedIndex = galleryTab.ordinal,
+                        onSelect = { galleryTab = GalleryTab.entries[it] },
                     )
-                },
-            )
+                }
+            }
         },
         bottomBar = {
             AwaraBottomBar(
@@ -182,64 +251,63 @@ private fun ComponentGalleryScaffold(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding =
-                innerPadding +
-                    PaddingValues(
-                        horizontal = Awara.spacing.pageEdge,
-                        vertical = Awara.spacing.content,
-                    ),
-            verticalArrangement = Arrangement.spacedBy(Awara.spacing.group),
-        ) {
-            item {
-                ThemePreviewPanel(
-                    darkTheme = darkTheme,
-                    onDarkThemeChange = onDarkThemeChange,
-                    wallpaperColor = wallpaperColor,
-                    onWallpaperColorChange = onWallpaperColorChange,
-                    reducedMotion = reducedMotion,
-                    onReducedMotionChange = onReducedMotionChange,
-                )
-            }
-            item { ColorRolePreviewSection() }
-            item {
-                GallerySection("顶栏与底部导航") {
-                    AwaraListGroup(
-                        footer =
-                            "上方顶栏在列表滚动后以容器色区分层次；底部导航当前位于「${GalleryBottomBarItems[bottomTab].label}」，「我的」带未读红点"
-                    ) {
-                        switchItem(
-                            title = "禁用底部导航「订阅」项",
-                            subtitle = "开启后可直接核对底部导航禁用态与不可点击行为",
-                            checked = disableSubscriptionTab,
-                            onCheckedChange = { disableSubscriptionTab = it },
-                        )
+        when (galleryTab) {
+            GalleryTab.Controls ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = controlsListState,
+                    contentPadding =
+                        innerPadding +
+                            PaddingValues(
+                                horizontal = Awara.spacing.pageEdge,
+                                vertical = Awara.spacing.content,
+                            ),
+                    verticalArrangement = Arrangement.spacedBy(Awara.spacing.group),
+                ) {
+                    item { ThemePreviewPanel(env = env) }
+                    item { ColorRolePreviewSection() }
+                    item {
+                        GallerySection("顶栏与底部导航") {
+                            AwaraListGroup(
+                                footer =
+                                    "上方顶栏在列表滚动后以容器色区分层次；底部导航当前位于「${GalleryBottomBarItems[bottomTab].label}」，「我的」带未读红点"
+                            ) {
+                                switchItem(
+                                    title = "禁用底部导航「订阅」项",
+                                    subtitle = "开启后可直接核对底部导航禁用态与不可点击行为",
+                                    checked = disableSubscriptionTab,
+                                    onCheckedChange = { disableSubscriptionTab = it },
+                                )
+                            }
+                        }
                     }
+                    item { GallerySection("标签页") { TabRowShowcase() } }
+                    item { GallerySection("分段按钮") { SegmentedControlShowcase() } }
+                    item { GallerySection("开关") { SwitchShowcase() } }
+                    item { GallerySection("按钮与图标按钮") { ButtonShowcase() } }
+                    item { GallerySection("筛选条目") { FilterChipShowcase() } }
+                    item { GallerySection("列表组") { ListGroupShowcase() } }
+                    item { GallerySection("输入框") { TextFieldShowcase() } }
+                    item { GallerySection("加载指示与进度条") { LoadingAndProgressShowcase() } }
                 }
-            }
-            item { GallerySection("标签页") { TabRowShowcase() } }
-            item { GallerySection("分段按钮") { SegmentedControlShowcase() } }
-            item { GallerySection("开关") { SwitchShowcase() } }
-            item { GallerySection("按钮与图标按钮") { ButtonShowcase() } }
-            item { GallerySection("筛选条目") { FilterChipShowcase() } }
-            item { GallerySection("列表组") { ListGroupShowcase() } }
-            item { GallerySection("输入框") { TextFieldShowcase() } }
-            item { GallerySection("加载指示与进度条") { LoadingAndProgressShowcase() } }
+            GalleryTab.Media ->
+                MediaCardsAndListStatesShowcase(
+                    env = env,
+                    listState = mediaListState,
+                    contentPadding = innerPadding,
+                )
+            GalleryTab.Density ->
+                DensityBenchmarkShowcase(
+                    workMode = env.workMode,
+                    gridState = densityGridState,
+                    contentPadding = innerPadding,
+                )
         }
     }
 }
 
 @Composable
-private fun ThemePreviewPanel(
-    darkTheme: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit,
-    wallpaperColor: Boolean,
-    onWallpaperColorChange: (Boolean) -> Unit,
-    reducedMotion: Boolean,
-    onReducedMotionChange: (Boolean) -> Unit,
-) {
+private fun ThemePreviewPanel(env: GalleryPreviewEnv) {
     AwaraListGroup(title = "预览环境") {
         customItem {
             Column(
@@ -249,8 +317,8 @@ private fun ThemePreviewPanel(
                 AwaraText("明暗模式", style = Awara.typography.subhead, color = Awara.colors.labelSecondary)
                 AwaraSegmentedControl(
                     options = listOf("浅色", "深色"),
-                    selectedIndex = if (darkTheme) 1 else 0,
-                    onSelect = { onDarkThemeChange(it == 1) },
+                    selectedIndex = if (env.darkTheme) 1 else 0,
+                    onSelect = { env.onDarkThemeChange(it == 1) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -263,8 +331,8 @@ private fun ThemePreviewPanel(
                 AwaraText("配色方案", style = Awara.typography.subhead, color = Awara.colors.labelSecondary)
                 AwaraSegmentedControl(
                     options = listOf("默认配色", "壁纸取色"),
-                    selectedIndex = if (wallpaperColor) 1 else 0,
-                    onSelect = { onWallpaperColorChange(it == 1) },
+                    selectedIndex = if (env.wallpaperColor) 1 else 0,
+                    onSelect = { env.onWallpaperColorChange(it == 1) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -272,8 +340,8 @@ private fun ThemePreviewPanel(
         switchItem(
             title = "减少动态效果",
             subtitle = "位移与形变改为淡入淡出或静止，波浪进度展平为直线",
-            checked = reducedMotion,
-            onCheckedChange = onReducedMotionChange,
+            checked = env.reducedMotion,
+            onCheckedChange = env.onReducedMotionChange,
         )
     }
 }
@@ -741,8 +809,13 @@ private fun LoadingAndProgressShowcase() {
     }
 }
 
+/** 展示页共用分节标题与内容容器。 */
 @Composable
-private fun GallerySection(title: String, content: @Composable () -> Unit) {
+internal fun GallerySection(
+    title: String,
+    fullBleed: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Awara.spacing.content),
@@ -751,6 +824,8 @@ private fun GallerySection(title: String, content: @Composable () -> Unit) {
             text = title,
             style = Awara.typography.title3,
             color = Awara.colors.label,
+            modifier =
+                if (fullBleed) Modifier.padding(horizontal = Awara.spacing.pageEdge) else Modifier,
         )
         content()
     }

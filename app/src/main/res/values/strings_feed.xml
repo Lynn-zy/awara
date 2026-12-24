@@ -4,4 +4,7 @@
     <string name="feed_tail_paused">The last few pages had nothing to show</string>
     <string name="feed_tail_continue">Keep loading</string>
     <string name="feed_tail_end">You\'ve reached the end</string>
+    <string name="media_image_count_accessibility">%1$d images</string>
+    <string name="media_watch_progress_accessibility">Watched %1$d%%</string>
+    <string name="media_likes_accessibility">%1$s likes</string>
 </resources>
