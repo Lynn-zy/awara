@@ -190,6 +190,26 @@ class PageNavHostTest {
     }
 
     @Test
+    fun interceptedBackDoesNotHideAPageThatIsStillOpening() = onSecondPage { screen, gesture ->
+        navController.popBackStack()
+        screen.settle()
+        interceptsBack = true
+        navController.navigate("second")
+        screen.frames(10)
+        // 底色近白、第二页全蓝，红色越少说明第二页越清楚
+        val before = Color(screen.colorAt(400, 1700)).red
+        assertTrue("还在进入，已经看得见，现在是 $before", before in 0.02f..0.7f)
+        gesture.backStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT))
+        repeat(4) {
+            screen.frames(1)
+            assertTrue("照常进入，不能消失", Color(screen.colorAt(400, 1700)).red <= before)
+        }
+        gesture.backCompleted()
+        screen.settle()
+        assertEquals("second", currentRoute)
+    }
+
+    @Test
     fun reducedMotionOnlyFades() = onSecondPage(reducedMotion = true) { screen, gesture ->
         gesture.dragTo(progress = 0.5f, screen)
         val center = screen.colorAt(400, 860)

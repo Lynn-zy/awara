@@ -160,6 +160,8 @@ private fun AnimatedContentScope.BackPreviewFrame(content: @Composable () -> Uni
     val finger = (gesture as? NavigationEventTransitionState.InProgress)?.latestEvent
     val leaving = transition.targetState == EnterExitState.PostExit
     val moving = transition.currentState != transition.targetState
+    // 普通进出的途中也可能开始返回手势，只有手势发起的转场才用这里的画法
+    val byGesture = remember(transition.targetState) { finger != null }
     // 松手后手势已经结束，页面还在动，要记住手指最后走到了哪里
     var lastFinger by remember { mutableStateOf<NavigationEvent?>(null) }
     LaunchedEffect(finger, moving) {
@@ -168,7 +170,7 @@ private fun AnimatedContentScope.BackPreviewFrame(content: @Composable () -> Uni
     val hidden by
         transition.animateFloat(
             transitionSpec = {
-                if (finger != null) tween(GESTURE_MILLIS, easing = LinearEasing) else snap()
+                if (byGesture) tween(GESTURE_MILLIS, easing = LinearEasing) else snap()
             },
             label = "back_gesture",
         ) {
@@ -176,7 +178,7 @@ private fun AnimatedContentScope.BackPreviewFrame(content: @Composable () -> Uni
         }
     val event = finger ?: lastFinger
     val look =
-        if (event == null || !moving) {
+        if (event == null || !moving || !byGesture) {
             Modifier
         } else {
             val timeline = if (leaving) hidden else 1f - hidden
