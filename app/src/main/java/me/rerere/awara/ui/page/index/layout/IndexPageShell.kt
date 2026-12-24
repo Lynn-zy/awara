@@ -130,7 +130,7 @@ internal fun IndexPageScaffold(
                             )
                         },
                         actions = {
-                            if (showDebugLab && BuildConfig.DEBUG) {
+                            if (showDebugLab && BuildConfig.LAB_ENABLED) {
                                 IconButton(onClick = { navController.navigate("lab") }) {
                                     Icon(Icons.Outlined.Lens, "App Lab")
                                 }

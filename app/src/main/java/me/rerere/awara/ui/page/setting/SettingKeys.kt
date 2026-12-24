@@ -7,6 +7,8 @@ object SettingKeys {
     const val DARK_MODE = "setting.dark_mode"
     const val WORK_MODE = "setting.work_mode"
     const val DYNAMIC_COLOR = "setting.dynamic_color"
+    const val REDUCE_MOTION = "setting.reduce_motion"
+    const val UI_STYLE = "setting.ui_style"
     const val AUTO_PLAY = "setting.auto_play"
     const val PLAYBACK_END_BEHAVIOR = "setting.playback_end_behavior"
     const val REMEMBER_PLAYBACK_POSITION = "setting.remember_playback_position"

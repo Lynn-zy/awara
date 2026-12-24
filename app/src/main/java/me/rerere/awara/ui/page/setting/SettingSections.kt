@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -465,6 +466,8 @@ private fun AppearanceSection() {
         val workMode = rememberBooleanPreference(key = SettingKeys.WORK_MODE, default = false)
         val dynamicColor =
             rememberBooleanPreference(key = SettingKeys.DYNAMIC_COLOR, default = true)
+        val reduceMotion =
+            rememberBooleanPreference(key = SettingKeys.REDUCE_MOTION, default = false)
 
         SettingPickerItem(
             selected = DarkModeOption.fromValue(darkModePref.value),
@@ -494,6 +497,13 @@ private fun AppearanceSection() {
             title = { Text(stringResource(R.string.setting_look_dynamic_color_title)) },
             text = { Text(stringResource(R.string.setting_look_dynamic_color_text)) },
             icon = { Icon(Icons.Outlined.ColorLens, null) },
+        )
+
+        SettingBooleanItem(
+            state = reduceMotion,
+            title = { Text(stringResource(R.string.setting_reduce_motion_title)) },
+            text = { Text(stringResource(R.string.setting_reduce_motion_text)) },
+            icon = { Icon(Icons.Outlined.Animation, null) },
         )
 
         SettingBooleanItem(

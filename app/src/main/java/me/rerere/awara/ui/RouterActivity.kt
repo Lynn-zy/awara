@@ -3,7 +3,6 @@ package me.rerere.awara.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,6 +53,7 @@ import me.rerere.awara.ui.page.history.HistoryPage
 import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.index.IndexPage
 import me.rerere.awara.ui.page.lab.LabPage
+import me.rerere.awara.ui.page.lab.StyleLabPage
 import me.rerere.awara.ui.page.login.LoginPage
 import me.rerere.awara.ui.page.message.ConversationsPage
 import me.rerere.awara.ui.page.message.MessagePage
@@ -63,12 +63,16 @@ import me.rerere.awara.ui.page.playlist.PlaylistsPage
 import me.rerere.awara.ui.page.search.SearchPage
 import me.rerere.awara.ui.page.setting.SettingCategory
 import me.rerere.awara.ui.page.setting.SettingDetailPage
+import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.page.setting.SettingPage
 import me.rerere.awara.ui.page.user.UserPage
 import me.rerere.awara.ui.page.video.VideoPage
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserStoreProvider
 import me.rerere.awara.ui.stores.collectAsState
+import me.rerere.awara.ui.style.Awara
+import me.rerere.awara.ui.style.AwaraStyle
+import me.rerere.awara.ui.style.FixedTextSizeActivity
 import me.rerere.awara.ui.theme.AwaraTheme
 import me.rerere.awara.util.TrustedExternalLinkStore
 import me.rerere.awara.util.openExternalWebUrlDirectly
@@ -76,6 +80,7 @@ import me.rerere.awara.util.openUrl
 import me.rerere.awara.util.parseIwaraRoute
 import me.rerere.awara.util.resolveTrustedSiteKey
 import me.rerere.awara.util.shouldPromptExternalLinkConfirmation
+import me.rerere.compose_setting.preference.rememberIntPreference
 import org.koin.android.ext.android.inject
 import org.koin.compose.koinInject
 
@@ -116,7 +121,7 @@ private fun resolveBackStackEntryRoute(entry: NavBackStackEntry?): String? {
     return resolveRouteWithArguments(routePattern) { key -> args?.getString(key) }
 }
 
-class RouterActivity : ComponentActivity() {
+class RouterActivity : FixedTextSizeActivity() {
     private data class PendingRouteRequest(val token: Long, val route: String)
 
     private val trustedExternalLinkStore: TrustedExternalLinkStore by inject()
@@ -301,6 +306,7 @@ class RouterActivity : ComponentActivity() {
     @Composable
     private fun Routes() {
         val navController = rememberNavController()
+        val reducedMotion = Awara.motion.reduced
         CompositionLocalProvider(LocalRouterProvider provides navController) {
             NavHost(
                 modifier =
@@ -310,14 +316,20 @@ class RouterActivity : ComponentActivity() {
                 navController = navController,
                 startDestination = "index",
                 enterTransition = {
-                    slideInVertically(initialOffsetY = { 1000 }, animationSpec = tween(300)) +
-                        fadeIn(animationSpec = tween(300))
+                    val fade = fadeIn(animationSpec = tween(300))
+                    if (reducedMotion) fade
+                    else
+                        slideInVertically(initialOffsetY = { 1000 }, animationSpec = tween(300)) +
+                            fade
                 },
                 exitTransition = { fadeOut(animationSpec = tween(300)) },
                 popEnterTransition = { fadeIn(animationSpec = tween(300)) },
                 popExitTransition = {
-                    slideOutVertically(targetOffsetY = { 1000 }, animationSpec = tween(300)) +
-                        fadeOut(animationSpec = tween(100))
+                    val fade = fadeOut(animationSpec = tween(100))
+                    if (reducedMotion) fade
+                    else
+                        slideOutVertically(targetOffsetY = { 1000 }, animationSpec = tween(300)) +
+                            fade
                 },
             ) {
                 composable(route = "index", enterTransition = { null }, exitTransition = { null }) {
@@ -449,8 +461,27 @@ class RouterActivity : ComponentActivity() {
                     MessagePage()
                 }
 
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.LAB_ENABLED) {
                     composable("lab") { LabPage() }
+
+                    composable(
+                        "lab/style/{depth}",
+                        arguments = listOf(navArgument("depth") { type = NavType.IntType }),
+                    ) { entry ->
+                        val depth = entry.arguments?.getInt("depth") ?: 1
+                        val style =
+                            rememberIntPreference(
+                                key = SettingKeys.UI_STYLE,
+                                default = AwaraStyle.Material3.value,
+                            )
+                        StyleLabPage(
+                            style = AwaraStyle.fromValue(style.value),
+                            onStyleChange = { style.value = it.value },
+                            depth = depth,
+                            onPush = { navController.navigate("lab/style/${depth + 1}") },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
 
                 composable(
