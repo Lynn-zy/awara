@@ -1,0 +1,202 @@
+package me.rerere.awara.ui.theme.icon
+
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/**
+ * 按用途命名的统一语义图标集接口。
+ *
+ * 调用方只依赖语义名称（如 `back`、`like`、`likeFilled`、`download`），
+ * 由当前界面风格注入 [AwaraIcons.MaterialSymbols] 或 [AwaraIcons.Phosphor] 实现。
+ */
+interface AwaraIconSet {
+    val back: ImageVector
+    val arrowForward: ImageVector
+    val arrowUp: ImageVector
+    val arrowDown: ImageVector
+    val scrollToTop: ImageVector
+    val chevronLeft: ImageVector
+    val chevronRight: ImageVector
+    val chevronUp: ImageVector
+    val chevronDown: ImageVector
+    val chevronUpDown: ImageVector
+    val openInNew: ImageVector
+    val openInNewFilled: ImageVector
+    val reply: ImageVector
+    val refresh: ImageVector
+    val reset: ImageVector
+    val discover: ImageVector
+    val discoverFilled: ImageVector
+    val subscriptions: ImageVector
+    val subscriptionsFilled: ImageVector
+    val library: ImageVector
+    val libraryFilled: ImageVector
+    val profile: ImageVector
+    val profileFilled: ImageVector
+    val search: ImageVector
+    val add: ImageVector
+    val close: ImageVector
+    val check: ImageVector
+    val doneAll: ImageVector
+    val edit: ImageVector
+    val rename: ImageVector
+    val delete: ImageVector
+    val deleteFilled: ImageVector
+    val deleteSweep: ImageVector
+    val clearAll: ImageVector
+    val copy: ImageVector
+    val paste: ImageVector
+    val share: ImageVector
+    val send: ImageVector
+    val link: ImageVector
+    val linkFilled: ImageVector
+    val more: ImageVector
+    val moreCircle: ImageVector
+    val dragHandle: ImageVector
+    val logout: ImageVector
+    val sort: ImageVector
+    val filter: ImageVector
+    val tune: ImageVector
+    val listView: ImageVector
+    val gridView: ImageVector
+    val relevance: ImageVector
+    val trending: ImageVector
+    val popularity: ImageVector
+    val popularityFilled: ImageVector
+    val rating: ImageVector
+    val tag: ImageVector
+    val translate: ImageVector
+    val language: ImageVector
+    val calendar: ImageVector
+    val dateRange: ImageVector
+    val clock: ImageVector
+    val history: ImageVector
+    val historyFilled: ImageVector
+    val hourglass: ImageVector
+    val like: ImageVector
+    val likeFilled: ImageVector
+    val comment: ImageVector
+    val quickReply: ImageVector
+    val message: ImageVector
+    val messageFilled: ImageVector
+    val notifications: ImageVector
+    val notificationsFilled: ImageVector
+    val user: ImageVector
+    val userFilled: ImageVector
+    val users: ImageVector
+    val userAdd: ImageVector
+    val userAddFilled: ImageVector
+    val userCheck: ImageVector
+    val userOff: ImageVector
+    val userRemove: ImageVector
+    val block: ImageVector
+    val blockFilled: ImageVector
+    val video: ImageVector
+    val videoFile: ImageVector
+    val movie: ImageVector
+    val image: ImageVector
+    val images: ImageVector
+    val imagesFilled: ImageVector
+    val imageBroken: ImageVector
+    val play: ImageVector
+    val playFilled: ImageVector
+    val pause: ImageVector
+    val pauseFilled: ImageVector
+    val player: ImageVector
+    val playerFilled: ImageVector
+    val skipPrevious: ImageVector
+    val skipPreviousFilled: ImageVector
+    val skipNext: ImageVector
+    val skipNextFilled: ImageVector
+    val rewind: ImageVector
+    val rewindFilled: ImageVector
+    val fastForward: ImageVector
+    val fastForwardFilled: ImageVector
+    val repeat: ImageVector
+    val repeatOne: ImageVector
+    val autoPlayNext: ImageVector
+    val queueNext: ImageVector
+    val autoPlay: ImageVector
+    val playlist: ImageVector
+    val playlistFilled: ImageVector
+    val playlistAdd: ImageVector
+    val playlistCheck: ImageVector
+    val fullscreen: ImageVector
+    val fullscreenExit: ImageVector
+    val screenRotate: ImageVector
+    val aspectRatio: ImageVector
+    val fitScreen: ImageVector
+    val fillScreen: ImageVector
+    val zoomIn: ImageVector
+    val volume: ImageVector
+    val volumeFilled: ImageVector
+    val brightness: ImageVector
+    val brightnessFilled: ImageVector
+    val progressBar: ImageVector
+    val download: ImageVector
+    val downloadFilled: ImageVector
+    val downloading: ImageVector
+    val downloadingFilled: ImageVector
+    val folder: ImageVector
+    val folderFilled: ImageVector
+    val folderOpen: ImageVector
+    val folderOpenFilled: ImageVector
+    val folderImport: ImageVector
+    val priorityStart: ImageVector
+    val checkCircle: ImageVector
+    val checkCircleFilled: ImageVector
+    val cancel: ImageVector
+    val cancelFilled: ImageVector
+    val error: ImageVector
+    val errorFilled: ImageVector
+    val warning: ImageVector
+    val warningFilled: ImageVector
+    val info: ImageVector
+    val infoFilled: ImageVector
+    val help: ImageVector
+    val privateLock: ImageVector
+    val privateLockFilled: ImageVector
+    val visibility: ImageVector
+    val visibilityOff: ImageVector
+    val cloudOff: ImageVector
+    val wifi: ImageVector
+    val wifiFilled: ImageVector
+    val wifiOff: ImageVector
+    val signal: ImageVector
+    val signalFilled: ImageVector
+    val battery: ImageVector
+    val batteryFilled: ImageVector
+    val settings: ImageVector
+    val settingsFilled: ImageVector
+    val palette: ImageVector
+    val paletteFilled: ImageVector
+    val interfaceStyle: ImageVector
+    val workMode: ImageVector
+    val layers: ImageVector
+    val multiRoute: ImageVector
+    val sourceInfo: ImageVector
+    val systemUpdate: ImageVector
+    val autoUpdate: ImageVector
+    val lab: ImageVector
+    val github: ImageVector
+    val githubFilled: ImageVector
+    val keyboardReturn: ImageVector
+    val keyboardShift: ImageVector
+    val backspace: ImageVector
+    val microphone: ImageVector
+    val emoji: ImageVector
+}
+
+/**
+ * Awara 全量内置语义图标入口。
+ *
+ * 两套图标均通过无状态 getter 返回，避免访问单套图标时在静态初始化期拉入另一套实现。
+ */
+object AwaraIcons {
+    /** Material 3 风格图标套组（Material Symbols Outlined）。 */
+    val MaterialSymbols: AwaraIconSet
+        get() = MaterialSymbolsIconSet
+
+    /** Apple 风格图标套组（Phosphor Icons）。 */
+    val Phosphor: AwaraIconSet
+        get() = PhosphorIconSet
+}
