@@ -1,16 +1,23 @@
 package me.rerere.awara.ui.component.awara
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -18,22 +25,36 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.theme.icon.AwaraIconSet
+
+private val MATERIAL_BOTTOM_BAR_HEIGHT = 64.dp
+private val MATERIAL_PILL_WIDTH = 56.dp
+private val MATERIAL_PILL_HEIGHT = 32.dp
+private val MATERIAL_ICON_SIZE = 24.dp
+private val MATERIAL_ICON_LABEL_SPACE = 4.dp
+private val BADGE_DOT_SIZE = 7.dp
 
 /**
  * 底部导航的一项。
@@ -41,12 +62,16 @@ import me.rerere.awara.ui.theme.icon.AwaraIconSet
  * @property label 显示的文字
  * @property icon 没选中时的图标，从当前风格的图标里取
  * @property selectedIcon 选中时的图标
+ * @property hasBadge 是否显示未读小红点
+ * @property enabled 是否可点
  */
 @Immutable
 data class AwaraBottomBarItem(
     val label: String,
     val icon: (AwaraIconSet) -> ImageVector,
     val selectedIcon: (AwaraIconSet) -> ImageVector,
+    val hasBadge: Boolean = false,
+    val enabled: Boolean = true,
 )
 
 /**
@@ -76,30 +101,119 @@ private fun MaterialBottomBar(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
-    NavigationBar(modifier = modifier, containerColor = colors.bar) {
+    val reducedMotion = Awara.motion.reduced
+    val unreadDescription = stringResource(R.string.unread_indicator)
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(colors.bar)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .height(MATERIAL_BOTTOM_BAR_HEIGHT)
+                .padding(horizontal = 8.dp)
+                .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         items.forEachIndexed { index, item ->
             val selected = index == selectedIndex
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelect(index) },
-                icon = {
-                    Icon((if (selected) item.selectedIcon else item.icon)(Awara.icons), null)
-                },
-                label = {
-                    AwaraText(
-                        text = item.label,
-                        style = Awara.typography.caption,
-                        color = if (selected) colors.label else colors.labelSecondary,
-                        maxLines = 1,
+            val interactionSource = remember { MutableInteractionSource() }
+            val pillScale by
+                animateFloatAsState(
+                    targetValue = if (selected) 1f else if (reducedMotion) 1f else 0.35f,
+                    animationSpec = Awara.motion.control.spec(0.001f),
+                    label = "material_bottom_bar_pill_scale",
+                )
+            val pillAlpha by
+                animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = Awara.motion.fade.spec(0.001f),
+                    label = "material_bottom_bar_pill_alpha",
+                )
+            val iconTint by
+                animateColorAsState(
+                    targetValue = if (selected) colors.onAccentSoft else colors.labelSecondary,
+                    animationSpec = Awara.motion.fade.spec(),
+                    label = "material_bottom_bar_icon_tint",
+                )
+            val labelColor by
+                animateColorAsState(
+                    targetValue = if (selected) colors.label else colors.labelSecondary,
+                    animationSpec = Awara.motion.fade.spec(),
+                    label = "material_bottom_bar_label_color",
+                )
+
+            Column(
+                modifier =
+                    Modifier.weight(1f)
+                        .fillMaxHeight()
+                        .alpha(if (item.enabled) 1f else DISABLED_CONTENT_ALPHA)
+                        .selectable(
+                            selected = selected,
+                            enabled = item.enabled,
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = { onSelect(index) },
+                        ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(width = MATERIAL_PILL_WIDTH, height = MATERIAL_PILL_HEIGHT),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier.matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = pillScale
+                                    alpha = pillAlpha
+                                }
+                                .clip(CircleShape)
+                                .background(colors.accentSoft)
                     )
-                },
-                colors =
-                    NavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.onAccentSoft,
-                        unselectedIconColor = colors.labelSecondary,
-                        indicatorColor = colors.accentSoft,
-                    ),
-            )
+                    Box(
+                        modifier =
+                            Modifier.matchParentSize()
+                                .clip(CircleShape)
+                                .indication(
+                                    interactionSource = interactionSource,
+                                    indication = ripple(bounded = true, color = colors.onAccentSoft),
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = (if (selected) item.selectedIcon else item.icon)(Awara.icons),
+                            contentDescription = null,
+                            modifier = Modifier.size(MATERIAL_ICON_SIZE),
+                            tint = iconTint,
+                        )
+                    }
+                    if (item.hasBadge) {
+                        Box(
+                            modifier =
+                                Modifier.align(Alignment.TopEnd)
+                                    .offset(x = (-10).dp, y = 2.dp)
+                                    .size(BADGE_DOT_SIZE + 4.dp)
+                                    .border(2.dp, colors.bar, CircleShape)
+                                    .padding(2.dp)
+                                    .background(colors.dangerFill, CircleShape)
+                                    .semantics { contentDescription = unreadDescription }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(MATERIAL_ICON_LABEL_SPACE))
+                AwaraText(
+                    text = item.label,
+                    style =
+                        Awara.typography.caption.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                    color = labelColor,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -112,6 +226,7 @@ private fun AppleBottomBar(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
+    val unreadDescription = stringResource(R.string.unread_indicator)
     val position by
         animateFloatAsState(
             targetValue = selectedIndex.toFloat(),
@@ -144,8 +259,10 @@ private fun AppleBottomBar(
                 modifier =
                     Modifier.weight(1f)
                         .fillMaxHeight()
+                        .alpha(if (item.enabled) 1f else DISABLED_CONTENT_ALPHA)
                         .selectable(
                             selected = selected,
+                            enabled = item.enabled,
                             interactionSource = null,
                             indication = null,
                             role = Role.Tab,
@@ -154,12 +271,24 @@ private fun AppleBottomBar(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Image(
-                    imageVector = (if (selected) item.selectedIcon else item.icon)(Awara.icons),
-                    contentDescription = null,
-                    modifier = Modifier.size(23.dp),
-                    colorFilter = ColorFilter.tint(tint),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        imageVector = (if (selected) item.selectedIcon else item.icon)(Awara.icons),
+                        contentDescription = null,
+                        modifier = Modifier.size(23.dp),
+                        colorFilter = ColorFilter.tint(tint),
+                    )
+                    if (item.hasBadge) {
+                        Box(
+                            modifier =
+                                Modifier.align(Alignment.TopEnd)
+                                    .offset(x = 5.dp, y = (-2).dp)
+                                    .size(BADGE_DOT_SIZE)
+                                    .background(colors.dangerFill, CircleShape)
+                                    .semantics { contentDescription = unreadDescription }
+                        )
+                    }
+                }
                 AwaraText(
                     text = item.label,
                     style = Awara.typography.caption2,

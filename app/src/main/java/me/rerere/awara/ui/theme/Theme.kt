@@ -12,11 +12,12 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -27,7 +28,6 @@ import me.rerere.awara.ui.page.setting.DarkModeOption
 import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
-import me.rerere.awara.ui.style.rememberMotionScheme
 import me.rerere.awara.ui.style.rememberSystemAnimationsRemoved
 import me.rerere.compose_setting.preference.rememberBooleanPreference
 import me.rerere.compose_setting.preference.rememberIntPreference
@@ -97,14 +97,25 @@ fun AwaraTheme(
         DarkModeOption.LIGHT -> true
         DarkModeOption.DARK -> false
     }
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            wallpaperColorScheme(LocalContext.current, lightMode).withTonalContainers()
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val wallpaperPalette =
+        remember(configuration) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                readWallpaperPalette(context)
+            } else {
+                null
+            }
         }
-
-        lightMode -> lightColorScheme
-        else -> darkColorScheme
-    }
+    val colorScheme =
+        remember(wallpaperPalette, lightMode) {
+            when {
+                wallpaperPalette != null ->
+                    wallpaperColorScheme(wallpaperPalette, lightMode).withTonalContainers()
+                lightMode -> lightColorScheme
+                else -> darkColorScheme
+            }
+        }
     val view = LocalView.current
     if (!view.isInEditMode) {
         LaunchedEffect(lightMode) {
@@ -128,14 +139,15 @@ fun AwaraTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            motionScheme = rememberMotionScheme(reducedMotion),
             typography = Typography,
         ) {
             AwaraStyleProvider(
                 style = style,
                 darkTheme = !lightMode,
                 reducedMotion = reducedMotion,
-                content = content
+                wallpaperColor = false,
+                wallpaperPalette = wallpaperPalette,
+                content = content,
             )
         }
     }

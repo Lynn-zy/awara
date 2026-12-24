@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.style
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
@@ -66,6 +67,22 @@ internal class ComposeTestScreen(
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
         }
 
+    fun findContentDescription(description: String): SemanticsNode? =
+        nodes().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {
+                it == description
+            } == true
+        }
+
+    fun clickableNodes(): List<SemanticsNode> =
+        nodes().filter { node ->
+            SemanticsActions.OnClick in node.config &&
+                SemanticsProperties.Disabled !in node.config
+        }
+
+    fun progressRangeInfos(): List<androidx.compose.ui.semantics.ProgressBarRangeInfo> =
+        nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) }
+
     /** 界面上 [text] 这段文字实际画出来的样子：颜色、大小和有没有被截断。 */
     fun textLayout(text: String): TextLayoutResult {
         val node =
@@ -94,6 +111,22 @@ internal class ComposeTestScreen(
         node.config[SemanticsActions.OnClick].action?.invoke()
     }
 
+    fun clickContentDescription(description: String) {
+        val node =
+            requireNotNull(findContentDescription(description)) {
+                "界面上没有描述为「$description」的节点"
+            }
+        node.config[SemanticsActions.OnClick].action?.invoke()
+    }
+
+    fun density(): Float = activity.resources.displayMetrics.density
+
+    /** 将当前画面渲染到位图，供像素级动效或视觉不变性测试比对。 */
+    fun renderToBitmap(width: Int = 800, height: Int = 1720): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            composeView.draw(Canvas(bitmap))
+        }
+
     /** 手指从 [fromY] 竖着拖到 [toY]，停一下再松开；坐标以像素为单位。 */
     fun dragVertically(fromY: Float, toY: Float) {
         val downTime = SystemClock.uptimeMillis()
@@ -110,7 +143,6 @@ internal class ComposeTestScreen(
         touch(MotionEvent.ACTION_UP, toY)
         settle()
     }
-
     private fun inputNode() = nodes().first { SemanticsActions.SetText in it.config }
 
     fun typeText(text: String) {

@@ -8,7 +8,6 @@ import android.provider.Settings
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -94,21 +93,26 @@ data class AwaraMotion(
         )
 }
 
-/** 减少动态效果时给 Material3 控件用的动效：位移和形变直接到位，颜色和透明度照常过渡。 */
-private class ReducedMotionScheme(private val base: MotionScheme) : MotionScheme by base {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+/**
+ * 将当前风格的 [AwaraMotion] 弹簧映射为 Material 3 内部控件使用的 [MotionScheme]。
+ *
+ * 与手写控件共享同一组按原型校准的收敛阻尼（例如 Material 3 页面 0.88、小控件 0.70）；
+ * 当 [AwaraMotion.reduce] 生效时，空间弹簧自动退化为 `snap()`，透明度与色彩过渡保持平滑。
+ */
+internal fun AwaraMotion.toMotionScheme(): MotionScheme =
+    object : MotionScheme {
+        override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = page.spec()
 
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+        override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = control.spec()
 
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
-}
+        override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = page.spec()
 
-/** Material3 控件使用的动效；[reduced] 为 true 时去掉位移和形变。 */
-@Composable
-internal fun rememberMotionScheme(reduced: Boolean): MotionScheme {
-    val base = MaterialTheme.motionScheme
-    return remember(base, reduced) { if (reduced) ReducedMotionScheme(base) else base }
-}
+        override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = fade.spec()
+
+        override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = fade.spec()
+
+        override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = fade.spec()
+    }
 
 private fun ContentResolver.areAnimationsRemoved(): Boolean =
     Settings.Global.getFloat(this, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
