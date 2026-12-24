@@ -52,8 +52,6 @@ private val PREVIEW_SHIFT = 18.dp
 /** 预览到底时，下面那一页的遮罩还剩多少 */
 private const val PREVIEW_SCRIM_LEFT = 0.35f
 
-/** 刚拖出一点预览，下面那一页就回到正中，不再错开 */
-private const val PREVIEW_UNSHIFT_SPEED = 8f
 private const val LEAVE_SCALE = 0.92f
 private val LEAVE_SHIFT = 64.dp
 
@@ -214,6 +212,5 @@ private fun PageMotion.opacity(reducedMotion: Boolean): Float {
 /** [page] 因为上面有一页而错开了屏宽的多少 */
 private fun PageStage.shift(page: PageMotion): Float {
     val above = above(page) ?: return 0f
-    val unshifted = (above.preview * PREVIEW_UNSHIFT_SPEED).coerceAtMost(1f)
-    return PARALLAX * (1f - above.aside.value).coerceIn(0f, 1f) * (1f - unshifted)
+    return PARALLAX * (1f - above.aside.value).coerceIn(0f, 1f) * above.parallax
 }

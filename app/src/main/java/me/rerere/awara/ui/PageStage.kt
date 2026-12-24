@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
 /** 离终点多近算停下，按屏宽算不到半个像素 */
 private const val THRESHOLD = 0.0004f
 
+/** 推开不到这么多时，下面那一页只露出窄窄一条，直接摆正也看不出来 */
+private const val HIDES_BELOW = 0.15f
+
 /** 一页此刻的样子。推入、返回和返回手势都只改这一份，中途换方向时从现在的位置和速度接着走。 */
 @Stable
 internal class PageMotion(entry: NavBackStackEntry, startsAside: Boolean) {
@@ -40,17 +43,20 @@ internal class PageMotion(entry: NavBackStackEntry, startsAside: Boolean) {
     /** 从哪一侧拖的，取值见 [NavigationEvent] */
     var swipeEdge by mutableIntStateOf(NavigationEvent.EDGE_NONE)
 
+    /** 下面那一页跟着它错开多少，1 是照常。手势返回时它不会往旁边走，下面那一页要摆正，旁边才没有空白 */
+    var parallax by mutableFloatStateOf(1f)
+
     /** 停稳了，把下面的页面盖得严严实实 */
     var isCovering by mutableStateOf(!startsAside)
 
     /** 已经返回，走完就收走 */
     var isLeaving by mutableStateOf(false)
 
-    /** 打开上面那一页时顺便关掉了它，盖严以后收走 */
-    var isReplaced = false
-
     /** 预览往回收的动画 */
     var recovery: Job? = null
+
+    /** 把下面那一页摆正的动画 */
+    var centering: Job? = null
 }
 
 /**
@@ -83,15 +89,10 @@ internal class PageStage(
         val backStack = navigator.backStack.value
         val current = backStack.lastOrNull() ?: return
         val oldTop = top
-        val isGoingBack = pages.any { it.id == current.id }
         val gone = pages.filter { page -> !page.isLeaving && backStack.none { it.id == page.id } }
         for (page in gone) {
-            when {
-                !isGoingBack -> page.isReplaced = true
-                page == oldTop && isShowing(page) -> pushOut(page)
-                // 一次退多层时中间的页面本来就看不见
-                else -> remove(page)
-            }
+            // 一次退多层时中间的页面本来就看不见
+            if (page == oldTop && isShowing(page)) pushOut(page) else remove(page)
         }
         for (entry in backStack) {
             val known = pages.firstOrNull { it.id == entry.id }
@@ -141,6 +142,21 @@ internal class PageStage(
         page.recovery?.cancel()
         page.preview = preview
         page.swipeEdge = swipeEdge
+        centerBelow(page)
+    }
+
+    private fun centerBelow(page: PageMotion) {
+        if (page.parallax == 0f || page.centering?.isActive == true) return
+        if (page.aside.value < HIDES_BELOW) {
+            page.parallax = 0f
+            return
+        }
+        page.centering =
+            scope.launch {
+                animate(page.parallax, 0f, animationSpec = spec(THRESHOLD)) { value, _ ->
+                    page.parallax = value
+                }
+            }
     }
 
     /** 没有返回，当前页从预览里收回来。 */
@@ -149,7 +165,6 @@ internal class PageStage(
     }
 
     private fun recover(page: PageMotion) {
-        if (page.preview == 0f) return
         page.recovery?.cancel()
         page.recovery =
             scope.launch {
@@ -173,7 +188,8 @@ internal class PageStage(
     private fun settle(page: PageMotion) {
         if (page.isLeaving || page.aside.isRunning || page.preview > 0f) return
         page.isCovering = true
-        pages.filter { it.isReplaced }.forEach(::remove)
+        page.centering?.cancel()
+        page.parallax = 1f
         finishIfStill()
     }
 

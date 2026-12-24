@@ -73,8 +73,11 @@ class PageInterruptionTest {
             block(screen)
         }
 
-    private fun ComposeTestScreen.dragBack(progress: Float, steps: Int = 4) {
-        val edge = NavigationEvent.EDGE_RIGHT
+    private fun ComposeTestScreen.dragBack(
+        progress: Float,
+        steps: Int = 4,
+        edge: Int = NavigationEvent.EDGE_RIGHT,
+    ) {
         gesture.backStarted(NavigationEvent(swipeEdge = edge))
         for (step in 1..steps) {
             gesture.backProgressed(
@@ -90,8 +93,67 @@ class PageInterruptionTest {
         return (10 until 800 step 20).map { Color(bitmap.getPixel(it, 860)) }
     }
 
+    /** 屏幕中线上有多宽没有页面，露出了容器的底色。三页里只有蓝色那页和底色带蓝 */
+    private fun ComposeTestScreen.gap(): Int = scanline().count { it.blue > 0.02f } * 20
+
     private val currentRoute
         get() = navController.currentDestination?.route
+
+    /** 快速一甩时手指只拖出一点点，下面那一页也要从头到尾摆正 */
+    @Test
+    fun aQuickFlickNeverShiftsThePageBelow() {
+        for (edge in listOf(NavigationEvent.EDGE_LEFT, NavigationEvent.EDGE_RIGHT)) {
+            for (progress in listOf(0.002f, 0.01f, 0.03f, 0.1f)) {
+                onPages("green") { screen ->
+                    screen.dragBack(progress, steps = 2, edge)
+                    gesture.backCompleted()
+                    repeat(16) { frame ->
+                        screen.frames(3)
+                        assertEquals("拖到 $progress 就甩，第 $frame 次看，露出空白", 0, screen.gap())
+                    }
+                    assertEquals("red", currentRoute)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aQuickFlickRightAfterOpeningNeverShiftsThePageBelow() {
+        for (opened in listOf(12, 18, 28)) {
+            onPages { screen ->
+                navController.navigate("green")
+                screen.frames(opened)
+                screen.dragBack(progress = 0.02f, steps = 2)
+                gesture.backCompleted()
+                repeat(16) { frame ->
+                    screen.frames(3)
+                    assertEquals("打开 $opened 帧后甩，第 $frame 次看，露出空白", 0, screen.gap())
+                }
+            }
+        }
+    }
+
+    /** 页面推进来一半时，下面那一页本来就是错开的，要平稳地回到原位 */
+    @Test
+    fun goingBackWhileOpeningBringsThePageBelowBackSmoothly() {
+        for (progress in listOf(0.02f, 0.3f)) {
+            onPages { screen ->
+                navController.navigate("green")
+                screen.frames(8)
+                screen.dragBack(progress, steps = 2)
+                gesture.backCompleted()
+                val gaps = List(40) {
+                    screen.frames(1)
+                    screen.gap()
+                }
+                val shown = gaps.dropWhile { it == 0 }
+                shown.zipWithNext { before, after ->
+                    assertTrue("拖到 $progress，空白要一点点收掉：$gaps", after - before in -40..0)
+                }
+                assertEquals(0, gaps.last())
+            }
+        }
+    }
 
     @Test
     fun goingBackTwiceInARowNeverBringsAPageBack() {
