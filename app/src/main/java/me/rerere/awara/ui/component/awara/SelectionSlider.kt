@@ -179,7 +179,9 @@ private class PagerSlider(
     private val spec: FiniteAnimationSpec<Float>,
     private val haptics: HapticFeedback,
 ) : SelectionSlider {
-    private var moves: Channel<Float>? = null
+    /** 手指拖到的位置，可能在两端之外 */
+    private var fingerPosition = 0f
+    private var targets: Channel<Float>? = null
     private var startPage = 0
     private var releaseVelocity: Float? = 0f
 
@@ -200,12 +202,13 @@ private class PagerSlider(
     }
 
     override fun startDrag() {
-        val incoming = Channel<Float>(Channel.UNLIMITED)
-        moves = incoming
+        val incoming = Channel<Float>(Channel.CONFLATED)
+        targets = incoming
+        fingerPosition = position
         startPage = pager.currentPage
         scope.launch {
             pager.scroll(MutatePriority.UserInput) {
-                for (slots in incoming) scrollBy(slots * pageStride)
+                for (page in incoming) scrollBy((page - position) * pageStride)
                 val velocity = releaseVelocity
                 val target =
                     if (velocity == null) startPage
@@ -225,13 +228,14 @@ private class PagerSlider(
     }
 
     override fun dragBy(slots: Float) {
-        moves?.trySend(slots)
+        fingerPosition += slots
+        targets?.trySend(fingerPosition.coerceIn(0f, pager.pageCount - 1f))
     }
 
     override fun drop(velocity: Float?) {
         releaseVelocity = velocity
-        moves?.close()
-        moves = null
+        targets?.close()
+        targets = null
     }
 }
 

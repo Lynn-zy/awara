@@ -66,13 +66,15 @@ internal class DraggableValue(initial: Float, visibilityThreshold: Float) {
         val currentTarget by rememberUpdatedState(target)
         val currentOnSettled by rememberUpdatedState(onSettled)
         LaunchedEffect(this, spec) {
-            snapshotFlow { if (isDragging) null else currentTarget() to releases }
+            fun currentRest() = if (isDragging) null else currentTarget() to releases
+            snapshotFlow { currentRest() }
                 .collect { rest ->
                     // 不等上一段动画取消，新的一段才能接上它的速度
                     if (rest != null) {
                         launch {
                             settle(rest.first, spec)
-                            if (!isDragging) currentOnSettled()
+                            // 刚松手或者刚换目标的那一帧，走完的可能是上一段
+                            if (rest == currentRest()) currentOnSettled()
                         }
                     }
                 }

@@ -205,6 +205,35 @@ class ReorderTest {
     }
 
     @Test
+    fun interruptedDragKeepsTheOldOrder() = onList { screen ->
+        val finger = screen.liftRow(1)
+        finger.moveTo(300f, past(3, from = 1), steps = 20)
+        val lifted = screen.rowCenter(1)
+        finger.cancel()
+        assertEquals("从手指的位置滑回去，不能跳一下", lifted, screen.rowCenter(1), 40f)
+        screen.settle()
+        assertEquals("被系统打断不算放下", emptyList<List<Int>>(), reorders)
+        assertEquals("回到原来的位置", rowY(1), screen.rowCenter(1), 1f)
+        assertEquals(rowY(3), screen.rowCenter(3), 1f)
+    }
+
+    @Test
+    fun interruptingAfterAutoScrollKeepsTheListStill() = onList { screen ->
+        val finger = screen.liftRow(3)
+        finger.moveTo(300f, 1700f, steps = 20)
+        finger.hold(400)
+        val first = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        assertTrue("已经滚了一段", first != 0 to 0)
+        val lifted = screen.rowCenter(3)
+        finger.cancel()
+        assertEquals("从手指的位置滑回去", lifted, screen.rowCenter(3), 60f)
+        screen.settle()
+        assertEquals(emptyList<List<Int>>(), reorders)
+        assertEquals(first, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+        assertEquals("紧跟在上一行后面", screen.rowCenter(2) + 160f, screen.rowCenter(3), 1f)
+    }
+
+    @Test
     fun reducedMotionStillReorders() = onList(reducedMotion = true) { screen ->
         val finger = screen.liftRow(1)
         finger.moveTo(300f, past(3, from = 1), steps = 20)

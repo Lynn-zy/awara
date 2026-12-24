@@ -74,6 +74,9 @@ internal constructor(
     private var grabOffset = 0f
     private var liftedAt = 0f
 
+    /** 那一行原来的位置，跟着自动滚动一起移动 */
+    private var homeOffset = 0f
+
     /** 松手后被拿起的行离自己的位置还有多远 */
     internal val landing = DraggableValue(initial = 0f, visibilityThreshold = 0.5f)
 
@@ -113,6 +116,7 @@ internal constructor(
         grabOffset = contentY - row.offset
         fingerY = contentY
         liftedAt = contentY
+        homeOffset = row.offset.toFloat()
         draftOrder = source().map(keyOf)
         liftedKey = row.key
         landing.grab()
@@ -128,10 +132,25 @@ internal constructor(
     internal fun drop() {
         if (draftOrder == null) return
         val reordered = items
-        landing.dragTo(liftedTranslation)
+        letGo(from = liftedTranslation)
+        if (reordered.map(keyOf) != source().map(keyOf)) onReorder(reordered)
+    }
+
+    /** 被系统打断：顺序不变，拿起的那一行滑回原处。 */
+    internal fun cancel() {
+        if (draftOrder == null) return
+        // 顺序变回去时列表会跟着第一条可见的行走，要钉住现在的滚动位置
+        listState.requestScrollToItem(
+            listState.firstVisibleItemIndex,
+            listState.firstVisibleItemScrollOffset,
+        )
+        letGo(from = fingerY - grabOffset - homeOffset)
+    }
+
+    private fun letGo(from: Float) {
+        landing.dragTo(from)
         landing.release(velocity = 0f)
         draftOrder = null
-        if (reordered.map(keyOf) != source().map(keyOf)) onReorder(reordered)
     }
 
     /** 落稳了，不再浮在其他行上面 */
@@ -154,7 +173,8 @@ internal constructor(
                 else -> 0f
             }
         if (pull != 0f) {
-            listState.dispatchRawDelta(pull.coerceIn(-1f, 1f) * speed * elapsedSeconds)
+            homeOffset -=
+                listState.dispatchRawDelta(pull.coerceIn(-1f, 1f) * speed * elapsedSeconds)
         }
         swapPassedRows()
     }
@@ -245,17 +265,19 @@ fun Modifier.reordersOnLongPress(state: ReorderState<*>): Modifier =
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (!awaitStillLongPress(down) || !state.lift(down.position.y)) return@awaitEachGesture
+            var isDropped = false
             try {
-                while (true) {
+                while (!isDropped) {
                     // 抢在行自己的点按和列表滚动之前拿走事件，松手时才不会又算一次点按
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val finger = event.changes.firstOrNull { it.id == down.id }
+                    // 被系统打断时也会收到一次抬手，但它已经被拿走了
+                    if (finger == null || finger.isConsumed) break
                     event.changes.forEach { it.consume() }
-                    if (finger == null || !finger.pressed) break
-                    state.moveFingerTo(finger.position.y)
+                    if (finger.pressed) state.moveFingerTo(finger.position.y) else isDropped = true
                 }
             } finally {
-                state.drop()
+                if (isDropped) state.drop() else state.cancel()
             }
         }
     }

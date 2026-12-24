@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -112,8 +113,11 @@ fun AwaraSwipeRow(
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val haptics = LocalHapticFeedback.current
     val currentOnAction by rememberUpdatedState(onAction)
-    val openRow = rows.openRow?.takeIf { enabled && it.key == key }
+    val openRow = rows.openRow?.takeIf { it.key == key }
     val isRevealed by remember { derivedStateOf { offset.value < 0f } }
+
+    // 进入多选时真正收回，退出多选后才不会又自己滑开
+    LaunchedEffect(enabled) { if (!enabled && rows.openRow?.key == key) rows.close() }
 
     offset.SettleEffect(Awara.motion.control.spec(0.5f)) {
         when {

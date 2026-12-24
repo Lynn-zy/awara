@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventTransitionState
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.rerere.awara.ui.component.awara.AwaraBottomBar
 import me.rerere.awara.ui.component.awara.AwaraBottomBarItem
@@ -84,6 +89,17 @@ fun GestureLabPage(onLeave: () -> Unit) {
     val pager = rememberPagerState { 2 }
     val videoList = rememberLazyListState()
     val taskList = rememberLazyListState()
+
+    // 真机上拖动返回没有预览时，按住看这一行：进度不动就是系统没有报告
+    val backGestures =
+        checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+    LaunchedEffect(backGestures) {
+        backGestures.transitionState.collect { gesture ->
+            if (gesture is NavigationEventTransitionState.InProgress) {
+                lastEvent = describeBackGesture(gesture.latestEvent)
+            }
+        }
+    }
 
     fun closeDeleteDialog() {
         pendingDelete = null
@@ -184,6 +200,11 @@ fun GestureLabPage(onLeave: () -> Unit) {
             },
         )
     }
+}
+
+private fun describeBackGesture(event: NavigationEvent): String {
+    val edge = if (event.swipeEdge == NavigationEvent.EDGE_RIGHT) "右" else "左"
+    return "系统报告：从${edge}侧返回，进度 ${(event.progress * 100).roundToInt()}%"
 }
 
 @Composable

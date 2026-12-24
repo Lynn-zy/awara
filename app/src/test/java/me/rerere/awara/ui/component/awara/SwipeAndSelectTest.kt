@@ -166,6 +166,9 @@ class SwipeAndSelectTest {
         screen.settle()
         assertEquals(0f, screen.left(1), 1f)
         assertNull(screen.findText("删除"))
+        selection.stop()
+        screen.settle()
+        assertEquals("退出多选后不会自己滑开", 0f, screen.left(1), 1f)
     }
 
     @Test

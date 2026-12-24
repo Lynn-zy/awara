@@ -310,6 +310,25 @@ class SelectionSliderTest {
             assertEquals("点标签翻页", 0, pager.currentPage)
         }
 
+    @Test
+    fun pagesStayUnderTheFingerAfterDraggingPastTheEnd() =
+        runCompose(content = { PagedFeed() }) { screen ->
+            val finger = screen.press(300f, 60f)
+            finger.moveTo(20f, 60f) // 已经在第一页，再往左拖不动
+            assertEquals(0f, pager.currentPage + pager.currentPageOffsetFraction, 0.001f)
+            finger.moveTo(300f - screen.slop, 60f)
+            assertEquals(
+                "手指回到原处，页面也在原处",
+                0f,
+                pager.currentPage + pager.currentPageOffsetFraction,
+                0.01f,
+            )
+            finger.hold(200)
+            finger.lift()
+            screen.settle()
+            assertEquals(0, pager.currentPage)
+        }
+
     /** 标签栏底边这一行里强调色像素的中点，就是指示条的位置 */
     private fun ComposeTestScreen.indicatorCenter(): Float {
         val row = renderToBitmap()
