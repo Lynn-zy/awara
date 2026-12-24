@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -143,8 +144,9 @@ class RefreshRunner<R>(
             if (!force) return null
             activeJob?.cancel()
         }
+        // 先登记再启动：请求可能立刻完成，并在回调里发起新的请求
         val deferred =
-            scope.async {
+            scope.async(start = CoroutineStart.LAZY) {
                 try {
                     onStart()
                     val result = runAPICatching { request() }
@@ -174,6 +176,7 @@ class RefreshRunner<R>(
                 }
             }
         activeJob = deferred
+        deferred.start()
         return deferred
     }
 
@@ -214,6 +217,9 @@ class PagedListLoader<T>(
     /** 瀑布模式下，最近连续几页没有带来可显示的内容 */
     private var hiddenPagesInRow = 0
 
+    /** 瀑布列表开头有多少条来自第 1 页；私享或已删除的作品会让一页不满 */
+    private var firstPageSize = 0
+
     init {
         if (waterfall != null) {
             switchMode(waterfall.mode.value)
@@ -224,15 +230,18 @@ class PagedListLoader<T>(
     /**
      * 分页模式加载当前页，瀑布模式从第 1 页重新加载。
      *
-     * 已有请求在路上且 `force = false` 时忽略并返回 `null`；瀑布正在加载下一页时不算，会放弃那一页。
+     * 已有请求在路上且 `force = false` 时忽略并返回 `null`，但下拉刷新可以打断瀑布正在加载的下一页。
      *
-     * @param refresh 下拉刷新时为 `true`：失败后保留现有列表并通过 `RefreshResult.Failure` 反馈提示
+     * @param refresh 下拉刷新时为 `true`：失败后保留现有列表并通过 `RefreshResult.Failure` 反馈提示。
+     *   用 `force` 取代另一个还没完成的加载时，现有列表不一定是要刷新的内容，失败后按加载失败处理
      */
     fun load(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? {
         val current = getState()
-        if (runner.isRunning && !force && current.tail != FeedTail.Loading) return null
+        val interruptsNextPage = refresh && current.tail == FeedTail.Loading
+        if (runner.isRunning && !force && !interruptsNextPage) return null
         val targetPage = if (current.mode == BrowseMode.Waterfall) 1 else current.page
-        return loadBatch(targetPage, refresh = refresh, keepsLoadedPage = refresh)
+        val keepsList = refresh && current.uiState != UiState.Loading
+        return loadBatch(targetPage, refresh = keepsList, keepsLoadedPage = keepsList)
     }
 
     /**
@@ -241,7 +250,7 @@ class PagedListLoader<T>(
      * 翻页请求没回来时又翻回正显示着的那一页，会取消请求并直接恢复，返回 `null`。
      *
      * 在 `allowProbeBeyondMaxPage` 模式下，当目标页超出当前估算 `maxPage` 时，
-     * 仅在确认存在下一页（`maxPage > page`）的前提下执行“先探测再切页”，
+     * 仅在确认存在下一页（`maxPage` 大于正显示着的页）的前提下执行“先探测再切页”，
      * 目标页为空列表或参数越界时留在原页并返回失败提示。
      */
     fun jumpPage(targetPage: Int): Deferred<RefreshResult>? {
@@ -253,7 +262,8 @@ class PagedListLoader<T>(
             return null
         }
         if (current.allowProbeBeyondMaxPage && targetPage > current.maxPage) {
-            if (current.maxPage <= current.page) {
+            // 总页数是加载 loadedPage 时估算的，翻页途中不能拿目标页来比
+            if (current.maxPage <= (current.loadedPage ?: current.page)) {
                 val invalidText =
                     UiText.Resource(R.string.pagination_invalid_page, listOf(targetPage.toString()))
                 return CompletableDeferred(RefreshResult.Failure { Text(invalidText.asString()) })
@@ -341,9 +351,7 @@ class PagedListLoader<T>(
                         current.copy(
                             items = before.items,
                             total = before.total,
-                            uiState =
-                                if (before.uiState == UiState.Loading) before.settledUiState
-                                else before.uiState,
+                            uiState = before.uiState,
                             // 刷新打断的那一页没有加载完，留给下次滑到末尾时再加载
                             tail =
                                 if (before.tail == FeedTail.Loading) FeedTail.Ready
@@ -380,8 +388,12 @@ class PagedListLoader<T>(
     private fun startWaterfall(firstPage: PagedFeedState<T>): PagedFeedState<T> {
         val options = requireNotNull(waterfall)
         val items = firstPage.items.distinctBy(options.keyOf)
+        firstPageSize = items.size
         hiddenPagesInRow = if (items.any(options.isVisible)) 0 else 1
-        return firstPage.copy(items = items, tail = tailAfterPage(firstPage))
+        return firstPage.copy(
+            items = items,
+            tail = if (items.isEmpty()) FeedTail.End else tailAfterPage(firstPage),
+        )
     }
 
     private fun tailAfterPage(state: PagedFeedState<T>): FeedTail =
@@ -414,7 +426,9 @@ class PagedListLoader<T>(
         runner.cancel()
         val firstPage =
             switched.copy(
-                items = current.items.take(current.limit),
+                items =
+                    if (current.mode == BrowseMode.Waterfall) current.items.take(firstPageSize)
+                    else current.items,
                 page = 1,
                 loadedPage = 1,
                 probingPage = false,

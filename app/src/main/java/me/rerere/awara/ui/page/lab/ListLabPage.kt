@@ -58,6 +58,8 @@ fun ListLabPage(onBack: () -> Unit) {
     val browseModeStore = koinInject<BrowseModeStore>()
     val vm = viewModel { ListLabVM(browseModeStore) }
     val feed = vm.feed
+    // 刚换条件或重试时 items 还是旧内容，不能当成当前条件的结果显示
+    val waitingForFirstBatch = feed.uiState == UiState.Loading && feed.loadedPage == null
     val gridState = rememberLazyGridState()
     PageScrollEffect(feed.batch.takeIf { it > 0 }) { gridState.requestScrollToItem(0) }
     LoadNextPageEffect(feed, gridState, onLoadNext = { vm.loadNext() })
@@ -79,12 +81,13 @@ fun ListLabPage(onBack: () -> Unit) {
             onRefresh = { vm.refresh()?.await() ?: RefreshResult.Ignored },
             listState = gridState,
             modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
-            enabled = feed.items.isNotEmpty() || feed.uiState is UiState.Error,
+            enabled = !waitingForFirstBatch,
             header = { ListLabTools(vm) },
         ) {
             when {
                 feed.uiState is UiState.Error -> LoadFailed(onRetry = { vm.retry() })
-                feed.items.isEmpty() -> CenteredStatus { AwaraText("正在加载…") }
+                waitingForFirstBatch -> CenteredStatus { AwaraText("正在加载…") }
+                feed.uiState == UiState.Empty -> CenteredStatus { AwaraText("还没有作品") }
                 else -> WorkGrid(vm, gridState, innerPadding.calculateBottomPadding())
             }
         }

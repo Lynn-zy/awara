@@ -138,6 +138,59 @@ class BrowseModeLoadingTest {
         assertEquals((1..4).toList(), shownIds)
     }
 
+    /** 总数只估算到下一页，正在翻到的那一页看起来就是最后一页，其实后面还有。 */
+    @Test
+    fun jumpingBeyondEstimateDuringTurnStillProbes() {
+        feed = feed.copy(allowProbeBeyondMaxPage = true)
+        val loader = createLoader(BrowseMode.Paged)
+        loader.load()
+        requests[0].returns(works(1..4), total = 8)
+
+        loader.jumpPage(2)
+        loader.jumpPage(5)
+        assertEquals(listOf(1, 2, 5), requestedPages)
+        requests[2].returns(works(17..20), total = 24)
+        requests[1].returns(works(5..8), total = 12)
+
+        assertEquals(5, feed.page)
+        assertEquals((17..20).toList(), shownIds)
+    }
+
+    @Test
+    fun jumpingBeyondKnownLastPageDuringTurnIsRejectedWithoutRequest() {
+        feed = feed.copy(allowProbeBeyondMaxPage = true)
+        val loader = createLoader(BrowseMode.Paged)
+        loader.load()
+        requests[0].returns(works(1..4), total = 12)
+        loader.jumpPage(3)
+        requests[1].returns(works(9..12), total = 12)
+
+        loader.jumpPage(2)
+        assertTrue(loader.jumpPage(99)!!.isCompleted)
+        requests[2].returns(works(5..8), total = 12)
+        assertEquals(listOf(1, 3, 2), requestedPages)
+        assertEquals("无效的页码不影响正在进行的翻页", 2, feed.page)
+    }
+
+    @Test
+    fun failedRefreshDoesNotPresentOldContentAsTheNewPage() {
+        val loader = createLoader(BrowseMode.Paged)
+        loader.load()
+        requests[0].returns(works(1..4))
+
+        loader.jumpPage(2)
+        loader.load(force = true, refresh = true)
+        requests[2].fails()
+        assertTrue("第 2 页没加载出来，不能算成功", feed.uiState is UiState.Error)
+
+        loader.load(force = true)
+        requests[3].returns(works(5..8))
+        loader.reloadFromFirstPage()
+        loader.load(force = true, refresh = true)
+        requests[5].fails()
+        assertTrue("新排序没加载出来，不能算成功", feed.uiState is UiState.Error)
+    }
+
     @Test
     fun pagedModeDoesNotFillHiddenPages() {
         val loader = createLoader(BrowseMode.Paged)
@@ -181,6 +234,26 @@ class BrowseModeLoadingTest {
         loader.loadNext()
         requests[1].returns(emptyList(), total = 40)
         assertEquals(FeedTail.End, feed.tail)
+    }
+
+    @Test
+    fun emptyFirstPageEndsTheList() {
+        val loader = createLoader(BrowseMode.Waterfall)
+        loader.load()
+        requests[0].returns(emptyList(), total = 40)
+        assertEquals(UiState.Empty, feed.uiState)
+        assertEquals(FeedTail.End, feed.tail)
+    }
+
+    @Test
+    fun onlyRefreshInterruptsTheNextPage() {
+        val loader = createLoader(BrowseMode.Waterfall)
+        loader.load()
+        requests[0].returns(works(1..4))
+        loader.loadNext()
+        assertNull("普通加载不能把列表重置回第 1 页", loader.load())
+        requests[1].returns(works(5..8))
+        assertEquals((1..8).toList(), shownIds)
     }
 
     @Test
@@ -339,6 +412,19 @@ class BrowseModeLoadingTest {
         assertEquals(listOf(1, 2), requestedPages)
     }
 
+    /** 私享或已删除的作品会让一页不满。 */
+    @Test
+    fun switchingBackToPagedKeepsOnlyTheShortFirstPage() {
+        val loader = createLoader(BrowseMode.Waterfall)
+        loader.load()
+        requests[0].returns(works(1..3))
+        loader.loadNext()
+        requests[1].returns(works(5..8))
+
+        store.select(BrowseMode.Paged)
+        assertEquals((1..3).toList(), shownIds)
+    }
+
     @Test
     fun switchingToWaterfallFromLaterPageStartsOver() {
         val loader = createLoader(BrowseMode.Paged)
@@ -398,5 +484,35 @@ class BrowseModeLoadingTest {
         val reopened = BrowseModeStore(readValue = { savedMode }, writeValue = {})
         assertEquals(BrowseMode.Waterfall, reopened.mode.value)
         assertEquals(BrowseMode.Paged, BrowseMode.fromValue(42))
+    }
+
+    /** 请求立刻返回，并在成功回调里又发起新请求；新请求之后仍然要能被取消。 */
+    @Test
+    fun requestStartedFromSuccessCallbackCanStillBeCancelled() {
+        val gate = CompletableDeferred<Pager<Work>>()
+        var state = PagedFeedState<Work>(limit = PAGE_SIZE)
+        var reloaded = false
+        lateinit var loader: PagedListLoader<Work>
+        loader =
+            PagedListLoader(
+                scope = scope,
+                getState = { state },
+                updateState = { state = it },
+                fetchPage = { page ->
+                    if (reloaded && page == 1) withContext(NonCancellable) { gate.await() }
+                    else Pager(count = 40, limit = PAGE_SIZE, page = page - 1, results = works(page..page))
+                },
+                onSuccess = {
+                    if (!reloaded) {
+                        reloaded = true
+                        loader.reloadFromFirstPage()
+                    }
+                },
+            )
+        loader.load()
+        loader.jumpPage(3)
+        gate.complete(Pager(count = 40, limit = PAGE_SIZE, page = 0, results = works(1..1)))
+        assertEquals(3, state.page)
+        assertEquals(listOf(3), state.items.map { it.id })
     }
 }
