@@ -1,61 +1,59 @@
 package me.rerere.awara.ui
 
-import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.EaseOutQuad
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.TargetBasedAnimation
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.unveilIn
-import androidx.compose.animation.veilOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
+import androidx.navigation.compose.LocalOwnersProvider
+import androidx.navigation.createGraph
+import androidx.navigation.get
 import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import me.rerere.awara.ui.style.Awara
 
-/** 下面那一页错开屏宽的多少 */
+/** 推入时下面那一页错开屏宽的多少 */
 private const val PARALLAX = 0.24f
 
 /** 盖在下面那一页上的遮罩，相对浮层遮罩的浓度 */
 private const val PAGE_SCRIM = 0.4f
 private val PAGE_ELEVATION = 8.dp
 
-/** 手势返回的时间线从头到尾的时长，其中拖动最多占 [PREVIEW_TIMELINE_SHARE] */
-private const val GESTURE_MILLIS = 400
+/** 推开到三成以内时完全不透明，再往外才变淡 */
+private const val ASIDE_FADE_SPEED = 1.4f
 private const val PREVIEW_SCALE = 0.9f
 private val PREVIEW_SHIFT = 18.dp
 
 /** 预览到底时，下面那一页的遮罩还剩多少 */
 private const val PREVIEW_SCRIM_LEFT = 0.35f
+
+/** 刚拖出一点预览，下面那一页就回到正中，不再错开 */
+private const val PREVIEW_UNSHIFT_SPEED = 8f
 private const val LEAVE_SCALE = 0.92f
 private val LEAVE_SHIFT = 64.dp
 
@@ -64,13 +62,12 @@ private const val LEAVE_FADE_SPEED = 1.35f
 
 /** 减少动态效果时，预览到底当前页还剩多少不透明度 */
 private const val REDUCED_PREVIEW_ALPHA = 0.75f
-private const val REDUCED_LEAVE_MILLIS = 100f
 
 /**
  * 应用的页面容器：页面进出的转场，以及返回手势进行中的预览。曲线和取值照 Material 3 原型。
  *
  * 打开页面时从侧面推进来，下面那一页错开一点并变暗，返回时反过来。
- * 拖动返回时当前页跟着手指缩小，露出上一页；松手离开，拖回去取消。
+ * 拖动返回时当前页跟着手指缩小，露出上一页；松手离开，拖回去取消。走到一半随时可以换方向。
  *
  * @param startRoute 首页的路由
  * @param pages 用 [page] 逐个声明页面
@@ -82,46 +79,59 @@ internal fun PageNavHost(
     modifier: Modifier = Modifier,
     pages: NavGraphBuilder.() -> Unit,
 ) {
+    val navigator =
+        remember(navController) {
+            PageNavigator().also(navController.navigatorProvider::addNavigator)
+        }
+    navController.setViewModelStore(checkNotNull(LocalViewModelStoreOwner.current).viewModelStore)
+    navController.graph =
+        remember(navController) { navController.createGraph(startRoute, builder = pages) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        navController.setLifecycleOwner(lifecycleOwner)
+        onDispose {}
+    }
+
     val motion = Awara.motion
-    val slide = motion.page.spec(IntOffset.VisibilityThreshold)
-    val veil = motion.page.spec<Color>()
-    val veilColor = Awara.colors.scrim.let { it.copy(alpha = it.alpha * PAGE_SCRIM) }
-    val crossfade = motion.fade.spec<Float>()
-    RelayedBackGestures {
-        NavHost(
-            navController = navController,
-            startDestination = startRoute,
-            // 防止夜间模式下切换页面闪白屏
-            modifier = modifier.background(MaterialTheme.colorScheme.background),
-            enterTransition = {
-                if (motion.reduced) fadeIn(crossfade)
-                else
-                    slideIntoContainer(SlideDirection.Start, slide) +
-                        fadeIn(tween(130, easing = LinearEasing))
-            },
-            exitTransition = {
-                if (motion.reduced) fadeOut(crossfade)
-                else
-                    slideOutOfContainer(SlideDirection.Start, slide) { (it * PARALLAX).toInt() } +
-                        veilOut(veil, veilColor)
-            },
-            popEnterTransition = {
-                if (motion.reduced) fadeIn(crossfade)
-                else
-                    slideIntoContainer(SlideDirection.End, slide) { (it * PARALLAX).toInt() } +
-                        unveilIn(veil, veilColor)
-            },
-            popExitTransition = {
-                if (motion.reduced) fadeOut(crossfade)
-                else
-                    slideOutOfContainer(SlideDirection.End, slide) +
-                        fadeOut(tween(200, delayMillis = 60, easing = EaseOutQuad))
-            },
-            // 手势返回时两页都由 PageFrame 来画，这里只让当前页留到动画结束
-            predictivePopEnterTransition = { EnterTransition.None },
-            predictivePopExitTransition = { ExitTransition.KeepUntilTransitionsFinished },
-            builder = pages,
-        )
+    val spring = if (motion.reduced) motion.fade else motion.page
+    val scope = rememberCoroutineScope()
+    val stage = remember(navigator) { PageStage(navigator, scope, spring::spec) }
+    SideEffect { stage.spec = spring::spec }
+    LaunchedEffect(stage) { navigator.backStack.collect { stage.sync() } }
+    DisposableEffect(stage) { onDispose { navigator.finishAll() } }
+    HandleBack(stage, navigator, goBack = { navController.popBackStack() })
+
+    val savedStates = rememberSaveableStateHolder()
+    // 防止夜间模式下切换页面闪白屏
+    Box(modifier.background(MaterialTheme.colorScheme.background)) {
+        for (page in stage.visiblePages) {
+            key(page.id) {
+                Box(Modifier.fillMaxSize().drawnBy(stage, page)) {
+                    page.entry.LocalOwnersProvider(savedStates) {
+                        (page.entry.destination as PageNavigator.Page).content(page.entry)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 接系统的返回。放在页面内容之前，页面里自己拦截返回的才会排在前面。 */
+@Composable
+private fun HandleBack(stage: PageStage, navigator: PageNavigator, goBack: () -> Unit) {
+    val dispatcher =
+        checkNotNull(LocalNavigationEventDispatcherOwner.current) { "没有返回事件的分发器" }
+            .navigationEventDispatcher
+    val handler = remember(stage) { PageBackHandler(stage, goBack) }
+    DisposableEffect(dispatcher, handler) {
+        dispatcher.addHandler(handler)
+        onDispose(handler::remove)
+    }
+    val backStack by navigator.backStack.collectAsState()
+    val canGoBack = backStack.size > 1
+    LifecycleStartEffect(handler, canGoBack) {
+        handler.isBackEnabled = canGoBack
+        onStopOrDispose { handler.isBackEnabled = false }
     }
 }
 
@@ -137,100 +147,71 @@ internal fun NavGraphBuilder.page(
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable (NavBackStackEntry) -> Unit,
 ) {
-    composable(route, arguments) { entry -> PageFrame { content(entry) } }
+    val page = PageNavigator.Page(provider[PageNavigator::class], content)
+    page.route = route
+    arguments.forEach { (name, argument) -> page.addArgument(name, argument) }
+    addDestination(page)
 }
 
-/**
- * 手势返回走到了哪一步。
- *
- * @property preview 预览的程度，0 是原样，1 是到底
- * @property leave 松手后离开的程度，1 是完全离开；拖动和取消时一直是 0
- * @property leaveMillis 松手后过了多久
- */
-private class BackPose(val preview: Float, val leave: Float, val leaveMillis: Float)
-
-/**
- * 由转场的时间线算出这一刻的画面。
- *
- * 拖动时时间线停在手指的位置，松手离开时从那里匀速走到 1，取消时退回 0。
- * 离开用 [spring] 的曲线，接着手指松开时的速度往外走。
- *
- * @param timeline 时间线走到的位置，0–1
- */
-private fun BackGesture.poseAt(timeline: Float, spring: FiniteAnimationSpec<Float>): BackPose {
-    if (isDragging) return BackPose(preview, leave = 0f, leaveMillis = 0f)
-    val reached = preview * PREVIEW_TIMELINE_SHARE
-    if (timeline <= reached) return BackPose(timeline / PREVIEW_TIMELINE_SHARE, 0f, 0f)
-    val leaveMillis = (timeline - reached) * GESTURE_MILLIS
-    val leave =
-        TargetBasedAnimation(spring, Float.VectorConverter, 0f, 1f, releaseVelocity)
-            .getValueFromNanos((leaveMillis * 1_000_000).toLong())
-    return BackPose(preview, leave.coerceIn(0f, 1f), leaveMillis)
-}
-
-/** 每一页外面的一层：进出时画边缘的阴影，手势返回时画预览。 */
+/** 按 [page] 和它上面那一页此刻的状态来画。 */
 @Composable
-private fun AnimatedContentScope.PageFrame(content: @Composable () -> Unit) {
-    val gesture = LocalBackGesture.current
-    val leaving = transition.targetState == EnterExitState.PostExit
-    val moving = transition.currentState != transition.targetState
-    // 普通进出的途中也可能开始返回手势，只有手势发起的转场才画预览
-    val byGesture = remember(transition.targetState) { gesture.isDragging }
-    val hidden by
-        transition.animateFloat(
-            transitionSpec = {
-                if (byGesture) tween(GESTURE_MILLIS, easing = LinearEasing) else snap()
-            },
-            label = "back_gesture",
-        ) {
-            if (it == EnterExitState.Visible) 0f else 1f
-        }
-    val look =
-        when {
-            !moving -> Modifier
-            !byGesture ->
-                if (Awara.motion.reduced) Modifier
-                else Modifier.graphicsLayer { shadowElevation = PAGE_ELEVATION.toPx() }
-            else -> {
-                val timeline = if (leaving) hidden else 1f - hidden
-                val pose = gesture.poseAt(timeline, Awara.motion.page.spec())
-                if (leaving) Modifier.leavingPage(pose, gesture.swipeEdge)
-                else Modifier.revealedPage(pose)
-            }
-        }
-    Box(Modifier.fillMaxSize().then(look)) { SystemBackGestures(content) }
-}
-
-/** 要离开的那一页：跟着手指缩成圆角卡片，松手后继续往外移并淡出。 */
-@Composable
-private fun Modifier.leavingPage(pose: BackPose, swipeEdge: Int): Modifier {
+private fun Modifier.drawnBy(stage: PageStage, page: PageMotion): Modifier {
     val reducedMotion = Awara.motion.reduced
     val corner = Awara.shapes.sheet
-    return graphicsLayer {
-        if (reducedMotion) {
-            val left = (1f - pose.leaveMillis / REDUCED_LEAVE_MILLIS).coerceAtLeast(0f)
-            alpha = left * lerp(1f, REDUCED_PREVIEW_ALPHA, pose.preview)
-            return@graphicsLayer
+    val scrim = Awara.colors.scrim
+    val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    return layout { measurable, constraints ->
+            val content = measurable.measure(constraints)
+            layout(content.width, content.height) {
+                // 完全看不见的页面不摆出来，免得挡住下面那一页的点按
+                if (page.opacity(reducedMotion) > 0f) content.place(0, 0)
+            }
         }
-        val direction = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1 else 1
-        alpha = (1f - pose.leave * LEAVE_FADE_SPEED).coerceAtLeast(0f)
-        scaleX = lerp(1f, PREVIEW_SCALE, pose.preview) * lerp(1f, LEAVE_SCALE, pose.leave)
-        scaleY = scaleX
-        translationX =
-            direction * (PREVIEW_SHIFT * pose.preview + LEAVE_SHIFT * pose.leave).toPx()
-        shape = RoundedCornerShape(corner * maxOf(pose.preview, pose.leave))
-        clip = true
-        shadowElevation = PAGE_ELEVATION.toPx() * alpha
-    }
+        .graphicsLayer {
+            alpha = page.opacity(reducedMotion)
+            if (reducedMotion) return@graphicsLayer
+
+            val dragged = if (page.swipeEdge == NavigationEvent.EDGE_RIGHT) -1 else 1
+            translationX =
+                forward * size.width * (page.aside.value.coerceAtLeast(0f) - stage.shift(page)) +
+                    dragged *
+                        (PREVIEW_SHIFT * page.preview + LEAVE_SHIFT * page.leave.value).toPx()
+            scaleX =
+                lerp(1f, PREVIEW_SCALE, page.preview) * lerp(1f, LEAVE_SCALE, page.leave.value)
+            scaleY = scaleX
+            shape = RoundedCornerShape(corner * maxOf(page.preview, page.leave.value))
+            clip = page.preview > 0f
+            if (page.aside.value > 0f || page.preview > 0f) {
+                shadowElevation = PAGE_ELEVATION.toPx() * alpha
+            }
+        }
+        .drawWithContent {
+            drawContent()
+            val above = stage.above(page)
+            if (above != null && !reducedMotion) {
+                val strength =
+                    (1f - above.aside.value) *
+                        lerp(1f, PREVIEW_SCRIM_LEFT, above.preview) *
+                        (1f - above.leave.value)
+                drawRect(scrim, alpha = PAGE_SCRIM * strength.coerceIn(0f, 1f))
+            }
+        }
 }
 
-/** 露出来的上一页：遮罩随着预览变淡，松手后退掉。 */
-@Composable
-private fun Modifier.revealedPage(pose: BackPose): Modifier {
-    val scrim = Awara.colors.scrim
-    return drawWithContent {
-        drawContent()
-        val strength = lerp(1f, PREVIEW_SCRIM_LEFT, pose.preview) * (1f - pose.leave)
-        drawRect(scrim, alpha = PAGE_SCRIM * strength)
-    }
+private fun PageMotion.opacity(reducedMotion: Boolean): Float {
+    val opacity =
+        if (reducedMotion) {
+            (1f - aside.value) * lerp(1f, REDUCED_PREVIEW_ALPHA, preview) * (1f - leave.value)
+        } else {
+            ((1f - aside.value) * ASIDE_FADE_SPEED).coerceAtMost(1f) *
+                (1f - leave.value * LEAVE_FADE_SPEED)
+        }
+    return opacity.coerceIn(0f, 1f)
+}
+
+/** [page] 因为上面有一页而错开了屏宽的多少 */
+private fun PageStage.shift(page: PageMotion): Float {
+    val above = above(page) ?: return 0f
+    val unshifted = (above.preview * PREVIEW_UNSHIFT_SPEED).coerceAtMost(1f)
+    return PARALLAX * (1f - above.aside.value).coerceIn(0f, 1f) * (1f - unshifted)
 }
