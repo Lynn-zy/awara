@@ -118,6 +118,8 @@ android {
             // 为 Debug 构建追加独立包名后缀支持与正式版共存，同时启用 R8 与非可调试模式消除掉帧（仍保留 -dontobfuscate 便于排查堆栈）
             applicationIdSuffix = ".debug"
             isDebuggable = false
+            // 关掉可调试后 BuildConfig.DEBUG 恒为 false，实验室入口单独用一个开关
+            buildConfigField("boolean", "LAB_ENABLED", "true")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -126,6 +128,7 @@ android {
             )
         }
         release {
+            buildConfigField("boolean", "LAB_ENABLED", "false")
             // 检测到正式签名证书配置时使用 release 签名，未配置证书的开发克隆环境自动回退至 debug 签名
             signingConfig =
                 if (hasFormalReleaseSigning) {
@@ -152,6 +155,8 @@ android {
         buildConfig = true
     }
     testOptions {
+        // 界面测试要读字符串和字体；应用类由 src/test/resources/robolectric.properties 换成空实现
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.dependsOn(generateRobolectricDepsProperties)
             it.inputs.file(robolectricDepsPropertiesFile)

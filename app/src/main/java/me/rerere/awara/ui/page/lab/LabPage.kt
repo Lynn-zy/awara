@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.LocalMessageProvider
+import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.Tag
@@ -41,6 +42,7 @@ import me.rerere.awara.ui.hooks.rememberRequestedScreenOrientation
 fun LabPage() {
     val fullScreenState = rememberFullScreenState()
     val message = LocalMessageProvider.current
+    val router = LocalRouterProvider.current
     Scaffold(
         topBar = {
             TopAppBar(
@@ -56,6 +58,12 @@ fun LabPage() {
             contentPadding = it + PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item {
+                LabItem {
+                    Button(onClick = { router.navigate("lab/style/1") }) { Text("风格框架") }
+                }
+            }
+
             item {
                 LabItem {
                     Row(

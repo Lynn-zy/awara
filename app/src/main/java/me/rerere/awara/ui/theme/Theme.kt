@@ -21,9 +21,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import me.rerere.awara.BuildConfig
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.page.setting.DarkModeOption
 import me.rerere.awara.ui.page.setting.SettingKeys
+import me.rerere.awara.ui.style.AwaraStyle
+import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.rememberMotionScheme
+import me.rerere.awara.ui.style.rememberSystemAnimationsRemoved
 import me.rerere.compose_setting.preference.rememberBooleanPreference
 import me.rerere.compose_setting.preference.rememberIntPreference
 
@@ -71,6 +76,22 @@ fun AwaraTheme(
         key = SettingKeys.WORK_MODE,
         default = false
     )
+    val reduceMotion by rememberBooleanPreference(
+        key = SettingKeys.REDUCE_MOTION,
+        default = false
+    )
+    // Apple 风格做完之前只在实验室里切换，正式版固定为 Material 3
+    val style =
+        if (BuildConfig.LAB_ENABLED) {
+            val value by rememberIntPreference(
+                key = SettingKeys.UI_STYLE,
+                default = AwaraStyle.Material3.value
+            )
+            AwaraStyle.fromValue(value)
+        } else {
+            AwaraStyle.Material3
+        }
+    val reducedMotion = rememberSystemAnimationsRemoved() || reduceMotion
     val lightMode = when (DarkModeOption.fromValue(darkMode)) {
         DarkModeOption.FOLLOW_SYSTEM -> !isSystemInDarkTheme()
         DarkModeOption.LIGHT -> true
@@ -107,8 +128,15 @@ fun AwaraTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            motionScheme = rememberMotionScheme(reducedMotion),
             typography = Typography,
-            content = content
-        )
+        ) {
+            AwaraStyleProvider(
+                style = style,
+                darkTheme = !lightMode,
+                reducedMotion = reducedMotion,
+                content = content
+            )
+        }
     }
 }

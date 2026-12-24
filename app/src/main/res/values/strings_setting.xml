@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_reduce_motion_title">Reduce Motion</string>
+    <string name="setting_reduce_motion_text">Replace sliding and bouncing animations with simple fades</string>
+</resources>

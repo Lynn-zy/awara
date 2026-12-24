@@ -3,7 +3,6 @@ package me.rerere.awara.ui
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -18,9 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
+import me.rerere.awara.ui.style.FixedTextSizeActivity
 import me.rerere.awara.util.writeToClipboard
 
-class ErrorActivity : ComponentActivity() {
+class ErrorActivity : FixedTextSizeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
