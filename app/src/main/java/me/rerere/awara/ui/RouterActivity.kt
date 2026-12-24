@@ -4,11 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,8 +23,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -72,7 +65,6 @@ import me.rerere.awara.ui.page.video.VideoPage
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserStoreProvider
 import me.rerere.awara.ui.stores.collectAsState
-import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.FixedTextSizeActivity
 import me.rerere.awara.ui.theme.AwaraTheme
@@ -308,57 +300,31 @@ class RouterActivity : FixedTextSizeActivity() {
     @Composable
     private fun Routes() {
         val navController = rememberNavController()
-        val reducedMotion = Awara.motion.reduced
         CompositionLocalProvider(LocalRouterProvider provides navController) {
-            NavHost(
-                modifier =
-                    Modifier.fillMaxSize()
-                        // 防止夜间模式下切换页面闪白屏
-                        .background(MaterialTheme.colorScheme.background),
-                navController = navController,
-                startDestination = "index",
-                enterTransition = {
-                    val fade = fadeIn(animationSpec = tween(300))
-                    if (reducedMotion) fade
-                    else
-                        slideInVertically(initialOffsetY = { 1000 }, animationSpec = tween(300)) +
-                            fade
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    val fade = fadeOut(animationSpec = tween(100))
-                    if (reducedMotion) fade
-                    else
-                        slideOutVertically(targetOffsetY = { 1000 }, animationSpec = tween(300)) +
-                            fade
-                },
-            ) {
-                composable(route = "index", enterTransition = { null }, exitTransition = { null }) {
-                    IndexPage()
-                }
+            PageNavHost(navController, startRoute = "index", Modifier.fillMaxSize()) {
+                page("index") { IndexPage() }
 
-                composable("login") { LoginPage() }
+                page("login") { LoginPage() }
 
-                composable(
+                page(
                     route = "video/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.StringType }),
                 ) {
                     VideoPage()
                 }
 
-                composable("image/{id}") { ImagePage() }
+                page("image/{id}") { ImagePage() }
 
-                composable("user/{id}") { UserPage() }
+                page("user/{id}") { UserPage() }
 
-                composable(
+                page(
                     route = "user/{username}/playlists",
                     arguments = listOf(navArgument("username") { type = NavType.StringType }),
                 ) {
                     PlaylistsPage()
                 }
 
-                composable(
+                page(
                     route = "user/{userId}/follow?tab={tab}",
                     arguments =
                         listOf(
@@ -373,25 +339,25 @@ class RouterActivity : FixedTextSizeActivity() {
                     FollowPage()
                 }
 
-                composable(
+                page(
                     route = "playlists/{userId}",
                     arguments = listOf(navArgument("userId") { type = NavType.StringType }),
                 ) {
                     PlaylistsPage()
                 }
 
-                composable(
+                page(
                     route = "playlist/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.StringType }),
                 ) {
                     PlaylistDetailPage()
                 }
 
-                composable("favorites") { FavoritesPage() }
+                page("favorites") { FavoritesPage() }
 
-                composable("setting") { SettingPage() }
+                page("setting") { SettingPage() }
 
-                composable(
+                page(
                     route = "setting/{category}",
                     arguments = listOf(navArgument("category") { type = NavType.StringType }),
                 ) { entry ->
@@ -403,9 +369,9 @@ class RouterActivity : FixedTextSizeActivity() {
                     )
                 }
 
-                composable("user_blocklist") { me.rerere.awara.ui.page.user.UserBlocklistPage() }
+                page("user_blocklist") { me.rerere.awara.ui.page.user.UserBlocklistPage() }
 
-                composable(
+                page(
                     route = "search?tag={tag}",
                     arguments =
                         listOf(
@@ -419,12 +385,12 @@ class RouterActivity : FixedTextSizeActivity() {
                     SearchPage()
                 }
 
-                composable("history") { HistoryPage() }
+                page("history") { HistoryPage() }
 
-                composable("download") { DownloadHubPage() }
-                composable("download/manager") { DownloadManagerPage() }
-                composable("download/import") { LocalVideoImportPage() }
-                composable("download/videos") { entry ->
+                page("download") { DownloadHubPage() }
+                page("download/manager") { DownloadManagerPage() }
+                page("download/import") { LocalVideoImportPage() }
+                page("download/videos") { entry ->
                     val currentEntry by navController.currentBackStackEntryAsState()
                     DownloadPage(
                         // 返回栈或退场动画中的旧页面不能消费前台页面的新通知。
@@ -434,7 +400,7 @@ class RouterActivity : FixedTextSizeActivity() {
                     )
                 }
 
-                composable(
+                page(
                     "friends/{userId}?self={self}",
                     arguments =
                         listOf(
@@ -449,14 +415,14 @@ class RouterActivity : FixedTextSizeActivity() {
                 }
 
                 // 会话列表明确绑定当前登录用户，不保留无参数的旧占位路由。
-                composable(
+                page(
                     "conversations/{userId}",
                     arguments = listOf(navArgument("userId") { type = NavType.StringType }),
                 ) {
                     ConversationsPage()
                 }
 
-                composable(
+                page(
                     "conversation/{id}/messages",
                     arguments = listOf(navArgument("id") { type = NavType.StringType }),
                 ) {
@@ -464,9 +430,9 @@ class RouterActivity : FixedTextSizeActivity() {
                 }
 
                 if (BuildConfig.LAB_ENABLED) {
-                    composable("lab") { LabPage() }
+                    page("lab") { LabPage() }
 
-                    composable("lab/components") {
+                    page("lab/components") {
                         val style by
                             rememberIntPreference(
                                 key = SettingKeys.UI_STYLE,
@@ -478,11 +444,11 @@ class RouterActivity : FixedTextSizeActivity() {
                         )
                     }
 
-                    composable("lab/list") {
+                    page("lab/list") {
                         ListLabPage(onBack = { navController.popBackStack() })
                     }
 
-                    composable(
+                    page(
                         "lab/style/{depth}",
                         arguments = listOf(navArgument("depth") { type = NavType.IntType }),
                     ) { entry ->
@@ -502,7 +468,7 @@ class RouterActivity : FixedTextSizeActivity() {
                     }
                 }
 
-                composable(
+                page(
                     "notifications/{userId}",
                     arguments = listOf(navArgument("userId") { type = NavType.StringType }),
                 ) {
