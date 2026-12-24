@@ -7,6 +7,8 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.util.TrustedExternalLinkStore
 import me.rerere.compose_setting.preference.mmkvPreference
@@ -39,6 +41,16 @@ val repoModule = module {
             writeIgnoredVersion = { version ->
                 mmkvPreference.putString(SettingKeys.IGNORED_UPDATE_VERSION, version)
             },
+        )
+    }
+
+    // 所有列表共用一个浏览方式，切换后同时通知各页。
+    single {
+        BrowseModeStore(
+            readValue = {
+                mmkvPreference.getInt(SettingKeys.BROWSE_MODE, BrowseMode.Paged.value)
+            },
+            writeValue = { mmkvPreference.putInt(SettingKeys.BROWSE_MODE, it) },
         )
     }
 

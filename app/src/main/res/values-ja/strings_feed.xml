@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_tail_loading">読み込み中…</string>
+    <string name="feed_tail_paused">表示できる内容がないページが続いています</string>
+    <string name="feed_tail_continue">続けて読み込む</string>
+    <string name="feed_tail_end">これ以上ありません</string>
+</resources>
