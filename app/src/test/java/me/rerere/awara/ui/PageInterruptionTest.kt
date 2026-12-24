@@ -201,6 +201,27 @@ class PageInterruptionTest {
     }
 
     @Test
+    fun pressingBackTwiceAtOnceStopsAtTheFirstPage() = onPages("green") { screen ->
+        gesture.backCompleted()
+        gesture.backCompleted()
+        screen.settle()
+        assertEquals("首页不能也被关掉", "red", currentRoute)
+        assertEquals(setOf(Color.Red), screen.scanline().toSet())
+    }
+
+    @Test
+    fun aPageOpenedWhileDraggingLeavesTheOldOneIntact() = onPages("green") { screen ->
+        screen.dragBack(progress = 0.4f)
+        navController.navigate("blue")
+        screen.settle()
+        gesture.backCancelled()
+        screen.settle()
+        navController.popBackStack()
+        screen.settle()
+        assertEquals("回来时不能还是缩小的", setOf(Color.Green), screen.scanline().toSet())
+    }
+
+    @Test
     fun theRevealedPageCanBeTappedRightAway() = onPages("green") { screen ->
         screen.dragBack(progress = 0.3f)
         gesture.backCompleted()

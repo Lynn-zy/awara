@@ -101,7 +101,10 @@ internal class PageStage(
                 val opens = oldTop != null && entry == current
                 val page = PageMotion(entry, startsAside = opens)
                 pages.add(page)
-                if (opens) pushIn(page)
+                if (opens) {
+                    oldTop?.let(::recover)
+                    pushIn(page)
+                }
             }
         }
         finishIfStill()
@@ -142,7 +145,12 @@ internal class PageStage(
 
     /** 没有返回，当前页从预览里收回来。 */
     fun cancelDrag() {
-        val page = top ?: return
+        top?.let(::recover)
+    }
+
+    private fun recover(page: PageMotion) {
+        if (page.preview == 0f) return
+        page.recovery?.cancel()
         page.recovery =
             scope.launch {
                 animate(page.preview, 0f, animationSpec = spec(THRESHOLD)) { value, _ ->

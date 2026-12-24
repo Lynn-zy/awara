@@ -122,7 +122,9 @@ private fun HandleBack(stage: PageStage, navigator: PageNavigator, goBack: () ->
     val dispatcher =
         checkNotNull(LocalNavigationEventDispatcherOwner.current) { "没有返回事件的分发器" }
             .navigationEventDispatcher
-    val handler = remember(stage) { PageBackHandler(stage, goBack) }
+    val handler = remember(stage) {
+        PageBackHandler(stage, canGoBack = { navigator.backStack.value.size > 1 }, goBack)
+    }
     DisposableEffect(dispatcher, handler) {
         dispatcher.addHandler(handler)
         onDispose(handler::remove)
