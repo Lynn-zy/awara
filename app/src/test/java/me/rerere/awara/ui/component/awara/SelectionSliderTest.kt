@@ -334,6 +334,7 @@ class SelectionSliderTest {
         val row = renderToBitmap()
         val accent = indicatorColor.toArgb()
         val painted = (0 until 800).filter { row.getPixel(it, 48 * 2 - 3) == accent }
+        check(painted.isNotEmpty()) { "这一行里找不到指示条" }
         return (painted.first() + painted.last()) / 2f
     }
 
@@ -351,6 +352,29 @@ class SelectionSliderTest {
             screen.settle()
             assertEquals(center("图片"), screen.indicatorCenter(), 2f)
         }
+
+    @Test
+    fun indicatorSitsUnderTheLabelInAScrollableRow() {
+        val tabs = listOf("全部", "可导入", "已存在", "未匹配作者", "无")
+        runCompose(
+            content = {
+                Themed(AwaraStyle.Material3) {
+                    indicatorColor = Awara.colors.accent
+                    Column(Modifier.fillMaxSize()) {
+                        AwaraTabRow(tabs, selected, ::choose, scrollable = true)
+                    }
+                }
+            }
+        ) { screen ->
+            for (index in tabs.indices) {
+                selected = index
+                screen.settle()
+                val label = checkNotNull(screen.findText(tabs[index])).boundsInRoot
+                assertTrue("选中的标签要滚到看得见的地方：$label", label.right <= 800f)
+                assertEquals("「${tabs[index]}」", label.center.x, screen.indicatorCenter(), 2f)
+            }
+        }
+    }
 
     @Test
     fun pullingDownFromTheSelectedTabRefreshes() =

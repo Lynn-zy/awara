@@ -150,7 +150,13 @@ private fun MaterialTabRow(
         TabRowDefaults.PrimaryIndicator(
             modifier =
                 Modifier.tabIndicatorLayout { indicator, constraints, tabPositions ->
-                    placeIndicator(indicator, constraints, tabPositions, slider.position)
+                    // 可以滚动的标签栏已经把指示条挪到选中那一格的中间，要先减掉
+                    val offset =
+                        if (scrollable) {
+                            val slot = tabPositions[slider.shownIndex].width.roundToPx()
+                            ((slot - constraints.maxWidth) / 2).coerceAtLeast(0)
+                        } else 0
+                    placeIndicator(indicator, constraints, tabPositions, slider.position, offset)
                 },
             width = Dp.Unspecified,
             height = TAB_INDICATOR_HEIGHT,
@@ -188,12 +194,17 @@ private fun MaterialTabRow(
     }
 }
 
-/** 指示条和标签文字同宽，在两个标签之间时按 [position] 取中间的位置和宽度。 */
+/**
+ * 指示条和标签文字同宽，在两个标签之间时按 [position] 取中间的位置和宽度。
+ *
+ * @param offset 标签栏自己已经把指示条往右挪了多少像素
+ */
 private fun MeasureScope.placeIndicator(
     indicator: Measurable,
     constraints: Constraints,
     tabPositions: List<TabPosition>,
     position: Float,
+    offset: Int,
 ): MeasureResult {
     val shown = position.coerceIn(0f, tabPositions.lastIndex.toFloat())
     val from = tabPositions[floor(shown).toInt()]
@@ -204,7 +215,7 @@ private fun MeasureScope.placeIndicator(
     val placeable =
         indicator.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0))
     // 占满允许的宽度：比最小宽度窄时会被自动居中，位置就偏了
-    return layout(constraints.maxWidth, placeable.height) { placeable.place(left, 0) }
+    return layout(constraints.maxWidth, placeable.height) { placeable.place(left - offset, 0) }
 }
 
 private val TabPosition.contentLeft: Dp
