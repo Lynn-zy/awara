@@ -38,8 +38,12 @@ internal class ComposeTestScreen(
     private var frameTimeNanos = 1_000_000_000L
 
     /** 推进到动画结束 */
-    fun settle() {
-        repeat(60) {
+    /** 推进到动画结束 */
+    fun settle() = frames(60)
+
+    /** 推进 [count] 帧 */
+    fun frames(count: Int) {
+        repeat(count) {
             Snapshot.sendApplyNotifications()
             frameTimeNanos += 16_666_667L
             clock.sendFrame(frameTimeNanos)
