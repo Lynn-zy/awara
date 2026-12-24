@@ -3,11 +3,12 @@ package me.rerere.awara.ui.component.awara
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,8 @@ import me.rerere.awara.ui.style.AwaraStyle
 
 /**
  * 分段按钮：几个选项里选一个，每格等宽。
+ *
+ * 默认宽度刚好放下文字，要占满一行时传 `Modifier.fillMaxWidth()`。
  *
  * @param options 各选项的文字
  * @param selectedIndex 当前选中项，由页面持有
@@ -51,7 +54,7 @@ private fun MaterialSegmentedControl(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex
             SegmentedButton(
@@ -69,6 +72,8 @@ private fun MaterialSegmentedControl(
             ) {
                 AwaraText(
                     text = option,
+                    // 外层按最小宽度排版，中文的最小宽度只有一个字，不加会被截断
+                    modifier = Modifier.width(IntrinsicSize.Max),
                     style = Awara.typography.subhead,
                     color = if (selected) colors.onAccentSoft else colors.labelSecondary,
                     maxLines = 1,
@@ -96,7 +101,7 @@ private fun AppleSegmentedControl(
     Row(
         modifier =
             modifier
-                .fillMaxWidth()
+                .width(IntrinsicSize.Max)
                 .height(48.dp)
                 .padding(vertical = 8.dp)
                 .background(colors.fillTertiary, RoundedCornerShape(shapes.small))
@@ -121,7 +126,8 @@ private fun AppleSegmentedControl(
                             indication = null,
                             role = Role.RadioButton,
                             onClick = { onSelect(index) },
-                        ),
+                        )
+                        .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 AwaraText(

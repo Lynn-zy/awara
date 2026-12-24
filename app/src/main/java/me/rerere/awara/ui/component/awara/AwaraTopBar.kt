@@ -60,7 +60,11 @@ private fun MaterialTopBar(
         modifier = modifier,
         navigationIcon = navigationIcon,
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Awara.colors.background),
+        colors =
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = Awara.colors.background,
+                titleContentColor = Awara.colors.label,
+            ),
     )
 }
 

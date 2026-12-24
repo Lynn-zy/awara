@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.style
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -92,5 +93,9 @@ internal fun AwaraStyleProvider(
                 }
             if (reducedMotion) base.copy(motion = base.motion.reduce()) else base
         }
-    CompositionLocalProvider(LocalAwaraTokens provides tokens, content = content)
+    CompositionLocalProvider(
+        LocalAwaraTokens provides tokens,
+        LocalContentColor provides tokens.colors.label,
+        content = content,
+    )
 }

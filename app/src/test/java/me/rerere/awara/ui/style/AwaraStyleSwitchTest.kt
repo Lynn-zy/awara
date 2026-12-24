@@ -1,55 +1,31 @@
 package me.rerere.awara.ui.style
 
-import android.graphics.Canvas
-import android.os.Looper
 import android.provider.Settings
-import android.view.View
-import android.view.ViewGroup
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.node.RootForTest
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.text.AnnotatedString
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import me.rerere.awara.ui.component.awara.AwaraBottomBar
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.page.lab.StyleLabPage
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -189,89 +165,6 @@ class AwaraStyleSwitchTest {
                     }
                 }
             }
-        }
-    }
-
-    private class Screen(
-        val activity: ComponentActivity,
-        private val composeView: ComposeView,
-        private val clock: BroadcastFrameClock,
-    ) {
-        private var frameTimeNanos = 1_000_000_000L
-
-        /** 推进到动画结束 */
-        fun settle() {
-            repeat(60) {
-                Snapshot.sendApplyNotifications()
-                frameTimeNanos += 16_666_667L
-                clock.sendFrame(frameTimeNanos)
-                shadowOf(Looper.getMainLooper()).idle()
-                composeView.measure(
-                    View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(1720, View.MeasureSpec.EXACTLY),
-                )
-                composeView.layout(0, 0, 800, 1720)
-                // 内容变了以后，Compose 在绘制时才重新测量和布局
-                composeView.draw(Canvas())
-            }
-        }
-
-        private fun nodes(): List<SemanticsNode> {
-            val root = composeView.getChildAt(0) as RootForTest
-            fun walk(node: SemanticsNode): List<SemanticsNode> =
-                listOf(node) + node.children.flatMap(::walk)
-            return walk(root.semanticsOwner.rootSemanticsNode)
-        }
-
-        fun findText(text: String): SemanticsNode? =
-            nodes().firstOrNull { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
-            }
-
-        fun clickText(text: String) {
-            val node =
-                requireNotNull(
-                    nodes().firstOrNull { node ->
-                        SemanticsActions.OnClick in node.config &&
-                            node.config.getOrNull(SemanticsProperties.Text)?.any {
-                                it.text == text
-                            } == true
-                    }
-                ) {
-                    "界面上没有可点的「$text」，现有文字：${nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text) }}"
-                }
-            node.config[SemanticsActions.OnClick].action?.invoke()
-        }
-
-        private fun inputNode() = nodes().first { SemanticsActions.SetText in it.config }
-
-        fun typeText(text: String) {
-            inputNode().config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
-        }
-
-        fun inputText(): String? =
-            inputNode().config.getOrNull(SemanticsProperties.EditableText)?.text
-    }
-
-    private fun runCompose(content: @Composable () -> Unit, block: (Screen) -> Unit) {
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val activity = controller.get()
-        val clock = BroadcastFrameClock()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + clock)
-        val recomposer = Recomposer(scope.coroutineContext)
-        val composeView = ComposeView(activity)
-        composeView.setParentCompositionContext(recomposer)
-        composeView.setContent(content)
-        activity.setContentView(composeView, ViewGroup.LayoutParams(800, 1720))
-        scope.launch { recomposer.runRecomposeAndApplyChanges() }
-        val screen = Screen(activity, composeView, clock)
-        try {
-            screen.settle()
-            block(screen)
-        } finally {
-            recomposer.cancel()
-            scope.cancel()
-            controller.pause().stop().destroy()
         }
     }
 }

@@ -22,6 +22,7 @@ internal fun Modifier.slidingThumb(
     cornerRadius: Dp,
     position: () -> Float,
 ): Modifier = drawBehind {
+    if (count <= 0) return@drawBehind
     val slotWidth = size.width / count
     val left = position() * slotWidth
     drawRoundRect(

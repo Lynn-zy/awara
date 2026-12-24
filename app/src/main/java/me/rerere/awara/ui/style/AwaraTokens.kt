@@ -19,15 +19,21 @@ import androidx.compose.ui.unit.Dp
  * @property labelSecondary 说明、时间等次要文字，以及可点的小图标
  * @property labelTertiary 禁用状态、占位文字和纯装饰
  * @property labelQuaternary 最弱的装饰
- * @property separator 分隔线和描边
+ * @property separator 分隔线
+ * @property outline 控件的描边：输入框、没勾选的圈、开关关闭时的边
  * @property fill 控件底色，从 [fill] 到 [fillQuaternary] 依次变弱
  * @property pressed 整行按下时叠加的颜色
  * @property accent 强调色文字和图标
  * @property accentSoft 浅强调底：选中项、浅色按钮
  * @property onAccentSoft [accentSoft] 上的文字和图标
+ * @property accentContainer 比 [accentSoft] 醒目的强调底：加载指示、进行中的按钮、日期区间；不表示选中
+ * @property onAccentContainer [accentContainer] 上的文字和图标
  * @property accentFill 实心强调底：主按钮、勾选圈
  * @property onAccent [accentFill] 上的文字和图标
+ * @property mediaAccent 封面和视频画面上的强调色：观看进度；底下总是深色画面，不能用 [accent] 代替
  * @property danger 危险操作和错误文字
+ * @property dangerSoft 浅红底：已删库等标签；下面四种颜色的浅底用法相同
+ * @property onDangerSoft [dangerSoft] 上的文字和图标，其余 `on…Soft` 同理
  * @property dangerFill 实心红底：角标、左滑删除
  * @property onDanger [dangerFill] 上的文字和图标
  * @property warning 等待、重试等提醒
@@ -36,6 +42,9 @@ import androidx.compose.ui.unit.Dp
  * @property like 喜欢和最爱
  * @property teal 设置分组图标等需要更多颜色时使用
  * @property neutral 中性灰图标底
+ * @property snackbar 提示条的底色
+ * @property onSnackbar [snackbar] 上的文字
+ * @property snackbarAccent [snackbar] 上的图标和操作按钮
  * @property scrim 浮层后面的遮罩
  */
 @Immutable
@@ -52,6 +61,7 @@ data class AwaraColors(
     val labelTertiary: Color,
     val labelQuaternary: Color,
     val separator: Color,
+    val outline: Color,
     val fill: Color,
     val fillSecondary: Color,
     val fillTertiary: Color,
@@ -60,17 +70,33 @@ data class AwaraColors(
     val accent: Color,
     val accentSoft: Color,
     val onAccentSoft: Color,
+    val accentContainer: Color,
+    val onAccentContainer: Color,
     val accentFill: Color,
     val onAccent: Color,
+    val mediaAccent: Color,
     val danger: Color,
+    val dangerSoft: Color,
+    val onDangerSoft: Color,
     val dangerFill: Color,
     val onDanger: Color,
     val warning: Color,
+    val warningSoft: Color,
+    val onWarningSoft: Color,
     val success: Color,
+    val successSoft: Color,
+    val onSuccessSoft: Color,
     val highlight: Color,
+    val highlightSoft: Color,
+    val onHighlightSoft: Color,
     val like: Color,
+    val likeSoft: Color,
+    val onLikeSoft: Color,
     val teal: Color,
     val neutral: Color,
+    val snackbar: Color,
+    val onSnackbar: Color,
+    val snackbarAccent: Color,
     val scrim: Color,
 )
 
