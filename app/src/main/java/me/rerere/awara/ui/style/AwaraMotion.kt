@@ -8,7 +8,6 @@ import android.provider.Settings
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -103,10 +102,10 @@ private class ReducedMotionScheme(private val base: MotionScheme) : MotionScheme
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
 }
 
-/** Material3 控件使用的动效；[reduced] 为 true 时去掉位移和形变。 */
+/** Material3 控件使用的动效；默认采用 Expressive 弹簧，[reduced] 为 true 时去掉位移和形变。 */
 @Composable
 internal fun rememberMotionScheme(reduced: Boolean): MotionScheme {
-    val base = MaterialTheme.motionScheme
+    val base = remember { MotionScheme.expressive() }
     return remember(base, reduced) { if (reduced) ReducedMotionScheme(base) else base }
 }
 

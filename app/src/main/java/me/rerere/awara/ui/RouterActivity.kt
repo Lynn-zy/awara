@@ -52,6 +52,7 @@ import me.rerere.awara.ui.page.friends.FriendsPage
 import me.rerere.awara.ui.page.history.HistoryPage
 import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.index.IndexPage
+import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.page.lab.LabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
 import me.rerere.awara.ui.page.login.LoginPage
@@ -463,6 +464,18 @@ class RouterActivity : FixedTextSizeActivity() {
 
                 if (BuildConfig.LAB_ENABLED) {
                     composable("lab") { LabPage() }
+
+                    composable("lab/components") {
+                        val style by
+                            rememberIntPreference(
+                                key = SettingKeys.UI_STYLE,
+                                default = AwaraStyle.Material3.value,
+                            )
+                        ComponentGalleryPage(
+                            style = AwaraStyle.fromValue(style),
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
 
                     composable(
                         "lab/style/{depth}",

@@ -45,4 +45,34 @@ class PageMaterial3UsageTest {
         )
         assertEquals("名单里有重复的行", exemptions.distinct(), exemptions)
     }
+
+    @Test
+    fun experimentalMaterial3ExpressiveApiStaysInsideSharedControls() {
+        val sourceRoot = File("src/main/java")
+        val allowedPrefix = "me/rerere/awara/ui/component/awara/"
+        val forbiddenTokens =
+            listOf(
+                "ExperimentalMaterial3ExpressiveApi",
+                "ContainedLoadingIndicator",
+                "androidx.compose.material3.LoadingIndicator",
+                "MaterialShapes",
+            )
+        val violations =
+            sourceRoot
+                .walk()
+                .filter { it.extension == "kt" }
+                .map { it to it.relativeTo(sourceRoot).invariantSeparatorsPath }
+                .filterNot { (_, path) -> path.startsWith(allowedPrefix) }
+                .filter { (file, _) ->
+                    val content = file.readText()
+                    forbiddenTokens.any { token -> token in content }
+                }
+                .map { (_, path) -> path }
+                .toList()
+        assertEquals(
+            "实验性的 Material3 接口只允许在 ui/component/awara 共享组件内部使用",
+            emptyList<String>(),
+            violations,
+        )
+    }
 }

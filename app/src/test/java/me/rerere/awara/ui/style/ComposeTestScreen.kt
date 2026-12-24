@@ -63,6 +63,22 @@ internal class ComposeTestScreen(
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
         }
 
+    fun findContentDescription(description: String): SemanticsNode? =
+        nodes().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {
+                it == description
+            } == true
+        }
+
+    fun clickableNodes(): List<SemanticsNode> =
+        nodes().filter { node ->
+            SemanticsActions.OnClick in node.config &&
+                SemanticsProperties.Disabled !in node.config
+        }
+
+    fun progressRangeInfos(): List<androidx.compose.ui.semantics.ProgressBarRangeInfo> =
+        nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) }
+
     /** 界面上 [text] 这段文字实际画出来的样子：颜色、大小和有没有被截断。 */
     fun textLayout(text: String): TextLayoutResult {
         val node =
@@ -90,6 +106,16 @@ internal class ComposeTestScreen(
             }
         node.config[SemanticsActions.OnClick].action?.invoke()
     }
+
+    fun clickContentDescription(description: String) {
+        val node =
+            requireNotNull(findContentDescription(description)) {
+                "界面上没有描述为「$description」的节点"
+            }
+        node.config[SemanticsActions.OnClick].action?.invoke()
+    }
+
+    fun density(): Float = activity.resources.displayMetrics.density
 
     private fun inputNode() = nodes().first { SemanticsActions.SetText in it.config }
 

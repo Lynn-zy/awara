@@ -5,13 +5,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import me.rerere.awara.ui.theme.WallpaperPalette
 import me.rerere.awara.ui.theme.icon.AwaraIcons
 
-/** Apple 风格的取值，来自 `docs/design/prototype-apple`。 */
-internal fun appleTokens(darkTheme: Boolean): AwaraTokens =
+/**
+ * Apple 风格的取值，来自 `docs/design/prototype-apple`。
+ *
+ * @param darkTheme 是否为深色
+ * @param wallpaper 是否开启跟随壁纸取色
+ * @param wallpaperPalette Android 12+ 系统壁纸色板；为空时回退原型壁纸参考色
+ */
+internal fun appleTokens(
+    darkTheme: Boolean,
+    wallpaper: Boolean = false,
+    wallpaperPalette: WallpaperPalette? = null,
+): AwaraTokens =
     AwaraTokens(
         style = AwaraStyle.Apple,
-        colors = if (darkTheme) DarkColors else LightColors,
+        colors =
+            when {
+                !wallpaper -> if (darkTheme) DarkColors else LightColors
+                wallpaperPalette != null -> wallpaperAppleColors(wallpaperPalette, darkTheme)
+                else -> if (darkTheme) WallpaperDarkColors else WallpaperLightColors
+            },
         typography = AppleTypography,
         shapes =
             AwaraShapes(
@@ -155,6 +171,58 @@ private val DarkColors =
         snackbarAccent = Color(0xFF3D9CFF),
         scrim = Color(0x80000000),
     )
+
+// 原型壁纸取色参考色（docs/design/prototype-apple/css/base.css）
+private val WallpaperLightColors =
+    LightColors.copy(
+        accent = Color(0xFF2A7A66),
+        accentSoft = Color(0x212A7A66),
+        onAccentSoft = Color(0xFF236655),
+        accentContainer = Color(0x212A7A66),
+        onAccentContainer = Color(0xFF236655),
+        accentFill = Color(0xFF2A7A66),
+        mediaAccent = Color(0xFF2A7A66),
+        snackbarAccent = Color(0xFF2A7A66),
+    )
+
+private val WallpaperDarkColors =
+    DarkColors.copy(
+        accent = Color(0xFF5CC8A8),
+        accentSoft = Color(0x2E5CC8A8),
+        onAccentSoft = Color(0xFF86D6BE),
+        accentContainer = Color(0x2E5CC8A8),
+        onAccentContainer = Color(0xFF86D6BE),
+        accentFill = Color(0xFF2A7A66),
+        mediaAccent = Color(0xFF5CC8A8),
+        snackbarAccent = Color(0xFF5CC8A8),
+    )
+
+internal fun wallpaperAppleColors(palette: WallpaperPalette, darkTheme: Boolean): AwaraColors =
+    if (darkTheme) {
+        DarkColors.copy(
+            accent = palette.accent1_200,
+            accentSoft = palette.accent1_200.copy(alpha = 0.18f),
+            onAccentSoft = palette.accent1_100,
+            accentContainer = palette.accent1_200.copy(alpha = 0.18f),
+            onAccentContainer = palette.accent1_100,
+            accentFill = palette.accent1_600,
+            onAccent = palette.accent1_0,
+            mediaAccent = palette.accent1_200,
+            snackbarAccent = palette.accent1_200,
+        )
+    } else {
+        LightColors.copy(
+            accent = palette.accent1_600,
+            accentSoft = palette.accent1_600.copy(alpha = 0.13f),
+            onAccentSoft = palette.accent1_700,
+            accentContainer = palette.accent1_600.copy(alpha = 0.13f),
+            onAccentContainer = palette.accent1_700,
+            accentFill = palette.accent1_600,
+            onAccent = palette.accent1_0,
+            mediaAccent = palette.accent1_600,
+            snackbarAccent = palette.accent1_600,
+        )
+    }
 
 // 西文字体暂用系统字体，Inter 在做 Apple 风格时加入
 private val AppleTypography =
