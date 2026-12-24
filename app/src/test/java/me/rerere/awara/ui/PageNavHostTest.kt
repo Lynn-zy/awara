@@ -1,5 +1,8 @@
 package me.rerere.awara.ui
 
+import androidx.activity.ComponentDialog
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.window.Dialog
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.navigationevent.DirectNavigationEventInput
@@ -28,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 private val FirstPageColor = Color(0xFFFF0000)
 private val SecondPageColor = Color(0xFF0000FF)
@@ -40,6 +45,10 @@ class PageNavHostTest {
     private lateinit var navController: NavHostController
     private var interceptsBack by mutableStateOf(false)
     private var intercepted = 0
+    private var followsBack by mutableStateOf(false)
+    private var followedProgress = 0f
+    private var showsDialog by mutableStateOf(false)
+    private var interceptedByDialog = 0
 
     @Composable
     private fun TwoPages(reducedMotion: Boolean) {
@@ -53,6 +62,14 @@ class PageNavHostTest {
                             leave = navController::popBackStack,
                             exitSelection = if (interceptsBack) ({ intercepted++ }) else null,
                         )
+                        PredictiveBackHandler(followsBack) { gesture ->
+                            gesture.collect { followedProgress = it.progress }
+                        }
+                        if (showsDialog) {
+                            Dialog(onDismissRequest = { showsDialog = false }) {
+                                BackHandler { interceptedByDialog++ }
+                            }
+                        }
                         Box(Modifier.fillMaxSize().background(SecondPageColor))
                     }
                 }
@@ -134,6 +151,37 @@ class PageNavHostTest {
         assertTrue("继续往手指的方向移", screen.secondPageLeft() > previewLeft + 40)
     }
 
+    @Test
+    fun leavingTakesAsLongHoweverFarThePageWasDragged() {
+        fun fadingFrames(progress: Float): Int {
+            var frames = 0
+            onSecondPage { screen, gesture ->
+                gesture.dragTo(progress, screen)
+                gesture.backCompleted()
+                repeat(40) {
+                    screen.frames(1)
+                    if (Color(screen.colorAt(400, 860)).blue in 0.02f..0.98f) frames++
+                }
+                assertEquals("first", currentRoute)
+            }
+            return frames
+        }
+        for (progress in listOf(0.2f, 0.6f, 0.95f, 1f)) {
+            val frames = fadingFrames(progress)
+            assertTrue("拖到 $progress 松手，淡出只有 $frames 帧", frames in 12..20)
+        }
+    }
+
+    @Test
+    fun aDialogInsideThePageHandlesItsOwnBack() = onSecondPage { screen, _ ->
+        showsDialog = true
+        screen.settle()
+        (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        screen.settle()
+        assertEquals("弹窗里的返回先由弹窗处理", 1, interceptedByDialog)
+        assertEquals("second", currentRoute)
+    }
+
     /** 有的手机只报告手势的开始和结束，拖动时进度一直是 0 */
     @Test
     fun gestureWithoutProgressLooksLikePressingBack() {
@@ -195,6 +243,14 @@ class PageNavHostTest {
         screen.settle()
         gesture.dragTo(progress = 0.5f, screen)
         assertNotEquals("下一步就是离开时恢复预览", SecondPageColor.toArgb(), screen.colorAt(2, 860))
+    }
+
+    @Test
+    fun controlsInsideThePageGetTheRealProgress() = onSecondPage { screen, gesture ->
+        followsBack = true
+        screen.settle()
+        gesture.dragTo(progress = 0.5f, screen)
+        assertEquals("例如侧边抽屉要跟着手指走", 0.5f, followedProgress, 0.001f)
     }
 
     @Test

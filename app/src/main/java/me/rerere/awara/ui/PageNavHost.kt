@@ -46,7 +46,7 @@ private const val PAGE_MILLIS = 300
 private const val POP_FADE_MILLIS = 100
 private const val PAGE_SHIFT_PX = 1000
 
-/** 手势返回从头走到尾的时长，松手时按手指已经走过的比例扣掉一段 */
+/** 手势返回从头走到尾的时长，其中拖动最多占 [PREVIEW_TIMELINE_SHARE] */
 private const val GESTURE_MILLIS = 400
 private const val PREVIEW_SCALE = 0.9f
 private val PREVIEW_SHIFT = 18.dp
@@ -78,28 +78,30 @@ internal fun PageNavHost(
     pages: NavGraphBuilder.() -> Unit,
 ) {
     val reducedMotion = Awara.motion.reduced
-    NavHost(
-        navController = navController,
-        startDestination = startRoute,
-        // 防止夜间模式下切换页面闪白屏
-        modifier = modifier.background(MaterialTheme.colorScheme.background),
-        enterTransition = {
-            val fade = fadeIn(animationSpec = tween(PAGE_MILLIS))
-            if (reducedMotion) fade
-            else slideInVertically(tween(PAGE_MILLIS)) { PAGE_SHIFT_PX } + fade
-        },
-        exitTransition = { fadeOut(animationSpec = tween(PAGE_MILLIS)) },
-        popEnterTransition = { fadeIn(animationSpec = tween(PAGE_MILLIS)) },
-        popExitTransition = {
-            val fade = fadeOut(animationSpec = tween(POP_FADE_MILLIS))
-            if (reducedMotion) fade
-            else slideOutVertically(tween(PAGE_MILLIS)) { PAGE_SHIFT_PX } + fade
-        },
-        // 手势返回时两页都由 BackPreviewFrame 来画，这里只让当前页留到动画结束
-        predictivePopEnterTransition = { EnterTransition.None },
-        predictivePopExitTransition = { ExitTransition.KeepUntilTransitionsFinished },
-        builder = pages,
-    )
+    RelayedBackGestures {
+        NavHost(
+            navController = navController,
+            startDestination = startRoute,
+            // 防止夜间模式下切换页面闪白屏
+            modifier = modifier.background(MaterialTheme.colorScheme.background),
+            enterTransition = {
+                val fade = fadeIn(animationSpec = tween(PAGE_MILLIS))
+                if (reducedMotion) fade
+                else slideInVertically(tween(PAGE_MILLIS)) { PAGE_SHIFT_PX } + fade
+            },
+            exitTransition = { fadeOut(animationSpec = tween(PAGE_MILLIS)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(PAGE_MILLIS)) },
+            popExitTransition = {
+                val fade = fadeOut(animationSpec = tween(POP_FADE_MILLIS))
+                if (reducedMotion) fade
+                else slideOutVertically(tween(PAGE_MILLIS)) { PAGE_SHIFT_PX } + fade
+            },
+            // 手势返回时两页都由 BackPreviewFrame 来画，这里只让当前页留到动画结束
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.KeepUntilTransitionsFinished },
+            builder = pages,
+        )
+    }
 }
 
 /**
@@ -133,17 +135,17 @@ private class BackPose(val preview: Float, val leave: Float, val previewed: Bool
 /**
  * 由转场的时间线算出这一刻的画面。
  *
- * 导航库按手指的进度推进时间线，松手离开时从 [reached] 走到 1，取消时退回 0。
+ * 拖动时时间线跟着手指，松手离开时从 [reached] 走到 1，取消时退回 0。
  *
  * @param timeline 时间线走到的位置，0–1
- * @param reached 手指最后走到的进度，0–1
+ * @param reached 手指最后把时间线拖到的位置，最多到 [PREVIEW_TIMELINE_SHARE]
  * @param dragging 手指还没有松开
  */
 private fun backPose(timeline: Float, reached: Float, dragging: Boolean): BackPose =
     BackPose(
-        preview = if (dragging) reached else minOf(timeline, reached),
+        preview = (if (dragging) reached else minOf(timeline, reached)) / PREVIEW_TIMELINE_SHARE,
         leave = if (dragging || timeline <= reached) 0f else (timeline - reached) / (1f - reached),
-        previewed = reached > 0.01f,
+        previewed = reached / PREVIEW_TIMELINE_SHARE > 0.01f,
     )
 
 /**
@@ -185,7 +187,7 @@ private fun AnimatedContentScope.BackPreviewFrame(content: @Composable () -> Uni
             val pose = backPose(timeline, event.progress, dragging = finger != null)
             if (leaving) Modifier.leavingPage(pose, event.swipeEdge) else Modifier.revealedPage(pose)
         }
-    Box(Modifier.fillMaxSize().then(look)) { content() }
+    Box(Modifier.fillMaxSize().then(look)) { SystemBackGestures(content) }
 }
 
 /** 要离开的那一页：跟着手指缩成圆角卡片，松手后继续往外移并淡出。 */
