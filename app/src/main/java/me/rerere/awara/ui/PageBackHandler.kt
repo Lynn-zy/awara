@@ -17,9 +17,14 @@ private const val STILL_MILLIS = 80
  *
  * 有的手机只报告手势的开始和结束，中间的进度一直是 0。没有预览过的就和按返回按钮一样。
  *
+ * @param canGoBack 当前页下面还有没有页面
  * @param goBack 从返回栈里去掉当前页
  */
-internal class PageBackHandler(private val stage: PageStage, private val goBack: () -> Unit) :
+internal class PageBackHandler(
+    private val stage: PageStage,
+    private val canGoBack: () -> Boolean,
+    private val goBack: () -> Unit,
+) :
     NavigationEventHandler<NavigationEventInfo.None>(
         initialInfo = NavigationEventInfo.None,
         isBackEnabled = false,
@@ -43,6 +48,8 @@ internal class PageBackHandler(private val stage: PageStage, private val goBack:
     }
 
     override fun onBackCompleted() {
+        // 连着来两次返回时，第二次可能赶在停用之前，不能把首页也关掉
+        if (!canGoBack()) return onBackCancelled()
         if (isPreviewing) {
             val isStill = SystemClock.uptimeMillis() - lastMoved > STILL_MILLIS
             val velocity = if (isStill) 0f else tracker.calculateVelocity()
