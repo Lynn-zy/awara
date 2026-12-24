@@ -60,9 +60,9 @@ private val DarkPreviewPalette =
         accent = Color(0xFF7CC0FF),
     )
 
-private val CatalogByCategory = AwaraIcons.catalog.groupBy { it.category }
+private val CatalogByCategory = AwaraIconCatalog.entries.groupBy { it.category }
 
-private val FilledIconCount = AwaraIcons.catalog.count { it.hasFilled }
+private val FilledIconCount = AwaraIconCatalog.entries.count { it.hasFilled }
 
 private val BrandWeightSamples =
     listOf(
@@ -76,7 +76,7 @@ private val BrandWeightSamples =
 /**
  * 全量图标与标题字体预览画廊。
  *
- * 一次平铺展示 [AwaraIcons.catalog] 中的全部语义图标，每一项同时并排对照
+ * 一次平铺展示 [AwaraIconCatalog.entries] 中的全部语义图标，每一项同时并排对照
  * Material Symbols（描边 / 实心）与 Phosphor（描边 / 实心），并在顶部展示
  * [AwaraFonts.Brand]（Plus Jakarta Sans）各字重及中日文系统字体混排效果。
  *
@@ -173,7 +173,7 @@ private fun FontSpecimenCard(
                 ),
         )
         Text(
-            text = "共 ${AwaraIcons.catalog.size} 个语义用途 · 其中 $FilledIconCount 个含实心变体 · Material Symbols + Phosphor 双套",
+            text = "共 ${AwaraIconCatalog.entries.size} 个语义用途 · 其中 $FilledIconCount 个含实心变体 · Material Symbols + Phosphor 双套",
             style =
                 TextStyle(
                     fontFamily = AwaraFonts.Plain,

@@ -9,7 +9,7 @@ import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.io.File
-import me.rerere.awara.ui.theme.icon.AwaraIconPack
+import me.rerere.awara.ui.theme.icon.AwaraIconCatalog
 import me.rerere.awara.ui.theme.icon.AwaraIconSet
 import me.rerere.awara.ui.theme.icon.AwaraIcons
 import org.junit.Assert.assertEquals
@@ -121,7 +121,7 @@ class AwaraIconAndFontAssetTest {
             "wifi-high" to "wifi",
             "wifi-slash" to "wifiOff",
             "x" to "close",
-            "x-circle" to "error",
+            "x-circle" to "cancel",
         )
 
     private fun findRepoRoot(): File {
@@ -165,7 +165,7 @@ class AwaraIconAndFontAssetTest {
 
     @Test
     fun allCatalogIconsBuildValidVectorsAndMatchIconSetInterface() {
-        val catalog = AwaraIcons.catalog
+        val catalog = AwaraIconCatalog.entries
         assertTrue("语义图标清单不应为空", catalog.isNotEmpty())
         assertEquals(
             "语义图标名称必须唯一",
@@ -181,13 +181,24 @@ class AwaraIconAndFontAssetTest {
             }
         val catalogGetterCount = catalog.sumOf { if (it.hasFilled) 2 else 1 }
         assertEquals(
-            "AwaraIcons.catalog 应完整收录 AwaraIconSet 的全部属性",
+            "AwaraIconCatalog.entries 应完整收录 AwaraIconSet 的全部属性",
             expectedGetterCount,
             catalogGetterCount,
         )
 
-        val materialSet = AwaraIcons.forPack(AwaraIconPack.MaterialSymbols)
-        val phosphorSet = AwaraIcons.forPack(AwaraIconPack.Phosphor)
+        val materialSet = AwaraIcons.MaterialSymbols
+        val phosphorSet = AwaraIcons.Phosphor
+
+        assertNotEquals(
+            "MaterialSymbols 的 error 与 cancel 应为不同图形",
+            collectVectorPaths(materialSet.error.root),
+            collectVectorPaths(materialSet.cancel.root),
+        )
+        assertNotEquals(
+            "Phosphor 的 error 与 cancel 应为不同图形",
+            collectVectorPaths(phosphorSet.error.root),
+            collectVectorPaths(phosphorSet.cancel.root),
+        )
 
         for (entry in catalog) {
             val msRegularPaths = assertValidIconVector(entry.resolve(materialSet), "MaterialSymbols.${entry.name}")
@@ -233,9 +244,9 @@ class AwaraIconAndFontAssetTest {
         val missingKeys = prototypeKeys - prototypeKeyToSemanticName.keys
         assertEquals("Material 3 原型 icons.js 的全部用途名都必须有映射", emptySet<String>(), missingKeys)
 
-        val catalogNames = AwaraIcons.catalog.map { it.name }.toSet()
+        val catalogNames = AwaraIconCatalog.entries.map { it.name }.toSet()
         val unimplementedNames = prototypeKeyToSemanticName.values.toSet() - catalogNames
-        assertEquals("全部原型映射用途名都必须在 AwaraIcons.catalog 中实现", emptySet<String>(), unimplementedNames)
+        assertEquals("全部原型映射用途名都必须在 AwaraIconCatalog.entries 中实现", emptySet<String>(), unimplementedNames)
     }
 
     @Test
