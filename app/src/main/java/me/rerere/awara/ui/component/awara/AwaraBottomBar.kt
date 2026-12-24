@@ -29,20 +29,29 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
@@ -75,10 +84,11 @@ data class AwaraBottomBarItem(
 )
 
 /**
- * 底部导航。
+ * 底部导航。点一下切换，也可以按住选中的那一项拖过去。
  *
  * @param selectedIndex 当前选中项，由页面持有
- * @param onSelect 点击某一项时调用；点已选中的项也会调用，回到顶部由页面处理
+ * @param onSelect 点击某一项，或者拖动松手后换了一项时调用；点已选中的项也会调用，回到顶部由页面处理，
+ *   拖一圈放回原处不会调用
  */
 @Composable
 fun AwaraBottomBar(
@@ -87,22 +97,30 @@ fun AwaraBottomBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val slider =
+        rememberThumbSlider(
+            selectedIndex = selectedIndex,
+            count = items.size,
+            onSelect = onSelect,
+            isEnabled = { items[it].enabled },
+            elastic = true,
+        )
     when (Awara.style) {
-        AwaraStyle.Material3 -> MaterialBottomBar(items, selectedIndex, onSelect, modifier)
-        AwaraStyle.Apple -> AppleBottomBar(items, selectedIndex, onSelect, modifier)
+        AwaraStyle.Material3 -> MaterialBottomBar(items, slider, modifier)
+        AwaraStyle.Apple -> AppleBottomBar(items, slider, modifier)
     }
 }
 
 @Composable
 private fun MaterialBottomBar(
     items: List<AwaraBottomBarItem>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
+    slider: ThumbSlider,
     modifier: Modifier,
 ) {
     val colors = Awara.colors
     val reducedMotion = Awara.motion.reduced
     val unreadDescription = stringResource(R.string.unread_indicator)
+    var pillTop by remember { mutableFloatStateOf(0f) }
     Row(
         modifier =
             modifier
@@ -111,11 +129,26 @@ private fun MaterialBottomBar(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .height(MATERIAL_BOTTOM_BAR_HEIGHT)
                 .padding(horizontal = 8.dp)
+                .dragsSelection(slider, items.size)
+                // 拖动时各项自己的胶囊都收起来，换成一颗跟着手指走的
+                .drawBehind {
+                    if (!slider.isFloating) return@drawBehind
+                    val pill = Size(MATERIAL_PILL_WIDTH.toPx(), MATERIAL_PILL_HEIGHT.toPx())
+                    val slotWidth = size.width / items.size
+                    val left = slider.position * slotWidth + (slotWidth - pill.width) / 2
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
+                    drawRoundRect(
+                        color = colors.accentSoft,
+                        topLeft = Offset(if (isRtl) size.width - left - pill.width else left, pillTop),
+                        size = pill,
+                        cornerRadius = CornerRadius(pill.height / 2),
+                    )
+                }
                 .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, item ->
-            val selected = index == selectedIndex
+            val selected = index == slider.shownIndex
             val interactionSource = remember { MutableInteractionSource() }
             val pillScale by
                 animateFloatAsState(
@@ -153,14 +186,15 @@ private fun MaterialBottomBar(
                             interactionSource = interactionSource,
                             indication = null,
                             role = Role.Tab,
-                            onClick = { onSelect(index) },
+                            onClick = { slider.tap(index) },
                         ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
                     modifier =
-                        Modifier.size(width = MATERIAL_PILL_WIDTH, height = MATERIAL_PILL_HEIGHT),
+                        Modifier.size(width = MATERIAL_PILL_WIDTH, height = MATERIAL_PILL_HEIGHT)
+                            .onPlaced { pillTop = it.positionInParent().y },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -168,7 +202,7 @@ private fun MaterialBottomBar(
                             Modifier.matchParentSize()
                                 .graphicsLayer {
                                     scaleX = pillScale
-                                    alpha = pillAlpha
+                                    alpha = if (slider.isFloating) 0f else pillAlpha
                                 }
                                 .clip(CircleShape)
                                 .background(colors.accentSoft)
@@ -221,18 +255,11 @@ private fun MaterialBottomBar(
 @Composable
 private fun AppleBottomBar(
     items: List<AwaraBottomBarItem>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
+    slider: ThumbSlider,
     modifier: Modifier,
 ) {
     val colors = Awara.colors
     val unreadDescription = stringResource(R.string.unread_indicator)
-    val position by
-        animateFloatAsState(
-            targetValue = selectedIndex.toFloat(),
-            animationSpec = Awara.motion.control.spec(0.001f),
-            label = "bottom_bar_position",
-        )
     Row(
         modifier =
             modifier
@@ -248,12 +275,13 @@ private fun AppleBottomBar(
                     color = colors.fillTertiary,
                     count = items.size,
                     cornerRadius = 26.dp,
-                    position = { position },
+                    position = { slider.position },
                 )
+                .dragsSelection(slider, items.size)
                 .selectableGroup()
     ) {
         items.forEachIndexed { index, item ->
-            val selected = index == selectedIndex
+            val selected = index == slider.shownIndex
             val tint = if (selected) colors.accent else colors.label
             Column(
                 modifier =
@@ -266,7 +294,7 @@ private fun AppleBottomBar(
                             interactionSource = null,
                             indication = null,
                             role = Role.Tab,
-                            onClick = { onSelect(index) },
+                            onClick = { slider.tap(index) },
                         ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,

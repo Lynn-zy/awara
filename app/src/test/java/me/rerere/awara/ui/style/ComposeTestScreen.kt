@@ -20,6 +20,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +41,11 @@ internal class ComposeTestScreen(
     private var frameTimeNanos = 1_000_000_000L
 
     /** 推进到动画结束 */
-    fun settle() {
-        repeat(60) {
+    fun settle() = frames(60)
+
+    /** 推进 [count] 帧 */
+    fun frames(count: Int) {
+        repeat(count) {
             Snapshot.sendApplyNotifications()
             frameTimeNanos += 16_666_667L
             clock.sendFrame(frameTimeNanos)
@@ -126,6 +132,67 @@ internal class ComposeTestScreen(
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
             composeView.draw(Canvas(bitmap))
         }
+
+    /** 一根按在屏幕上的手指，每动一步推进一帧；坐标以像素为单位。 */
+    inner class Finger(private var x: Float, private var y: Float) {
+        private val downTime = SystemClock.uptimeMillis()
+
+        init {
+            touch(MotionEvent.ACTION_DOWN)
+        }
+
+        /** 分 [steps] 步匀速移过去，每一步之后运行 [onStep] */
+        fun moveTo(toX: Float, toY: Float, steps: Int = 10, onStep: () -> Unit = {}) {
+            val fromX = x
+            val fromY = y
+            for (step in 1..steps) {
+                x = fromX + (toX - fromX) * step / steps
+                y = fromY + (toY - fromY) * step / steps
+                touch(MotionEvent.ACTION_MOVE)
+                onStep()
+            }
+        }
+
+        /** 停住 [millis] 毫秒，松手时就没有速度了 */
+        fun hold(millis: Int) = repeat(millis / 16) { touch(MotionEvent.ACTION_MOVE) }
+
+        /** 松开，动画还没开始走 */
+        fun lift() = touch(MotionEvent.ACTION_UP)
+
+        /** 系统打断了这次触摸 */
+        fun cancel() = touch(MotionEvent.ACTION_CANCEL)
+
+        private fun touch(action: Int) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            composeView.dispatchTouchEvent(event)
+            event.recycle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            frames(1)
+        }
+    }
+
+    /** 按下手指 */
+    fun press(x: Float, y: Float) = Finger(x, y)
+
+    /** 点一下 */
+    fun tap(x: Float, y: Float) {
+        press(x, y).lift()
+        settle()
+    }
+
+    /** 系统现在的输入法状态 */
+    fun showKeyboard(visible: Boolean) {
+        val keyboard = WindowInsetsCompat.Type.ime()
+        val height = if (visible) 600 else 0
+        ViewCompat.dispatchApplyWindowInsets(
+            composeView,
+            WindowInsetsCompat.Builder()
+                .setInsets(keyboard, Insets.of(0, 0, 0, height))
+                .setVisible(keyboard, visible)
+                .build(),
+        )
+        settle()
+    }
 
     /** 手指从 [fromY] 竖着拖到 [toY]，停一下再松开；坐标以像素为单位。 */
     fun dragVertically(fromY: Float, toY: Float) {

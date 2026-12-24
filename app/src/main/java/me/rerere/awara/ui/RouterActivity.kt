@@ -46,6 +46,7 @@ import me.rerere.awara.ui.page.history.HistoryPage
 import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.index.IndexPage
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
+import me.rerere.awara.ui.page.lab.GestureLabPage
 import me.rerere.awara.ui.page.lab.LabPage
 import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
@@ -446,6 +447,10 @@ class RouterActivity : FixedTextSizeActivity() {
 
                     page("lab/list") {
                         ListLabPage(onBack = { navController.popBackStack() })
+                    }
+
+                    page("lab/gestures") {
+                        GestureLabPage(onLeave = { navController.popBackStack() })
                     }
 
                     page(

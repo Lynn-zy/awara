@@ -1,6 +1,5 @@
 package me.rerere.awara.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +15,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEvent
+import me.rerere.awara.ui.component.awara.rememberPageBack
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
@@ -48,7 +48,10 @@ class PageNavHostTest {
                 PageNavHost(navController, startRoute = "first", Modifier.fillMaxSize()) {
                     page("first") { Box(Modifier.fillMaxSize().background(FirstPageColor)) }
                     page("second") {
-                        BackHandler(interceptsBack) { intercepted++ }
+                        rememberPageBack(
+                            leave = navController::popBackStack,
+                            exitSelection = if (interceptsBack) ({ intercepted++ }) else null,
+                        )
                         Box(Modifier.fillMaxSize().background(SecondPageColor))
                     }
                 }
@@ -123,6 +126,11 @@ class PageNavHostTest {
         screen.settle()
         assertEquals(1, intercepted)
         assertEquals("second", currentRoute)
+
+        interceptsBack = false
+        screen.settle()
+        gesture.dragTo(progress = 0.5f, screen)
+        assertNotEquals("下一步就是离开时恢复预览", SecondPageColor.toArgb(), screen.colorAt(2, 860))
     }
 
     @Test
