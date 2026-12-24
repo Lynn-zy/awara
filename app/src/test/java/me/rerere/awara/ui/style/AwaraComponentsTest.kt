@@ -1,11 +1,14 @@
 package me.rerere.awara.ui.style
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -559,6 +562,47 @@ class AwaraComponentsTest {
                 ToggleableState.Off,
                 toggleChip.config.getOrNull(SemanticsProperties.ToggleableState),
             )
+        }
+    }
+
+    @Test
+    fun filterChipInsideHorizontallyScrollableContainersKeepsLabelVisible() = inBothStyles { style ->
+        runCompose(
+            content = {
+                Styled(style) {
+                    Column {
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            AwaraFilterChip(
+                                label = "筛选条件",
+                                selected = true,
+                                onClick = {},
+                                leadingIcon = Awara.icons.filter,
+                                count = 3,
+                                trailingIcon = Awara.icons.arrowDown,
+                                role = Role.Button,
+                            )
+                        }
+                        LazyRow {
+                            item {
+                                AwaraFilterChip(
+                                    label = "按日期排序",
+                                    selected = false,
+                                    onClick = {},
+                                    count = 5,
+                                    trailingIcon = Awara.icons.arrowDown,
+                                    role = Role.Button,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            for (text in listOf("筛选条件", "3", "按日期排序", "5")) {
+                val layout = screen.textLayout(text)
+                assertTrue("$style 横向滚动容器内「$text」宽度为 0", layout.size.width > 0)
+                assertFalse("$style 横向滚动容器内「$text」不应被省略", layout.isLineEllipsized(0))
+            }
         }
     }
 

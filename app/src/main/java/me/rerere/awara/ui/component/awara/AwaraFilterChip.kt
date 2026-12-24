@@ -8,11 +8,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -236,7 +238,9 @@ private fun FilterChipFrame(
     ) {
         Row(
             modifier =
-                Modifier.height(CHIP_VISUAL_HEIGHT)
+                // 置于横向滚动容器（无界宽度）时给内层加固有宽度，避免带 weight 的文案被测成 0 宽
+                Modifier.width(IntrinsicSize.Max)
+                    .height(CHIP_VISUAL_HEIGHT)
                     .awaraPressScale(pressed && enabled, Awara.press.controlScale)
                     .clip(shape)
                     .background(containerColor)
