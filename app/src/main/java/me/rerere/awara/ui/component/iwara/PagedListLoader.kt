@@ -9,11 +9,13 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.data.source.Pager
@@ -81,9 +83,13 @@ fun calculateMaxPage(total: Int, limit: Int): Int =
 /**
  * 统一服务端分页列表状态载体：维护条目录目、当前页码、每页条数、总数量、已提交加载页及 UI 状态。
  *
+ * @param page 分页模式下是用户要看的页，翻页请求还没回来时已经是目标页；瀑布模式下是已经接上的最后一页
+ * @param loadedPage [items] 来自哪一页；换了排序、筛选等条件，旧内容不再对应任何一页时为 `null`
  * @param allowProbeBeyondMaxPage 服务端仅探测到“当前页 + 1”估算总数时为 true，
  *   允许对超出当前 `maxPage` 的跳转执行“先探测再切页”，返回空列表时留在原页并提示无效页码。
  * @param probingPage 是否正在执行超 `maxPage` 的页码探测请求（期间保持当前页与原列表不变）
+ * @param tail 瀑布模式下列表末尾的状态；分页模式不使用
+ * @param batch 每换一批内容加一，界面据此回到列表开头；瀑布接上下一页时不变
  */
 data class PagedFeedState<T>(
     val items: List<T> = emptyList(),
@@ -94,10 +100,18 @@ data class PagedFeedState<T>(
     val uiState: UiState = UiState.Initial,
     val allowProbeBeyondMaxPage: Boolean = false,
     val probingPage: Boolean = false,
+    val mode: BrowseMode = BrowseMode.Paged,
+    val tail: FeedTail = FeedTail.Ready,
+    val batch: Int = 0,
 ) {
     /** 当前依据服务端返回估算或精确计算出的最大页码。 */
     val maxPage: Int
         get() = calculateMaxPage(total = total, limit = limit)
+
+    /** 瀑布模式滑到接近末尾时是否应当自动加载下一页。 */
+    val loadsNextAutomatically: Boolean
+        get() =
+            mode == BrowseMode.Waterfall && uiState == UiState.Success && tail == FeedTail.Ready
 }
 
 /**
@@ -110,25 +124,29 @@ class RefreshRunner<R>(
 ) {
     private var activeJob: Job? = null
 
+    val isRunning: Boolean
+        get() = activeJob?.isActive == true
+
     /**
      * 启动一次请求；若已有任务运行且 `force = false`，返回 `null` 由上层映射为 `RefreshResult.Ignored`。
      */
     fun run(
         force: Boolean = false,
         refresh: Boolean = false,
-        onStart: () -> Unit,
+        onStart: () -> Unit = {},
         request: suspend () -> R,
         onSuccess: (R) -> Unit,
         onFailure: (refresh: Boolean, uiText: UiText, throwable: Throwable?) -> Unit,
         mapApiError: (APIResult.Error) -> UiText = { UiText.ApiError(it) },
         onFinally: () -> Unit = {},
     ): Deferred<RefreshResult>? {
-        if (activeJob?.isActive == true) {
+        if (isRunning) {
             if (!force) return null
             activeJob?.cancel()
         }
+        // 先登记再启动：请求可能立刻完成，并在回调里发起新的请求
         val deferred =
-            scope.async {
+            scope.async(start = CoroutineStart.LAZY) {
                 try {
                     onStart()
                     val result = runAPICatching { request() }
@@ -158,6 +176,7 @@ class RefreshRunner<R>(
                 }
             }
         activeJob = deferred
+        deferred.start()
         return deferred
     }
 
@@ -170,9 +189,18 @@ class RefreshRunner<R>(
 
 private val PROBE_INVALID_PAGE_HTTP_STATUSES = setOf(400, 404, 422)
 
+/** 瀑布模式连续几页没有可显示的内容时停止自动加载 */
+private const val MAX_HIDDEN_PAGES_IN_ROW = 3
+
 /**
- * 共享服务端分页加载器：
+ * 共享服务端分页加载器，同时支持分页和瀑布两种浏览方式。
+ *
+ * 同一时间只有一个请求有效，新的操作会取消还没回来的旧请求。
  * 下拉刷新失败时回滚至旧列表与旧状态并抛出 `RefreshResult.Failure`；常规加载失败切换为 `UiState.Error`。
+ *
+ * @param fetchPage 请求某一页，页码从 1 开始
+ * @param onSuccess 每次请求成功并更新列表后调用
+ * @param waterfall 支持瀑布的列表传入；不传时固定为分页
  */
 class PagedListLoader<T>(
     scope: CoroutineScope,
@@ -181,56 +209,158 @@ class PagedListLoader<T>(
     private val updateState: (PagedFeedState<T>) -> Unit,
     private val fetchPage: suspend (page: Int) -> Pager<T>,
     private val onSuccess: ((Pager<T>) -> Unit)? = null,
+    private val waterfall: WaterfallOptions<T>? = null,
 ) {
     private val runner = RefreshRunner<Pager<T>>(scope, fallbackErrorResId)
     private var probeGeneration = 0L
 
-    /** 加载当前页；`refresh = true` 时在失败后保留现有列表并通过 `RefreshResult.Failure` 反馈提示。 */
+    /** 瀑布模式下，最近连续几页没有带来可显示的内容 */
+    private var hiddenPagesInRow = 0
+
+    /** 瀑布列表开头有多少条来自第 1 页；私享或已删除的作品会让一页不满 */
+    private var firstPageSize = 0
+
+    init {
+        if (waterfall != null) {
+            switchMode(waterfall.mode.value)
+            scope.launch { waterfall.mode.collect(::switchMode) }
+        }
+    }
+
+    /**
+     * 分页模式加载当前页，瀑布模式从第 1 页重新加载。
+     *
+     * 已有请求在路上且 `force = false` 时忽略并返回 `null`，但下拉刷新可以打断瀑布正在加载的下一页。
+     *
+     * @param refresh 下拉刷新时为 `true`：失败后保留现有列表并通过 `RefreshResult.Failure` 反馈提示。
+     *   用 `force` 取代另一个还没完成的加载时，现有列表不一定是要刷新的内容，失败后按加载失败处理
+     */
     fun load(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? {
-        val snapshot = getState()
+        val current = getState()
+        val interruptsNextPage = refresh && current.tail == FeedTail.Loading
+        if (runner.isRunning && !force && !interruptsNextPage) return null
+        val targetPage = if (current.mode == BrowseMode.Waterfall) 1 else current.page
+        val keepsList = refresh && current.uiState != UiState.Loading
+        return loadBatch(targetPage, refresh = keepsList, keepsLoadedPage = keepsList)
+    }
+
+    /**
+     * 跳转至目标页码；页码非法、与当前页相同或处于瀑布模式时忽略。
+     *
+     * 翻页请求没回来时又翻回正显示着的那一页，会取消请求并直接恢复，返回 `null`。
+     *
+     * 在 `allowProbeBeyondMaxPage` 模式下，当目标页超出当前估算 `maxPage` 时，
+     * 仅在确认存在下一页（`maxPage` 大于正显示着的页）的前提下执行“先探测再切页”，
+     * 目标页为空列表或参数越界时留在原页并返回失败提示。
+     */
+    fun jumpPage(targetPage: Int): Deferred<RefreshResult>? {
+        val current = getState()
+        if (current.mode == BrowseMode.Waterfall) return null
+        if (targetPage < 1 || targetPage == current.page) return null
+        if (targetPage == current.loadedPage) {
+            returnToLoadedPage(targetPage)
+            return null
+        }
+        if (current.allowProbeBeyondMaxPage && targetPage > current.maxPage) {
+            // 总页数是加载 loadedPage 时估算的，翻页途中不能拿目标页来比
+            if (current.maxPage <= (current.loadedPage ?: current.page)) {
+                val invalidText =
+                    UiText.Resource(R.string.pagination_invalid_page, listOf(targetPage.toString()))
+                return CompletableDeferred(RefreshResult.Failure { Text(invalidText.asString()) })
+            }
+            return probeJumpPage(targetPage)
+        }
+        return loadBatch(targetPage, refresh = false, keepsLoadedPage = true)
+    }
+
+    /** 重置回第 1 页并强制重新加载（如切换排序、过滤条件或订阅类型时调用）。 */
+    fun reloadFromFirstPage(): Deferred<RefreshResult>? =
+        loadBatch(targetPage = 1, refresh = false, keepsLoadedPage = false)
+
+    /**
+     * 瀑布模式接上下一页，每次只加载一页。
+     *
+     * 滑到接近末尾、点「重试」和点「继续加载」都调用这里。没有下一页、正在加载或处于分页模式时忽略并返回 `null`。
+     */
+    fun loadNext(): Deferred<RefreshResult>? {
+        val options = waterfall ?: return null
+        val before = getState()
+        if (before.mode != BrowseMode.Waterfall || before.uiState != UiState.Success) return null
+        when (before.tail) {
+            FeedTail.Loading,
+            FeedTail.End -> return null
+            FeedTail.Paused -> hiddenPagesInRow = 0
+            FeedTail.Ready,
+            is FeedTail.Failed -> Unit
+        }
+        val nextPage = before.page + 1
+        updateState(before.copy(tail = FeedTail.Loading))
         return runner.run(
-            force = force,
-            refresh = refresh,
-            onStart = {
-                probeGeneration++
-                updateState(getState().copy(uiState = UiState.Loading, probingPage = false))
-            },
-            request = { fetchPage(snapshot.page) },
+            force = true,
+            request = { fetchPage(nextPage) },
             onSuccess = { pager ->
                 val current = getState()
-                updateState(
+                val items = (current.items + pager.results).distinctBy(options.keyOf)
+                val added = items.drop(current.items.size)
+                hiddenPagesInRow = if (added.any(options.isVisible)) 0 else hiddenPagesInRow + 1
+                val appended =
                     current.copy(
-                        items = pager.results,
+                        items = items,
+                        page = nextPage,
                         limit = pager.limit,
                         total = pager.count,
-                        loadedPage = snapshot.page,
-                        uiState = if (pager.results.isNotEmpty()) UiState.Success else UiState.Empty,
-                        probingPage = false,
+                        loadedPage = nextPage,
                     )
-                )
+                // 总数是估算的，服务端返回空页也说明到底了
+                val tail = if (pager.results.isEmpty()) FeedTail.End else tailAfterPage(appended)
+                updateState(appended.copy(tail = tail))
                 onSuccess?.invoke(pager)
             },
+            onFailure = { _, uiText, _ ->
+                updateState(getState().copy(tail = FeedTail.Failed(uiText)))
+            },
+        )
+    }
+
+    /** 加载一批新内容替换整个列表。 */
+    private fun loadBatch(
+        targetPage: Int,
+        refresh: Boolean,
+        keepsLoadedPage: Boolean,
+    ): Deferred<RefreshResult>? {
+        val before = getState()
+        probeGeneration++
+        updateState(
+            before.copy(
+                page = if (refresh) before.page else targetPage,
+                loadedPage = if (keepsLoadedPage) before.loadedPage else null,
+                uiState = UiState.Loading,
+                probingPage = false,
+                tail = FeedTail.Ready,
+            )
+        )
+        return runner.run(
+            force = true,
+            refresh = refresh,
+            request = { fetchPage(targetPage) },
+            onSuccess = { pager -> showBatch(pager, targetPage) },
             onFailure = { isRefresh, uiText, throwable ->
                 val current = getState()
                 updateState(
                     if (isRefresh) {
-                        val restoredUiState =
-                            if (snapshot.uiState == UiState.Loading) {
-                                if (snapshot.items.isNotEmpty()) UiState.Success else UiState.Empty
-                            } else {
-                                snapshot.uiState
-                            }
                         current.copy(
-                            items = snapshot.items,
-                            total = snapshot.total,
-                            uiState = restoredUiState,
-                            probingPage = false,
+                            items = before.items,
+                            total = before.total,
+                            uiState = before.uiState,
+                            // 刷新打断的那一页没有加载完，留给下次滑到末尾时再加载
+                            tail =
+                                if (before.tail == FeedTail.Loading) FeedTail.Ready
+                                else before.tail,
                         )
                     } else {
                         current.copy(
                             uiState =
-                                UiState.Error(throwable = throwable) { Text(uiText.asString()) },
-                            probingPage = false,
+                                UiState.Error(throwable = throwable) { Text(uiText.asString()) }
                         )
                     }
                 )
@@ -238,38 +368,104 @@ class PagedListLoader<T>(
         )
     }
 
-    /**
-     * 跳转至目标页码；页码非法或与当前页相同时忽略。
-     *
-     * 在 `allowProbeBeyondMaxPage` 模式下，当目标页超出当前估算 `maxPage` 时，
-     * 仅在确认存在下一页（`maxPage > page`）的前提下执行“先探测再切页”，
-     * 目标页为空列表或参数越界时留在原页并返回失败提示。
-     */
-    fun jumpPage(targetPage: Int): Deferred<RefreshResult>? {
+    private fun showBatch(pager: Pager<T>, page: Int) {
         val current = getState()
-        if (targetPage < 1 || targetPage == current.page) return null
-        if (current.allowProbeBeyondMaxPage && targetPage > current.maxPage) {
-            if (current.maxPage <= current.page) {
-                val invalidText =
-                    UiText.Resource(R.string.pagination_invalid_page, listOf(targetPage.toString()))
-                return CompletableDeferred(RefreshResult.Failure { Text(invalidText.asString()) })
-            }
-            return probeJumpPage(targetPage)
-        }
-        probeGeneration++
-        updateState(current.copy(page = targetPage, probingPage = false))
-        return load(force = true)
+        val shown =
+            current.copy(
+                items = pager.results,
+                page = page,
+                limit = pager.limit,
+                total = pager.count,
+                loadedPage = page,
+                uiState = if (pager.results.isNotEmpty()) UiState.Success else UiState.Empty,
+                batch = current.batch + 1,
+            )
+        updateState(if (shown.mode == BrowseMode.Waterfall) startWaterfall(shown) else shown)
+        onSuccess?.invoke(pager)
     }
+
+    /** 把 [firstPage] 里的第 1 页作为瀑布的开头。 */
+    private fun startWaterfall(firstPage: PagedFeedState<T>): PagedFeedState<T> {
+        val options = requireNotNull(waterfall)
+        val items = firstPage.items.distinctBy(options.keyOf)
+        firstPageSize = items.size
+        hiddenPagesInRow = if (items.any(options.isVisible)) 0 else 1
+        return firstPage.copy(
+            items = items,
+            tail = if (items.isEmpty()) FeedTail.End else tailAfterPage(firstPage),
+        )
+    }
+
+    private fun tailAfterPage(state: PagedFeedState<T>): FeedTail =
+        when {
+            state.page >= state.maxPage -> FeedTail.End
+            hiddenPagesInRow >= MAX_HIDDEN_PAGES_IN_ROW -> FeedTail.Paused
+            else -> FeedTail.Ready
+        }
+
+    /**
+     * 切换浏览方式并回到第 1 页。
+     *
+     * 手上已有第 1 页的内容时直接用，不重新请求；否则取消路上的请求，从第 1 页重新加载。
+     */
+    private fun switchMode(mode: BrowseMode) {
+        val current = getState()
+        if (current.mode == mode) return
+        val switched = current.copy(mode = mode)
+        if (current.uiState == UiState.Initial) {
+            updateState(switched)
+            return
+        }
+        val settled = current.uiState == UiState.Success || current.uiState == UiState.Empty
+        val hasFirstPage = current.mode == BrowseMode.Waterfall || current.loadedPage == 1
+        if (!settled || !hasFirstPage) {
+            updateState(switched)
+            reloadFromFirstPage()
+            return
+        }
+        runner.cancel()
+        val firstPage =
+            switched.copy(
+                items =
+                    if (current.mode == BrowseMode.Waterfall) current.items.take(firstPageSize)
+                    else current.items,
+                page = 1,
+                loadedPage = 1,
+                probingPage = false,
+                tail = FeedTail.Ready,
+                batch = current.batch + 1,
+            )
+        updateState(if (mode == BrowseMode.Waterfall) startWaterfall(firstPage) else firstPage)
+    }
+
+    /** 放弃路上的请求，恢复成 [loadedPage] 加载完的样子。 */
+    private fun returnToLoadedPage(loadedPage: Int) {
+        runner.cancel()
+        val current = getState()
+        updateState(
+            current.copy(
+                page = loadedPage,
+                uiState = current.settledUiState,
+                probingPage = false,
+            )
+        )
+    }
+
+    private val PagedFeedState<T>.settledUiState: UiState
+        get() = if (items.isNotEmpty()) UiState.Success else UiState.Empty
 
     /** 先向服务端探测目标页是否存在有效数据，确认非空后再原子切换当前页与列表。 */
     private fun probeJumpPage(targetPage: Int): Deferred<RefreshResult>? {
+        // 探测失败要留在正显示着的那一页；换条件后的第一批还没到时没有这样一页
+        val loadedPage = getState().loadedPage ?: return null
+        returnToLoadedPage(loadedPage)
         val generation = ++probeGeneration
         val invalidPageText =
             UiText.Resource(R.string.pagination_invalid_page, listOf(targetPage.toString()))
+        updateState(getState().copy(probingPage = true))
         return runner.run(
             force = true,
             refresh = false,
-            onStart = { updateState(getState().copy(probingPage = true)) },
             request = {
                 val pager = fetchPage(targetPage)
                 if (pager.results.isEmpty()) {
@@ -280,21 +476,7 @@ class PagedListLoader<T>(
                 }
                 pager
             },
-            onSuccess = { pager ->
-                val current = getState()
-                updateState(
-                    current.copy(
-                        items = pager.results,
-                        page = targetPage,
-                        limit = pager.limit,
-                        total = pager.count,
-                        loadedPage = targetPage,
-                        uiState = UiState.Success,
-                        probingPage = false,
-                    )
-                )
-                onSuccess?.invoke(pager)
-            },
+            onSuccess = { pager -> showBatch(pager, targetPage) },
             onFailure = { _, _, _ ->
                 // 探测目标页为空、越界或网络失败时保持原页与原列表不动，仅通过 RefreshResult.Failure 反馈
             },
@@ -311,12 +493,5 @@ class PagedListLoader<T>(
                 }
             },
         )
-    }
-
-    /** 重置回第 1 页并强制重新加载（如切换排序、过滤条件或订阅类型时调用）。 */
-    fun reloadFromFirstPage(): Deferred<RefreshResult>? {
-        probeGeneration++
-        updateState(getState().copy(page = 1, probingPage = false))
-        return load(force = true)
     }
 }

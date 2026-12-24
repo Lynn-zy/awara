@@ -63,6 +63,7 @@ fun LabPage() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { router.navigate("lab/style/1") }) { Text("风格框架") }
                         Button(onClick = { router.navigate("lab/components") }) { Text("组件展示") }
+                        Button(onClick = { router.navigate("lab/list") }) { Text("列表加载") }
                     }
                 }
             }

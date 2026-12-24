@@ -54,6 +54,7 @@ import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.index.IndexPage
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.page.lab.LabPage
+import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
 import me.rerere.awara.ui.page.login.LoginPage
 import me.rerere.awara.ui.page.message.ConversationsPage
@@ -475,6 +476,10 @@ class RouterActivity : FixedTextSizeActivity() {
                             style = AwaraStyle.fromValue(style),
                             onBack = { navController.popBackStack() },
                         )
+                    }
+
+                    composable("lab/list") {
+                        ListLabPage(onBack = { navController.popBackStack() })
                     }
 
                     composable(

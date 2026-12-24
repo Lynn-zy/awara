@@ -3,6 +3,8 @@ package me.rerere.awara.ui.style
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -18,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -124,6 +127,22 @@ internal class ComposeTestScreen(
             composeView.draw(Canvas(bitmap))
         }
 
+    /** 手指从 [fromY] 竖着拖到 [toY]，停一下再松开；坐标以像素为单位。 */
+    fun dragVertically(fromY: Float, toY: Float) {
+        val downTime = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Float) {
+            val event =
+                MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, 400f, y, 0)
+            composeView.dispatchTouchEvent(event)
+            event.recycle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        }
+        touch(MotionEvent.ACTION_DOWN, fromY)
+        for (step in 1..20) touch(MotionEvent.ACTION_MOVE, fromY + (toY - fromY) * step / 20)
+        repeat(10) { touch(MotionEvent.ACTION_MOVE, toY) }
+        touch(MotionEvent.ACTION_UP, toY)
+        settle()
+    }
     private fun inputNode() = nodes().first { SemanticsActions.SetText in it.config }
 
     fun typeText(text: String) {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_tail_loading">Loading more…</string>
+    <string name="feed_tail_paused">The last few pages had nothing to show</string>
+    <string name="feed_tail_continue">Keep loading</string>
+    <string name="feed_tail_end">You\'ve reached the end</string>
+</resources>
