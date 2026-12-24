@@ -22,6 +22,7 @@ import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -71,20 +72,25 @@ class PageNavHostTest {
             block(screen, gesture)
         }
 
-    private fun DirectNavigationEventInput.dragTo(progress: Float, screen: ComposeTestScreen) {
-        backStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT))
+    private fun DirectNavigationEventInput.dragTo(
+        progress: Float,
+        screen: ComposeTestScreen,
+        edge: Int = NavigationEvent.EDGE_LEFT,
+    ) {
+        backStarted(NavigationEvent(swipeEdge = edge))
         for (step in 1..10) {
-            backProgressed(
-                NavigationEvent(
-                    swipeEdge = NavigationEvent.EDGE_LEFT,
-                    progress = progress * step / 10,
-                )
-            )
+            backProgressed(NavigationEvent(swipeEdge = edge, progress = progress * step / 10))
         }
         screen.settle()
     }
 
     private fun ComposeTestScreen.colorAt(x: Int, y: Int) = renderToBitmap().getPixel(x, y)
+
+    /** 屏幕中线上第一个看得出第二页的位置 */
+    private fun ComposeTestScreen.secondPageLeft(): Int {
+        val bitmap = renderToBitmap()
+        return (0 until bitmap.width).first { Color(bitmap.getPixel(it, 860)).blue > 0.1f }
+    }
 
     private val currentRoute
         get() = navController.currentDestination?.route
@@ -99,6 +105,64 @@ class PageNavHostTest {
         val edge = Color(screen.colorAt(2, 860))
         assertEquals("左边露出上一页", 0f, edge.blue, 0.01f)
         assertNotEquals("上一页要看得见", 0f, edge.red, 0.3f)
+    }
+
+    @Test
+    fun thePageShiftsTowardsTheDragDirection() = onSecondPage { screen, gesture ->
+        gesture.dragTo(progress = 0.5f, screen, NavigationEvent.EDGE_LEFT)
+        val fromLeft = screen.secondPageLeft()
+        gesture.backCancelled()
+        screen.settle()
+        gesture.dragTo(progress = 0.5f, screen, NavigationEvent.EDGE_RIGHT)
+        assertEquals("两侧各偏 9dp，方向相反", 36, fromLeft - screen.secondPageLeft())
+    }
+
+    @Test
+    fun draggingFarKeepsThePageOpaque() = onSecondPage { screen, gesture ->
+        gesture.dragTo(progress = 0.95f, screen)
+        assertEquals("没松手就不变淡", SecondPageColor.toArgb(), screen.colorAt(400, 860))
+    }
+
+    @Test
+    fun releasingMovesThePageFurtherOut() = onSecondPage { screen, gesture ->
+        gesture.dragTo(progress = 0.5f, screen)
+        val previewLeft = screen.secondPageLeft()
+        gesture.backCompleted()
+        screen.frames(6)
+        val leaving = Color(screen.colorAt(400, 860)).blue
+        assertTrue("边移边淡出，现在是 $leaving", leaving in 0.2f..0.8f)
+        assertTrue("继续往手指的方向移", screen.secondPageLeft() > previewLeft + 40)
+    }
+
+    /** 有的手机只报告手势的开始和结束，拖动时进度一直是 0 */
+    @Test
+    fun gestureWithoutProgressLooksLikePressingBack() {
+        fun leavingFrames(reducedMotion: Boolean, startGesture: Boolean): List<List<Int>> {
+            val frames = mutableListOf<List<Int>>()
+            onSecondPage(reducedMotion) { screen, gesture ->
+                if (startGesture) {
+                    gesture.backStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_RIGHT))
+                    screen.frames(20)
+                    assertEquals("四角不变", SecondPageColor.toArgb(), screen.colorAt(1, 1))
+                }
+                gesture.backCompleted()
+                repeat(24) {
+                    screen.frames(1)
+                    val bitmap = screen.renderToBitmap()
+                    frames +=
+                        listOf(2 to 2, 400 to 300, 400 to 860, 798 to 1700).map { (x, y) ->
+                            bitmap.getPixel(x, y)
+                        }
+                }
+                assertEquals("first", currentRoute)
+            }
+            return frames
+        }
+        for (reducedMotion in listOf(false, true)) {
+            val pressed = leavingFrames(reducedMotion, startGesture = false)
+            assertTrue("返回按钮的转场要看得出变化", pressed.distinct().size > 5)
+            assertEquals(pressed, leavingFrames(reducedMotion, startGesture = true))
+        }
     }
 
     @Test
@@ -136,8 +200,16 @@ class PageNavHostTest {
     @Test
     fun reducedMotionOnlyFades() = onSecondPage(reducedMotion = true) { screen, gesture ->
         gesture.dragTo(progress = 0.5f, screen)
-        assertEquals("边缘和中间一样，说明没有缩放", screen.colorAt(400, 860), screen.colorAt(2, 860))
-        val blended = Color(screen.colorAt(400, 860))
-        assertEquals("只略微变淡，不和上一页叠成重影", 0.81f, blended.blue, 0.03f)
+        val center = screen.colorAt(400, 860)
+        assertEquals("边缘和中间一样，说明没有缩放", center, screen.colorAt(2, 860))
+        assertEquals("四角和中间一样，说明没有裁成圆角", center, screen.colorAt(1, 1))
+        assertEquals("只略微变淡，不和上一页叠成重影", 0.875f, Color(center).blue, 0.02f)
     }
+
+    @Test
+    fun reducedMotionNeverFadesBelowThreeQuarters() =
+        onSecondPage(reducedMotion = true) { screen, gesture ->
+            gesture.dragTo(progress = 1f, screen)
+            assertEquals(0.75f, Color(screen.colorAt(400, 860)).blue, 0.02f)
+        }
 }
