@@ -1,20 +1,27 @@
 package me.rerere.awara.ui.component.player
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,7 +40,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -120,14 +127,16 @@ internal fun ProgressSlider(
     }
 
     val dimensions = LocalPlayerControlDimensions.current
+    val sliderState = remember { SliderState(fraction) }
+    sliderState.value = fraction
 
     Box(
         modifier = modifier.heightIn(min = minHeight),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentEnforcement provides false) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
             Slider(
-                value = fraction,
+                state = sliderState,
                 onValueChange = { ratio ->
                     if (!enabled || (touchInProgress && isDragCancelled)) return@Slider
                     if (!touchInProgress) isDragCancelled = false
@@ -155,18 +164,17 @@ internal fun ProgressSlider(
                         modifier = Modifier.size(PlayerSeekThumbLayoutSize),
                         contentAlignment = Alignment.Center,
                     ) {
-                        SliderDefaults.Thumb(
+                        PlayerSeekThumb(
                             interactionSource = interactionSource,
                             enabled = enabled,
-                            thumbSize = DpSize(dimensions.thumbSize, dimensions.thumbSize),
                             modifier =
                                 Modifier.size(dimensions.thumbSize).testTag("player_seek_thumb"),
                         )
                     }
                 },
-                track = { positions ->
+                track = {
                     PlayerProgressTrack(
-                        playedFraction = positions.activeRange.endInclusive,
+                        playedFraction = fraction,
                         bufferedFraction = bufferedFraction,
                         abLoopStartFraction = abLoopStartFraction,
                         abLoopEndFraction = abLoopEndFraction,
@@ -217,6 +225,33 @@ internal fun ProgressSlider(
             )
         }
     }
+}
+
+/** 进度条的圆形滑块。Material3 自带的滑块是竖条，按下时还会变窄，与播放器的圆球样式不符。 */
+@Composable
+private fun PlayerSeekThumb(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val colors = SliderDefaults.colors()
+    val elevation =
+        when {
+            !enabled -> 0.dp
+            isDragged -> 6.dp
+            else -> 1.dp
+        }
+    Box(
+        modifier
+            .indication(
+                interactionSource,
+                ripple(bounded = false, radius = 20.dp, enablePressIndication = false),
+            )
+            .hoverable(interactionSource)
+            .shadow(elevation, CircleShape, clip = false)
+            .background(if (enabled) colors.thumbColor else colors.disabledThumbColor, CircleShape)
+    )
 }
 
 /** 三层轨道区分未播放、已缓冲与已播放；若已设置 A-B 循环则叠加区间高亮与端点标记。 */

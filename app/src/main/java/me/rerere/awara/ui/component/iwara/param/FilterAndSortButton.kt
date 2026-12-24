@@ -1,7 +1,7 @@
 package me.rerere.awara.ui.component.iwara.param
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -202,7 +202,7 @@ private fun MediaFilterSheet(
                 modifier = Modifier.fillMaxWidth().weight(1f).then(sheetScope.listContainerModifier)
             ) {
                 // 关闭透明窗口内易触发背景镂空的原生 EdgeEffect，由外层独立拉伸修饰符承接触底弹性动效。
-                CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                CompositionLocalProvider(LocalOverscrollFactory provides null) {
                     LazyColumn(
                         state = listState,
                         modifier =

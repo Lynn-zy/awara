@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -89,7 +90,8 @@ class DynamicThemeState : KoinComponent {
     }
 
     private fun Scheme.toColorScheme(): ColorScheme {
-        return ColorScheme(
+        // 用到的颜色全部显式传入，明暗两套方案都可以由它构造
+        return lightColorScheme(
             primary = Color(primary),
             onPrimary = Color(onPrimary),
             primaryContainer = Color(primaryContainer),
@@ -119,7 +121,7 @@ class DynamicThemeState : KoinComponent {
             outline = Color(outline),
             outlineVariant = Color(outlineVariant),
             scrim = Color(scrim),
-        )
+        ).withTonalContainers()
     }
 }
 

@@ -78,6 +78,7 @@ import me.rerere.awara.ui.page.index.pager.IndexSubscriptionPage
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
 
+private val NAV_BAR_HEIGHT = 80.dp
 private val NAV_PILL_WIDTH = 64.dp
 private val NAV_PILL_HEIGHT = 32.dp
 private val NAV_ICON_TOP_PADDING = 12.dp
@@ -229,7 +230,8 @@ private fun IndexBottomNavigationBar(
         val density = LocalDensity.current
         val pillWidthPx = with(density) { NAV_PILL_WIDTH.toPx() }
 
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        // NavigationBar 只限制最小高度，内容自己定高，否则会撑满整个屏幕
+        BoxWithConstraints(modifier = Modifier.weight(1f).height(NAV_BAR_HEIGHT)) {
             val slotWidthPx = constraints.maxWidth.toFloat() / navigations.size
 
             Box(

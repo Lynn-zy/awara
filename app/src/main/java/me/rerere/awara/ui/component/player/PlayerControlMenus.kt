@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -168,7 +168,7 @@ internal fun PlayerControlIconButton(
     enabled: Boolean = true,
 ) {
     // 关闭 M3 默认 48dp 隐式扩张，确保半屏 38dp / 全屏 46dp 槽位严格对齐设计规格。
-    CompositionLocalProvider(LocalMinimumInteractiveComponentEnforcement provides false) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         IconButton(
             onClick = onClick,
             enabled = enabled,
@@ -244,7 +244,7 @@ internal fun PlayerActionTextButton(
 ) {
     val dimensions = LocalPlayerControlDimensions.current
     // 避开 Material3 TextButton 内置 58dp×40dp 最小尺寸限制，按当前规格紧凑布局避免挤占进度条。
-    CompositionLocalProvider(LocalMinimumInteractiveComponentEnforcement provides false) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Box(
             modifier =
                 modifier
