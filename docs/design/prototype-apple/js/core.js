@@ -10,10 +10,8 @@
     feedMode: 'page', // 发现页、订阅页、作者主页作品共用的浏览方式：page 分页 | flow 瀑布
     account: 'ok', // ok | recovering | failed | expired | out
     reduceMotion: false, // 应用设置「减少动态效果」
-    systemReducedMotion: false, // 控制面板模拟的系统「减少动态效果」
     simKeyboard: true, // 控制面板模拟的系统软键盘：手机里的输入框聚焦时弹出键盘，界面按键盘高度避让（js/keyboard.js）
     reduceTransparency: false, // 应用设置「降低透明度」
-    systemReducedTransparency: false, // 控制面板模拟的系统「降低透明度」
     wallpaperColor: false,
     workMode: false,
     largeCovers: true,
@@ -137,10 +135,10 @@
     } else {
       paintTheme();
     }
-    // 应用设置、控制面板模拟的系统设置、真实的系统设置任一开启即生效（和减少动态效果同一个规则）
-    screen.classList.toggle('reduce-transparency', AW.S.reduceTransparency || AW.S.systemReducedTransparency || matchMedia('(prefers-reduced-transparency: reduce)').matches);
-    // 样式里的 .reduce-motion 和脚本里的 M.reduced() 用同一个判定：应用设置、控制面板模拟的系统设置、真实的系统设置任一开启
-    AW.M.settingsReduced = AW.S.reduceMotion || AW.S.systemReducedMotion;
+    // 应用设置和真实的系统设置任一开启即生效（和减少动态效果同一个规则）
+    screen.classList.toggle('reduce-transparency', AW.S.reduceTransparency || matchMedia('(prefers-reduced-transparency: reduce)').matches);
+    // 样式里的 .reduce-motion 和脚本里的 M.reduced() 用同一个判定：应用设置和真实的系统设置任一开启
+    AW.M.settingsReduced = AW.S.reduceMotion;
     screen.classList.toggle('reduce-motion', AW.M.reduced());
     screen.classList.toggle('work-mode', AW.S.workMode);
     screen.classList.toggle('small-covers', !AW.S.largeCovers);

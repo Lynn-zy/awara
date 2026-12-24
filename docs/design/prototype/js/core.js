@@ -10,7 +10,6 @@
     feedMode: 'page', // 发现页、订阅页、作者主页作品、评论等共用的浏览方式：page 分页 | flow 瀑布
     account: 'ok', // ok | recovering | failed | expired | out
     reduceMotion: false, // 应用设置「减少动态效果」
-    systemReducedMotion: false, // 控制面板模拟的系统「减少动态效果」
     simKeyboard: true, // 控制面板模拟的系统软键盘（js/keyboard.js）
     wallpaperColor: false, // Material You 跟随壁纸取色
     workMode: false,
@@ -126,7 +125,7 @@
     } else {
       paintTheme();
     }
-    AW.M.settingsReduced = AW.S.reduceMotion || AW.S.systemReducedMotion;
+    AW.M.settingsReduced = AW.S.reduceMotion;
     screen.classList.toggle('reduce-motion', AW.M.reduced());
     screen.classList.toggle('work-mode', AW.S.workMode);
     screen.classList.toggle('small-covers', !AW.S.largeCovers);

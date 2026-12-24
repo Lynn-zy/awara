@@ -6,7 +6,7 @@
 
   const systemReduced = matchMedia('(prefers-reduced-motion: reduce)');
   M.settingsReduced = false;
-  /** 是否处于「减少动态效果」：应用设置、控制面板模拟的系统设置、真实的系统设置任一开启即生效 */
+  /** 是否处于「减少动态效果」：应用设置和真实的系统设置任一开启即生效 */
   M.reduced = () => M.settingsReduced || systemReduced.matches;
 
   /**

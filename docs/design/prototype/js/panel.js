@@ -93,12 +93,12 @@
       <h2>外观</h2>
       <div class="prow"><span>主题</span>${seg('theme', [['light', '浅色'], ['dark', '深色']], AW.effectiveTheme())}</div>
       <div class="prow"><span>跟随壁纸取色</span>${toggle('wallpaperColor', S.wallpaperColor)}</div>
+      <div class="prow"><span>减少动态效果</span>${toggle('reduceMotion', S.reduceMotion)}</div>
       <div class="prow"><span>作品列表</span>${seg('layout', [['grid', '双列'], ['list', '单列']], S.layout)}</div>
       <h2>账号</h2>
       <div class="prow"><span>登录状态</span>${seg('login', [['in', '已登录'], ['out', '未登录']], S.account === 'out' ? 'out' : 'in')}</div>
       ${S.account !== 'out' ? `<div class="prow"><span>账号状态</span><select data-pselect="account">${[['ok', '正常'], ['recovering', '恢复中'], ['failed', '恢复失败'], ['expired', '已过期']].map(([value, label]) => `<option value="${value}" ${S.account === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div>` : ''}
       <h2>模拟系统设置</h2>
-      <div class="prow"><span>减少动态效果</span>${toggle('systemReducedMotion', S.systemReducedMotion)}</div>
       <div class="prow"><span>软键盘</span>${toggle('simKeyboard', S.simKeyboard)}</div>
       <div class="prow"><span>网络</span>${seg('netSim', [['ok', '正常'], ['slow', '慢速'], ['loading', '加载中'], ['error', '失败']], S.netSim)}</div>
       <div class="prow"><span>文件夹写入权限</span>${toggle('safGranted', S.safGranted)}</div>
@@ -122,6 +122,13 @@
     AW.Nav.jump({ tab: route.tab || 'discover', pages: route.pages || [], then: route.then });
   };
 
+  /** 面板改了设置后，手机里正开着的设置页也跟着更新，两边的开关始终一致 */
+  const change = (patch) => {
+    AW.setS(patch);
+    const page = AW.Nav.top();
+    if (page.name === 'settingsDetail') AW.Nav.render(page);
+  };
+
   Panel.init = () => {
     const panel = document.getElementById('panel');
     panel.addEventListener('click', (event) => {
@@ -129,14 +136,14 @@
       if (segButton) {
         const name = segButton.parentElement.dataset.pseg;
         const value = segButton.dataset.value;
-        if (name === 'theme') AW.setS({ theme: value });
-        if (name === 'layout') AW.setS({ layout: value });
-        if (name === 'netSim') AW.setS({ netSim: value });
-        if (name === 'login') AW.setS({ account: value === 'out' ? 'out' : 'ok' });
+        if (name === 'theme') change({ theme: value });
+        if (name === 'layout') change({ layout: value });
+        if (name === 'netSim') change({ netSim: value });
+        if (name === 'login') change({ account: value === 'out' ? 'out' : 'ok' });
         return;
       }
       const toggleButton = event.target.closest('[data-ptoggle]');
-      if (toggleButton) { AW.setS({ [toggleButton.dataset.ptoggle]: !AW.S[toggleButton.dataset.ptoggle] }); return; }
+      if (toggleButton) { change({ [toggleButton.dataset.ptoggle]: !AW.S[toggleButton.dataset.ptoggle] }); return; }
       const routeButton = event.target.closest('[data-route]');
       if (routeButton) { runRoute(routeTable[Number(routeButton.dataset.route)]); return; }
       const action = event.target.closest('[data-paction]');
@@ -144,7 +151,7 @@
       if (action && action.dataset.paction === 'reset') AW.resetAll();
     });
     panel.addEventListener('change', (event) => {
-      if (event.target.matches('[data-pselect="account"]')) AW.setS({ account: event.target.value });
+      if (event.target.matches('[data-pselect="account"]')) change({ account: event.target.value });
     });
     AW.onChange(() => Panel.render());
     Panel.render();
