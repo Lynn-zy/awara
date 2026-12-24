@@ -25,6 +25,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEvent
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
@@ -120,6 +122,30 @@ class PageStateTest {
         assertEquals("关掉的页面要销毁", Lifecycle.State.DESTROYED, videoLifecycle.currentState)
         assertEquals(true, video.isCleared)
         assertEquals(false, home.isCleared)
+    }
+
+    /** 取消时系统会先把进度收回到 0，再通知取消 */
+    @Test
+    fun cancellingTheGestureGivesControlBackToThePage() = onPages { screen, _ ->
+        val gesture = DirectNavigationEventInput()
+        screen.activity.navigationEventDispatcher.addInput(gesture)
+        navController.navigate("video/A")
+        screen.settle()
+
+        gesture.backStarted(NavigationEvent())
+        for (progress in listOf(0.1f, 0.3f)) {
+            gesture.backProgressed(NavigationEvent(progress = progress))
+            screen.frames(1)
+        }
+        assertEquals("拖动时露出上一页", Lifecycle.State.STARTED, state("首页"))
+        for (progress in listOf(0.1f, 0f)) {
+            gesture.backProgressed(NavigationEvent(progress = progress))
+            screen.frames(1)
+        }
+        gesture.backCancelled()
+        screen.settle()
+        assertEquals("当前页恢复操作", Lifecycle.State.RESUMED, state("视频 A"))
+        assertEquals("上一页重新收起来", Lifecycle.State.CREATED, state("首页"))
     }
 
     @Test

@@ -6,9 +6,6 @@ import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
 
-/** 预览小于这个程度时肉眼看不出来 */
-private const val VISIBLE_PREVIEW = 0.01f
-
 /** 进度超过这么久没变，松手时就算手指已经停住 */
 private const val STILL_MILLIS = 80
 
@@ -62,10 +59,8 @@ internal class PageBackHandler(
     private fun follow(event: NavigationEvent) {
         lastMoved = SystemClock.uptimeMillis()
         tracker.addDataPoint(lastMoved, event.progress)
-        val preview = previewOf(event.progress)
-        if (!isPreviewing && preview < VISIBLE_PREVIEW) return
-        isPreviewing = true
-        stage.drag(preview, event.swipeEdge)
+        if (event.progress > 0f) isPreviewing = true
+        if (isPreviewing) stage.drag(previewOf(event.progress), event.swipeEdge)
     }
 }
 
