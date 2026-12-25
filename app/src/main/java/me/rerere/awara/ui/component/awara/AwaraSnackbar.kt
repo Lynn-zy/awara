@@ -30,7 +30,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -67,6 +70,7 @@ private val SNACKBAR_DISMISS_OFFSET = 40.dp
 private val SNACKBAR_UPWARD_LIMIT = 200.dp
 private const val SNACKBAR_UPWARD_ELASTIC = 0.4f
 private const val SNACKBAR_ENTER_SCALE_START = 0.96f
+private const val SNACKBAR_MAX_CONCURRENT_SLOTS = 3
 
 /**
  * [AwaraPage] 向下传递的底部基准避让高度（含底部导航栏与悬浮页码条高度）。
@@ -171,45 +175,15 @@ fun AwaraSnackbarHost(
     extraBottomPadding: Dp = 0.dp,
 ) {
     val active = state.current
-    var rendered by remember { mutableStateOf(active) }
-    if (active != null) rendered = active
-    val shown = rendered ?: return
-
-    val density = LocalDensity.current
-    val enterOffsetPx = with(density) { SNACKBAR_ENTER_OFFSET.toPx() }
-    val dismissOffsetPx = with(density) { SNACKBAR_DISMISS_OFFSET.toPx() }
-    val upwardLimitPx = with(density) { SNACKBAR_UPWARD_LIMIT.toPx() }
-
-    val offsetY = remember { DraggableValue(initial = enterOffsetPx, visibilityThreshold = 0.5f) }
-    val renderedTranslationY = remember { FloatArray(1) }
-    var timerNonce by remember { mutableLongStateOf(0L) }
-    val motion = Awara.motion
-    val reduced = motion.reduced
-    val settleSpec =
-        remember(motion.popup, motion.popupOut, motion.fade, active != null, reduced) {
-            when {
-                reduced -> motion.fade.spec(0.5f)
-                active != null -> motion.popup.spec(0.5f)
-                else -> motion.popupOut.spec(0.5f)
-            }
-        }
-
-    offsetY.SettleEffect(
-        spec = settleSpec,
-        onSettled = { if (state.current == null) rendered = null },
-    ) {
-        if (active != null) 0f else enterOffsetPx * 1.2f
-    }
-
-    LaunchedEffect(active?.id, offsetY.isDragging, timerNonce) {
-        val currentMessage = active ?: return@LaunchedEffect
-        val durationMillis = currentMessage.duration.millis ?: return@LaunchedEffect
-        if (offsetY.isDragging) return@LaunchedEffect
-        delay(durationMillis)
-        if (state.current?.id == currentMessage.id) {
-            state.dismiss()
+    val entries = remember { mutableStateListOf<AwaraSnackbarMessage>() }
+    if (active != null && entries.none { it.id == active.id }) {
+        entries.add(active)
+        while (entries.size > SNACKBAR_MAX_CONCURRENT_SLOTS) {
+            val oldestExiting = entries.indexOfFirst { it.id != active.id }
+            if (oldestExiting >= 0) entries.removeAt(oldestExiting) else break
         }
     }
+    if (entries.isEmpty()) return
 
     val baseClearance =
         LocalAwaraSnackbarBaseClearance.current
@@ -229,93 +203,159 @@ fun AwaraSnackbarHost(
                 ),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        val swipeDismiss =
-            Modifier.pointerInput(shown.id, enterOffsetPx, dismissOffsetPx, upwardLimitPx) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var rawOffset = 0f
-                    trackVerticalDrag(
-                        down = down,
-                        renderedTranslationY = { renderedTranslationY[0] },
-                        accepts = { true },
-                        onStart = {
-                            offsetY.grab()
-                            rawOffset = offsetY.value
-                        },
-                        onDrag = { deltaY ->
-                            rawOffset += deltaY
-                            val visual =
-                                if (rawOffset < 0f) {
-                                    -rubberBand(-rawOffset, upwardLimitPx) * SNACKBAR_UPWARD_ELASTIC
-                                } else {
-                                    rawOffset
-                                }
-                            offsetY.dragTo(visual)
-                        },
-                        onEnd = { velocityY ->
-                            if (velocityY == null) {
-                                offsetY.release(0f)
-                                timerNonce++
-                                return@trackVerticalDrag
-                            }
-                            val projected = offsetY.value + velocityY * SHEET_MOMENTUM_SECONDS
-                            offsetY.release(velocityY)
-                            if (projected > dismissOffsetPx) {
-                                state.dismiss()
+        entries.forEach { entry ->
+            key(entry.id) {
+                SnackbarSlot(
+                    entry = entry,
+                    isActive = active?.id == entry.id,
+                    onDismiss = {
+                        if (state.current?.id == entry.id) {
+                            state.dismiss()
+                        }
+                    },
+                    onExited = { entries.removeAll { it.id == entry.id } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnackbarSlot(
+    entry: AwaraSnackbarMessage,
+    isActive: Boolean,
+    onDismiss: () -> Unit,
+    onExited: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val accessibilityManager = LocalAccessibilityManager.current
+    val enterOffsetPx = with(density) { SNACKBAR_ENTER_OFFSET.toPx() }
+    val dismissOffsetPx = with(density) { SNACKBAR_DISMISS_OFFSET.toPx() }
+    val upwardLimitPx = with(density) { SNACKBAR_UPWARD_LIMIT.toPx() }
+
+    val offsetY = remember { DraggableValue(initial = enterOffsetPx, visibilityThreshold = 0.5f) }
+    var timerNonce by remember { mutableLongStateOf(0L) }
+    val motion = Awara.motion
+    val reduced = motion.reduced
+    val settleSpec =
+        remember(motion.popup, motion.popupOut, motion.fade, isActive, reduced) {
+            when {
+                reduced -> motion.fade.spec(0.5f)
+                isActive -> motion.popup.spec(0.5f)
+                else -> motion.popupOut.spec(0.5f)
+            }
+        }
+
+    offsetY.SettleEffect(
+        spec = settleSpec,
+        onSettled = { if (!isActive) onExited() },
+    ) {
+        if (isActive) 0f else enterOffsetPx * 1.2f
+    }
+
+    LaunchedEffect(entry.id, isActive, offsetY.isDragging, timerNonce, accessibilityManager) {
+        if (!isActive || offsetY.isDragging) return@LaunchedEffect
+        val baseMillis = entry.duration.millis ?: return@LaunchedEffect
+        val hasAction = !entry.actionLabel.isNullOrBlank() && entry.onAction != null
+        val timeoutMillis =
+            accessibilityManager?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = baseMillis,
+                containsIcons = entry.icon != null,
+                containsText = true,
+                containsControls = hasAction,
+            ) ?: baseMillis
+        delay(timeoutMillis)
+        onDismiss()
+    }
+
+    // swipeDismiss 位于 graphicsLayer 之外，触摸坐标不随 translationY 变化，不能额外补偿 renderedTranslationY
+    val swipeDismiss =
+        Modifier.pointerInput(entry.id, enterOffsetPx, dismissOffsetPx, upwardLimitPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var rawOffset = 0f
+                trackVerticalDrag(
+                    down = down,
+                    accepts = { true },
+                    onStart = {
+                        offsetY.grab()
+                        rawOffset = offsetY.value
+                    },
+                    onDrag = { deltaY ->
+                        rawOffset += deltaY
+                        val visual =
+                            if (rawOffset < 0f) {
+                                -rubberBand(-rawOffset, upwardLimitPx) * SNACKBAR_UPWARD_ELASTIC
                             } else {
-                                timerNonce++
+                                rawOffset
                             }
-                        },
-                    )
+                        offsetY.dragTo(visual)
+                    },
+                    onEnd = { velocityY ->
+                        if (velocityY == null) {
+                            offsetY.release(0f)
+                            timerNonce++
+                            return@trackVerticalDrag
+                        }
+                        val projected = offsetY.value + velocityY * SHEET_MOMENTUM_SECONDS
+                        offsetY.release(velocityY)
+                        if (projected > dismissOffsetPx) {
+                            onDismiss()
+                        } else {
+                            timerNonce++
+                        }
+                    },
+                )
+            }
+        }
+
+    val animatedModifier =
+        Modifier.widthIn(max = SNACKBAR_MAX_WIDTH)
+            .fillMaxWidth()
+            .then(if (isActive) swipeDismiss else Modifier)
+            .graphicsLayer {
+                val progress = (1f - offsetY.value / enterOffsetPx).coerceIn(0f, 1f)
+                if (reduced) {
+                    translationY = 0f
+                    scaleX = 1f
+                    scaleY = 1f
+                    alpha = progress
+                } else {
+                    val scale =
+                        SNACKBAR_ENTER_SCALE_START + (1f - SNACKBAR_ENTER_SCALE_START) * progress
+                    translationY = offsetY.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = progress
                 }
             }
-
-        val animatedModifier =
-            Modifier.widthIn(max = SNACKBAR_MAX_WIDTH)
-                .fillMaxWidth()
-                .ignoreOverlayTouches(active == null)
-                .then(swipeDismiss)
-                .semantics(mergeDescendants = true) {
+            .semantics(mergeDescendants = true) {
+                if (isActive) {
                     liveRegion = LiveRegionMode.Polite
                     dismiss {
-                        state.dismiss()
+                        onDismiss()
                         true
                     }
                 }
-                .graphicsLayer {
-                    val progress = (1f - offsetY.value / enterOffsetPx).coerceIn(0f, 1f)
-                    if (reduced) {
-                        translationY = 0f
-                        scaleX = 1f
-                        scaleY = 1f
-                        alpha = progress
-                    } else {
-                        val scale =
-                            SNACKBAR_ENTER_SCALE_START + (1f - SNACKBAR_ENTER_SCALE_START) * progress
-                        translationY = offsetY.value
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = progress
-                    }
-                    renderedTranslationY[0] = translationY
-                }
+            }
 
-        SnackbarCard(
-            message = shown,
-            onActionClick = {
-                if (active != null) {
-                    state.dismiss()
-                    shown.onAction?.invoke()
-                }
-            },
-            modifier = animatedModifier,
-        )
-    }
+    SnackbarCard(
+        message = entry,
+        interactive = isActive,
+        onActionClick = {
+            if (isActive) {
+                onDismiss()
+                entry.onAction?.invoke()
+            }
+        },
+        modifier = animatedModifier,
+    )
 }
 
 @Composable
 private fun SnackbarCard(
     message: AwaraSnackbarMessage,
+    interactive: Boolean,
     onActionClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -369,6 +409,7 @@ private fun SnackbarCard(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
+                            enabled = interactive,
                             role = Role.Button,
                             onClick = onActionClick,
                         ),

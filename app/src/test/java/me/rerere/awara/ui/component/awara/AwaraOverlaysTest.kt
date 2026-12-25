@@ -280,10 +280,16 @@ class AwaraOverlaysTest {
         ) { screen ->
             val restTop = requireNotNull(screen.findUnmergedText("停顿与取消测试")).boundsInRoot.top
 
-            // 快速下滑约 160px（未过半），短暂停顿 64ms（< 80ms）后松手应弹回而非误关
+            // 快速下滑约 160px（未过半），真实停顿 55~90ms（> 45ms 且 < 100ms）后松手应弹回而非误关
             val pauseDrag = screen.press(400f, restTop + 20f)
             pauseDrag.moveTo(400f, restTop + 180f, steps = 2, stepMillis = 12)
-            pauseDrag.hold(64)
+            val pauseStartMs = screen.uptimeMillis()
+            pauseDrag.hold(55)
+            val pauseElapsedMs = screen.uptimeMillis() - pauseStartMs
+            assertTrue(
+                "实际停顿时间应处于 46..95ms 区间以真正验证 45ms 门槛（actual=${pauseElapsedMs}ms）",
+                pauseElapsedMs in 46L..95L,
+            )
             pauseDrag.lift()
             screen.settle()
             assertTrue("快速下滑后短暂停稳再松手不应误关抽屉", visible)
@@ -549,7 +555,7 @@ class AwaraOverlaysTest {
                 },
             ) { screen ->
                 val titleBounds = requireNotNull(screen.findUnmergedText("宽屏弹窗标题")).boundsInRoot
-                val maxAllowedWidthPx = (if (style == AwaraStyle.Material3) 360f else 286f) * screen.density()
+                val maxAllowedWidthPx = (if (style == AwaraStyle.Material3) 312f else 286f) * screen.density()
                 assertTrue(
                     "$style 宽屏下弹窗宽度应受最大宽度上限约束（titleWidth=${titleBounds.width}, max=$maxAllowedWidthPx）",
                     titleBounds.width <= maxAllowedWidthPx + 2f,

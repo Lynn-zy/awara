@@ -29,10 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,9 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,9 +67,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -90,6 +99,163 @@ private val SHEET_BOTTOM_SKIRT_HEIGHT = 64.dp
 
 /** 进度类动画收敛阈值。 */
 internal const val OVERLAY_PROGRESS_THRESHOLD = 0.002f
+
+/**
+ * 确认弹窗向内部 [AwaraTextField] 暴露的首选确认动作；
+ * 单行输入框按软键盘「完成」键时可直接触发，确保横屏按钮让位时仍可确认提交。
+ */
+internal val LocalAwaraDialogConfirmAction = compositionLocalOf<(() -> Unit)?> { null }
+
+/** 抽屉与全屏表单在紧凑高度下至少要留给正文输入行的可见高度。 */
+internal val SHEET_MIN_VISIBLE_BODY_HEIGHT = 104.dp
+
+/** 浮层外边距自动收紧的视口高度门槛（覆盖横屏弹出软键盘场景）。 */
+internal val COMPACT_OVERLAY_HEIGHT_THRESHOLD = 220.dp
+
+private enum class OverlaySlot {
+    Header,
+    Body,
+    Footer,
+}
+
+/**
+ * 在可用高度充足时应用 [normal] 竖向间距，高度低于 [threshold]（如横屏弹出软键盘）时自动收紧为 [compact]。
+ * 仅在 Layout 阶段生效，不会切换组合树或导致输入框丢失焦点。
+ */
+internal fun Modifier.compactAdaptiveVerticalPadding(
+    normal: Dp,
+    compact: Dp,
+    threshold: Dp = COMPACT_OVERLAY_HEIGHT_THRESHOLD,
+    topOnly: Boolean = false,
+): Modifier =
+    layout { measurable, constraints ->
+        val maxH = constraints.maxHeight
+        val isCompact = maxH != Constraints.Infinity && maxH < threshold.roundToPx()
+        val padPx = (if (isCompact) compact else normal).roundToPx()
+        val totalVerticalPad = if (topOnly) padPx else padPx * 2
+        val childConstraints = constraints.offset(vertical = -totalVerticalPad)
+        val placeable = measurable.measure(childConstraints)
+        val width = constraints.constrainWidth(placeable.width)
+        val height = constraints.constrainHeight(placeable.height + totalVerticalPad)
+        layout(width, height) { placeable.placeRelative(0, padPx) }
+    }
+
+/**
+ * 浮层共用的三段式（顶栏/标题 + 主体 + 底栏/按钮）优先布局。
+ *
+ * 高度充足时固定顶栏与底栏、主体占剩余空间；当可用高度紧缩（如横屏弹出软键盘）导致剩余空间
+ * 小于 [minBodyHeight] 时，按「先底栏、再顶栏」顺序跳过摆放，把可视空间优先让给主体输入行。
+ * 全程保持同一组合树结构，避免输入框重建丢焦点。
+ */
+@Composable
+internal fun OverlayHeaderBodyFooterLayout(
+    minBodyHeight: Dp,
+    fillBodyHeight: Boolean,
+    modifier: Modifier = Modifier,
+    topPaddingWhenHeaderHidden: Dp = 0.dp,
+    bottomPaddingWhenFooterHidden: Dp = 0.dp,
+    header: (@Composable () -> Unit)?,
+    body: (@Composable () -> Unit)?,
+    footer: (@Composable () -> Unit)?,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            if (header != null) {
+                Box(Modifier.layoutId(OverlaySlot.Header)) { header() }
+            }
+            if (body != null) {
+                Box(Modifier.layoutId(OverlaySlot.Body)) { body() }
+            }
+            if (footer != null) {
+                Box(Modifier.layoutId(OverlaySlot.Footer)) { footer() }
+            }
+        },
+    ) { measurables, constraints ->
+        val headerMeasurable = measurables.firstOrNull { it.layoutId == OverlaySlot.Header }
+        val bodyMeasurable = measurables.firstOrNull { it.layoutId == OverlaySlot.Body }
+        val footerMeasurable = measurables.firstOrNull { it.layoutId == OverlaySlot.Footer }
+        val looseConstraints = constraints.copy(minHeight = 0)
+        val maxH = constraints.maxHeight
+
+        if (bodyMeasurable == null) {
+            val headerPlaceable = headerMeasurable?.measure(looseConstraints)
+            val remAfterHeader =
+                if (maxH == Constraints.Infinity) Constraints.Infinity
+                else (maxH - (headerPlaceable?.height ?: 0)).coerceAtLeast(0)
+            val footerPlaceable =
+                footerMeasurable?.measure(looseConstraints.copy(maxHeight = remAfterHeader))
+            val totalH =
+                ((headerPlaceable?.height ?: 0) + (footerPlaceable?.height ?: 0))
+                    .coerceIn(constraints.minHeight, maxH)
+            val width =
+                maxOf(
+                        constraints.minWidth,
+                        headerPlaceable?.width ?: 0,
+                        footerPlaceable?.width ?: 0,
+                    )
+                    .coerceAtMost(constraints.maxWidth)
+            return@Layout layout(width, totalH) {
+                headerPlaceable?.placeRelative(0, 0)
+                footerPlaceable?.placeRelative(0, totalH - footerPlaceable.height)
+            }
+        }
+
+        val headerPlaceable = headerMeasurable?.measure(looseConstraints)
+        val footerPlaceable = footerMeasurable?.measure(looseConstraints)
+        val headerH = headerPlaceable?.height ?: 0
+        val footerH = footerPlaceable?.height ?: 0
+        val topFallbackPx = if (headerMeasurable != null) topPaddingWhenHeaderHidden.roundToPx() else 0
+        val bottomFallbackPx =
+            if (footerMeasurable != null) bottomPaddingWhenFooterHidden.roundToPx() else 0
+        val minBodyPx =
+            if (maxH == Constraints.Infinity) minBodyHeight.roundToPx()
+            else
+                minBodyHeight
+                    .roundToPx()
+                    .coerceAtMost((maxH - topFallbackPx - bottomFallbackPx).coerceAtLeast(0))
+
+        val showHeader: Boolean
+        val showFooter: Boolean
+        if (maxH == Constraints.Infinity || maxH - headerH - footerH >= minBodyPx) {
+            showHeader = headerPlaceable != null
+            showFooter = footerPlaceable != null
+        } else if (maxH - headerH - bottomFallbackPx >= minBodyPx) {
+            showHeader = headerPlaceable != null
+            showFooter = false
+        } else {
+            showHeader = false
+            showFooter = false
+        }
+
+        val activeHeader = if (showHeader) headerPlaceable else null
+        val activeFooter = if (showFooter) footerPlaceable else null
+        val topSpace = activeHeader?.height ?: topFallbackPx
+        val bottomSpace = activeFooter?.height ?: bottomFallbackPx
+        val bodyMaxH =
+            if (maxH == Constraints.Infinity) Constraints.Infinity
+            else (maxH - topSpace - bottomSpace).coerceAtLeast(0)
+        val bodyMinH = if (fillBodyHeight && bodyMaxH != Constraints.Infinity) bodyMaxH else 0
+        val bodyPlaceable =
+            bodyMeasurable.measure(looseConstraints.copy(minHeight = bodyMinH, maxHeight = bodyMaxH))
+
+        val totalH = (topSpace + bodyPlaceable.height + bottomSpace).coerceIn(constraints.minHeight, maxH)
+        val width =
+            maxOf(
+                    constraints.minWidth,
+                    activeHeader?.width ?: 0,
+                    bodyPlaceable.width,
+                    activeFooter?.width ?: 0,
+                )
+                .coerceAtMost(constraints.maxWidth)
+
+        layout(width, totalH) {
+            activeHeader?.placeRelative(0, 0)
+            bodyPlaceable.placeRelative(0, topSpace)
+            activeFooter?.placeRelative(0, totalH - activeFooter.height)
+        }
+    }
+}
 
 /** 松手前静止超过该时长（毫秒）视为已停稳，不沿用停顿前的旧速度。 */
 private const val VELOCITY_PAUSE_CUTOFF_MS = 45L
@@ -582,6 +748,7 @@ internal data class SheetWindowConfig(
  * @param config 抽屉表面形态与拖拽物理配置
  * @param viewportInsetsModifier 应用于抽屉可视区域的系统栏与软键盘 Insets 修饰符
  * @param sheetModifier 应用于抽屉面板容器的修饰符（宽度、语义等）
+ * @param snackbarHost 可选叠加在抽屉窗口顶层的提示条槽位
  * @param content 抽屉内部布局，提供拖拽控制器与统一关闭回调
  */
 @Composable
@@ -591,6 +758,7 @@ internal fun AwaraSheetWindowHost(
     config: SheetWindowConfig,
     viewportInsetsModifier: Modifier = Modifier,
     sheetModifier: Modifier = Modifier,
+    snackbarHost: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(controller: SheetDragController, close: () -> Unit) -> Unit,
 ) {
     var isRendered by remember { mutableStateOf(visible) }
@@ -600,10 +768,13 @@ internal fun AwaraSheetWindowHost(
     val currentKeyboardController by rememberUpdatedState(LocalSoftwareKeyboardController.current)
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentVisible by rememberUpdatedState(visible)
+    // 所有关闭入口（拖拽松手、点遮罩、系统返回、无障碍操作）共享可见态守卫，防止并发重复回调
     val closeWithKeyboardHide = remember {
         {
-            currentKeyboardController?.hide()
-            currentOnDismiss()
+            if (currentVisible) {
+                currentKeyboardController?.hide()
+                currentOnDismiss()
+            }
         }
     }
 
@@ -645,7 +816,7 @@ internal fun AwaraSheetWindowHost(
     AwaraOverlayDialog(
         interactive = visible,
         onDismissRequest = {
-            if (visible && config.dismissOnBackPress) closeWithKeyboardHide()
+            if (config.dismissOnBackPress) closeWithKeyboardHide()
         },
         dismissOnBackPress = config.dismissOnBackPress,
     ) {
@@ -658,7 +829,7 @@ internal fun AwaraSheetWindowHost(
                         .then(
                             if (config.dismissOnScrimTap) {
                                 Modifier.pointerInput(Unit) {
-                                    detectTapGestures { if (currentVisible) closeWithKeyboardHide() }
+                                    detectTapGestures { closeWithKeyboardHide() }
                                 }
                             } else {
                                 Modifier
@@ -677,7 +848,7 @@ internal fun AwaraSheetWindowHost(
                             .align(Alignment.BottomCenter)
                             .semantics {
                                 dismiss(label = closeDescription) {
-                                    if (currentVisible) closeWithKeyboardHide()
+                                    closeWithKeyboardHide()
                                     true
                                 }
                             },
@@ -685,63 +856,95 @@ internal fun AwaraSheetWindowHost(
                     content(controller, closeWithKeyboardHide)
                 }
             }
+            if (snackbarHost != null) {
+                // 抽屉拥有独立窗口，重置页面级底栏避让基准，由提示条自身对齐系统导航栏与软键盘
+                CompositionLocalProvider(LocalAwaraSnackbarBaseClearance provides null) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        snackbarHost()
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * 底部抽屉与全屏表单共用的滚动主体与固定底部操作栏区域。
+ * 底部抽屉与全屏表单共用的三段式内容排布（顶栏 + 可滚主体 + 可选底部操作栏）。
+ *
+ * 高度紧缩（如横屏弹出软键盘）时优先保证主体输入行可见，底栏与顶栏依次让位且不重建主体子树。
  *
  * @param controller 垂直拖拽控制器，用于串联内部嵌套滚动与底栏拖拽关闭
  * @param scrollable 内容区是否由外壳提供纵向滚动；内部已含 `LazyColumn` 等滚动容器时传 false
  * @param fillBodyHeight 内容区是否撑满剩余视口高度（全屏表单为 true，底部抽屉自适应为 false）
  * @param noFooterBottomPadding 无底栏时的底部内边距
+ * @param topPaddingWhenHeaderHidden 顶栏在紧凑高度让位隐藏时主体顶部保留的安全距离
  * @param footerDownwardOnlyDrag 底栏拖拽是否仅接受向下方向
+ * @param header 顶栏或抓手标题区
  * @param footer 可选固定底部操作栏；软键盘弹出时紧贴键盘上沿
  * @param content 抽屉或表单主体内容
  */
 @Composable
-internal fun ColumnScope.AwaraSheetBodyAndFooter(
+internal fun AwaraSheetScaffoldContent(
     controller: SheetDragController,
     scrollable: Boolean,
     fillBodyHeight: Boolean,
     noFooterBottomPadding: Dp,
+    topPaddingWhenHeaderHidden: Dp,
     footerDownwardOnlyDrag: Boolean,
+    header: @Composable () -> Unit,
     footer: (@Composable RowScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val spacing = Awara.spacing
-    val bodyModifier =
-        Modifier.fillMaxWidth()
-            .weight(1f, fill = fillBodyHeight)
-            .nestedScroll(controller.nestedScrollConnection)
-            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .then(
-                if (footer == null) {
-                    Modifier.windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                        .padding(bottom = noFooterBottomPadding)
-                } else {
-                    Modifier
-                }
-            )
-
-    Column(modifier = bodyModifier, content = content)
-
-    if (footer != null) {
-        Row(
-            modifier =
+    val scrollState = rememberScrollState()
+    OverlayHeaderBodyFooterLayout(
+        minBodyHeight = SHEET_MIN_VISIBLE_BODY_HEIGHT,
+        fillBodyHeight = fillBodyHeight,
+        modifier = if (fillBodyHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        topPaddingWhenHeaderHidden = topPaddingWhenHeaderHidden,
+        bottomPaddingWhenFooterHidden = 8.dp,
+        header = header,
+        body = {
+            val bodyModifier =
                 Modifier.fillMaxWidth()
-                    .sheetVerticalDragHandle(
-                        controller = controller,
-                        acceptsDownwardOnly = footerDownwardOnlyDrag,
+                    .nestedScroll(controller.nestedScrollConnection)
+                    .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier)
+                    .then(
+                        if (footer == null) {
+                            Modifier.windowInsetsPadding(
+                                    WindowInsets.navigationBars.exclude(WindowInsets.ime)
+                                )
+                                .padding(bottom = noFooterBottomPadding)
+                        } else {
+                            Modifier
+                        }
                     )
-                    .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                    .padding(horizontal = spacing.pageEdge, vertical = spacing.content),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = footer,
-        )
-    }
+            Column(modifier = bodyModifier, content = content)
+        },
+        footer =
+            footer?.let { footerContent ->
+                {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .sheetVerticalDragHandle(
+                                    controller = controller,
+                                    acceptsDownwardOnly = footerDownwardOnlyDrag,
+                                )
+                                .windowInsetsPadding(
+                                    WindowInsets.navigationBars.exclude(WindowInsets.ime)
+                                )
+                                .padding(horizontal = spacing.pageEdge, vertical = spacing.content),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = footerContent,
+                    )
+                }
+            },
+    )
 }
 
 @Composable

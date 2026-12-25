@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -20,14 +24,26 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
@@ -72,6 +88,41 @@ fun AwaraTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+
+    // 软键盘弹出或横竖屏切换导致可视高度收缩时，确保已聚焦输入框自动滚入可见区域
+    LaunchedEffect(hasFocus, imeBottomPx, containerHeightPx, screenHeightDp) {
+        if (!hasFocus) return@LaunchedEffect
+        withFrameNanos {}
+        bringIntoViewRequester.bringIntoView()
+    }
+
+    val dialogConfirm = LocalAwaraDialogConfirmAction.current
+    val currentDialogConfirm by rememberUpdatedState(dialogConfirm)
+    val useDialogDoneAction =
+        singleLine &&
+            dialogConfirm != null &&
+            keyboardOptions == KeyboardOptions.Default &&
+            keyboardActions == KeyboardActions.Default
+    val effectiveKeyboardOptions =
+        if (useDialogDoneAction) KeyboardOptions(imeAction = ImeAction.Done) else keyboardOptions
+    val effectiveKeyboardActions =
+        if (useDialogDoneAction) {
+            remember { KeyboardActions(onDone = { currentDialogConfirm?.invoke() }) }
+        } else {
+            keyboardActions
+        }
+
+    val fieldModifier =
+        modifier
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .onFocusChanged { hasFocus = it.hasFocus }
+
     val resolvedTrailing: (@Composable () -> Unit)? =
         trailingAction
             ?: if (showClearButton && value.isNotEmpty() && enabled && !readOnly) {
@@ -92,7 +143,7 @@ fun AwaraTextField(
             MaterialTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = modifier,
+                modifier = fieldModifier,
                 label = label,
                 placeholder = placeholder,
                 supportingText = supportingText,
@@ -103,14 +154,14 @@ fun AwaraTextField(
                 maxLines = maxLines,
                 leadingIcon = leadingIcon,
                 trailingAction = resolvedTrailing,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
+                keyboardOptions = effectiveKeyboardOptions,
+                keyboardActions = effectiveKeyboardActions,
             )
         AwaraStyle.Apple ->
             AppleTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = modifier,
+                modifier = fieldModifier,
                 label = label,
                 placeholder = placeholder,
                 supportingText = supportingText,
@@ -121,8 +172,8 @@ fun AwaraTextField(
                 maxLines = maxLines,
                 leadingIcon = leadingIcon,
                 trailingAction = resolvedTrailing,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
+                keyboardOptions = effectiveKeyboardOptions,
+                keyboardActions = effectiveKeyboardActions,
             )
     }
 }

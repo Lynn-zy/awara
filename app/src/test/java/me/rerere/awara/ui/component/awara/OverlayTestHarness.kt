@@ -45,8 +45,8 @@ internal class OverlayTestScreen(
     private val activity: ComponentActivity,
     private val composeView: ComposeView,
     private val clock: BroadcastFrameClock,
-    val screenWidthPx: Int,
-    val screenHeightPx: Int,
+    var screenWidthPx: Int,
+    var screenHeightPx: Int,
 ) {
     private var frameTimeNanos = 1_000_000_000L
 
@@ -62,11 +62,54 @@ internal class OverlayTestScreen(
         }
     }
 
+    /** 在同一组合实例中动态调整窗口尺寸（用于模拟竖屏与横屏切换而不重建界面）。 */
+    fun resize(widthPx: Int, heightPx: Int) {
+        screenWidthPx = widthPx
+        screenHeightPx = heightPx
+        composeView.layoutParams?.let { params ->
+            params.width = widthPx
+            params.height = heightPx
+            composeView.layoutParams = params
+        }
+        composeView.requestLayout()
+        settle()
+    }
+
+    /** 模拟按下当前聚焦输入框的软键盘动作键（如「完成」）。 */
+    fun performImeAction(matchingText: String? = null) {
+        val node =
+            allNodes().first { node ->
+                SemanticsActions.OnImeAction in node.config &&
+                    (matchingText == null ||
+                        node.config.getOrNull(SemanticsProperties.Text)?.any {
+                            matchingText in it.text
+                        } == true)
+            }
+        node.config[SemanticsActions.OnImeAction].action?.invoke()
+        settle()
+    }
+
+    /** 查找所有包含指定文字的合并语义节点（顶层优先）。 */
+    fun findAllText(text: String): List<SemanticsNode> =
+        allNodes().filter { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
+                node.config.getOrNull(SemanticsProperties.EditableText)?.text == text
+        }
+
+    /** 查找当前处于聚焦状态的输入节点。 */
+    fun findFocusedInput(): SemanticsNode? =
+        allNodes().firstOrNull { node ->
+            SemanticsActions.SetText in node.config &&
+                node.config.getOrNull(SemanticsProperties.Focused) == true
+        }
+
     /** 推进主线程时钟与协程延迟（用于验证 Snackbar 自动消失计时与拖动暂停）。 */
     fun advanceTime(millis: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
         frames(4)
     }
+
+    fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 
     /** 读取当前进程中所有可见窗口的根视图（底→顶排序），包含 Activity、Dialog 与 Popup。 */
     private fun windowRoots(): List<View> {
@@ -295,9 +338,27 @@ internal class OverlayTestScreen(
             }
         }
 
-        /** 停住不动指定时长（毫秒），验证短停顿后松手不会沿用旧速度。 */
-        fun hold(millis: Int) = repeat((millis / 16).coerceAtLeast(1)) {
-            touch(MotionEvent.ACTION_MOVE, advanceMillis = 16)
+        /** 按真实 `SystemClock.uptimeMillis()` 差值精确停住指定时长，避免帧调度把停顿时间放大一倍。 */
+        fun hold(millis: Int) {
+            val targetUptime = SystemClock.uptimeMillis() + millis
+            while (SystemClock.uptimeMillis() < targetUptime) {
+                val remaining = (targetUptime - SystemClock.uptimeMillis()).coerceAtLeast(1L)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(remaining.coerceAtMost(12L)))
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x, y, 0)
+                target.dispatchTouchEvent(event)
+                event.recycle()
+                frames(1)
+            }
+        }
+
+        /** 原地水平微抖（不改变 Y 坐标），验证停住时手抖不会导致组件漂移。 */
+        fun jitterX(deltaX: Float, count: Int = 5) {
+            val baseX = x
+            repeat(count) { index ->
+                x = if (index % 2 == 0) baseX + deltaX else baseX
+                touch(MotionEvent.ACTION_MOVE, advanceMillis = 16)
+            }
+            x = baseX
         }
 
         fun lift(advanceMillis: Long = 16) = touch(MotionEvent.ACTION_UP, advanceMillis = advanceMillis)

@@ -34,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,8 +60,9 @@ import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 
 private val MATERIAL_DIALOG_MIN_WIDTH = 280.dp
-private val MATERIAL_DIALOG_MAX_WIDTH = 360.dp
+private val MATERIAL_DIALOG_MAX_WIDTH = 312.dp
 private val APPLE_DIALOG_WIDTH = 286.dp
+private val DIALOG_MIN_VISIBLE_BODY_HEIGHT = 88.dp
 private val DIALOG_MEDIA_THUMB_WIDTH = 64.dp
 private val DIALOG_MEDIA_THUMB_HEIGHT = 44.dp
 private val DIALOG_BUTTON_MIN_TOUCH = 48.dp
@@ -153,10 +155,15 @@ fun AwaraAlertDialog(
     val currentVisible by rememberUpdatedState(visible)
     val closeWithKeyboardHide = remember {
         {
-            currentKeyboardController?.hide()
-            currentOnDismiss()
+            if (currentVisible) {
+                currentKeyboardController?.hide()
+                currentOnDismiss()
+            }
         }
     }
+    val preferredConfirmAction =
+        actions.firstOrNull { it.preferred && it.enabled }?.onClick
+            ?: actions.lastOrNull { it.enabled && it.role != AwaraDialogActionRole.Cancel }?.onClick
 
     val progress = remember { Animatable(0f, OVERLAY_PROGRESS_THRESHOLD) }
     val motion = Awara.motion
@@ -186,7 +193,7 @@ fun AwaraAlertDialog(
     AwaraOverlayDialog(
         interactive = visible,
         onDismissRequest = {
-            if (visible && dismissOnBackPress) closeWithKeyboardHide()
+            if (dismissOnBackPress) closeWithKeyboardHide()
         },
         dismissOnBackPress = dismissOnBackPress,
     ) {
@@ -202,20 +209,21 @@ fun AwaraAlertDialog(
                         .then(
                             if (dismissOnClickOutside) {
                                 Modifier.pointerInput(Unit) {
-                                    detectTapGestures { if (currentVisible) closeWithKeyboardHide() }
+                                    detectTapGestures { closeWithKeyboardHide() }
                                 }
                             } else {
                                 Modifier
                             }
                         )
             )
-            // 居中于软键盘与系统栏之间的可用区域，防止输入行与底部按钮被挡住
+            // 居中于软键盘与系统栏之间的可用区域，紧凑高度下自动收紧竖向外边距腾给输入行
             Box(
                 modifier =
                     Modifier.fillMaxSize()
                         .systemBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                        .compactAdaptiveVerticalPadding(normal = 16.dp, compact = 6.dp)
+                        .padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val animatedModifier =
@@ -231,29 +239,33 @@ fun AwaraAlertDialog(
                             alpha = clamped
                         }
 
-                when (Awara.style) {
-                    AwaraStyle.Material3 ->
-                        MaterialAlertDialogCard(
-                            title = title,
-                            message = message,
-                            mediaPreview = mediaPreview,
-                            actions = actions,
-                            stackedActions = stackedActions || actions.size > 2,
-                            scrollState = bodyScrollState,
-                            content = content,
-                            modifier = animatedModifier,
-                        )
-                    AwaraStyle.Apple ->
-                        AppleAlertDialogCard(
-                            title = title,
-                            message = message,
-                            mediaPreview = mediaPreview,
-                            actions = actions,
-                            stackedActions = stackedActions || actions.size > 2,
-                            scrollState = bodyScrollState,
-                            content = content,
-                            modifier = animatedModifier,
-                        )
+                CompositionLocalProvider(
+                    LocalAwaraDialogConfirmAction provides preferredConfirmAction
+                ) {
+                    when (Awara.style) {
+                        AwaraStyle.Material3 ->
+                            MaterialAlertDialogCard(
+                                title = title,
+                                message = message,
+                                mediaPreview = mediaPreview,
+                                actions = actions,
+                                stackedActions = stackedActions || actions.size > 2,
+                                scrollState = bodyScrollState,
+                                content = content,
+                                modifier = animatedModifier,
+                            )
+                        AwaraStyle.Apple ->
+                            AppleAlertDialogCard(
+                                title = title,
+                                message = message,
+                                mediaPreview = mediaPreview,
+                                actions = actions,
+                                stackedActions = stackedActions || actions.size > 2,
+                                scrollState = bodyScrollState,
+                                content = content,
+                                modifier = animatedModifier,
+                            )
+                    }
                 }
             }
         }
@@ -276,7 +288,11 @@ private fun MaterialAlertDialogCard(
     val shape = RoundedCornerShape(Awara.shapes.popup)
     val hasScrollableBody = !message.isNullOrBlank() || mediaPreview != null || content != null
 
-    Column(
+    OverlayHeaderBodyFooterLayout(
+        minBodyHeight = DIALOG_MIN_VISIBLE_BODY_HEIGHT,
+        fillBodyHeight = false,
+        topPaddingWhenHeaderHidden = 16.dp,
+        bottomPaddingWhenFooterHidden = 0.dp,
         modifier =
             modifier
                 .widthIn(min = MATERIAL_DIALOG_MIN_WIDTH, max = MATERIAL_DIALOG_MAX_WIDTH)
@@ -284,71 +300,81 @@ private fun MaterialAlertDialogCard(
                 .shadow(elevation = 6.dp, shape = shape, clip = false)
                 .clip(shape)
                 .background(colors.elevated)
-                .blockBackgroundTap()
-    ) {
-        AwaraText(
-            text = title,
-            style = Awara.typography.title2,
-            color = colors.label,
-            maxLines = 4,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(
-                        start = 24.dp,
-                        top = 24.dp,
-                        end = 24.dp,
-                        bottom = if (hasScrollableBody) 14.dp else 16.dp,
-                    ),
-        )
-
-        if (hasScrollableBody) {
-            Column(
+                .blockBackgroundTap(),
+        header = {
+            AwaraText(
+                text = title,
+                style = Awara.typography.title2,
+                color = colors.label,
+                maxLines = 4,
                 modifier =
                     Modifier.fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(scrollState)
-                        .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (!message.isNullOrBlank()) {
-                    AwaraText(
-                        text = message,
-                        style = Awara.typography.subhead,
-                        color = colors.labelSecondary,
-                    )
-                }
-                if (mediaPreview != null) {
-                    DialogMediaPreviewCard(
-                        preview = mediaPreview,
-                        containerColor = colors.bar,
-                    )
-                }
-                content?.invoke(this)
-            }
-        }
-
-        if (actions.isNotEmpty()) {
-            if (stackedActions) {
-                Column(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    actions.forEach { action -> MaterialDialogActionButton(action) }
+                        .padding(
+                            start = 24.dp,
+                            top = 24.dp,
+                            end = 24.dp,
+                            bottom = if (hasScrollableBody) 14.dp else 16.dp,
+                        ),
+            )
+        },
+        body =
+            if (hasScrollableBody) {
+                {
+                    Column(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .verticalScroll(scrollState)
+                                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (!message.isNullOrBlank()) {
+                            AwaraText(
+                                text = message,
+                                style = Awara.typography.subhead,
+                                color = colors.labelSecondary,
+                            )
+                        }
+                        if (mediaPreview != null) {
+                            DialogMediaPreviewCard(
+                                preview = mediaPreview,
+                                containerColor = colors.bar,
+                            )
+                        }
+                        content?.invoke(this)
+                    }
                 }
             } else {
-                FlowRow(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    actions.forEach { action -> MaterialDialogActionButton(action) }
+                null
+            },
+        footer =
+            if (actions.isNotEmpty()) {
+                {
+                    if (stackedActions) {
+                        Column(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            actions.forEach { action -> MaterialDialogActionButton(action) }
+                        }
+                    } else {
+                        FlowRow(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            actions.forEach { action -> MaterialDialogActionButton(action) }
+                        }
+                    }
                 }
-            }
-        }
-    }
+            } else {
+                null
+            },
+    )
 }
 
 @Composable
@@ -410,7 +436,11 @@ private fun AppleAlertDialogCard(
     val shape = RoundedCornerShape(Awara.shapes.popup)
     val hasScrollableBody = !message.isNullOrBlank() || mediaPreview != null || content != null
 
-    Column(
+    OverlayHeaderBodyFooterLayout(
+        minBodyHeight = DIALOG_MIN_VISIBLE_BODY_HEIGHT,
+        fillBodyHeight = false,
+        topPaddingWhenHeaderHidden = 16.dp,
+        bottomPaddingWhenFooterHidden = 0.dp,
         modifier =
             modifier
                 .widthIn(max = APPLE_DIALOG_WIDTH)
@@ -419,80 +449,98 @@ private fun AppleAlertDialogCard(
                 .clip(shape)
                 .background(colors.elevated)
                 .blockBackgroundTap(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        AwaraText(
-            text = title,
-            style = Awara.typography.headline.copy(textAlign = TextAlign.Center),
-            color = colors.label,
-            maxLines = 4,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(
-                        start = 18.dp,
-                        top = 20.dp,
-                        end = 18.dp,
-                        bottom = if (hasScrollableBody) 8.dp else 16.dp,
-                    ),
-        )
-
-        if (hasScrollableBody) {
-            Column(
+        header = {
+            AwaraText(
+                text = title,
+                style = Awara.typography.headline.copy(textAlign = TextAlign.Center),
+                color = colors.label,
+                maxLines = 4,
                 modifier =
                     Modifier.fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(scrollState)
-                        .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!message.isNullOrBlank()) {
-                    AwaraText(
-                        text = message,
-                        style = Awara.typography.footnote.copy(textAlign = TextAlign.Center),
-                        color = colors.labelSecondary,
-                    )
-                }
-                if (mediaPreview != null) {
-                    DialogMediaPreviewCard(
-                        preview = mediaPreview,
-                        containerColor = colors.fillQuaternary,
-                    )
-                }
-                content?.invoke(this)
-            }
-        }
-
-        if (actions.isNotEmpty()) {
-            HorizontalDivider(thickness = Awara.spacing.hairline, color = colors.separator)
-            if (stackedActions) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    actions.forEachIndexed { index, action ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                thickness = Awara.spacing.hairline,
-                                color = colors.separator,
+                        .padding(
+                            start = 18.dp,
+                            top = 20.dp,
+                            end = 18.dp,
+                            bottom = if (hasScrollableBody) 8.dp else 16.dp,
+                        ),
+            )
+        },
+        body =
+            if (hasScrollableBody) {
+                {
+                    Column(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .verticalScroll(scrollState)
+                                .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (!message.isNullOrBlank()) {
+                            AwaraText(
+                                text = message,
+                                style = Awara.typography.footnote.copy(textAlign = TextAlign.Center),
+                                color = colors.labelSecondary,
                             )
                         }
-                        AppleDialogActionButton(action = action, modifier = Modifier.fillMaxWidth())
+                        if (mediaPreview != null) {
+                            DialogMediaPreviewCard(
+                                preview = mediaPreview,
+                                containerColor = colors.fillQuaternary,
+                            )
+                        }
+                        content?.invoke(this)
                     }
                 }
             } else {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    actions.forEachIndexed { index, action ->
-                        if (index > 0) {
-                            VerticalDivider(
-                                modifier = Modifier.fillMaxHeight(),
-                                thickness = Awara.spacing.hairline,
-                                color = colors.separator,
-                            )
+                null
+            },
+        footer =
+            if (actions.isNotEmpty()) {
+                {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(
+                            thickness = Awara.spacing.hairline,
+                            color = colors.separator,
+                        )
+                        if (stackedActions) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                actions.forEachIndexed { index, action ->
+                                    if (index > 0) {
+                                        HorizontalDivider(
+                                            thickness = Awara.spacing.hairline,
+                                            color = colors.separator,
+                                        )
+                                    }
+                                    AppleDialogActionButton(
+                                        action = action,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                actions.forEachIndexed { index, action ->
+                                    if (index > 0) {
+                                        VerticalDivider(
+                                            modifier = Modifier.fillMaxHeight(),
+                                            thickness = Awara.spacing.hairline,
+                                            color = colors.separator,
+                                        )
+                                    }
+                                    AppleDialogActionButton(
+                                        action = action,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
-                        AppleDialogActionButton(action = action, modifier = Modifier.weight(1f))
                     }
                 }
-            }
-        }
-    }
+            } else {
+                null
+            },
+    )
 }
 
 @Composable

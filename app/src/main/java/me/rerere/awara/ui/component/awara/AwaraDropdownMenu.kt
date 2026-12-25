@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -284,6 +285,7 @@ private fun MaterialDropdownMenuCard(
         modifier =
             modifier
                 .widthIn(min = MATERIAL_MENU_MIN_WIDTH, max = MATERIAL_MENU_MAX_WIDTH)
+                .width(IntrinsicSize.Max)
                 .shadow(elevation = 4.dp, shape = shape, clip = false)
                 .clip(shape)
                 .background(colors.elevated)
@@ -417,6 +419,7 @@ private fun AppleDropdownMenuCard(
         modifier =
             modifier
                 .widthIn(min = APPLE_MENU_MIN_WIDTH, max = APPLE_MENU_MAX_WIDTH)
+                .width(IntrinsicSize.Max)
                 .shadow(elevation = 8.dp, shape = shape, clip = false)
                 .clip(shape)
                 .background(colors.elevated)

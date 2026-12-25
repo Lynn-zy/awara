@@ -29,6 +29,7 @@ import me.rerere.awara.ui.style.AwaraStyle
 
 private val BOTTOM_SHEET_MAX_WIDTH = 640.dp
 private val BOTTOM_SHEET_TOP_MARGIN = 12.dp
+private val BOTTOM_SHEET_COMPACT_TOP_MARGIN = 4.dp
 private val MATERIAL_GRABBER_WIDTH = 32.dp
 private val MATERIAL_GRABBER_HEIGHT = 4.dp
 private val APPLE_GRABBER_WIDTH = 38.dp
@@ -52,6 +53,7 @@ private const val GRABBER_ALPHA = 0.38f
  * @param scrollable 内容区是否由抽屉自带纵向滚动；内部放置 `LazyColumn` 时传 `false`
  * @param dismissOnScrimTap 是否允许点击遮罩关闭
  * @param dismissOnBackPress 是否允许按系统返回关闭
+ * @param snackbarHost 可选叠加在抽屉窗口顶层的提示条槽位（用于抽屉内操作反馈，不被抽屉窗口遮挡）
  * @param content 抽屉主体内容
  */
 @Composable
@@ -65,6 +67,7 @@ fun AwaraBottomSheet(
     scrollable: Boolean = true,
     dismissOnScrimTap: Boolean = true,
     dismissOnBackPress: Boolean = true,
+    snackbarHost: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Awara.colors
@@ -90,25 +93,33 @@ fun AwaraBottomSheet(
         viewportInsetsModifier = Modifier.statusBarsPadding().imePadding(),
         sheetModifier =
             modifier
-                .padding(top = BOTTOM_SHEET_TOP_MARGIN)
+                .compactAdaptiveVerticalPadding(
+                    normal = BOTTOM_SHEET_TOP_MARGIN,
+                    compact = BOTTOM_SHEET_COMPACT_TOP_MARGIN,
+                    topOnly = true,
+                )
                 .widthIn(max = BOTTOM_SHEET_MAX_WIDTH)
                 .fillMaxWidth()
                 .then(
                     if (!title.isNullOrBlank()) Modifier.semantics { paneTitle = title }
                     else Modifier
                 ),
+        snackbarHost = snackbarHost,
     ) { controller, _ ->
-        SheetTopRegion(
-            title = title,
-            headerAction = headerAction,
-            controller = controller,
-        )
-        AwaraSheetBodyAndFooter(
+        AwaraSheetScaffoldContent(
             controller = controller,
             scrollable = scrollable,
             fillBodyHeight = false,
             noFooterBottomPadding = 16.dp,
+            topPaddingWhenHeaderHidden = 8.dp,
             footerDownwardOnlyDrag = false,
+            header = {
+                SheetTopRegion(
+                    title = title,
+                    headerAction = headerAction,
+                    controller = controller,
+                )
+            },
             footer = footer,
             content = content,
         )

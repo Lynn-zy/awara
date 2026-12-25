@@ -51,9 +51,11 @@ import me.rerere.awara.ui.component.awara.AwaraItemTone
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
 import me.rerere.awara.ui.component.awara.AwaraSnackbarDuration
+import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraSnackbarState
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
+import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.style.Awara
 
@@ -94,6 +96,7 @@ internal fun OverlaysShowcase(
     var filterYear by remember { mutableIntStateOf(1) }
     var filterTagQuery by remember { mutableStateOf("") }
     var showSheetConfirmDialog by remember { mutableStateOf(false) }
+    val sheetSnackbarState = rememberAwaraSnackbarState()
 
     var showFormSheet by remember { mutableStateOf(false) }
     var formTitle by remember { mutableStateOf("Iwara - {title} [{id}] [{quality}]") }
@@ -101,6 +104,7 @@ internal fun OverlaysShowcase(
     var formNote by remember { mutableStateOf("") }
     var formExtraField by remember { mutableStateOf("") }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    val formSnackbarState = rememberAwaraSnackbarState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -423,6 +427,7 @@ internal fun OverlaysShowcase(
                 size = AwaraButtonSize.Small,
             )
         },
+        snackbarHost = { AwaraSnackbarHost(state = sheetSnackbarState) },
         footer = {
             AwaraButton(
                 text = "清空",
@@ -430,6 +435,7 @@ internal fun OverlaysShowcase(
                     filterRating = 0
                     filterYear = 0
                     filterTagQuery = ""
+                    sheetSnackbarState.show("已清空筛选条件", icon = icons.info)
                 },
                 variant = AwaraButtonVariant.Subtle,
                 size = AwaraButtonSize.Large,
@@ -556,10 +562,14 @@ internal fun OverlaysShowcase(
             snackbarState.show("下载命名格式已保存", icon = icons.checkCircle)
         },
         confirmEnabled = isTemplateValid,
+        snackbarHost = { AwaraSnackbarHost(state = formSnackbarState) },
         footer = {
             AwaraButton(
                 text = "恢复默认",
-                onClick = { formTitle = "Iwara - {title} [{id}] [{quality}]" },
+                onClick = {
+                    formTitle = "Iwara - {title} [{id}] [{quality}]"
+                    formSnackbarState.show("已恢复默认命名模板", icon = icons.info)
+                },
                 variant = AwaraButtonVariant.Subtle,
                 size = AwaraButtonSize.Large,
                 modifier = Modifier.weight(1f),

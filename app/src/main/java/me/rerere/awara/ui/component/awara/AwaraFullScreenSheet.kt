@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +46,7 @@ private val FULL_SHEET_LIFT_DISTANCE = 56.dp
  * @param footer 可选固定在底部的操作按钮行，软键盘弹出时自动停在键盘上方
  * @param scrollable 主体是否自带纵向滚动；内部自带 `LazyColumn` 时传 `false`
  * @param dismissOnBackPress 是否允许按系统返回关闭
+ * @param snackbarHost 可选叠加在全屏表单窗口顶层的提示条槽位（用于表单内操作反馈，不被表单窗口遮挡）
  * @param content 表单主体内容
  */
 @Composable
@@ -57,11 +61,13 @@ fun AwaraFullScreenSheet(
     footer: (@Composable RowScope.() -> Unit)? = null,
     scrollable: Boolean = true,
     dismissOnBackPress: Boolean = true,
+    snackbarHost: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Awara.colors
     val shapes = Awara.shapes
     val isMaterial = Awara.style == AwaraStyle.Material3
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     AwaraSheetWindowHost(
         visible = visible,
@@ -81,27 +87,38 @@ fun AwaraFullScreenSheet(
             ),
         viewportInsetsModifier =
             if (isMaterial) Modifier.imePadding()
-            else Modifier.statusBarsPadding().padding(top = FULL_SHEET_APPLE_TOP_OFFSET).imePadding(),
+            else
+                Modifier.statusBarsPadding()
+                    .compactAdaptiveVerticalPadding(
+                        normal = FULL_SHEET_APPLE_TOP_OFFSET,
+                        compact = 4.dp,
+                        topOnly = true,
+                    )
+                    .imePadding(),
         sheetModifier = modifier.fillMaxSize().semantics { paneTitle = title },
+        snackbarHost = snackbarHost,
     ) { controller, close ->
-        FullScreenSheetHeader(
-            title = title,
-            onClose = close,
-            confirmLabel = confirmLabel,
-            onConfirm = onConfirm,
-            confirmEnabled = confirmEnabled,
-            isMaterial = isMaterial,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .then(if (isMaterial) Modifier.statusBarsPadding() else Modifier)
-                    .sheetVerticalDragHandle(controller, acceptsDownwardOnly = true),
-        )
-        AwaraSheetBodyAndFooter(
+        AwaraSheetScaffoldContent(
             controller = controller,
             scrollable = scrollable,
             fillBodyHeight = true,
             noFooterBottomPadding = 24.dp,
+            topPaddingWhenHeaderHidden = if (isMaterial) statusTop + 4.dp else 4.dp,
             footerDownwardOnlyDrag = true,
+            header = {
+                FullScreenSheetHeader(
+                    title = title,
+                    onClose = close,
+                    confirmLabel = confirmLabel,
+                    onConfirm = onConfirm,
+                    confirmEnabled = confirmEnabled,
+                    isMaterial = isMaterial,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .then(if (isMaterial) Modifier.statusBarsPadding() else Modifier)
+                            .sheetVerticalDragHandle(controller, acceptsDownwardOnly = true),
+                )
+            },
             footer = footer,
             content = content,
         )
