@@ -74,6 +74,7 @@ import me.rerere.awara.util.prettyFileSize
 import me.rerere.compose_setting.preference.rememberBooleanPreference
 import me.rerere.compose_setting.preference.rememberIntPreference
 import me.rerere.compose_setting.preference.rememberStringPreference
+import org.koin.compose.koinInject
 
 /** 外观与浏览二级页面内容（含深色模式、动态色彩、工作模式及评论区图片加载）。 */
 @Composable
@@ -353,22 +354,27 @@ internal fun DownloadAndStorageContent(
     }
 }
 
-/** 设置首页底部直接展开的版本信息与自动检查更新条目，并托管相关弹窗。 */
+/**
+ * 版本信息弹窗，以及从里面检查到新版本后的更新说明弹窗。
+ *
+ * @param visible 是否显示版本信息
+ * @param onDismiss 关掉版本信息，换成更新说明时也会调用
+ */
 @Composable
-internal fun SettingVersionAndUpdateItems(
-    updateAPI: UpdateAPI,
-    updatePreferences: AppUpdatePreferences,
-    modifier: Modifier = Modifier,
+internal fun VersionInfoFlow(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    updateAPI: UpdateAPI = koinInject(),
+    updatePreferences: AppUpdatePreferences = koinInject(),
 ) {
     val context = LocalContext.current
     val message = LocalMessageProvider.current
     val scope = rememberCoroutineScope()
-    var showVersionInfoDialog by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var manualUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     val startUpdateDownload = rememberAppUpdateDownloader()
 
-    if (showVersionInfoDialog) {
+    if (visible) {
         VersionInfoDialog(
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
@@ -380,7 +386,7 @@ internal fun SettingVersionAndUpdateItems(
                     try {
                         when (val result = updateAPI.checkLatestUpdate(BuildConfig.VERSION_NAME)) {
                             is AppUpdateCheckResult.Available -> {
-                                showVersionInfoDialog = false
+                                onDismiss()
                                 manualUpdateInfo = result.updateInfo
                             }
 
@@ -401,7 +407,7 @@ internal fun SettingVersionAndUpdateItems(
                 }
             },
             onOpenCurrentRepo = { context.openUrl(CURRENT_REPO_URL) },
-            onDismiss = { showVersionInfoDialog = false },
+            onDismiss = onDismiss,
         )
     }
     manualUpdateInfo?.let { updateInfo ->
@@ -429,6 +435,22 @@ internal fun SettingVersionAndUpdateItems(
                 },
         )
     }
+}
+
+/** 设置首页底部直接展开的版本信息与自动检查更新条目。 */
+@Composable
+internal fun SettingVersionAndUpdateItems(
+    updateAPI: UpdateAPI,
+    updatePreferences: AppUpdatePreferences,
+    modifier: Modifier = Modifier,
+) {
+    var showVersionInfoDialog by remember { mutableStateOf(false) }
+    VersionInfoFlow(
+        visible = showVersionInfoDialog,
+        onDismiss = { showVersionInfoDialog = false },
+        updateAPI = updateAPI,
+        updatePreferences = updatePreferences,
+    )
 
     val autoCheckUpdate =
         rememberBooleanPreference(key = SettingKeys.AUTO_CHECK_UPDATE, default = true)

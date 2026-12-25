@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="index_nav_discover">发现</string>
+    <string name="index_nav_library">库</string>
+    <string name="index_nav_me">我的</string>
+</resources>

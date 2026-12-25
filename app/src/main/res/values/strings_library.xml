@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_group_offline">Offline</string>
+    <string name="library_downloads">Downloads</string>
+    <string name="library_downloaded">Downloaded</string>
+    <string name="library_import">Import local videos</string>
+    <string name="library_group_record">Activity</string>
+    <string name="library_group_collection">Saved</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="library_favorites">Favorites</string>
+</resources>

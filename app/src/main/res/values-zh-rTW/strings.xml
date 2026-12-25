@@ -93,11 +93,6 @@
     <string name="sort_popularity">人氣</string>
     <string name="sort_views">觀點</string>
     <string name="sort_likes">喜歡</string>
-    <string name="drawer_favorite">收藏夾</string>
-    <string name="drawer_playlists">播放列表</string>
-    <string name="drawer_downloads">下載</string>
-    <string name="drawer_history">歷史</string>
-    <string name="drawer_setting">設置</string>
     <string name="friends">朋友</string>
     <string name="download">下载</string>
     <string name="please_grant_notification_permission">請授予通知權限！</string>
@@ -209,9 +204,7 @@
     <string name="download_play_failed">播放下載失敗：%1$s</string>
     <string name="download_empty">暫無已下載的影片</string>
     <string name="download_manager">下載管理</string>
-    <string name="download_manager_description">查看進度、暫停或取消下載中的任務</string>
     <string name="download_completed">已下載影片</string>
-    <string name="download_completed_description">播放已下載的影片，支援依作者分類瀏覽</string>
     <string name="download_manager_empty">暫無下載任務</string>
     <string name="download_task_queued">排隊中</string>
     <string name="download_task_running">下載中</string>

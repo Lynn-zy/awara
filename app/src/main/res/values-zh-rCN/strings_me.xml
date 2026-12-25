@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="me_view_profile">@%1$s · 查看我的主页</string>
+    <string name="me_tap_to_login">点击登录</string>
+    <string name="me_messages">私信</string>
+    <string name="me_settings">设置</string>
+    <string name="me_about">关于与更新</string>
+</resources>

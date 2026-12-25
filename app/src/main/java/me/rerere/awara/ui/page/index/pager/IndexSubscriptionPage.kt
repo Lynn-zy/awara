@@ -1,6 +1,10 @@
 package me.rerere.awara.ui.page.index.pager
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -10,15 +14,54 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.AwaraErrorState
+import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
+import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.OnlineMediaPagedGrid
 import me.rerere.awara.ui.page.index.IndexVM
+import me.rerere.awara.ui.stores.LocalUserStore
+import me.rerere.awara.ui.stores.UserSessionStatus
+import me.rerere.awara.ui.stores.collectAsState
 
-/** 首页订阅分页网格，复用 `OnlineMediaPagedGrid` 并附加视频/图片订阅类型切换入口。 */
+/** 订阅页。登录还没恢复时显示进度或重试，恢复后才有列表。 */
 @Composable
-fun IndexSubscriptionPage(vm: IndexVM) {
+internal fun IndexSubscriptionPage(
+    vm: IndexVM,
+    gridState: LazyStaggeredGridState,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val userStore = LocalUserStore.current
+    val userState = userStore.collectAsState()
+    AwaraPage(
+        topBar = {
+            AwaraTopBar(stringResource(R.string.index_nav_subscription), actions = actions)
+        }
+    ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+            when {
+                userState.user != null -> SubscriptionGrid(vm, gridState)
+                userState.sessionStatus == UserSessionStatus.RecoveryFailed ->
+                    AwaraErrorState(
+                        reason = stringResource(R.string.user_session_recovery_failed),
+                        onRetry = { userStore.requestRecovery() },
+                    )
+                else -> AwaraLoadingIndicator()
+            }
+        }
+    }
+}
+
+/** 订阅作品网格，附带视频/图片类型切换入口。 */
+@Composable
+private fun SubscriptionGrid(vm: IndexVM, gridState: LazyStaggeredGridState) {
     OnlineMediaPagedGrid(
+        gridState = gridState,
         feed = vm.state.subscriptions,
         authorId = { it.user?.id },
         mediaOf = { it },

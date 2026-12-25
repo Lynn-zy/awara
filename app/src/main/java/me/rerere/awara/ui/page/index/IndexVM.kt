@@ -104,8 +104,10 @@ class IndexVM(
             },
         )
 
+    /** 订阅和计数属于哪个账号 */
+    private var accountId: String? = null
+
     init {
-        loadSubscriptions()
         loadVideoList()
         loadImageList()
         checkUpdate()
@@ -155,28 +157,40 @@ class IndexVM(
     fun loadSubscriptions(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
         subscriptionLoader.load(force = force, refresh = refresh)
 
-    /** 并发拉取侧边栏所需关注、粉丝、好友及未读通知计数。 */
-    fun loadCounts(userId: String) {
-        viewModelScope.launch {
-            launch {
-                runAPICatching { userRepo.getFollowingCount(userId = userId) }
-                    .onSuccess { state = state.copy(followingCount = it) }
+    /**
+     * 首页显示时调用：账号换了就清掉上一个账号的内容、加载新账号的订阅，没换只更新计数。
+     *
+     * @param userId 当前登录的账号，没登录时为空
+     */
+    fun syncAccount(userId: String?) {
+        if (userId != accountId) {
+            accountId = userId
+            state =
+                state.copy(
+                    followingCount = null,
+                    followerCount = null,
+                    friendsCount = null,
+                    notificationCounts = NotificationCounts(),
+                )
+            if (userId != null) subscriptionLoader.reloadFromFirstPage()
+        }
+        if (userId != null) loadCounts(userId)
+    }
+
+    private fun loadCounts(userId: String) {
+        fun <T : Any> load(request: suspend () -> T, apply: IndexState.(T) -> IndexState) {
+            viewModelScope.launch {
+                runAPICatching { request() }
+                    // 请求还没回来就换了账号的，结果不能算到新账号头上
+                    .onSuccess { if (accountId == userId) state = state.apply(it) }
                     .onError { Log.i(TAG, "loadCounts: $it") }
                     .onException { Log.i(TAG, "loadCounts: $it") }
             }
-            launch {
-                runAPICatching { userRepo.getFollowerCount(userId = userId) }
-                    .onSuccess { state = state.copy(followerCount = it) }
-            }
-            launch {
-                runAPICatching { userRepo.getFriendCount(userId = userId) }
-                    .onSuccess { state = state.copy(friendsCount = it) }
-            }
-            launch {
-                runAPICatching { userRepo.getNotificationCounts() }
-                    .onSuccess { state = state.copy(notificationCounts = it) }
-            }
         }
+        load({ userRepo.getFollowingCount(userId = userId) }) { copy(followingCount = it) }
+        load({ userRepo.getFollowerCount(userId = userId) }) { copy(followerCount = it) }
+        load({ userRepo.getFriendCount(userId = userId) }) { copy(friendsCount = it) }
+        load({ userRepo.getNotificationCounts() }) { copy(notificationCounts = it) }
     }
 
     /** 跳转订阅分页页码。 */
@@ -248,9 +262,9 @@ class IndexVM(
             PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
         val images: PagedFeedState<Media> =
             PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
-        val followingCount: Int = 0,
-        val followerCount: Int = 0,
-        val friendsCount: Int = 0,
+        val followingCount: Int? = null,
+        val followerCount: Int? = null,
+        val friendsCount: Int? = null,
         val notificationCounts: NotificationCounts = NotificationCounts(),
         val availableUpdate: AppUpdateInfo? = null,
     )

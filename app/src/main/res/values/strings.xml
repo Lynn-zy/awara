@@ -139,11 +139,6 @@
     <string name="sort_popularity">Popularity</string>
     <string name="sort_views">Views</string>
     <string name="sort_likes">Likes</string>
-    <string name="drawer_favorite">Favorites</string>
-    <string name="drawer_playlists">Playlists</string>
-    <string name="drawer_downloads">Downloads</string>
-    <string name="drawer_history">History</string>
-    <string name="drawer_setting">Settings</string>
     <string name="friends">Friends</string>
     <string name="download">Download</string>
     <string name="please_grant_notification_permission">Please grant notification permission!</string>
@@ -297,9 +292,7 @@
     <string name="download_empty">No downloaded videos yet</string>
     <string name="download_search_hint">Search video titles</string>
     <string name="download_manager">Download Manager</string>
-    <string name="download_manager_description">View progress, pause, resume, or cancel active downloads</string>
     <string name="download_completed">Downloaded videos</string>
-    <string name="download_completed_description">Play downloaded videos and browse by author</string>
     <string name="download_manager_empty">No active downloads</string>
     <string name="download_task_queued">Queued</string>
     <string name="download_task_running">Downloading</string>

@@ -136,11 +136,6 @@
     <string name="sort_popularity">流行</string>
     <string name="sort_views">播放量</string>
     <string name="sort_likes">喜欢</string>
-    <string name="drawer_favorite">最爱</string>
-    <string name="drawer_playlists">播单</string>
-    <string name="drawer_downloads">下载</string>
-    <string name="drawer_history">历史</string>
-    <string name="drawer_setting">设置</string>
     <string name="friends">好友</string>
     <string name="download">下载</string>
     <string name="please_grant_notification_permission">请授予通知权限！</string>
@@ -252,9 +247,7 @@
     <string name="download_play_failed">播放下载失败：%1$s</string>
     <string name="download_empty">暂无已下载的视频</string>
     <string name="download_manager">下载管理</string>
-    <string name="download_manager_description">查看进度、暂停或取消下载中的任务</string>
     <string name="download_completed">已下载视频</string>
-    <string name="download_completed_description">播放已下载的视频，支持按作者分类浏览</string>
     <string name="download_manager_empty">暂无下载任务</string>
     <string name="download_task_queued">排队中</string>
     <string name="download_task_running">下载中</string>

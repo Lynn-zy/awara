@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="index_nav_discover">見つける</string>
+    <string name="index_nav_library">ライブラリ</string>
+    <string name="index_nav_me">マイページ</string>
+</resources>
