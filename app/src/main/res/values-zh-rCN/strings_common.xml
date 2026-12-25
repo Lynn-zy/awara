@@ -3,4 +3,5 @@
     <string name="navigate_back">返回</string>
     <string name="clear_input">清除输入</string>
     <string name="unread_indicator">有未读</string>
+    <string name="close_sheet">关闭抽屉</string>
 </resources>
