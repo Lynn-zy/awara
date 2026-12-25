@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.page.notification
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -72,7 +71,7 @@ class NotificationsVM(savedStateHandle: SavedStateHandle, private val userRepo: 
                             uiState =
                                 UiState.Error(
                                     throwable = throwable,
-                                    message = { Text(uiText.asString()) },
+                                    reason = uiText,
                                 )
                         )
                     }

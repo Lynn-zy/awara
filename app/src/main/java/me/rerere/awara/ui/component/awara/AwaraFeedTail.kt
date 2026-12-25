@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -142,25 +143,20 @@ private fun FeedTailActionPrompt(
  * 瀑布列表滑到接近末尾时自动加载下一页，还剩不到一屏就开始。
  *
  * 失败、暂停和到底时不自动加载，要用户在 [AwaraFeedTail] 上点一下。
+ *
+ * @param isNearEnd 列表现在是不是滑到了接近末尾，用列表状态的 `isNearEnd`
  */
 @Composable
 fun <T> LoadNextPageEffect(
     feed: PagedFeedState<T>,
-    gridState: LazyGridState,
+    isNearEnd: () -> Boolean,
     onLoadNext: () -> Unit,
 ) {
     val currentFeed by rememberUpdatedState(feed)
     val loadNext by rememberUpdatedState(onLoadNext)
-    LaunchedEffect(gridState) {
-        fun wantsNextPage(): Boolean {
-            val layout = gridState.layoutInfo
-            return currentFeed.loadsNextAutomatically &&
-                isNearListEnd(
-                    lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index,
-                    visibleCount = layout.visibleItemsInfo.size,
-                    totalCount = layout.totalItemsCount,
-                )
-        }
+    val nearEnd by rememberUpdatedState(isNearEnd)
+    LaunchedEffect(Unit) {
+        fun wantsNextPage(): Boolean = currentFeed.loadsNextAutomatically && nearEnd()
         // 每接上一页 page 都会变，仍然接近末尾时能接着加载下一页
         snapshotFlow { (currentFeed.batch to currentFeed.page).takeIf { wantsNextPage() } }
             .collectLatest { page ->
@@ -171,6 +167,25 @@ fun <T> LoadNextPageEffect(
             }
     }
 }
+
+internal fun LazyGridState.isNearEnd(): Boolean =
+    with(layoutInfo) {
+        isNearListEnd(
+            lastVisibleIndex = visibleItemsInfo.lastOrNull()?.index,
+            visibleCount = visibleItemsInfo.size,
+            totalCount = totalItemsCount,
+        )
+    }
+
+/** 瀑布流各列长短不一，最靠下的不一定是最后一条。 */
+internal fun LazyStaggeredGridState.isNearEnd(): Boolean =
+    with(layoutInfo) {
+        isNearListEnd(
+            lastVisibleIndex = visibleItemsInfo.maxOfOrNull { it.index },
+            visibleCount = visibleItemsInfo.size,
+            totalCount = totalItemsCount,
+        )
+    }
 
 /** 最后一条可见内容后面剩下的条数不超过一屏。 */
 internal fun isNearListEnd(lastVisibleIndex: Int?, visibleCount: Int, totalCount: Int): Boolean =

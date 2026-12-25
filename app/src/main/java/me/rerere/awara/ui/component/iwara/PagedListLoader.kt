@@ -108,6 +108,10 @@ data class PagedFeedState<T>(
     val maxPage: Int
         get() = calculateMaxPage(total = total, limit = limit)
 
+    /** 当前条件下还没有任何内容：刚打开、换了条件、失败后重试。这时 [items] 可能还是旧条件的，不能显示。 */
+    val waitsForFirstBatch: Boolean
+        get() = loadedPage == null && (uiState == UiState.Initial || uiState == UiState.Loading)
+
     /** 瀑布模式滑到接近末尾时是否应当自动加载下一页。 */
     val loadsNextAutomatically: Boolean
         get() =
@@ -366,7 +370,7 @@ class PagedListLoader<T>(
                     } else {
                         current.copy(
                             uiState =
-                                UiState.Error(throwable = throwable) { Text(uiText.asString()) }
+                                UiState.Error(throwable = throwable, reason = uiText)
                         )
                     }
                 )

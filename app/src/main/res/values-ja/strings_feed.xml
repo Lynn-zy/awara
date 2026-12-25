@@ -8,4 +8,8 @@
     <string name="media_watch_progress_accessibility">視聴済み %1$d%%</string>
     <string name="media_likes_accessibility">%1$s いいね</string>
     <string name="media_likes_and_time_accessibility">%1$s、%2$s</string>
+    <string name="feed_empty">まだ作品がありません</string>
+    <string name="time_weeks_ago">%1$d週間前</string>
+    <string name="time_months_ago">%1$dか月前</string>
+    <string name="time_years_ago">%1$d年前</string>
 </resources>

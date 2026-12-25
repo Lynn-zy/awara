@@ -20,6 +20,7 @@ import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.resolveUserRoleBadgeColors
 import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.page.follow.FollowTab
+import me.rerere.awara.util.formatCompactCount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

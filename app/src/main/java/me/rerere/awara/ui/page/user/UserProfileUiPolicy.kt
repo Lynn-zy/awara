@@ -3,7 +3,6 @@ package me.rerere.awara.ui.page.user
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.user.BlockedUser
 import me.rerere.awara.ui.component.iwara.comment.CommentState
@@ -111,22 +110,6 @@ internal fun resolveCommentDisplayState(
     } else {
         commentState
     }
-
-/**
- * 将粉丝数/关注数格式化为简洁可读文本（满千显示 `K`，满百万显示 `M`，整数去掉 `.0` 尾缀）。
- *
- * @param count 原始非负计数
- * @return 格式化后的紧凑文本（如 `999`、`1.5K`、`2M`）
- */
-internal fun formatCompactCount(count: Int): String =
-    when {
-        count >= 1_000_000 -> formatCompactUnit(count / 1_000_000.0, "M")
-        count >= 1_000 -> formatCompactUnit(count / 1_000.0, "K")
-        else -> count.toString()
-    }
-
-private fun formatCompactUnit(value: Double, suffix: String): String =
-    String.format(Locale.US, "%.1f", value).removeSuffix(".0") + suffix
 
 private val DATE_ONLY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 private val MONTH_DAY_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")

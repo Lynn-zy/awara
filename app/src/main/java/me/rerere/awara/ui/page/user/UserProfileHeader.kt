@@ -92,6 +92,7 @@ import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.UserStatus
+import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.openUrl
 import me.rerere.awara.util.writeToClipboard
 

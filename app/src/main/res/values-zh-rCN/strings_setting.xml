@@ -2,4 +2,8 @@
 <resources>
     <string name="setting_reduce_motion_title">减少动态效果</string>
     <string name="setting_reduce_motion_text">把滑动、弹跳等动画换成简单的淡入淡出</string>
+    <string name="setting_browse">浏览</string>
+    <string name="setting_video_list_layout_title">作品列表布局</string>
+    <string name="setting_video_list_layout_cards">双列卡片</string>
+    <string name="setting_video_list_layout_rows">单列列表</string>
 </resources>

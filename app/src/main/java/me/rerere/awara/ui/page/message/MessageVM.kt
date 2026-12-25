@@ -73,7 +73,7 @@ class MessageVM(savedStateHandle: SavedStateHandle, private val userRepo: UserRe
                     } else {
                         state.copy(
                             uiState =
-                                UiState.Error(throwable = throwable) { Text(uiText.asString()) }
+                                UiState.Error(throwable = throwable, reason = uiText)
                         )
                     }
             },

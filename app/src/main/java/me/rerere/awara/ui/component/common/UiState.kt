@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -23,6 +24,7 @@ import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.common.pullrefresh.LocalRefreshContainerRefreshing
+import me.rerere.awara.ui.component.iwara.UiText
 
 sealed interface UiState {
     object Initial : UiState // 初始化状态, 什么都不显示
@@ -33,8 +35,7 @@ sealed interface UiState {
 
     object Success : UiState // 成功状态, 表示加载成功
 
-    class Error(val throwable: Throwable? = null, val message: @Composable (() -> Unit)? = null) :
-        UiState
+    class Error(val throwable: Throwable? = null, val reason: UiText? = null) : UiState
 }
 
 @Composable
@@ -67,7 +68,7 @@ fun UiStateBox(
                     contentScale = ContentScale.Crop,
                 )
 
-                errorState.message?.invoke()
+                errorState.reason?.let { Text(it.asString()) }
             }
         },
     onErrorRetry: () -> Unit = {},
