@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.page.index.pager
 
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.Deferred
 import me.rerere.awara.data.entity.Media
@@ -29,7 +30,7 @@ private data class IndexMediaBinding(
 
 /** 首页视频与图片共享分页网格页面，统一接入本地黑名单过滤、排序筛选及下拉刷新。 */
 @Composable
-fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind) {
+fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind, gridState: LazyStaggeredGridState) {
     val binding =
         when (kind) {
             IndexMediaKind.VIDEO ->
@@ -61,6 +62,7 @@ fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind) {
 
     OnlineMediaPagedGrid(
         feed = binding.feed,
+        gridState = gridState,
         authorId = { it.user?.id },
         mediaOf = { it },
         itemKey = { it.id },

@@ -85,6 +85,8 @@ internal class PageStage(
     private val top: PageMotion?
         get() = pages.lastOrNull { !it.isLeaving }
 
+    fun isCurrent(page: PageMotion): Boolean = page == top
+
     /** 看得见的页面，从下到上。被盖严的不用显示 */
     val visiblePages: List<PageMotion> by derivedStateOf {
         pages.drop(pages.indexOfLast { it.isCovering && !it.isLeaving }.coerceAtLeast(0))

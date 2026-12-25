@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.component.iwara.comment
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.dto.CommentCreationDto
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
@@ -68,7 +68,7 @@ fun CommentList(
         replyState.resetTargetOnBack(unknownUserName)
     }
 
-    BackHandler(state.stack.size > 1, onBack = handleBack)
+    HandlePageBack(state.stack.size > 1, onBack = handleBack)
 
     CommentEditDialog(
         state = editState,

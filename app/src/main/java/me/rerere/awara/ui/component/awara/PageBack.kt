@@ -5,10 +5,26 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+
+/** 这一页是不是当前页。被别的页面盖着的、正在离开的都不是。由页面容器提供 */
+internal val LocalIsCurrentPage = compositionLocalOf { true }
+
+/**
+ * 页面自己先处理系统返回。页面里都用它，不直接用 activity 的 `BackHandler`。
+ *
+ * 推入页面、拖动返回和取消返回时，下面那一页也露在屏幕上，用 `BackHandler` 会让它抢走当前页的返回。
+ *
+ * @param enabled 现在有没有要自己处理的事
+ * @param onBack 收到返回时做什么
+ */
+@Composable
+fun HandlePageBack(enabled: Boolean, onBack: () -> Unit) =
+    BackHandler(enabled = enabled && LocalIsCurrentPage.current, onBack)
 
 /**
  * 一个页面的返回。系统返回和左上角的返回按钮走同一套顺序，每次只做一步：
@@ -37,7 +53,7 @@ fun rememberPageBack(
     val hideKeyboard: (() -> Unit)? =
         if (WindowInsets.isImeVisible) ({ keyboard?.hide() }) else null
     val ownStep = hideKeyboard ?: closeOverlay ?: exitFullscreen ?: exitSelection ?: closeSearch
-    BackHandler(enabled = ownStep != null) { ownStep?.invoke() }
+    HandlePageBack(enabled = ownStep != null) { ownStep?.invoke() }
     val nextStep by rememberUpdatedState(ownStep ?: leave)
     return remember { { nextStep() } }
 }

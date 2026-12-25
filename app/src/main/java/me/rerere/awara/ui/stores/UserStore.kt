@@ -93,6 +93,13 @@ data class UserStoreState(
     val tagBlacklist: List<Tag> = emptyList(),
 )
 
+/** 有没有账号：已经登录，或者正在恢复、恢复失败还能重试。登录过期不算，要重新登录。 */
+val UserStoreState.hasAccount: Boolean
+    get() =
+        user != null ||
+            sessionStatus == UserSessionStatus.Recovering ||
+            sessionStatus == UserSessionStatus.RecoveryFailed
+
 private enum class RecoveryAttemptOutcome {
     AUTHENTICATED,
     TRANSIENT_FAILURE,

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_group_offline">离线</string>
+    <string name="library_downloads">下载</string>
+    <string name="library_downloaded">已下载</string>
+    <string name="library_import">导入本地视频</string>
+    <string name="library_group_record">记录</string>
+    <string name="library_group_collection">收藏</string>
+    <string name="library_playlists">播单</string>
+    <string name="library_favorites">最爱</string>
+</resources>

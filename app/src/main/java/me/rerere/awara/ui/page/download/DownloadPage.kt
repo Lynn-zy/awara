@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.page.download
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -19,6 +18,7 @@ import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -84,16 +84,16 @@ fun DownloadPage(
         }
 
     // 多选模式下按返回键优先退出选择，不退出作者目录或页面，也不破坏搜索
-    BackHandler(!playbackController.fullscreen && pageState.isSelectionMode) {
+    HandlePageBack(!playbackController.fullscreen && pageState.isSelectionMode) {
         pageState.clearSelection()
     }
 
     // 搜索打开且非多选时按返回键先关闭搜索并恢复默认分类
-    BackHandler(!playbackController.fullscreen && !pageState.isSelectionMode && pageState.searchOpen) {
+    HandlePageBack(!playbackController.fullscreen && !pageState.isSelectionMode && pageState.searchOpen) {
         pageState.closeSearch()
     }
 
-    BackHandler(
+    HandlePageBack(
         !playbackController.fullscreen &&
             !pageState.isSelectionMode &&
             !pageState.searchOpen &&

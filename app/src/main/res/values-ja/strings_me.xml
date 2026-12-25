@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="me_view_profile">@%1$s · プロフィールを見る</string>
+    <string name="me_tap_to_login">タップしてログイン</string>
+    <string name="me_messages">メッセージ</string>
+    <string name="me_settings">設定</string>
+    <string name="me_about">アプリ情報と更新</string>
+</resources>

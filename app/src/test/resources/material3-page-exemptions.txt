@@ -1,4 +1,3 @@
-download/DownloadHubPage.kt
 download/DownloadItemRow.kt
 download/DownloadManagerComponents.kt
 download/DownloadManagerPage.kt
@@ -21,7 +20,6 @@ follow/FollowPage.kt
 friends/FriendsPage.kt
 history/HistoryPage.kt
 image/ImagePage.kt
-index/IndexDrawer.kt
 index/IndexPage.kt
 index/layout/IndexPageShell.kt
 index/pager/IndexSubscriptionPage.kt

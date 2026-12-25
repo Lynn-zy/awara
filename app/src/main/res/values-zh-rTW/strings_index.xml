@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="index_nav_discover">發現</string>
+    <string name="index_nav_library">媒體庫</string>
+    <string name="index_nav_me">我的</string>
+</resources>

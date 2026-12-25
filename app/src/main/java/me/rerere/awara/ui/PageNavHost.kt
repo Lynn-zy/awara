@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -37,6 +38,7 @@ import androidx.navigation.createGraph
 import androidx.navigation.get
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import me.rerere.awara.ui.component.awara.LocalIsCurrentPage
 import me.rerere.awara.ui.style.Awara
 
 /** 推入时下面那一页错开屏宽的多少 */
@@ -108,7 +110,9 @@ internal fun PageNavHost(
             key(page.id) {
                 Box(Modifier.fillMaxSize().drawnBy(stage, page).ignoreTouches(page.isLeaving)) {
                     page.entry.LocalOwnersProvider(savedStates) {
-                        (page.entry.destination as PageNavigator.Page).content(page.entry)
+                        CompositionLocalProvider(LocalIsCurrentPage provides stage.isCurrent(page)) {
+                            (page.entry.destination as PageNavigator.Page).content(page.entry)
+                        }
                     }
                 }
             }
