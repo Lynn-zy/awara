@@ -1414,8 +1414,11 @@
     return { close };
   };
 
+  /** 提示条停留多久，按内容自动选（两版相同，理由见「和 Material 3 版共用的操作规则」） */
+  const SNACK_MS = { oneLine: 3000, twoLines: 3800, action: 4400 };
+
   /** 短暂反馈：浮在底部导航之上的玻璃胶囊，最多一个操作，可下滑关掉 */
-  UI.snack = (text, { action, iconName, duration = 3800 } = {}) => {
+  UI.snack = (text, { action, iconName } = {}) => {
     if (UI.snackEntry) UI.snackEntry.close();
     const page = AW.Nav.top();
     const onRoot = AW.Nav.depth() === 0;
@@ -1443,6 +1446,9 @@
     };
     const entry = { close, destroy };
     UI.snackEntry = entry;
+    const textEl = element.querySelector('.snack-text');
+    const lines = Math.round(textEl.offsetHeight / parseFloat(getComputedStyle(textEl).lineHeight));
+    const duration = action ? SNACK_MS.action : lines > 1 ? SNACK_MS.twoLines : SNACK_MS.oneLine;
     const arm = () => { clearTimeout(timer); timer = setTimeout(() => close(), duration); };
     if (action) {
       element.querySelector('button').addEventListener('click', (event) => {
