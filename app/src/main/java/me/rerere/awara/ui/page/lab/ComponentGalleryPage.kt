@@ -54,11 +54,13 @@ import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraProgressBar
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
+import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
 import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.awara.HandlePageBack
+import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.style.Awara
@@ -76,6 +78,7 @@ private val GalleryBottomBarItems =
 
 private enum class GalleryTab(val label: String) {
     Controls("基础控件"),
+    Overlays("浮层"),
     Media("卡片与列表"),
     Density("一屏密度"),
 }
@@ -160,8 +163,11 @@ private fun ComponentGalleryScaffold(
     onBack: () -> Unit,
 ) {
     val controlsListState = rememberLazyListState()
+    val overlaysListState = rememberLazyListState()
     val mediaListState = rememberLazyListState()
     val densityGridState = rememberLazyGridState()
+    val snackbarState = rememberAwaraSnackbarState()
+    var showMockPaginationBar by remember { mutableStateOf(false) }
     var galleryTab by remember { mutableStateOf(GalleryTab.Controls) }
     val elevatedTopBar by remember {
         derivedStateOf {
@@ -169,6 +175,9 @@ private fun ComponentGalleryScaffold(
                 GalleryTab.Controls ->
                     controlsListState.firstVisibleItemIndex > 0 ||
                         controlsListState.firstVisibleItemScrollOffset > 0
+                GalleryTab.Overlays ->
+                    overlaysListState.firstVisibleItemIndex > 0 ||
+                        overlaysListState.firstVisibleItemScrollOffset > 0
                 GalleryTab.Media ->
                     mediaListState.firstVisibleItemIndex > 0 ||
                         mediaListState.firstVisibleItemScrollOffset > 0
@@ -250,6 +259,12 @@ private fun ComponentGalleryScaffold(
                 onSelect = { bottomTab = it },
             )
         },
+        floatingBar = {
+            if (galleryTab == GalleryTab.Overlays && showMockPaginationBar) {
+                MockFloatingPaginationBar()
+            }
+        },
+        snackbarHost = { AwaraSnackbarHost(snackbarState) },
     ) { innerPadding ->
         when (galleryTab) {
             GalleryTab.Controls ->
@@ -290,6 +305,15 @@ private fun ComponentGalleryScaffold(
                     item { GallerySection("输入框") { TextFieldShowcase() } }
                     item { GallerySection("加载指示与进度条") { LoadingAndProgressShowcase() } }
                 }
+            GalleryTab.Overlays ->
+                OverlaysShowcase(
+                    env = env,
+                    listState = overlaysListState,
+                    contentPadding = innerPadding,
+                    snackbarState = snackbarState,
+                    showMockPaginationBar = showMockPaginationBar,
+                    onShowMockPaginationBarChange = { showMockPaginationBar = it },
+                )
             GalleryTab.Media ->
                 MediaCardsAndListStatesShowcase(
                     env = env,
@@ -307,7 +331,7 @@ private fun ComponentGalleryScaffold(
 }
 
 @Composable
-private fun ThemePreviewPanel(env: GalleryPreviewEnv) {
+internal fun ThemePreviewPanel(env: GalleryPreviewEnv) {
     AwaraListGroup(title = "预览环境") {
         customItem {
             Column(

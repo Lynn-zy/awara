@@ -3,4 +3,5 @@
     <string name="navigate_back">戻る</string>
     <string name="clear_input">入力をクリア</string>
     <string name="unread_indicator">未読あり</string>
+    <string name="close_sheet">シートを閉じる</string>
 </resources>
