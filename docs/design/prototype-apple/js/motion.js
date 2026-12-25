@@ -16,14 +16,14 @@
   M.SPRINGS = {
     // 页面级位移：推入返回、标签页左右滑、日历翻月、滚到指定位置、越界回弹、滚轮选择器、
     // 图片缩放与放大预览、列表入场、启动显现、设备旋转
-    page: { response: 0.4, damping: 1 },
+    page: { response: 0.3, damping: 1 },
     // 从屏幕边缘滑入的面板：底部抽屉、图片信息抽屉、模拟软键盘
-    sheet: { response: 0.36, damping: 1 },
+    sheet: { response: 0.28, damping: 1 },
     // 从按钮或屏幕中央弹出的浮层：菜单、警告框、Snackbar、回顶按钮；收起比弹出快，用 popupOut
-    popup: { response: 0.3, damping: 1 },
-    popupOut: { response: 0.22, damping: 1 },
+    popup: { response: 0.22, damping: 1 },
+    popupOut: { response: 0.18, damping: 1 },
     // 控件自身的滑块：分段控件、标签栏透镜、开关、左滑操作、进度条加粗、返回气泡
-    control: { response: 0.32, damping: 1 },
+    control: { response: 0.2, damping: 1 },
     // 布局变化：行换位与让位、拖动落定、展开收起、顶栏收起
     layout: { response: 0.34, damping: 1 },
     // 只变透明度：播放器控件显隐、未读红点消失，以及减少动态效果时替代位移的淡入淡出
