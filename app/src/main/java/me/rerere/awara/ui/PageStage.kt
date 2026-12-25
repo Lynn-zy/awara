@@ -25,11 +25,14 @@ private const val HIDES_BELOW = 0.15f
 
 /** 一页此刻的样子。推入、返回和返回手势都只改这一份，中途换方向时从现在的位置和速度接着走。 */
 @Stable
-internal class PageMotion(entry: NavBackStackEntry, startsAside: Boolean) {
+internal class PageMotion(entry: NavBackStackEntry, startsAside: Boolean, below: PageMotion?) {
     val id = entry.id
 
     /** 同一页换了参数时，导航库会给一个 id 不变的新条目 */
     var entry by mutableStateOf(entry)
+
+    /** 它盖着的那一页，离开时露出来的也是那一页。两页之间可能还夹着没收走的 */
+    var below by mutableStateOf(below)
 
     /** 整页往侧面推开了多少，0 是原位，1 是在屏幕外 */
     val aside = Animatable(if (startsAside) 1f else 0f, THRESHOLD)
@@ -87,8 +90,17 @@ internal class PageStage(
         pages.drop(pages.indexOfLast { it.isCovering && !it.isLeaving }.coerceAtLeast(0))
     }
 
-    /** 盖在 [page] 上面的一页，[page] 的错位和遮罩跟着它变 */
-    fun above(page: PageMotion): PageMotion? = pages.getOrNull(pages.indexOf(page) + 1)
+    /**
+     * 直接盖着 [page] 的页面，[page] 的错位和遮罩跟着它们变。
+     *
+     * 返回后马上打开新页面时有两个：还没收走的旧页面和正在推进来的新页面。
+     */
+    fun above(page: PageMotion): List<PageMotion> {
+        val index = pages.indexOf(page)
+        return pages.drop(index + 1).filter { above ->
+            pages.indexOfFirst { it == above.below } in 0..index
+        }
+    }
 
     /** 跟上导航库现在的返回栈：新打开的从侧面推进来，已经返回的离开。 */
     fun sync() {
@@ -97,8 +109,7 @@ internal class PageStage(
         val oldTop = top
         val gone = pages.filter { page -> !page.isLeaving && backStack.none { it.id == page.id } }
         for (page in gone) {
-            // 一次退多层时中间的页面本来就看不见
-            if (page == oldTop && isShowing(page)) pushOut(page) else remove(page)
+            if (page == oldTop && isShowing(page)) pushOut(page) else skip(page)
         }
         for (entry in backStack) {
             val known = pages.firstOrNull { it.id == entry.id }
@@ -106,7 +117,7 @@ internal class PageStage(
                 known.entry = entry
             } else {
                 val opens = oldTop != null && entry == current
-                val page = PageMotion(entry, startsAside = opens)
+                val page = PageMotion(entry, startsAside = opens, below = top)
                 pages.add(page)
                 if (opens) {
                     // 导航库可能先报告关掉旧页面，再报告打开新页面，这时旧页面刚要离开、还没动
@@ -120,11 +131,9 @@ internal class PageStage(
         finishIfStill()
     }
 
-    /** 上面没有别的页面，或者上面那一页已经挪开了一点 */
-    private fun isShowing(page: PageMotion): Boolean {
-        val above = above(page) ?: return true
-        return above.aside.value > 0f || above.preview > 0f
-    }
+    /** 上面没有别的页面，或者上面的页面都已经挪开了一点 */
+    private fun isShowing(page: PageMotion): Boolean =
+        above(page).all { it.aside.value > 0f || it.preview > 0f }
 
     private fun pushIn(page: PageMotion) {
         scope.launch {
@@ -141,6 +150,12 @@ internal class PageStage(
                 page.aside.animateTo(1f, spec(THRESHOLD))
                 remove(page)
             }
+    }
+
+    /** 一次退多层时，中间的 [page] 本来就看不见，直接收走。盖着它的改为盖着它下面那一页 */
+    private fun skip(page: PageMotion) {
+        pages.filter { it.below == page }.forEach { it.below = page.below }
+        remove(page)
     }
 
     private fun hold(page: PageMotion) {
