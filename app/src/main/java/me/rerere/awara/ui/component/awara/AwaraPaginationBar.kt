@@ -1,8 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -32,14 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -47,11 +39,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -63,8 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,7 +62,6 @@ import me.rerere.awara.ui.theme.AwaraFonts
 internal const val PAGINATION_SPINNER_DELAY_MS = 300L
 internal const val PAGINATION_SPINNER_MIN_DISPLAY_MS = 400L
 internal const val PAGINATION_SPINNER_TEST_TAG = "awara_pagination_spinner"
-internal const val SCROLL_TO_TOP_VISUAL_TEST_TAG = "awara_scroll_to_top_visual"
 
 private val TOUCH_TARGET_MIN_SIZE = 48.dp
 private val PAGINATION_CAPSULE_HEIGHT = 44.dp
@@ -86,65 +70,6 @@ private val PAGINATION_ICON_SIZE = 20.dp
 private val PAGINATION_SEPARATOR_HEIGHT = 18.dp
 private val PAGINATION_NUMBER_MIN_WIDTH = 64.dp
 private val PAGINATION_SPINNER_SIZE = 15.dp
-private val MATERIAL_TOP_FAB_SIZE = 44.dp
-private val APPLE_TOP_FAB_SIZE = 46.dp
-private val TOP_FAB_ICON_SIZE = 22.dp
-private const val SCROLL_TO_TOP_ENTER_SCALE_START = 0.90f
-private const val FLOAT_PROGRESS_THRESHOLD = 0.004f
-private val SIGNED_INTEGER_PATTERN = Regex("^[+-]?\\d+$")
-
-/** 跳页输入的本地校验结果。 */
-sealed interface JumpPageValidationResult {
-    /** 页码有效，可跳转到 [targetPage]。 */
-    data class Valid(val targetPage: Int) : JumpPageValidationResult
-
-    /** 输入为空。 */
-    data object Empty : JumpPageValidationResult
-
-    /** 输入不是合法整数。 */
-    data object NotANumber : JumpPageValidationResult
-
-    /** 页码小于 1。 */
-    data object TooSmall : JumpPageValidationResult
-
-    /** 页码超过当前允许上限 [maxPage]。 */
-    data class TooLarge(val maxPage: Int) : JumpPageValidationResult
-}
-
-private fun hasEstimatedMorePages(
-    currentPage: Int,
-    totalPages: Int,
-    allowProbeBeyondMaxPage: Boolean,
-): Boolean = allowProbeBeyondMaxPage && totalPages > currentPage
-
-/**
- * 校验跳页弹窗输入的页码文本。
- *
- * @param input 用户输入的原始文本
- * @param currentPage 当前已加载或显示的页码（用于超页探测判定）
- * @param totalPages 当前已知总页数
- * @param allowProbeBeyondMaxPage 是否允许在确认还有下一页时探测超过 [totalPages] 的页码
- * @return 合法页码或具体无效原因
- */
-fun validateJumpPageInput(
-    input: String,
-    currentPage: Int,
-    totalPages: Int,
-    allowProbeBeyondMaxPage: Boolean = false,
-): JumpPageValidationResult {
-    val trimmed = input.trim()
-    if (trimmed.isEmpty()) return JumpPageValidationResult.Empty
-    if (!SIGNED_INTEGER_PATTERN.matches(trimmed)) return JumpPageValidationResult.NotANumber
-    val safeMax = totalPages.coerceAtLeast(1)
-    if (trimmed.startsWith("-")) return JumpPageValidationResult.TooSmall
-    val parsed = trimmed.toIntOrNull() ?: return JumpPageValidationResult.TooLarge(safeMax)
-    if (parsed < 1) return JumpPageValidationResult.TooSmall
-    if (parsed <= safeMax) return JumpPageValidationResult.Valid(parsed)
-    if (hasEstimatedMorePages(currentPage, safeMax, allowProbeBeyondMaxPage)) {
-        return JumpPageValidationResult.Valid(parsed)
-    }
-    return JumpPageValidationResult.TooLarge(safeMax)
-}
 
 private class DelayedLoadingHolder {
     var minHoldElapsed: Boolean = true
@@ -589,303 +514,6 @@ private fun PaginationInlineSpinner() {
                 sweepAngle = 100f,
                 useCenter = false,
                 style = stroke,
-            )
-        }
-    }
-}
-
-/**
- * 跳页弹窗：数字键盘输入目标页码，回车等价确认，无效输入在内联位置说明具体原因而不关闭弹窗。
- *
- * @param visible 是否显示弹窗
- * @param currentPage 当前已加载页码（仅在 [allowProbeBeyondMaxPage] 为 true 时用于判断是否已有下一页）
- * @param totalPages 总页数
- * @param onDismissRequest 请求关闭弹窗
- * @param onJump 输入校验通过后回调目标页码
- * @param allowProbeBeyondMaxPage 是否允许在确认还有下一页时探测超出已知总页数的页码
- */
-@Composable
-fun AwaraJumpPageDialog(
-    visible: Boolean,
-    currentPage: Int,
-    totalPages: Int,
-    onDismissRequest: () -> Unit,
-    onJump: (Int) -> Unit,
-    allowProbeBeyondMaxPage: Boolean = false,
-) {
-    val safeTotal = totalPages.coerceAtLeast(1)
-    var lastVisible by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<JumpPageValidationResult?>(null) }
-    var enterPressedInField by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val currentVisible by rememberUpdatedState(visible)
-
-    // 在进入可见的首帧同步清空上次残留输入与报错，避免弹窗刚打开时闪烁旧状态
-    if (visible && !lastVisible) {
-        input = ""
-        validationError = null
-        enterPressedInField = false
-    }
-    lastVisible = visible
-
-    fun submit() {
-        if (!currentVisible) return
-        when (
-            val result =
-                validateJumpPageInput(
-                    input = input,
-                    currentPage = currentPage,
-                    totalPages = safeTotal,
-                    allowProbeBeyondMaxPage = allowProbeBeyondMaxPage,
-                )
-        ) {
-            is JumpPageValidationResult.Valid -> {
-                validationError = null
-                onDismissRequest()
-                onJump(result.targetPage)
-            }
-            else -> validationError = result
-        }
-    }
-
-    val errorMessage =
-        when (val err = validationError) {
-            null,
-            is JumpPageValidationResult.Valid -> null
-            JumpPageValidationResult.Empty -> stringResource(R.string.pagination_jump_error_empty)
-            JumpPageValidationResult.NotANumber ->
-                stringResource(R.string.pagination_jump_error_not_number)
-            JumpPageValidationResult.TooSmall ->
-                stringResource(R.string.pagination_jump_error_too_small)
-            is JumpPageValidationResult.TooLarge ->
-                stringResource(R.string.pagination_jump_error_too_large, err.maxPage)
-        }
-    val estimatedTotal = hasEstimatedMorePages(currentPage, safeTotal, allowProbeBeyondMaxPage)
-    val placeholder = if (estimatedTotal) "1–$safeTotal+" else "1–$safeTotal"
-    val totalPagesMessage =
-        stringResource(
-            if (estimatedTotal) R.string.pagination_at_least_pages
-            else R.string.pagination_total_pages,
-            safeTotal,
-        )
-
-    AwaraAlertDialog(
-        visible = visible,
-        onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.pagination_jump_to_page),
-        message = totalPagesMessage,
-        actions =
-            listOf(
-                AwaraDialogAction(
-                    label = stringResource(R.string.cancel),
-                    role = AwaraDialogActionRole.Cancel,
-                    onClick = onDismissRequest,
-                ),
-                AwaraDialogAction(
-                    label = stringResource(R.string.pagination_jump_confirm),
-                    preferred = true,
-                    onClick = ::submit,
-                ),
-            ),
-    ) {
-        LaunchedEffect(visible) {
-            if (visible) {
-                withFrameNanos {}
-                if (currentVisible) focusRequester.requestFocus()
-            }
-        }
-        AwaraTextField(
-            value = input,
-            onValueChange = { next ->
-                input = next
-                if (validationError != null) validationError = null
-            },
-            modifier =
-                Modifier.focusRequester(focusRequester).onPreviewKeyEvent { event ->
-                    val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                    if (!isEnter) return@onPreviewKeyEvent false
-                    // 仅配对本输入框收到的 KeyDown -> KeyUp 才提交，防止外部回车打开弹窗的抬起事件误触发
-                    when (event.type) {
-                        KeyEventType.KeyDown -> {
-                            enterPressedInField = true
-                            true
-                        }
-                        KeyEventType.KeyUp -> {
-                            if (enterPressedInField) {
-                                enterPressedInField = false
-                                submit()
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                        else -> false
-                    }
-                },
-            label = stringResource(R.string.pagination_page_number_label),
-            placeholder = placeholder,
-            supportingText = errorMessage,
-            isError = errorMessage != null,
-            singleLine = true,
-            showClearButton = true,
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
-                ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-        )
-    }
-}
-
-/**
- * 列表右下角回顶悬浮按钮（瀑布模式或单页分页列表使用）。
- *
- * 使用单个持久弹簧驱动出现与消失过渡，连续触发显隐时从当前位置与速度平滑掉头；
- * 减少动态效果时仅做淡入淡出、不做缩放。退场开始后立即不再拦截点击，完全隐藏后不占尺寸。
- *
- * @param visible 是否显示按钮，由外部根据滚动位置决定
- * @param onClick 点击回到顶部回调
- */
-@Composable
-fun AwaraScrollToTopButton(
-    visible: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val floatingClearance = LocalAwaraFloatingBarClearance.current
-    DisposableEffect(floatingClearance) {
-        floatingClearance?.enterTransient()
-        onDispose { floatingClearance?.exitTransient() }
-    }
-
-    var isRendered by remember { mutableStateOf(visible) }
-    if (visible) isRendered = true
-
-    val progress = remember { Animatable(if (visible) 1f else 0f, FLOAT_PROGRESS_THRESHOLD) }
-    val motion = Awara.motion
-    val reduced = motion.reduced
-    val enterSpec =
-        remember(motion.popup, motion.fade, reduced) {
-            if (reduced) motion.fade.spec(FLOAT_PROGRESS_THRESHOLD)
-            else motion.popup.spec(FLOAT_PROGRESS_THRESHOLD)
-        }
-    val exitSpec =
-        remember(motion.popupOut, motion.fade, reduced) {
-            if (reduced) motion.fade.spec(FLOAT_PROGRESS_THRESHOLD)
-            else motion.popupOut.spec(FLOAT_PROGRESS_THRESHOLD)
-        }
-
-    LaunchedEffect(visible, enterSpec, exitSpec) {
-        progress.animateTo(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec = if (visible) enterSpec else exitSpec,
-        )
-        if (!visible) isRendered = false
-    }
-
-    if (!isRendered) return
-
-    val colors = Awara.colors
-    val shapes = Awara.shapes
-    val style = Awara.style
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val description = stringResource(R.string.feed_scroll_to_top)
-
-    val visualSize =
-        when (style) {
-            AwaraStyle.Material3 -> MATERIAL_TOP_FAB_SIZE
-            AwaraStyle.Apple -> APPLE_TOP_FAB_SIZE
-        }
-    val targetCorner =
-        when (style) {
-            AwaraStyle.Material3 ->
-                if (pressed && visible && !reduced) shapes.small else shapes.large
-            AwaraStyle.Apple -> APPLE_TOP_FAB_SIZE / 2
-        }
-    val cornerRadius by
-        animateDpAsState(
-            targetValue = targetCorner,
-            animationSpec = Awara.motion.control.spec(),
-            label = "scroll_to_top_corner",
-        )
-    val shape =
-        when (style) {
-            AwaraStyle.Material3 -> RoundedCornerShape(cornerRadius)
-            AwaraStyle.Apple -> CircleShape
-        }
-    val containerColor =
-        when (style) {
-            AwaraStyle.Material3 -> colors.accentContainer
-            AwaraStyle.Apple -> colors.elevated
-        }
-    val contentColor =
-        when (style) {
-            AwaraStyle.Material3 -> colors.onAccentContainer
-            AwaraStyle.Apple -> colors.label
-        }
-    val useRipple =
-        when (style) {
-            AwaraStyle.Material3 -> true
-            AwaraStyle.Apple -> false
-        }
-
-    Box(
-        modifier =
-            modifier
-                .size(TOUCH_TARGET_MIN_SIZE)
-                .then(
-                    if (visible) {
-                        Modifier.clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onClick,
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier.size(visualSize)
-                    .awaraPressScale(pressed && visible, Awara.press.iconScale)
-                    .overlayCard(
-                        shape = shape,
-                        elevation = 6.dp,
-                        opacity = { progress.value.coerceIn(0f, 1f) },
-                    ) {
-                        val transitionScale =
-                            if (reduced) 1f
-                            else
-                                SCROLL_TO_TOP_ENTER_SCALE_START +
-                                    (1f - SCROLL_TO_TOP_ENTER_SCALE_START) * progress.value
-                        scaleX = transitionScale
-                        scaleY = transitionScale
-                    }
-                    .testTag(SCROLL_TO_TOP_VISUAL_TEST_TAG)
-                    .background(containerColor)
-                    .then(
-                        if (useRipple) {
-                            Modifier.indication(
-                                interactionSource = interactionSource,
-                                indication = ripple(bounded = true, color = contentColor),
-                            )
-                        } else {
-                            Modifier
-                        }
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Awara.icons.scrollToTop,
-                contentDescription = if (visible) description else null,
-                modifier = Modifier.size(TOP_FAB_ICON_SIZE),
-                tint = contentColor,
             )
         }
     }

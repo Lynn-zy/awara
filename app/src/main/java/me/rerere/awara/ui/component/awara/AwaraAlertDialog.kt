@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,12 @@ import me.rerere.awara.ui.style.AwaraStyle
 private val MATERIAL_DIALOG_MIN_WIDTH = 280.dp
 private val MATERIAL_DIALOG_MAX_WIDTH = 312.dp
 private val APPLE_DIALOG_WIDTH = 286.dp
+/**
+ * 确认弹窗向内部 [AwaraTextField] 暴露的首选确认动作；
+ * 单行输入框按软键盘「完成」键时可直接触发，确保横屏按钮让位时仍可确认提交。
+ */
+internal val LocalAwaraDialogConfirmAction = compositionLocalOf<(() -> Unit)?> { null }
+
 private val DIALOG_MIN_VISIBLE_BODY_HEIGHT = 88.dp
 private val DIALOG_MEDIA_THUMB_WIDTH = 64.dp
 private val DIALOG_MEDIA_THUMB_HEIGHT = 44.dp
