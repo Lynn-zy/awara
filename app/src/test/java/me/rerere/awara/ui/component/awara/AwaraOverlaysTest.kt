@@ -1149,6 +1149,58 @@ class AwaraOverlaysTest {
                 assertStays("两行带按钮", 4_400) { show(twoLines, actionLabel = "查看", onAction = {}) }
                 // 只给文字不给回调时按钮不显示，按没有按钮算
                 assertStays("缺回调的按钮", 3_000) { show("链接已复制", actionLabel = "查看") }
+
+                snackbarState.show("常驻提示", persistent = true)
+                screen.settle()
+                screen.advanceTime(10_000)
+                assertNotNull("$style 常驻提示不应自动收起", snackbarState.current)
+            }
+        }
+    }
+
+    @Test
+    fun holdingSnackbarPausesTimerUntilReleasedInBothStyles() {
+        listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
+            lateinit var snackbarState: AwaraSnackbarState
+            var undoCount = 0
+            runOverlayCompose(
+                content = {
+                    Styled(style = style) {
+                        snackbarState = rememberAwaraSnackbarState()
+                        AwaraPage(snackbarHost = { AwaraSnackbarHost(snackbarState) }) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            ) { screen ->
+                snackbarState.show("链接已复制")
+                screen.settle()
+                val center = requireNotNull(screen.findText("链接已复制")).boundsInRoot.center
+                val finger = screen.press(center.x, center.y)
+                screen.advanceTime(3_500)
+                assertNotNull("$style 原地按住时不应收起", snackbarState.current)
+                finger.moveTo(center.x + 40f, center.y, steps = 3, stepMillis = 12)
+                screen.advanceTime(3_500)
+                assertNotNull("$style 按住横移时不应收起", snackbarState.current)
+
+                val releasedAt = screen.uptimeMillis()
+                finger.lift(advanceMillis = 8)
+                screen.settle()
+                screen.advanceTime(releasedAt + 2_900 - screen.uptimeMillis())
+                assertNotNull("$style 松手后应重新计满 3 秒", snackbarState.current)
+                screen.advanceTime(300)
+                assertNull("$style 松手计满 3 秒后应收起", snackbarState.current)
+                screen.settle()
+
+                snackbarState.show("已删除", actionLabel = "撤销", onAction = { undoCount++ })
+                screen.settle()
+                val button = requireNotNull(screen.findText("撤销")).boundsInRoot.center
+                val buttonFinger = screen.press(button.x, button.y)
+                screen.advanceTime(5_000)
+                assertNotNull("$style 按住按钮时不应收起", snackbarState.current)
+                buttonFinger.lift(advanceMillis = 8)
+                screen.settle()
+                assertEquals("$style 按住按钮再松手应触发操作", 1, undoCount)
             }
         }
     }

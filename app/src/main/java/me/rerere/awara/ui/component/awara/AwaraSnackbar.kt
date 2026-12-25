@@ -32,7 +32,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -230,7 +229,7 @@ private fun SnackbarSlot(
     val upwardLimitPx = with(density) { SNACKBAR_UPWARD_LIMIT.toPx() }
 
     val offsetY = remember { DraggableValue(initial = enterOffsetPx, visibilityThreshold = 0.5f) }
-    var timerNonce by remember { mutableLongStateOf(0L) }
+    var isPressed by remember { mutableStateOf(false) }
     // 0 表示还没排版，不知道几行时先不计时
     var lineCount by remember { mutableIntStateOf(0) }
     val stayMillis =
@@ -258,8 +257,8 @@ private fun SnackbarSlot(
         if (isActive) 0f else enterOffsetPx * 1.2f
     }
 
-    LaunchedEffect(stayMillis, isActive, offsetY.isDragging, timerNonce, accessibilityManager) {
-        if (stayMillis == null || !isActive || offsetY.isDragging) return@LaunchedEffect
+    LaunchedEffect(stayMillis, isActive, isPressed, accessibilityManager) {
+        if (stayMillis == null || !isActive || isPressed) return@LaunchedEffect
         val timeoutMillis =
             accessibilityManager?.calculateRecommendedTimeoutMillis(
                 originalTimeoutMillis = stayMillis,
@@ -270,6 +269,22 @@ private fun SnackbarSlot(
         delay(timeoutMillis)
         onDismiss()
     }
+
+    // 单独监听按下到全部抬起：没拖动、横向移动或按在按钮上时，swipeDismiss 都不会接管手势
+    val pauseWhilePressed =
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                isPressed = true
+                try {
+                    do {
+                        val event = awaitPointerEvent()
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    isPressed = false
+                }
+            }
+        }
 
     // swipeDismiss 位于 graphicsLayer 之外，触摸坐标不随 translationY 变化，不能额外补偿 renderedTranslationY
     val swipeDismiss =
@@ -297,16 +312,11 @@ private fun SnackbarSlot(
                     onEnd = { velocityY ->
                         if (velocityY == null) {
                             offsetY.release(0f)
-                            timerNonce++
                             return@trackVerticalDrag
                         }
                         val projected = offsetY.value + velocityY * SHEET_MOMENTUM_SECONDS
                         offsetY.release(velocityY)
-                        if (projected > dismissOffsetPx) {
-                            onDismiss()
-                        } else {
-                            timerNonce++
-                        }
+                        if (projected > dismissOffsetPx) onDismiss()
                     },
                 )
             }
@@ -318,7 +328,7 @@ private fun SnackbarSlot(
     val animatedModifier =
         Modifier.widthIn(max = SNACKBAR_MAX_WIDTH)
             .fillMaxWidth()
-            .then(if (isActive) swipeDismiss else Modifier)
+            .then(if (isActive) pauseWhilePressed.then(swipeDismiss) else Modifier)
             .overlayCard(shape = shape, elevation = 6.dp, opacity = ::shownFraction) {
                 if (!reduced) {
                     translationY = offsetY.value
