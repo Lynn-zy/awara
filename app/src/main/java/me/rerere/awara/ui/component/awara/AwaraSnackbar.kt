@@ -31,7 +31,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,24 +70,17 @@ private const val SNACKBAR_UPWARD_ELASTIC = 0.4f
 private const val SNACKBAR_ENTER_SCALE_START = 0.96f
 private const val SNACKBAR_MAX_CONCURRENT_SLOTS = 3
 
+// 停留时间按内容自动选，两种风格相同，取值理由见 docs/design/prototype-apple/README.md
+private const val SNACKBAR_ONE_LINE_STAY_MILLIS = 3_000L
+private const val SNACKBAR_TWO_LINES_STAY_MILLIS = 3_800L
+private const val SNACKBAR_WITH_ACTION_STAY_MILLIS = 4_400L
+
 /**
  * [AwaraPage] 向下传递的底部基准避让高度（含底部导航栏与悬浮页码条高度）。
  *
  * 未被 [AwaraPage] 包裹时为 null，由 [AwaraSnackbarHost] 自动读取系统导航栏 Insets 兜底。
  */
 internal val LocalAwaraSnackbarBaseClearance = compositionLocalOf<Dp?> { null }
-
-/** Snackbar 自动停留时长档位。 */
-enum class AwaraSnackbarDuration(val millis: Long?) {
-    /** 常规提示，3.8 秒后自动收起（与原型一致）。 */
-    Short(3_800L),
-
-    /** 较长提示，6 秒后自动收起。 */
-    Long(6_000L),
-
-    /** 常驻直到用户手动下滑、触发操作或被新提示替换。 */
-    Indefinite(null),
-}
 
 /**
  * 单条 Snackbar 提示数据；类型层面约束最多携带一个操作按钮。
@@ -97,7 +90,7 @@ enum class AwaraSnackbarDuration(val millis: Long?) {
  * @property actionLabel 可选单一操作按钮文案
  * @property onAction 可选操作按钮回调；触发后自动收起提示条
  * @property icon 可选前置语义图标
- * @property duration 自动消失时长档位
+ * @property persistent 是否常驻，直到用户下滑、点操作或被新提示替换；否则按内容多少自动收起
  */
 @Immutable
 data class AwaraSnackbarMessage(
@@ -106,8 +99,12 @@ data class AwaraSnackbarMessage(
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
     val icon: ImageVector? = null,
-    val duration: AwaraSnackbarDuration = AwaraSnackbarDuration.Short,
-)
+    val persistent: Boolean = false,
+) {
+    /** 是否显示操作按钮：文案和回调都给了才显示。 */
+    internal val hasAction: Boolean
+        get() = !actionLabel.isNullOrBlank() && onAction != null
+}
 
 /**
  * Snackbar 宿主状态：同一时间最多显示一条提示，新提示到来时立即替换旧提示。
@@ -127,14 +124,14 @@ class AwaraSnackbarState {
      * @param actionLabel 可选单一操作按钮文案（需同时传入 [onAction] 才会显示）
      * @param onAction 可选操作按钮回调
      * @param icon 可选前置图标
-     * @param duration 自动停留时长档位
+     * @param persistent 是否常驻，见 [AwaraSnackbarMessage.persistent]
      */
     fun show(
         message: String,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
         icon: ImageVector? = null,
-        duration: AwaraSnackbarDuration = AwaraSnackbarDuration.Short,
+        persistent: Boolean = false,
     ) {
         current =
             AwaraSnackbarMessage(
@@ -143,7 +140,7 @@ class AwaraSnackbarState {
                 actionLabel = actionLabel,
                 onAction = onAction,
                 icon = icon,
-                duration = duration,
+                persistent = persistent,
             )
     }
 
@@ -232,7 +229,16 @@ private fun SnackbarSlot(
     val upwardLimitPx = with(density) { SNACKBAR_UPWARD_LIMIT.toPx() }
 
     val offsetY = remember { DraggableValue(initial = enterOffsetPx, visibilityThreshold = 0.5f) }
-    var timerNonce by remember { mutableLongStateOf(0L) }
+    var isPressed by remember { mutableStateOf(false) }
+    // 0 表示还没排版，不知道几行时先不计时
+    var lineCount by remember { mutableIntStateOf(0) }
+    val stayMillis =
+        when {
+            entry.persistent || lineCount == 0 -> null
+            entry.hasAction -> SNACKBAR_WITH_ACTION_STAY_MILLIS
+            lineCount > 1 -> SNACKBAR_TWO_LINES_STAY_MILLIS
+            else -> SNACKBAR_ONE_LINE_STAY_MILLIS
+        }
     val motion = Awara.motion
     val reduced = motion.reduced
     val settleSpec =
@@ -251,20 +257,34 @@ private fun SnackbarSlot(
         if (isActive) 0f else enterOffsetPx * 1.2f
     }
 
-    LaunchedEffect(entry.id, isActive, offsetY.isDragging, timerNonce, accessibilityManager) {
-        if (!isActive || offsetY.isDragging) return@LaunchedEffect
-        val baseMillis = entry.duration.millis ?: return@LaunchedEffect
-        val hasAction = !entry.actionLabel.isNullOrBlank() && entry.onAction != null
+    LaunchedEffect(stayMillis, isActive, isPressed, accessibilityManager) {
+        if (stayMillis == null || !isActive || isPressed) return@LaunchedEffect
         val timeoutMillis =
             accessibilityManager?.calculateRecommendedTimeoutMillis(
-                originalTimeoutMillis = baseMillis,
+                originalTimeoutMillis = stayMillis,
                 containsIcons = entry.icon != null,
                 containsText = true,
-                containsControls = hasAction,
-            ) ?: baseMillis
+                containsControls = entry.hasAction,
+            ) ?: stayMillis
         delay(timeoutMillis)
         onDismiss()
     }
+
+    // 单独监听按下到全部抬起：没拖动、横向移动或按在按钮上时，swipeDismiss 都不会接管手势
+    val pauseWhilePressed =
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                isPressed = true
+                try {
+                    do {
+                        val event = awaitPointerEvent()
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    isPressed = false
+                }
+            }
+        }
 
     // swipeDismiss 位于 graphicsLayer 之外，触摸坐标不随 translationY 变化，不能额外补偿 renderedTranslationY
     val swipeDismiss =
@@ -292,16 +312,11 @@ private fun SnackbarSlot(
                     onEnd = { velocityY ->
                         if (velocityY == null) {
                             offsetY.release(0f)
-                            timerNonce++
                             return@trackVerticalDrag
                         }
                         val projected = offsetY.value + velocityY * SHEET_MOMENTUM_SECONDS
                         offsetY.release(velocityY)
-                        if (projected > dismissOffsetPx) {
-                            onDismiss()
-                        } else {
-                            timerNonce++
-                        }
+                        if (projected > dismissOffsetPx) onDismiss()
                     },
                 )
             }
@@ -313,7 +328,7 @@ private fun SnackbarSlot(
     val animatedModifier =
         Modifier.widthIn(max = SNACKBAR_MAX_WIDTH)
             .fillMaxWidth()
-            .then(if (isActive) swipeDismiss else Modifier)
+            .then(if (isActive) pauseWhilePressed.then(swipeDismiss) else Modifier)
             .overlayCard(shape = shape, elevation = 6.dp, opacity = ::shownFraction) {
                 if (!reduced) {
                     translationY = offsetY.value
@@ -336,6 +351,7 @@ private fun SnackbarSlot(
     SnackbarCard(
         message = entry,
         interactive = isActive,
+        onLineCountChange = { lineCount = it },
         onActionClick = {
             if (isActive) {
                 onDismiss()
@@ -350,12 +366,13 @@ private fun SnackbarSlot(
 private fun SnackbarCard(
     message: AwaraSnackbarMessage,
     interactive: Boolean,
+    onLineCountChange: (Int) -> Unit,
     onActionClick: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = Awara.colors
     val isMaterial = Awara.style == AwaraStyle.Material3
-    val actionLabel = message.actionLabel?.takeIf { it.isNotBlank() && message.onAction != null }
+    val actionLabel = message.actionLabel?.takeIf { message.hasAction }
 
     Row(
         modifier =
@@ -387,6 +404,7 @@ private fun SnackbarCard(
                 ),
             color = colors.onSnackbar,
             maxLines = 2,
+            onTextLayout = { onLineCountChange(it.lineCount) },
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
         )
         if (actionLabel != null) {
