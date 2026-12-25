@@ -200,7 +200,8 @@ internal fun rememberWorkTagSuggestionState(
     return WorkTagSuggestionState(
         trimmedQuery = trimmedQuery,
         suggestions = mergedSuggestions,
-        remoteLoading = remoteLoading && trimmedQuery.isNotEmpty(),
-        remoteError = remoteError,
+        // LaunchedEffect 首帧尚未执行时 remoteToken 仍为旧词，提前视为加载中，避免先闪一帧无结果文案
+        remoteLoading = trimmedQuery.isNotEmpty() && (remoteLoading || remoteToken != trimmedQuery),
+        remoteError = if (remoteToken == trimmedQuery) remoteError else null,
     )
 }

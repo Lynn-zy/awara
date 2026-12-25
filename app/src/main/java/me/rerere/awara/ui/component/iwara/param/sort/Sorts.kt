@@ -18,7 +18,7 @@ import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.ui.component.iwara.param.SortOption
 
 /**
- * 返回排序方式对应的 Material Outlined 图标，供首页列表与搜索页排序菜单共用。
+ * 返回排序方式对应的 Material Outlined 图标，供搜索页排序菜单使用。
  *
  * @param sortApiValue 接口约定的排序参数值（如 `date`、`trending`、`relevance`）
  * @return 对应的矢量图标；未知排序值时回退通用排序图标
@@ -61,12 +61,3 @@ private fun buildSortOption(sort: SearchSort, @StringRes labelRes: Int): SortOpt
         icon = { Icon(iconVector, null) },
     )
 }
-
-val MediaSortOptions =
-    listOf(
-        buildSortOption(SearchSort.DATE, R.string.sort_date),
-        buildSortOption(SearchSort.TRENDING, R.string.sort_trending),
-        buildSortOption(SearchSort.POPULARITY, R.string.sort_popularity),
-        buildSortOption(SearchSort.VIEWS, R.string.sort_views),
-        buildSortOption(SearchSort.LIKES, R.string.sort_likes),
-    )

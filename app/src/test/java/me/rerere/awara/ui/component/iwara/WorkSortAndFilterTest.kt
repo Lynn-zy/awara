@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.ui.component.awara.OverlayTestScreen
 import me.rerere.awara.ui.component.awara.runOverlayCompose
@@ -63,10 +64,15 @@ class WorkSortAndFilterTest {
 
     private class FakeWorkFilterTagSource(
         private val localEntries: List<TagEntry>,
+        private val remoteDisplayEntries: List<TagEntry> = emptyList(),
         private val remoteByQuery: Map<String, WorkTagRemoteResult> = emptyMap(),
+        private val remoteHandler: (suspend (String) -> WorkTagRemoteResult)? = null,
     ) : WorkFilterTagSource {
         override fun displayName(tagId: String, locales: LocaleList): String {
-            val entry = localEntries.firstOrNull { it.id == tagId } ?: return tagId
+            val entry =
+                localEntries.firstOrNull { it.id == tagId }
+                    ?: remoteDisplayEntries.firstOrNull { it.id == tagId }
+                    ?: return tagId
             val lang = if (locales.isEmpty) "zh" else locales[0].language
             return when (lang) {
                 "ja" -> entry.ja
@@ -90,7 +96,9 @@ class WorkSortAndFilterTest {
         }
 
         override suspend fun searchRemote(query: String): WorkTagRemoteResult =
-            remoteByQuery[query.trim().lowercase()] ?: WorkTagRemoteResult.Success(emptyList())
+            remoteHandler?.invoke(query)
+                ?: remoteByQuery[query.trim().lowercase()]
+                ?: WorkTagRemoteResult.Success(emptyList())
     }
 
     private fun sampleTagSource(): FakeWorkFilterTagSource =
@@ -896,6 +904,276 @@ class WorkSortAndFilterTest {
             screen.clickText("确认")
             screen.settle()
             assertEquals("取消年份收起动画中途误触月份不应复活日期筛选", emptyList<FilterValue>(), applied)
+        }
+    }
+
+    @Test
+    fun lateRemoteTagResultsDoNotSnapBackAfterUserScrollsToTopInBothStyles() {
+        listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
+            val remoteGate = CompletableDeferred<WorkTagRemoteResult>()
+            val remoteEntries =
+                (1..12).map { index ->
+                    TagEntry("mi_remote_$index", "远端米库 $index", "リモート $index", "Remote Mi $index")
+                }
+            val remoteTags = remoteEntries.map { Tag(id = it.id, type = "general") }
+            val delayedSource =
+                FakeWorkFilterTagSource(
+                    // 本地仅保留 2 条，远端 12 条只放进 remoteDisplayEntries，确保远端到达时真实撑高候选区
+                    localEntries =
+                        listOf(
+                            TagEntry("hatsune_miku", "初音未来", "初音ミク", "Hatsune Miku"),
+                            TagEntry("miku_dance", "初音舞蹈", "ミクダンス", "Miku Dance"),
+                        ),
+                    remoteDisplayEntries = remoteEntries,
+                    remoteHandler = { query ->
+                        if (query.equals("mi", ignoreCase = true)) {
+                            remoteGate.await()
+                        } else {
+                            WorkTagRemoteResult.Success(emptyList())
+                        }
+                    },
+                )
+
+            runOverlayCompose(
+                content = {
+                    Styled(style = style) {
+                        WorkFilterSheet(
+                            visible = true,
+                            initialFilters = listOf(FilterValue(FilterKeys.DATE, "2025")),
+                            showRating = true,
+                            onApply = {},
+                            onDismissRequest = {},
+                            today = fixedToday,
+                            tagSource = delayedSource,
+                        )
+                    }
+                }
+            ) { screen ->
+                screen.focusInput("搜索标签")
+                screen.showKeyboard(visible = true, heightPx = 560)
+                // 输入 mi 命中本地 2 条，同时远端防抖请求被 remoteGate 挂起
+                screen.setInputText("mi", WORK_FILTER_TAG_INPUT_TEST_TAG)
+                screen.advanceTime(300L)
+                assertNotNull("$style 远端到达前本地两条应已显示", screen.findText("初音未来"))
+                assertNull("$style 远端到达前不应提前出现远端结果", screen.findText("远端米库 12"))
+
+                // 键盘保持打开，用户手动往下拖把抽屉滚回顶部查看年份行
+                val bodyBounds = requireNotNull(screen.findTag(WORK_FILTER_BODY_TEST_TAG)).boundsInRoot
+                repeat(4) {
+                    val finger = screen.press(bodyBounds.center.x, bodyBounds.top + 36f)
+                    finger.moveTo(bodyBounds.center.x, bodyBounds.bottom - 36f, steps = 8, stepMillis = 16)
+                    finger.lift()
+                    screen.settle()
+                }
+                val yearRowBefore = requireNotNull(screen.findTag(WORK_FILTER_YEAR_ROW_TEST_TAG)).boundsInRoot
+                assertTrue(
+                    "$style 滚回顶部后年份行应完整可见（yearRow=$yearRowBefore, body=$bodyBounds）",
+                    yearRowBefore.height > 20f &&
+                        yearRowBefore.top >= bodyBounds.top - 2f &&
+                        yearRowBefore.bottom <= bodyBounds.bottom + 2f,
+                )
+
+                // 远端 12 条结果晚到使候选区真实变高：不得把用户从顶部拽回标签区
+                remoteGate.complete(WorkTagRemoteResult.Success(remoteTags))
+                screen.settle()
+                assertNotNull("$style 远端 12 条结果应已合入候选列表", screen.findText("远端米库 12"))
+                val yearRowAfter = requireNotNull(screen.findTag(WORK_FILTER_YEAR_ROW_TEST_TAG)).boundsInRoot
+                assertTrue(
+                    "$style 远端标签结果晚到后不应把已滚回顶部的页面拽回标签区（before=$yearRowBefore, after=$yearRowAfter, body=$bodyBounds）",
+                    yearRowAfter.height > 20f &&
+                        yearRowAfter.top >= bodyBounds.top - 2f &&
+                        yearRowAfter.bottom <= bodyBounds.bottom + 2f,
+                )
+                assertEquals(
+                    "$style 远端结果到达前后年份行位置不应跳变",
+                    yearRowBefore.top,
+                    yearRowAfter.top,
+                    4f,
+                )
+
+                // 场景 1：输入新词恢复自动对齐，重新把搜索框带回可见区
+                screen.setInputText("mik", WORK_FILTER_TAG_INPUT_TEST_TAG)
+                val inputAfterTyping = requireNotNull(screen.findTag(WORK_FILTER_TAG_INPUT_TEST_TAG)).boundsInRoot
+                assertTrue(
+                    "$style 输入新词后应恢复对齐让搜索框可见（input=$inputAfterTyping, body=$bodyBounds）",
+                    inputAfterTyping.height > 20f &&
+                        inputAfterTyping.top >= bodyBounds.top - 2f &&
+                        inputAfterTyping.bottom <= bodyBounds.bottom + 2f,
+                )
+
+                // 场景 2：再次滚回顶部露出搜索框附近，选中标签或轻点搜索框也能恢复对齐
+                repeat(4) {
+                    val finger = screen.press(bodyBounds.center.x, bodyBounds.top + 36f)
+                    finger.moveTo(bodyBounds.center.x, bodyBounds.bottom - 36f, steps = 8, stepMillis = 16)
+                    finger.lift()
+                    screen.settle()
+                }
+                screen.clickText("初音未来")
+                screen.settle()
+                val inputAfterPick = requireNotNull(screen.findTag(WORK_FILTER_TAG_INPUT_TEST_TAG)).boundsInRoot
+                assertTrue(
+                    "$style 选中标签后应恢复对齐让搜索框可见（input=$inputAfterPick, body=$bodyBounds）",
+                    inputAfterPick.height > 20f &&
+                        inputAfterPick.top >= bodyBounds.top - 2f &&
+                        inputAfterPick.bottom <= bodyBounds.bottom + 2f,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "zh-rCN-w860dp-h400dp-xhdpi")
+    fun landscapeKeyboardKeepsSearchInputAndAtLeastOneCandidateVisibleInBothStyles() {
+        val landscapeWidthPx = 1720
+        val landscapeHeightPx = 800
+        val imeHeightPx = 460
+        listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
+            runOverlayCompose(
+                screenWidthPx = landscapeWidthPx,
+                screenHeightPx = landscapeHeightPx,
+                content = {
+                    Styled(style = style) {
+                        WorkFilterSheet(
+                            visible = true,
+                            initialFilters = listOf(FilterValue(FilterKeys.DATE, "2025")),
+                            showRating = true,
+                            onApply = {},
+                            onDismissRequest = {},
+                            today = fixedToday,
+                            tagSource = manyTagSource(14),
+                        )
+                    }
+                },
+            ) { screen ->
+                screen.focusInput("搜索标签")
+                screen.showKeyboard(visible = true, heightPx = imeHeightPx)
+                screen.setInputText("dance", WORK_FILTER_TAG_INPUT_TEST_TAG)
+
+                fun assertInputAndCandidateVisible(stage: String, expectedVisibleCandidate: String? = null) {
+                    val bodyBounds = requireNotNull(screen.findTag(WORK_FILTER_BODY_TEST_TAG)).boundsInRoot
+                    val inputBounds = requireNotNull(screen.findTag(WORK_FILTER_TAG_INPUT_TEST_TAG)).boundsInRoot
+                    val resultsBounds = requireNotNull(screen.findTag(WORK_FILTER_TAG_RESULTS_TEST_TAG)).boundsInRoot
+                    // 搜索框在 Material 3 下高 56dp（112px），Apple 下高 48dp（96px）
+                    val minFullInputHeightPx = 90f
+                    assertTrue(
+                        "$style 横屏[$stage]搜索框必须完整可见（input=$inputBounds, body=$bodyBounds）",
+                        inputBounds.height >= minFullInputHeightPx &&
+                            inputBounds.top >= bodyBounds.top - 2f &&
+                            inputBounds.bottom <= bodyBounds.bottom + 2f,
+                    )
+                    assertTrue(
+                        "$style 横屏[$stage]候选区应位于搜索框下方且至少容纳一条完整候选（results=$resultsBounds, input=$inputBounds, body=$bodyBounds）",
+                        resultsBounds.height >= 120f &&
+                            resultsBounds.top >= inputBounds.bottom - 2f &&
+                            resultsBounds.bottom <= bodyBounds.bottom + 4f,
+                    )
+                    if (expectedVisibleCandidate != null) {
+                        val candidate = requireNotNull(screen.findText(expectedVisibleCandidate)).boundsInRoot
+                        assertTrue(
+                            "$style 横屏[$stage]候选「$expectedVisibleCandidate」必须完整可读（candidate=$candidate, results=$resultsBounds）",
+                            candidate.height >= 96f &&
+                                candidate.top >= resultsBounds.top - 2f &&
+                                candidate.bottom <= resultsBounds.bottom + 4f,
+                        )
+                    } else {
+                        val visibleCandidateHeightSum =
+                            (1..14).sumOf { index ->
+                                val bounds = screen.findText("舞蹈标签 $index")?.boundsInRoot ?: return@sumOf 0
+                                val clippedTop = maxOf(bounds.top, resultsBounds.top)
+                                val clippedBottom = minOf(bounds.bottom, resultsBounds.bottom)
+                                (clippedBottom - clippedTop).coerceAtLeast(0f).toInt()
+                            }
+                        assertTrue(
+                            "$style 横屏[$stage]候选区内应持续可见候选内容（visibleSum=$visibleCandidateHeightSum, results=$resultsBounds）",
+                            visibleCandidateHeightSum >= 110,
+                        )
+                    }
+                }
+
+                // 0 个已选标签
+                assertInputAndCandidateVisible("0 个已选", expectedVisibleCandidate = "舞蹈标签 1")
+
+                // 选中 1 个标签
+                screen.clickText("舞蹈标签 1")
+                screen.settle()
+                assertInputAndCandidateVisible("1 个已选", expectedVisibleCandidate = "舞蹈标签 1")
+
+                // 连续选中 6 个标签
+                (2..6).forEach { index ->
+                    val candidate = screen.findText("舞蹈标签 $index")
+                    if (candidate == null || candidate.boundsInRoot.height < 20f) {
+                        val resultsBounds =
+                            requireNotNull(screen.findTag(WORK_FILTER_TAG_RESULTS_TEST_TAG)).boundsInRoot
+                        val finger = screen.press(resultsBounds.center.x, resultsBounds.bottom - 12f)
+                        finger.moveTo(resultsBounds.center.x, resultsBounds.top + 12f, steps = 6, stepMillis = 16)
+                        finger.lift()
+                        screen.settle()
+                    }
+                    screen.clickText("舞蹈标签 $index")
+                    screen.settle()
+                }
+                assertInputAndCandidateVisible("连选 6 个后")
+
+                // 已有 6 个已选标签时重新搜索，候选滚回顶部且搜索框和首条候选完整可见
+                screen.setInputText("dance_tag", WORK_FILTER_TAG_INPUT_TEST_TAG)
+                assertInputAndCandidateVisible("6 个已选重搜", expectedVisibleCandidate = "舞蹈标签 1")
+            }
+        }
+    }
+
+    @Test
+    fun typingQueryWithoutLocalMatchShowsLoadingImmediatelyWithoutEmptyFlash() {
+        val firstRemote = CompletableDeferred<WorkTagRemoteResult>()
+        val secondRemote = CompletableDeferred<WorkTagRemoteResult>()
+        val source =
+            FakeWorkFilterTagSource(
+                localEntries = emptyList(),
+                remoteHandler = { query ->
+                    if (query == "zzz") firstRemote.await() else secondRemote.await()
+                },
+            )
+        var query by mutableStateOf("")
+        val observedStates = mutableListOf<WorkTagSuggestionState>()
+
+        runOverlayCompose(
+            content = {
+                Styled {
+                    val state = rememberWorkTagSuggestionState(query = query, tagSource = source)
+                    observedStates += state
+                }
+            }
+        ) { screen ->
+            // 从空白输入首字（无本地匹配）：哪怕 LaunchedEffect 首帧尚未启动，也不得出现 remoteLoading = false 的空结果帧
+            query = "zzz"
+            screen.frames(1)
+            val firstQueryFrames = observedStates.filter { it.trimmedQuery == "zzz" }
+            assertTrue("应已触发首帧重组", firstQueryFrames.isNotEmpty())
+            assertTrue(
+                "输入无本地匹配的关键词时首帧即应处于加载态，不得闪出空结果（frames=$firstQueryFrames）",
+                firstQueryFrames.all { it.remoteLoading && it.remoteError == null },
+            )
+
+            // 远端返回失败后切换新词：首帧同样直接进入加载态并屏蔽旧词错误
+            screen.advanceTime(300L)
+            firstRemote.complete(WorkTagRemoteResult.Failure(UiText.Dynamic("网络异常")))
+            screen.settle()
+            assertEquals("网络异常", (observedStates.last().remoteError as? UiText.Dynamic)?.value)
+            assertFalse(observedStates.last().remoteLoading)
+
+            query = "yyy"
+            screen.frames(1)
+            val secondQueryFrames = observedStates.filter { it.trimmedQuery == "yyy" }
+            assertTrue("切换新词后应已触发首帧重组", secondQueryFrames.isNotEmpty())
+            assertTrue(
+                "切换新词首帧应立即进入加载态且不残留旧词错误（frames=$secondQueryFrames）",
+                secondQueryFrames.all { it.remoteLoading && it.remoteError == null },
+            )
+
+            screen.advanceTime(300L)
+            secondRemote.complete(WorkTagRemoteResult.Success(emptyList()))
+            screen.settle()
+            assertFalse("远端空返回后应结束加载态", observedStates.last().remoteLoading)
+            assertTrue(observedStates.last().suggestions.isEmpty())
         }
     }
 }

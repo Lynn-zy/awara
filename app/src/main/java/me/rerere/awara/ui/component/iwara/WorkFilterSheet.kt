@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +45,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -92,18 +99,25 @@ internal const val WORK_FILTER_TAG_INPUT_TEST_TAG = "work_filter_tag_input"
 internal const val WORK_FILTER_TAG_RESULTS_TEST_TAG = "work_filter_tag_results"
 
 private val YEAR_EDGE_FADE_WIDTH = 20.dp
-// 完整容纳两行 48dp 已选芯片 + 2dp 行间距，避免第 2 行被底部裁切
+// 竖屏下完整容纳两行 48dp 已选芯片 + 2dp 行间距，矮视口按可视高度收紧至至少一行
 private val PICKED_TAGS_MAX_HEIGHT_WITH_IME = 100.dp
-private val TAG_CANDIDATE_COMPACT_MIN_HEIGHT = 56.dp
+private val PICKED_TAGS_SINGLE_ROW_HEIGHT = 48.dp
+// 完整容纳一条含副标题的候选行，作为决定横屏是否让标题与已选区滚出顶部的阈值
+private val TAG_CANDIDATE_MIN_VISIBLE_HEIGHT = 60.dp
 private val TAG_CANDIDATE_FALLBACK_MAX_HEIGHT = 220.dp
+private val COMPACT_VIEWPORT_HEIGHT_THRESHOLD = 220.dp
+private val TAG_INPUT_BOTTOM_PADDING = 10.dp
+private val TAG_INPUT_COMPACT_BOTTOM_PADDING = 6.dp
 private val TAG_BLOCK_BOTTOM_PADDING = 12.dp
+private val TAG_BLOCK_COMPACT_BOTTOM_PADDING = 4.dp
 
 /**
  * 作品筛选抽屉：发现页与作者主页共用，涵盖评级（作者页不显示）、年份（2014 至今年）、
  * 月份（选年后再展开，未来月份禁用）与多语言标签实时搜索。
  *
  * 抽屉内维护独立草稿：点「确认」才调用 [onApply] 生效，直接关掉抽屉保留原条件，「清空」仅重置草稿。
- * 软键盘弹出时，标签标题、已选标签、搜索框与候选列表整体保持可见，候选列表按剩余高度限高并独立滚动。
+ * 软键盘弹出时，竖屏保持标签标题、已选标签、搜索框与候选列表整体可见；横屏等矮视口放不下全部时，
+ * 允许标题和已选标签滚出顶部，优先保住完整搜索框与搜索框下方的独立可滚动候选区。
  *
  * @param visible 是否显示抽屉
  * @param initialFilters 当前已生效的筛选条件列表
@@ -250,11 +264,48 @@ private fun WorkFilterSheetBody(
     LaunchedEffect(suggestionState.trimmedQuery) { candidateScrollState.scrollTo(0) }
 
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val latestImeVisible by rememberUpdatedState(imeVisible)
     var isTagSearchFocused by remember { mutableStateOf(false) }
+    var userScrolledAway by remember { mutableStateOf(false) }
     var tagSectionTopPx by remember { mutableIntStateOf(0) }
     val latestTagSectionTopPx by rememberUpdatedState(tagSectionTopPx)
     var tagHeaderHeightPx by remember { mutableIntStateOf(0) }
+    var tagInputTopInSectionPx by remember { mutableIntStateOf(0) }
+    var tagInputSlotHeightPx by remember { mutableIntStateOf(0) }
     var tagBlockHeightPx by remember { mutableIntStateOf(0) }
+
+    // 重新打开抽屉或键盘显隐变化后恢复自动对齐，下次弹出键盘时可正常把标签区带入视口
+    LaunchedEffect(openSession, imeVisible) {
+        userScrolledAway = false
+    }
+
+    // 挂在外层 verticalScroll 之外观察用户主动向上滚离标签区（含候选列表到顶冒泡上来的嵌套滚动），
+    // 限定 UserInput 且外层滚向顶部，避免 bringIntoView 或残留惯性误锁自动对齐
+    val userScrollDetector =
+        remember(outerScrollState) {
+            var scrollBefore = 0
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    scrollBefore = outerScrollState.value
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (
+                        latestImeVisible &&
+                            source == NestedScrollSource.UserInput &&
+                            outerScrollState.value < scrollBefore
+                    ) {
+                        userScrolledAway = true
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().testTag(WORK_FILTER_BODY_TEST_TAG)) {
         val bodyViewportHeight = maxHeight
@@ -263,43 +314,74 @@ private fun WorkFilterSheetBody(
         val bodyViewportHeightPx =
             if (hasBoundedBodyHeight) with(density) { bodyViewportHeight.roundToPx() } else 0
 
-        // 不把 tagSectionTopPx 放入 key：用户键盘开着往上滑去点年份展开月份时，不会因为上方高度变化被强行拽回标签区
+        val headerHeightDp = with(density) { tagHeaderHeightPx.toDp() }
+        val inputSlotHeightDp = with(density) { tagInputSlotHeightPx.toDp() }
+        val pickedTagsMaxHeight =
+            if (hasBoundedBodyHeight) {
+                minOf(
+                    PICKED_TAGS_MAX_HEIGHT_WITH_IME,
+                    (bodyViewportHeight * 0.35f).coerceAtLeast(PICKED_TAGS_SINGLE_ROW_HEIGHT),
+                )
+            } else {
+                PICKED_TAGS_MAX_HEIGHT_WITH_IME
+            }
+        // 输入底距仅依赖外部窗口高度，避免与 fitsFullTagHeader 形成布局反馈震荡
+        val inputBottomPadding =
+            if (imeVisible && hasBoundedBodyHeight && bodyViewportHeight < COMPACT_VIEWPORT_HEIGHT_THRESHOLD) {
+                TAG_INPUT_COMPACT_BOTTOM_PADDING
+            } else {
+                TAG_INPUT_BOTTOM_PADDING
+            }
+        val spaceBelowFullHeader = bodyViewportHeight - headerHeightDp - TAG_BLOCK_BOTTOM_PADDING
+        val fitsFullTagHeader =
+            !hasBoundedBodyHeight || spaceBelowFullHeader >= TAG_CANDIDATE_MIN_VISIBLE_HEIGHT
+        val blockBottomPadding =
+            if (imeVisible && !fitsFullTagHeader) TAG_BLOCK_COMPACT_BOTTOM_PADDING
+            else TAG_BLOCK_BOTTOM_PADDING
+
+        // 不把 tagSectionTopPx 放入 key，并在用户主动滚走后暂停自动对齐：
+        // 键盘开着往上滑选年份时，展开月份或远端标签结果晚到都不会把用户强行拽回标签区
         LaunchedEffect(
             imeVisible,
             isTagSearchFocused,
+            userScrolledAway,
+            fitsFullTagHeader,
+            tagInputTopInSectionPx,
             tagBlockHeightPx,
             bodyViewportHeightPx,
         ) {
-            if (!imeVisible || !isTagSearchFocused || bodyViewportHeightPx <= 0) return@LaunchedEffect
+            if (!imeVisible || !isTagSearchFocused || userScrolledAway || bodyViewportHeightPx <= 0) {
+                return@LaunchedEffect
+            }
             val sectionTop = latestTagSectionTopPx
+            // 视口放得下完整标签头部 + 候选时以标题为准；横屏等矮视口放不下时改以搜索框为准，
+            // 允许标题和已选标签先滚出顶部，保证搜索框完整且露出至少一条候选
+            val maxAnchor =
+                if (fitsFullTagHeader) sectionTop else sectionTop + tagInputTopInSectionPx
             val desiredScroll =
-                (sectionTop + tagBlockHeightPx - bodyViewportHeightPx).coerceIn(0, sectionTop)
+                (sectionTop + tagBlockHeightPx - bodyViewportHeightPx).coerceIn(0, maxAnchor)
             if (outerScrollState.value < desiredScroll) {
                 outerScrollState.scrollTo(desiredScroll)
-            } else if (outerScrollState.value > sectionTop) {
-                outerScrollState.scrollTo(sectionTop)
+            } else if (outerScrollState.value > maxAnchor) {
+                outerScrollState.scrollTo(maxAnchor)
             }
         }
 
         val candidateMaxHeight: Dp? =
-            if (imeVisible) {
-                val headerHeightDp = with(density) { tagHeaderHeightPx.toDp() }
-                if (hasBoundedBodyHeight) {
-                    val minPanelHeight =
-                        minOf(
-                            TAG_CANDIDATE_COMPACT_MIN_HEIGHT,
-                            (bodyViewportHeight * 0.35f).coerceAtLeast(48.dp),
-                        )
-                    (bodyViewportHeight - headerHeightDp - TAG_BLOCK_BOTTOM_PADDING)
-                        .coerceAtLeast(minPanelHeight)
-                } else {
-                    TAG_CANDIDATE_FALLBACK_MAX_HEIGHT
-                }
-            } else {
-                null
+            when {
+                !imeVisible -> null
+                !hasBoundedBodyHeight -> TAG_CANDIDATE_FALLBACK_MAX_HEIGHT
+                fitsFullTagHeader -> spaceBelowFullHeader
+                // 矮视口下严格以搜索框下方剩余空间为上限，避免候选容器底部被裁出抽屉视口
+                else -> (bodyViewportHeight - inputSlotHeightDp - blockBottomPadding).coerceAtLeast(0.dp)
             }
 
-        Column(modifier = Modifier.fillMaxWidth().verticalScroll(outerScrollState)) {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .nestedScroll(userScrollDetector)
+                    .verticalScroll(outerScrollState)
+        ) {
             if (showRating) {
                 RatingSection(
                     rating = draft.rating,
@@ -320,6 +402,7 @@ private fun WorkFilterSheetBody(
             TagSearchSection(
                 selectedTags = draft.tags,
                 onToggleTag = { tagId ->
+                    userScrolledAway = false
                     updateDraft {
                         val nextTags =
                             if (tagId in tags) tags.filterNot { it == tagId } else tags + tagId
@@ -327,14 +410,30 @@ private fun WorkFilterSheetBody(
                     }
                 },
                 query = tagQuery,
-                onQueryChange = onTagQueryChange,
+                onQueryChange = { next ->
+                    userScrolledAway = false
+                    onTagQueryChange(next)
+                },
                 suggestionState = suggestionState,
                 tagSource = tagSource,
                 imeVisible = imeVisible,
+                pickedTagsMaxHeight = pickedTagsMaxHeight,
+                inputBottomPadding = inputBottomPadding,
+                blockBottomPadding = blockBottomPadding,
                 candidateMaxHeight = candidateMaxHeight,
                 candidateScrollState = candidateScrollState,
-                onFocusChanged = { isTagSearchFocused = it },
+                onFocusChanged = { focused ->
+                    if (focused && !isTagSearchFocused) {
+                        userScrolledAway = false
+                    }
+                    isTagSearchFocused = focused
+                },
+                onSearchBoxTapped = { userScrolledAway = false },
                 onHeaderHeightMeasured = { tagHeaderHeightPx = it },
+                onInputMetricsMeasured = { topInSection, slotHeight ->
+                    tagInputTopInSectionPx = topInSection
+                    tagInputSlotHeightPx = slotHeight
+                },
                 pageEdge = spacing.pageEdge,
                 modifier =
                     Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
@@ -501,10 +600,15 @@ private fun TagSearchSection(
     suggestionState: WorkTagSuggestionState,
     tagSource: WorkFilterTagSource,
     imeVisible: Boolean,
+    pickedTagsMaxHeight: Dp,
+    inputBottomPadding: Dp,
+    blockBottomPadding: Dp,
     candidateMaxHeight: Dp?,
     candidateScrollState: ScrollState,
     onFocusChanged: (Boolean) -> Unit,
+    onSearchBoxTapped: () -> Unit,
     onHeaderHeightMeasured: (Int) -> Unit,
+    onInputMetricsMeasured: (topInSectionPx: Int, slotHeightPx: Int) -> Unit,
     pageEdge: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -547,7 +651,7 @@ private fun TagSearchSection(
                             .testTag(WORK_FILTER_PICKED_TAGS_TEST_TAG)
                             .then(
                                 if (imeVisible) {
-                                    Modifier.heightIn(max = PICKED_TAGS_MAX_HEIGHT_WITH_IME)
+                                    Modifier.heightIn(max = pickedTagsMaxHeight)
                                         .verticalScroll(pickedScrollState)
                                 } else {
                                     Modifier
@@ -578,27 +682,58 @@ private fun TagSearchSection(
                 }
             }
 
-            AwaraTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = stringResource(R.string.filter_tag_search_hint),
-                leadingIcon = Awara.icons.search,
-                showClearButton = true,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions =
-                    KeyboardActions(
-                        onSearch = {
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                        }
-                    ),
+            Box(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .padding(start = pageEdge, end = pageEdge, bottom = 10.dp)
-                        .testTag(WORK_FILTER_TAG_INPUT_TEST_TAG)
-                        .onFocusChanged { onFocusChanged(it.hasFocus) },
-            )
+                        .onGloballyPositioned { coordinates ->
+                            onInputMetricsMeasured(
+                                coordinates.positionInParent().y.roundToInt(),
+                                coordinates.size.height,
+                            )
+                        }
+                        // 用户滚走但输入框未失焦时，轻点搜索框也能恢复对齐；不消费事件且忽略拖动
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var maxTravel = 0f
+                                do {
+                                    val event = awaitPointerEvent()
+                                    event.changes
+                                        .firstOrNull { it.id == down.id }
+                                        ?.let { change ->
+                                            val distance =
+                                                (change.position - down.position).getDistance()
+                                            if (distance > maxTravel) maxTravel = distance
+                                        }
+                                } while (event.changes.any { it.pressed })
+                                if (maxTravel <= viewConfiguration.touchSlop) {
+                                    onSearchBoxTapped()
+                                }
+                            }
+                        }
+                        .padding(start = pageEdge, end = pageEdge, bottom = inputBottomPadding)
+            ) {
+                AwaraTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = stringResource(R.string.filter_tag_search_hint),
+                    leadingIcon = Awara.icons.search,
+                    showClearButton = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions =
+                        KeyboardActions(
+                            onSearch = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            }
+                        ),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .testTag(WORK_FILTER_TAG_INPUT_TEST_TAG)
+                            .onFocusChanged { onFocusChanged(it.hasFocus) },
+                )
+            }
         }
 
         val resultsModifier =
@@ -622,7 +757,7 @@ private fun TagSearchSection(
                 pageEdge = pageEdge,
             )
         }
-        Spacer(modifier = Modifier.height(TAG_BLOCK_BOTTOM_PADDING))
+        Spacer(modifier = Modifier.height(blockBottomPadding))
     }
 }
 

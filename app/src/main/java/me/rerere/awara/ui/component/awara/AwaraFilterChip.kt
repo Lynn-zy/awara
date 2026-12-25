@@ -181,6 +181,7 @@ private fun MaterialFilterChip(
     horizontalPadding: Dp,
 ) {
     val colors = Awara.colors
+    val dimWholeContainerWhenDisabled = !fillWidth
     val containerColor by
         animateColorAsState(
             targetValue = if (selected) colors.accentSoft else colors.fillSecondary,
@@ -191,7 +192,8 @@ private fun MaterialFilterChip(
         animateColorAsState(
             targetValue =
                 when {
-                    !enabled -> colors.label.copy(alpha = DISABLED_CONTENT_ALPHA)
+                    !enabled && !dimWholeContainerWhenDisabled ->
+                        colors.label.copy(alpha = DISABLED_CONTENT_ALPHA)
                     selected -> colors.onAccentSoft
                     else -> colors.labelSecondary
                 },
@@ -219,7 +221,7 @@ private fun MaterialFilterChip(
         iconSize = 18.dp,
         horizontalPadding = horizontalPadding,
         fillWidth = fillWidth,
-        dimWholeContainerWhenDisabled = !fillWidth,
+        dimWholeContainerWhenDisabled = dimWholeContainerWhenDisabled,
         useRipple = true,
         badgeUsesBrandFont = true,
     )
@@ -241,6 +243,7 @@ private fun AppleFilterChip(
     horizontalPadding: Dp,
 ) {
     val colors = Awara.colors
+    val dimWholeContainerWhenDisabled = !fillWidth
     FilterChipFrame(
         label = label,
         selected = selected,
@@ -256,7 +259,7 @@ private fun AppleFilterChip(
         containerColor = if (selected) colors.accentSoft else colors.fillTertiary,
         contentColor =
             when {
-                !enabled -> colors.labelTertiary
+                !enabled && !dimWholeContainerWhenDisabled -> colors.labelTertiary
                 selected -> colors.onAccentSoft
                 else -> colors.label
             },
@@ -267,7 +270,7 @@ private fun AppleFilterChip(
         iconSize = 16.dp,
         horizontalPadding = horizontalPadding,
         fillWidth = fillWidth,
-        dimWholeContainerWhenDisabled = !fillWidth,
+        dimWholeContainerWhenDisabled = dimWholeContainerWhenDisabled,
         useRipple = false,
         badgeUsesBrandFont = false,
     )

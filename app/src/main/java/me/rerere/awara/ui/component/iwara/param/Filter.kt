@@ -62,21 +62,15 @@ data class WorkDateFilter(
  * 解析列表接口的 `date` 参数（`YYYY` 或 `YYYY-M` / `YYYY-MM`）为强类型 [WorkDateFilter]。
  *
  * @param raw 原始参数字符串
- * @param minYear 允许的最小年份，默认 [WORK_FILTER_MIN_YEAR]
- * @param maxYear 可选最大年份上限；为 null 时不限制上限
- * @return 解析成功返回 [WorkDateFilter]，格式非法或超出范围时返回 `null`
+ * @return 解析成功返回 [WorkDateFilter]，格式非法或早于 [WORK_FILTER_MIN_YEAR] 时返回 `null`
  */
-fun parseWorkDateFilter(
-    raw: String?,
-    minYear: Int = WORK_FILTER_MIN_YEAR,
-    maxYear: Int? = null,
-): WorkDateFilter? {
+fun parseWorkDateFilter(raw: String?): WorkDateFilter? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
     val parts = trimmed.split("-")
     if (parts.size > 2) return null
     val year = parts[0].toIntOrNull() ?: return null
-    if (year < minYear || (maxYear != null && year > maxYear)) return null
+    if (year < WORK_FILTER_MIN_YEAR) return null
     val month =
         if (parts.size == 2) {
             val parsed = parts[1].toIntOrNull() ?: return null
