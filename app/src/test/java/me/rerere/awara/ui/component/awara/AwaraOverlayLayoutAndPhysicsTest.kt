@@ -204,8 +204,9 @@ class AwaraOverlayLayoutAndPhysicsTest {
         val imeTopPx = landscapeHeightPx - imeHeightPx
 
         listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
-            // 1. 确认弹窗：竖屏聚焦 -> 切横屏弹键盘 -> 输入框保持焦点且完整可见 -> 键盘完成键触发首选按钮 -> 收键盘按钮恢复
+            // 1. 确认弹窗：竖屏聚焦 -> 切横屏弹键盘 -> 输入框保持焦点且完整可见 -> 首选禁用时完成键不响应、启用后触发 -> 收键盘按钮恢复
             var dialogInput by mutableStateOf("12")
+            var dialogConfirmEnabled by mutableStateOf(false)
             var dialogConfirmedCount by mutableIntStateOf(0)
             runOverlayCompose(
                 content = {
@@ -220,6 +221,7 @@ class AwaraOverlayLayoutAndPhysicsTest {
                                     AwaraDialogAction("取消", role = AwaraDialogActionRole.Cancel, onClick = {}),
                                     AwaraDialogAction(
                                         label = "跳转",
+                                        enabled = dialogConfirmEnabled,
                                         preferred = true,
                                         onClick = { dialogConfirmedCount++ },
                                     ),
@@ -251,7 +253,13 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 )
 
                 screen.performImeAction()
-                assertEquals("$style 按键盘完成键应直接触发弹窗首选按钮", 1, dialogConfirmedCount)
+                assertEquals("$style 首选按钮禁用时按键盘完成键不应触发提交", 0, dialogConfirmedCount)
+
+                dialogConfirmEnabled = true
+                screen.settle()
+                assertNotNull("$style 首选按钮切换为可用时输入框应保持焦点", screen.findFocusedInput())
+                screen.performImeAction()
+                assertEquals("$style 首选按钮启用后按键盘完成键应直接触发弹窗首选按钮", 1, dialogConfirmedCount)
 
                 screen.showKeyboard(visible = false)
                 assertNotNull("$style 键盘收起后弹窗标题应恢复显示", screen.findText("跳转到指定页"))
@@ -354,6 +362,59 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 screen.showKeyboard(visible = false)
                 assertNotNull("$style 键盘收起后全屏表单标题应恢复显示", screen.findText("下载命名格式"))
                 assertNotNull("$style 键盘收起后全屏表单底栏应恢复显示", screen.findText("恢复默认"))
+            }
+        }
+    }
+
+    @Test
+    fun landscapeStackedThreeActionDialogWithoutKeyboardKeepsAllButtonsVisible() {
+        // 模拟 360dp 宽手机横屏（扣除系统栏后可视高度约 312dp），全程没有软键盘弹出
+        val landscapeWidthPx = 1600
+        val landscapeHeightPx = 624 // 312dp @ xhdpi (density = 2)
+        listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
+            val clicked = mutableListOf<String>()
+            runOverlayCompose(
+                screenWidthPx = landscapeWidthPx,
+                screenHeightPx = landscapeHeightPx,
+                content = {
+                    Styled(style = style) {
+                        AwaraAlertDialog(
+                            visible = true,
+                            onDismissRequest = {},
+                            title = "即将打开外部链接",
+                            message = "即将离开 Awara 访问第三方网站，请先核实链接地址安全后再继续。\nhttps://example.com/awara-demo",
+                            stackedActions = true,
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false,
+                            actions =
+                                listOf(
+                                    AwaraDialogAction("继续访问", { clicked += "继续访问" }, preferred = true),
+                                    AwaraDialogAction("复制链接", { clicked += "复制链接" }),
+                                    AwaraDialogAction(
+                                        label = "取消",
+                                        role = AwaraDialogActionRole.Cancel,
+                                        onClick = { clicked += "取消" },
+                                    ),
+                                ),
+                        )
+                    }
+                },
+            ) { screen ->
+                assertNotNull("$style 无键盘横屏时标题应可见", screen.findText("即将打开外部链接"))
+                listOf("继续访问", "复制链接", "取消").forEach { label ->
+                    val button = requireNotNull(screen.findText(label)) {
+                        "$style 无键盘横屏时三按钮弹窗不能藏掉「$label」"
+                    }
+                    assertTrue(
+                        "$style 「$label」应在可视窗口内且有有效高度（bounds=${button.boundsInRoot}）",
+                        button.boundsInRoot.height >= 40f * screen.density() &&
+                            button.boundsInRoot.top >= 0f &&
+                            button.boundsInRoot.bottom <= landscapeHeightPx + 2f,
+                    )
+                }
+                screen.clickText("取消")
+                screen.settle()
+                assertEquals("$style 三个按钮在横屏无键盘下应正常可点", listOf("取消"), clicked)
             }
         }
     }

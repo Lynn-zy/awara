@@ -143,9 +143,9 @@ internal fun Modifier.compactAdaptiveVerticalPadding(
 /**
  * 浮层共用的三段式（顶栏/标题 + 主体 + 底栏/按钮）优先布局。
  *
- * 高度充足时固定顶栏与底栏、主体占剩余空间；当可用高度紧缩（如横屏弹出软键盘）导致剩余空间
- * 小于 [minBodyHeight] 时，按「先底栏、再顶栏」顺序跳过摆放，把可视空间优先让给主体输入行。
- * 全程保持同一组合树结构，避免输入框重建丢焦点。
+ * 未弹出软键盘时，顶栏与底栏始终显示、主体在剩余空间内滚动，避免小屏横屏藏掉弹窗操作按钮；
+ * 仅当软键盘弹出且剩余高度小于 [minBodyHeight] 时，按「先底栏、再顶栏」顺序跳过摆放，
+ * 把可视空间优先让给主体输入行。全程保持同一组合树结构，避免输入框重建丢焦点。
  */
 @Composable
 internal fun OverlayHeaderBodyFooterLayout(
@@ -158,6 +158,7 @@ internal fun OverlayHeaderBodyFooterLayout(
     body: (@Composable () -> Unit)?,
     footer: (@Composable () -> Unit)?,
 ) {
+    val imeInsets = WindowInsets.ime
     Layout(
         modifier = modifier,
         content = {
@@ -215,9 +216,10 @@ internal fun OverlayHeaderBodyFooterLayout(
                     .roundToPx()
                     .coerceAtMost((maxH - topFallbackPx - bottomFallbackPx).coerceAtLeast(0))
 
+        val imeVisible = imeInsets.getBottom(this) > 0
         val showHeader: Boolean
         val showFooter: Boolean
-        if (maxH == Constraints.Infinity || maxH - headerH - footerH >= minBodyPx) {
+        if (!imeVisible || maxH == Constraints.Infinity || maxH - headerH - footerH >= minBodyPx) {
             showHeader = headerPlaceable != null
             showFooter = footerPlaceable != null
         } else if (maxH - headerH - bottomFallbackPx >= minBodyPx) {

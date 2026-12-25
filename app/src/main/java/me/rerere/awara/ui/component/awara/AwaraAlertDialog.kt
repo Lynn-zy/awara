@@ -161,9 +161,22 @@ fun AwaraAlertDialog(
             }
         }
     }
+    val primaryAction =
+        actions.firstOrNull { it.preferred }
+            ?: actions.lastOrNull { it.role != AwaraDialogActionRole.Cancel }
+    val currentPrimaryAction by rememberUpdatedState(primaryAction)
+    // 只要弹窗存在确认按钮就稳定保持 Done 键位，按钮禁用时不响应，避免启用态切换引起输入法重连
     val preferredConfirmAction =
-        actions.firstOrNull { it.preferred && it.enabled }?.onClick
-            ?: actions.lastOrNull { it.enabled && it.role != AwaraDialogActionRole.Cancel }?.onClick
+        remember(primaryAction != null) {
+            if (primaryAction != null) {
+                {
+                    val action = currentPrimaryAction
+                    if (action != null && action.enabled) action.onClick()
+                }
+            } else {
+                null
+            }
+        }
 
     val progress = remember { Animatable(0f, OVERLAY_PROGRESS_THRESHOLD) }
     val motion = Awara.motion
