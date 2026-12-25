@@ -66,7 +66,7 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 }
             }
         ) { screen ->
-            snackbarState.show("跟手拖动校验", duration = AwaraSnackbarDuration.Indefinite)
+            snackbarState.show("跟手拖动校验", persistent = true)
             screen.settle()
             val startBounds = requireNotNull(screen.findText("跟手拖动校验")).boundsInRoot
             val restTop = startBounds.top
@@ -123,12 +123,12 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 }
             }
         ) { screen ->
-            snackbarState.show("链接已复制", duration = AwaraSnackbarDuration.Indefinite)
+            snackbarState.show("链接已复制", persistent = true)
             screen.settle()
             val restTop = requireNotNull(screen.findText("链接已复制")).boundsInRoot.top
 
             // 连续再次弹出同文案提示：旧提示向下滑走、新提示从底部升起，中间帧可见两个槽位各自运动
-            snackbarState.show("链接已复制", duration = AwaraSnackbarDuration.Indefinite)
+            snackbarState.show("链接已复制", persistent = true)
             screen.frames(1)
             val firstFrameNodes = screen.findAllText("链接已复制").map { it.positionInRoot.y }
             assertEquals("替换初期应同时存在退场旧条与入场新条（tops=$firstFrameNodes）", 2, firstFrameNodes.size)
@@ -185,7 +185,7 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 }
             }
         ) { screen ->
-            snackbarState.show("无障碍延长提示", duration = AwaraSnackbarDuration.Short)
+            snackbarState.show("无障碍延长提示")
             screen.settle()
             screen.advanceTime(4_500L)
             assertNotNull("无障碍推荐时长 10 秒时，4.5 秒后提示条应仍在显示", snackbarState.current)
@@ -521,7 +521,7 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 }
             }
         ) { screen ->
-            sheetSnackbar.show("已创建新播单", duration = AwaraSnackbarDuration.Indefinite)
+            sheetSnackbar.show("已创建新播单", persistent = true)
             screen.settle()
             val snack = requireNotNull(screen.findText("已创建新播单")) { "抽屉内提示条应显示在抽屉窗口顶层" }
             assertTrue("抽屉内提示条应在可视屏幕内", snack.boundsInRoot.bottom <= screen.screenHeightPx)
@@ -545,7 +545,7 @@ class AwaraOverlayLayoutAndPhysicsTest {
                 }
             }
         ) { screen ->
-            formSnackbar.show("模板已重置", duration = AwaraSnackbarDuration.Indefinite)
+            formSnackbar.show("模板已重置", persistent = true)
             screen.settle()
             assertNotNull("全屏表单内提示条应显示在表单窗口顶层", screen.findText("模板已重置"))
         }

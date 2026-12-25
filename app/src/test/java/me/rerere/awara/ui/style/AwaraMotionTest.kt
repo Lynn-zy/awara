@@ -6,8 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
-/** 弹簧参数换算，以及减少动态效果时哪些动画还保留。 */
+/** 弹簧参数换算、和两份原型的数值是否一致，以及减少动态效果时哪些动画还保留。 */
 class AwaraMotionTest {
     @Test
     fun springConvertsResponseToStiffness() {
@@ -16,6 +17,46 @@ class AwaraMotionTest {
 
         assertEquals(380f, spec.stiffness, 1f)
         assertEquals(0.8f, spec.dampingRatio, 0f)
+    }
+
+    @Test
+    fun springTablesMatchPrototypes() {
+        for ((prototype, motion) in
+            listOf(
+                "prototype" to material3Tokens(false).motion,
+                "prototype-apple" to appleTokens(false).motion,
+            )) {
+            val springs =
+                with(motion) {
+                    mapOf(
+                        "page" to page,
+                        "sheet" to sheet,
+                        "popup" to popup,
+                        "popupOut" to popupOut,
+                        "control" to control,
+                        "layout" to layout,
+                        "fade" to fade,
+                        "lift" to lift,
+                        "pop" to pop,
+                        "shake" to shake,
+                    )
+                }
+            assertEquals("$prototype 的弹簧表和应用不一致", readPrototypeSprings(prototype), springs)
+        }
+    }
+
+    private fun readPrototypeSprings(prototype: String): Map<String, AwaraSpring> {
+        val table =
+            File("../docs/design/$prototype/js/motion.js")
+                .readText()
+                .substringAfter("M.SPRINGS = {")
+                .substringBefore("};")
+        return Regex("""(\w+): \{ response: ([\d.]+), damping: ([\d.]+) \}""")
+            .findAll(table)
+            .associate { match ->
+                val (name, response, damping) = match.destructured
+                name to AwaraSpring(response.toFloat(), damping.toFloat())
+            }
     }
 
     @Test

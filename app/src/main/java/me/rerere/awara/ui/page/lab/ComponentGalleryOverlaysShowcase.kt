@@ -44,7 +44,6 @@ import me.rerere.awara.ui.component.awara.AwaraFullScreenSheet
 import me.rerere.awara.ui.component.awara.AwaraItemTone
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
-import me.rerere.awara.ui.component.awara.AwaraSnackbarDuration
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraSnackbarState
 import me.rerere.awara.ui.component.awara.AwaraText
@@ -274,15 +273,24 @@ internal fun OverlaysShowcase(
                         onCheckedChange = onShowFloatingPaginationBarChange,
                     )
                     item(
-                        title = "显示普通提示",
-                        subtitle = "纯文字短暂提示（3.8 秒自动收起）",
+                        title = "显示一行提示",
+                        subtitle = "停留 3 秒后自动收起",
                         leadingIcon = icons.info,
                         leadingTone = AwaraItemTone.Neutral,
                         onClick = { snackbarState.show("已保存当前浏览设置") },
                     )
                     item(
+                        title = "显示两行提示",
+                        subtitle = "停留 3.8 秒后自动收起",
+                        leadingIcon = icons.info,
+                        leadingTone = AwaraItemTone.Neutral,
+                        onClick = {
+                            snackbarState.show("扫描完成，新增 12 个视频，另有 3 个文件的名字对不上命名格式，没有导入")
+                        },
+                    )
+                    item(
                         title = "显示带图标与单操作的提示",
-                        subtitle = "带成功图标和「撤销」按钮（点操作后自动收起）",
+                        subtitle = "停留 4.4 秒后自动收起，点「撤销」立即收起",
                         leadingIcon = icons.checkCircle,
                         leadingTone = AwaraItemTone.Success,
                         onClick = {
@@ -291,7 +299,6 @@ internal fun OverlaysShowcase(
                                 actionLabel = "撤销",
                                 onAction = { snackbarState.show("已恢复该作品", icon = icons.checkCircle) },
                                 icon = icons.checkCircleFilled,
-                                duration = AwaraSnackbarDuration.Long,
                             )
                         },
                     )
