@@ -77,9 +77,29 @@ class OverlayShadowTest {
         }
     }
 
+    @Test
+    fun scrollToTopButtonKeepsItsShadowWhileFading() {
+        var visible by mutableStateOf(false)
+        assertShadowSurvivesFading(
+            show = { visible = true },
+            hide = { visible = false },
+            // 回顶按钮高 44–46dp，正中 22dp 是箭头图标，取 18px 既能越过底缘透影又避开图标笔画
+            cardInsidePx = 18,
+        ) {
+            Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                AwaraScrollToTopButton(
+                    visible = visible,
+                    onClick = {},
+                    modifier = Modifier.padding(bottom = 160.dp),
+                )
+            }
+        }
+    }
+
     private fun assertShadowSurvivesFading(
         show: () -> Unit,
         hide: () -> Unit,
+        cardInsidePx: Int = CARD_INSIDE_PX,
         content: @Composable () -> Unit,
     ) {
         AwaraStyle.entries.forEach { style ->
@@ -95,11 +115,11 @@ class OverlayShadowTest {
                 }
             ) { screen ->
                 show()
-                val entering = screen.recordBottomEdges()
+                val entering = screen.recordBottomEdges(cardInsidePx)
                 val settled = requireNotNull(entering.last()) { "$style 打开后看不到卡片" }
                 assertTrue("$style 停下时应有阴影：$settled", settled.shadowHeight >= 6)
                 hide()
-                val leaving = screen.recordBottomEdges()
+                val leaving = screen.recordBottomEdges(cardInsidePx)
 
                 mapOf("淡入" to entering, "淡出" to leaving).forEach { (phase, edges) ->
                     val translucent = edges.filterNotNull().filter { it.opacity(settled) in 0.4f..0.95f }
@@ -120,10 +140,10 @@ class OverlayShadowTest {
     }
 
     /** 逐帧记录卡片下沿，直到动画结束；卡片不在画面里的帧记为 null。 */
-    private fun OverlayTestScreen.recordBottomEdges(): List<BottomEdge?> =
+    private fun OverlayTestScreen.recordBottomEdges(cardInsidePx: Int): List<BottomEdge?> =
         List(MAX_ANIMATION_FRAMES) {
             frames(1)
-            findBottomEdge(renderTopWindow())
+            findBottomEdge(renderTopWindow(), cardInsidePx)
         }
 
     /**
@@ -144,7 +164,7 @@ class OverlayShadowTest {
             (card - backdrop).toFloat() / (settled.card - settled.backdrop)
     }
 
-    private fun findBottomEdge(frame: Bitmap): BottomEdge? {
+    private fun findBottomEdge(frame: Bitmap, cardInsidePx: Int): BottomEdge? {
         val column = List(frame.height) { Color.red(frame.getPixel(frame.width / 2, it)) }.reversed()
         val backdrop = column.first()
         val belowCard = column.takeWhile { backdrop - it in -1..MAX_SHADOW_DARKNESS }
@@ -152,7 +172,7 @@ class OverlayShadowTest {
         return BottomEdge(
             shadowHeight = belowCard.count { backdrop - it >= 2 },
             card = column.getOrNull(edge) ?: return null,
-            cardInside = column.getOrNull(edge + CARD_INSIDE_PX) ?: return null,
+            cardInside = column.getOrNull(edge + cardInsidePx) ?: return null,
             backdrop = backdrop,
         )
     }

@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,10 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.component.awara.AwaraAlertDialog
 import me.rerere.awara.ui.component.awara.AwaraBottomSheet
@@ -46,7 +41,6 @@ import me.rerere.awara.ui.component.awara.AwaraDialogMediaPreview
 import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraFullScreenSheet
-import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraItemTone
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
@@ -74,8 +68,8 @@ internal fun OverlaysShowcase(
     listState: LazyListState,
     contentPadding: PaddingValues,
     snackbarState: AwaraSnackbarState,
-    showMockPaginationBar: Boolean,
-    onShowMockPaginationBarChange: (Boolean) -> Unit,
+    showFloatingPaginationBar: Boolean,
+    onShowFloatingPaginationBarChange: (Boolean) -> Unit,
 ) {
     val icons = Awara.icons
     val sampleCover = remember { createSampleDialogCover() }
@@ -274,10 +268,10 @@ internal fun OverlaysShowcase(
             GallerySection("Snackbar 提示条") {
                 AwaraListGroup(footer = "显示在底部导航与悬浮页码条之上，最多带一个操作，支持向下拖动关闭") {
                     switchItem(
-                        title = "显示模拟悬浮页码条",
+                        title = "显示悬浮页码条",
                         subtitle = "开启后可在右下角核对 Snackbar 位于页码条和底栏上方",
-                        checked = showMockPaginationBar,
-                        onCheckedChange = onShowMockPaginationBarChange,
+                        checked = showFloatingPaginationBar,
+                        onCheckedChange = onShowFloatingPaginationBarChange,
                     )
                     item(
                         title = "显示普通提示",
@@ -668,39 +662,6 @@ internal fun OverlaysShowcase(
                         },
                     ),
                 ),
-        )
-    }
-}
-
-/** 展示页用于核对 Snackbar 避让关系的 44dp 模拟悬浮页码条。 */
-@Composable
-internal fun MockFloatingPaginationBar(
-    modifier: Modifier = Modifier,
-) {
-    val colors = Awara.colors
-    Row(
-        modifier =
-            modifier
-                .padding(end = 16.dp, bottom = 12.dp)
-                .height(44.dp)
-                .shadow(elevation = 6.dp, shape = CircleShape, clip = false)
-                .clip(CircleShape)
-                .background(colors.elevated)
-                .padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AwaraIconButton(
-            icon = Awara.icons.scrollToTop,
-            contentDescription = "回到顶部",
-            onClick = {},
-        )
-        Box(modifier = Modifier.width(1.dp).height(18.dp).background(colors.separator))
-        AwaraText(
-            text = "2 / 48",
-            style = Awara.typography.subhead.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.label,
-            modifier = Modifier.padding(horizontal = 8.dp),
         )
     }
 }

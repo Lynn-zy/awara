@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -58,6 +61,7 @@ private val CHIP_BADGE_HEIGHT = 18.dp
  * @param count 可选已选数量徽标，大于 0 时显示
  * @param enabled 是否可点
  * @param role 无障碍语义角色：筛选切换项使用默认 [Role.Checkbox]，打开排序/筛选菜单或删除标签等动作项传入 [Role.Button]
+ * @param contentDescription 可选自定义读屏名称；传入后由外层统一播报并隐藏内部拆分文案，避免重复朗读
  */
 @Composable
 fun AwaraFilterChip(
@@ -70,6 +74,7 @@ fun AwaraFilterChip(
     count: Int? = null,
     enabled: Boolean = true,
     role: Role = Role.Checkbox,
+    contentDescription: String? = null,
 ) {
     when (Awara.style) {
         AwaraStyle.Material3 ->
@@ -83,6 +88,7 @@ fun AwaraFilterChip(
                 count,
                 enabled,
                 role,
+                contentDescription,
             )
         AwaraStyle.Apple ->
             AppleFilterChip(
@@ -95,6 +101,7 @@ fun AwaraFilterChip(
                 count,
                 enabled,
                 role,
+                contentDescription,
             )
     }
 }
@@ -110,6 +117,7 @@ private fun MaterialFilterChip(
     count: Int?,
     enabled: Boolean,
     role: Role,
+    contentDescription: String?,
 ) {
     val colors = Awara.colors
     val containerColor by
@@ -134,6 +142,7 @@ private fun MaterialFilterChip(
         count = count,
         enabled = enabled,
         role = role,
+        contentDescription = contentDescription,
         shape = CircleShape,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -159,6 +168,7 @@ private fun AppleFilterChip(
     count: Int?,
     enabled: Boolean,
     role: Role,
+    contentDescription: String?,
 ) {
     val colors = Awara.colors
     FilterChipFrame(
@@ -171,6 +181,7 @@ private fun AppleFilterChip(
         count = count,
         enabled = enabled,
         role = role,
+        contentDescription = contentDescription,
         shape = RoundedCornerShape(Awara.shapes.small),
         containerColor = if (selected) colors.accentSoft else colors.fillTertiary,
         contentColor = if (selected) colors.onAccentSoft else colors.label,
@@ -196,6 +207,7 @@ private fun FilterChipFrame(
     count: Int?,
     enabled: Boolean,
     role: Role,
+    contentDescription: String?,
     shape: Shape,
     containerColor: Color,
     contentColor: Color,
@@ -233,6 +245,15 @@ private fun FilterChipFrame(
             modifier
                 .defaultMinSize(minWidth = CHIP_TOUCH_MIN_SIZE, minHeight = CHIP_TOUCH_MIN_SIZE)
                 .alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA)
+                .then(
+                    if (contentDescription != null) {
+                        Modifier.semantics(mergeDescendants = true) {
+                            this.contentDescription = contentDescription
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .then(actionModifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -241,6 +262,13 @@ private fun FilterChipFrame(
                 // 置于横向滚动容器（无界宽度）时给内层加固有宽度，避免带 weight 的文案被测成 0 宽
                 Modifier.width(IntrinsicSize.Max)
                     .height(CHIP_VISUAL_HEIGHT)
+                    .then(
+                        if (contentDescription != null) {
+                            Modifier.clearAndSetSemantics {}
+                        } else {
+                            Modifier
+                        }
+                    )
                     .awaraPressScale(pressed && enabled, Awara.press.controlScale)
                     .clip(shape)
                     .background(containerColor)

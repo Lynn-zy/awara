@@ -12,4 +12,21 @@
     <string name="time_weeks_ago">%1$d wk ago</string>
     <string name="time_months_ago">%1$d mo ago</string>
     <string name="time_years_ago">%1$d yr ago</string>
+    <string name="feed_browse_mode_waterfall">Waterfall</string>
+    <string name="feed_browse_mode_paged">Paged</string>
+    <string name="feed_scroll_to_top">Back to top</string>
+    <string name="feed_sort_accessibility">Sort: %1$s</string>
+    <string name="feed_filter_count_accessibility">Filter, %1$d active</string>
+    <string name="pagination_total_pages">%1$d pages total</string>
+    <string name="pagination_at_least_pages">At least %1$d pages</string>
+    <string name="pagination_page_number_label">Page number</string>
+    <string name="pagination_jump_confirm">Go</string>
+    <string name="pagination_page_accessibility">Page %1$d of %2$d, tap to jump</string>
+    <string name="pagination_page_at_least_accessibility">Page %1$d of at least %2$d, tap to jump</string>
+    <string name="pagination_loading_page_accessibility">Loading page %1$d of %2$d</string>
+    <string name="pagination_loading_page_at_least_accessibility">Loading page %1$d of at least %2$d</string>
+    <string name="pagination_jump_error_empty">Enter a page number</string>
+    <string name="pagination_jump_error_not_number">Enter a whole number</string>
+    <string name="pagination_jump_error_too_small">Page number must be at least 1</string>
+    <string name="pagination_jump_error_too_large">Page number cannot exceed %1$d</string>
 </resources>

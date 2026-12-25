@@ -171,7 +171,7 @@ private fun AppleLoadingIndicator(
 }
 
 @Composable
-private fun rememberSpinnerAngleState(): State<Float> {
+internal fun rememberSpinnerAngleState(): State<Float> {
     val transition = rememberInfiniteTransition(label = "apple_spinner")
     return transition.animateFloat(
         initialValue = 0f,

@@ -355,6 +355,7 @@ private val MaterialTypography =
         title1 = textStyle(26.sp, 1.24f, FontWeight.Bold, (-0.02).em, AwaraFonts.Brand),
         title2 = textStyle(22.sp, 1.28f, FontWeight.SemiBold, (-0.015).em, AwaraFonts.Brand),
         title3 = textStyle(18.sp, 1.32f, FontWeight.SemiBold, (-0.01).em, AwaraFonts.Brand),
+        titleTab = textStyle(20.sp, 1.2f, FontWeight.Bold, (-0.02).em, AwaraFonts.Brand),
         headline = textStyle(16.sp, 1.4f, FontWeight.SemiBold),
         body = textStyle(16.sp, 1.48f),
         callout = textStyle(15.sp, 1.44f),
