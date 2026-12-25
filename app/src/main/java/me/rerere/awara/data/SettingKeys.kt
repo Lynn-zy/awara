@@ -1,4 +1,4 @@
-package me.rerere.awara.ui.page.setting
+package me.rerere.awara.data
 
 /**
  * 集中管理设置页与主题/播放器/下载页共用的 UI 偏好键值，消除跨文件裸字符串重复与拼写分叉。
@@ -81,26 +81,5 @@ enum class PlaybackEndBehavior(val key: String) {
         /** 根据持久化的键值解析播完行为，未知或缺失值回退为播完暂停。 */
         fun fromKey(key: String?): PlaybackEndBehavior =
             entries.firstOrNull { it.key == key } ?: PAUSE
-    }
-}
-
-/**
- * 设置页一级分组枚举，对应三个二级设置页面路由。
- *
- * @property routeSegment 二级路由片段（拼装为 `setting/<routeSegment>`）
- */
-enum class SettingCategory(val routeSegment: String) {
-    APPEARANCE("appearance"),
-    PLAYER("player"),
-    DOWNLOAD_STORAGE("download");
-
-    /** 完整导航路由路径。 */
-    val route: String
-        get() = "setting/$routeSegment"
-
-    companion object {
-        /** 根据路由片段解析设置分组，未匹配时回退至外观与浏览分组。 */
-        fun fromRouteSegment(segment: String?): SettingCategory =
-            entries.firstOrNull { it.routeSegment == segment } ?: APPEARANCE
     }
 }

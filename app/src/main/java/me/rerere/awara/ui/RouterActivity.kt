@@ -27,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import me.rerere.awara.BuildConfig
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.download.CompletedAppUpdate
 import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.isTrustedAppUpdateUri
@@ -58,7 +59,6 @@ import me.rerere.awara.ui.page.playlist.PlaylistsPage
 import me.rerere.awara.ui.page.search.SearchPage
 import me.rerere.awara.ui.page.setting.SettingCategory
 import me.rerere.awara.ui.page.setting.SettingDetailPage
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.page.setting.SettingPage
 import me.rerere.awara.ui.page.user.UserPage
 import me.rerere.awara.ui.page.video.VideoPage

@@ -23,9 +23,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import me.rerere.awara.BuildConfig
+import me.rerere.awara.data.DarkModeOption
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.ui.component.common.LocalWorkMode
-import me.rerere.awara.ui.page.setting.DarkModeOption
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.rememberSystemAnimationsRemoved

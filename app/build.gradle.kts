@@ -297,10 +297,8 @@ kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         optIn.addAll(
             "androidx.compose.material3.ExperimentalMaterial3Api",
-            "androidx.compose.material.ExperimentalMaterialApi",
             "androidx.compose.animation.ExperimentalAnimationApi",
             "androidx.compose.foundation.ExperimentalFoundationApi",
-            "com.google.accompanist.pager.ExperimentalPagerApi",
             "coil.annotation.ExperimentalCoilApi",
             "androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi",
         )

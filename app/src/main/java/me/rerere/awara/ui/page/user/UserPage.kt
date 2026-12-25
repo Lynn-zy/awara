@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.source.stringResource as apiStringResource
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider

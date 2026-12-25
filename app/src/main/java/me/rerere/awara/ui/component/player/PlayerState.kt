@@ -22,13 +22,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
+import me.rerere.awara.data.PlaybackEndBehavior
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.diagnostics.CdnConnectionTracker
 import me.rerere.awara.data.playback.PlaybackPositionRepository
 import me.rerere.awara.data.playback.PlaybackPositionStore
 import me.rerere.awara.data.playback.PlaybackSettings
 import me.rerere.awara.data.playback.PlaybackSourceRefresher
-import me.rerere.awara.ui.page.setting.PlaybackEndBehavior
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.compose_setting.preference.mmkvPreference
 
 private const val TAG = "PlayerState"

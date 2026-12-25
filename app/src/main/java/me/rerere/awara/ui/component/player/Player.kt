@@ -35,10 +35,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.diagnostics.PREFERENCE_KEY_CDN_CONNECTION_DEBUG
 import me.rerere.awara.data.playback.PlayerCache
 import me.rerere.awara.ui.component.common.LocalWorkMode
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.util.findActivityOrNull
 import me.rerere.compose_setting.preference.rememberBooleanPreference
 import me.rerere.compose_setting.preference.rememberStringPreference

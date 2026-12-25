@@ -66,25 +66,6 @@ fun resolveSelectedPagerTab(
 }
 
 /**
- * 计算连续滑动指示器在所有 Tab 中的浮点位置（范围 `0f..(pageCount - 1)`）。
- *
- * @param currentPage Pager 当前页索引
- * @param currentPageOffsetFraction 当前页偏移比例（`-0.5f..0.5f`）
- * @param pageCount 总页数
- * @return 钳制在合法区间内的指示器浮点位置
- */
-fun resolvePagerIndicatorProgress(
-    currentPage: Int,
-    currentPageOffsetFraction: Float,
-    pageCount: Int,
-): Float {
-    if (pageCount <= 1) return 0f
-    val maxIndex = (pageCount - 1).toFloat()
-    val raw = currentPage.coerceIn(0, pageCount - 1) + currentPageOffsetFraction
-    return raw.coerceIn(0f, maxIndex)
-}
-
-/**
  * 协调 `HorizontalPager` 与导航栏/Tab 栏之间的选中高亮与平滑翻页滚动。
  *
  * 解决的问题：

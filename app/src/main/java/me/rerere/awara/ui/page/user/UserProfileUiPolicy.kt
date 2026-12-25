@@ -28,15 +28,6 @@ internal sealed interface ConversationDraftValidation {
 }
 
 /**
- * 解析用于界面展示的用户名称；当昵称与用户名均为空白时返回 `null`，由界面层回退本地化未知用户文案。
- *
- * @param user 目标用户实体
- * @return 可用于展示的昵称或用户名，缺失时返回 `null`
- */
-internal fun resolveUserDisplayName(user: User?): String? =
-    user?.name?.takeIf { it.isNotBlank() } ?: user?.username?.takeIf { it.isNotBlank() }
-
-/**
  * 解析拉黑确认弹窗使用的目标用户名称，保持与既有逻辑一致的空值回退链。
  *
  * @param user 目标用户实体

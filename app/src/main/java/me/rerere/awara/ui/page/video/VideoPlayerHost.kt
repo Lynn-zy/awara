@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource as composeStringResource
 import kotlinx.coroutines.flow.Flow
 import me.rerere.awara.R
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.source.stringResource
@@ -25,7 +26,6 @@ import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.component.player.resolveFullscreenOrientation
 import me.rerere.awara.ui.component.player.resolveToggledFullscreenOrientation
 import me.rerere.awara.ui.hooks.rememberRequestedScreenOrientation
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.layout.resolveEffectiveVideoSize

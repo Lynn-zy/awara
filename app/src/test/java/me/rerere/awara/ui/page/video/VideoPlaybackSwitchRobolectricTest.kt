@@ -43,7 +43,6 @@ import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.component.player.shouldBlockInitialLoadingInteraction
 import me.rerere.awara.ui.component.player.shouldShowInitialPlayPrompt
-import me.rerere.awara.ui.page.video.pager.shouldShowLocalVideoBadge
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -521,13 +520,10 @@ class VideoPlaybackSwitchRobolectricTest {
             assertEquals("应先复用缓存 video 再兜底刷新一次详情", 2, getVideoCalls.get())
             assertEquals(freshFileUrl, vm.state.details.displayVideo?.fileUrl)
 
-            // 切至在线播放后，应保留本地下载记录及详情卡片“✓本地视频”标识；未下载视频则不展示
-            assertTrue(shouldShowLocalVideoBadge(vm.state))
+            // 切至在线播放后，应保留本地下载记录，详情卡片靠它显示“✓本地视频”标识
             vm.selectOnlinePlayback()
             assertFalse("切至在线源后 isLocalPlayback 应置为 false", vm.state.details.isLocalPlayback)
             assertNotNull("切至在线源后仍应保留 localDownload 记录", vm.state.details.localDownload)
-            assertTrue("切至在线清晰度后仍应保持展示本地视频 tag", shouldShowLocalVideoBadge(vm.state))
-            assertFalse("无本地下载记录时不展示本地视频 tag", shouldShowLocalVideoBadge(VideoVM.VideoState()))
         } finally {
             db.close()
         }

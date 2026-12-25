@@ -1,0 +1,6 @@
+data/playback/LocalDataSourceHttpProxy.kt | 只做本机回环代理：解析请求头、计算字节范围和转发共用同一组定义，改动原因相同
+ui/component/common/AppUpdateDialog.kt | 旧界面，阶段 5 重做时按职责拆开
+ui/component/player/MpvPlayer.kt | 只做 Media3 的 Player 接口实现，方法多但都短，拆开要在几个文件间来回跳
+ui/page/download/LinkAuthorDialog.kt | 旧界面，阶段 3 重做时按职责拆开
+ui/page/download/LocalVideoImportComponents.kt | 旧界面，阶段 3 重做时按职责拆开
+ui/page/user/UserProfileHeader.kt | 旧界面，阶段 4 重做时按职责拆开

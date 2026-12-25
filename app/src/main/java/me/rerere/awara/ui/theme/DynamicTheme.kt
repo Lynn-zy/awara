@@ -18,7 +18,7 @@ import com.google.android.material.color.utilities.Scheme
 import com.google.android.material.color.utilities.Score
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.rerere.awara.ui.page.setting.SettingKeys
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.util.await
 import me.rerere.compose_setting.preference.mmkvPreference
 import me.rerere.compose_setting.preference.rememberBooleanPreference

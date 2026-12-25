@@ -26,6 +26,15 @@ data class User(
         get() = if (deletedAt != null || username.isNullOrBlank()) null else username
 }
 
+/**
+ * 解析用于界面展示的用户名称；当昵称与用户名均为空白时返回 `null`，由界面层回退本地化未知用户文案。
+ *
+ * @param user 目标用户实体
+ * @return 可用于展示的昵称或用户名，缺失时返回 `null`
+ */
+internal fun resolveUserDisplayName(user: User?): String? =
+    user?.name?.takeIf { it.isNotBlank() } ?: user?.username?.takeIf { it.isNotBlank() }
+
 @Serializable
 data class Follower(
     val id: Int,

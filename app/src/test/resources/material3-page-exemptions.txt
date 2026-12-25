@@ -24,7 +24,6 @@ index/pager/IndexSubscriptionPage.kt
 lab/LabItem.kt
 lab/LabPage.kt
 login/LoginPage.kt
-login/PreparePage.kt
 message/ConversationsPage.kt
 message/MessagePage.kt
 message/MessageVM.kt

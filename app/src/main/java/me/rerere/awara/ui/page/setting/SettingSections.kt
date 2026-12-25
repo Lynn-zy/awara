@@ -49,6 +49,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.awara.BuildConfig
 import me.rerere.awara.R
+import me.rerere.awara.data.DarkModeOption
+import me.rerere.awara.data.DownloadPlayerMode
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.diagnostics.PREFERENCE_KEY_CDN_CONNECTION_DEBUG
 import me.rerere.awara.data.download.DEFAULT_DOWNLOAD_NAME_TEMPLATE
 import me.rerere.awara.data.download.DownloadManager
