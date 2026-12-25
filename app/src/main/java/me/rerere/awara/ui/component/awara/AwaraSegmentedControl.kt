@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,13 +38,13 @@ private val MATERIAL_COMPACT_SLOT_HEIGHT = 26.dp
 private val MATERIAL_TRACK_PADDING = 3.dp
 
 /**
- * 分段按钮：几个选项里选一个，每格等宽。
+ * 分段按钮：几个选项里选一个，每格等宽。点一下切换，也可以按住选中的那一格拖过去。
  *
  * 默认宽度刚好放下文字，要占满一行时传 `Modifier.fillMaxWidth()`。
  *
  * @param options 各选项的文字
  * @param selectedIndex 当前选中项，由页面持有
- * @param onSelect 点击某一项时调用
+ * @param onSelect 点击某一项，或者拖动松手后换了一项时调用
  * @param compact 工具行等紧凑位置设为 true
  * @param enabled 是否可点
  */
@@ -59,35 +58,47 @@ fun AwaraSegmentedControl(
     enabled: Boolean = true,
 ) {
     if (options.isEmpty()) return
-    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    val slider =
+        rememberThumbSlider(selectedIndex.coerceIn(0, options.lastIndex), options.size, onSelect)
+    SegmentedControl(options, slider, modifier, compact, enabled, draggable = enabled)
+}
+
+/** 选中项由 [slider] 决定的分段按钮，[draggable] 是能不能按住选中项拖动。 */
+@Composable
+internal fun SegmentedControl(
+    options: List<String>,
+    slider: SelectionSlider,
+    modifier: Modifier,
+    compact: Boolean,
+    enabled: Boolean,
+    draggable: Boolean,
+) {
     when (Awara.style) {
         AwaraStyle.Material3 ->
-            MaterialSegmentedControl(options, safeIndex, onSelect, modifier, compact, enabled)
+            MaterialSegmentedControl(options, slider, modifier, compact, enabled, draggable)
         AwaraStyle.Apple ->
-            AppleSegmentedControl(options, safeIndex, onSelect, modifier, compact, enabled)
+            AppleSegmentedControl(options, slider, modifier, compact, enabled, draggable)
     }
 }
+
+/** 底色不越过两端，弹簧冲过头的部分不画。 */
+private fun SelectionSlider.positionWithin(count: Int): Float =
+    position.coerceIn(0f, (count - 1).toFloat())
 
 @Composable
 private fun MaterialSegmentedControl(
     options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
+    slider: SelectionSlider,
     modifier: Modifier,
     compact: Boolean,
     enabled: Boolean,
+    draggable: Boolean,
 ) {
     val colors = Awara.colors
     val slotHeight = if (compact) MATERIAL_COMPACT_SLOT_HEIGHT else MATERIAL_REGULAR_SLOT_HEIGHT
     val horizontalPadding = if (compact) 10.dp else 12.dp
     val textStyle = if (compact) Awara.typography.caption else Awara.typography.subhead
     val pillHeight = slotHeight + MATERIAL_TRACK_PADDING * 2
-    val thumbPosition by
-        animateFloatAsState(
-            targetValue = selectedIndex.toFloat(),
-            animationSpec = Awara.motion.control.spec(0.001f),
-            label = "material_segmented_thumb_position",
-        )
 
     Box(
         modifier =
@@ -108,7 +119,7 @@ private fun MaterialSegmentedControl(
                         color = colors.accentSoft,
                         count = options.size,
                         cornerRadius = slotHeight / 2,
-                        position = { thumbPosition },
+                        position = { slider.positionWithin(options.size) },
                     )
         )
         Row(
@@ -116,11 +127,12 @@ private fun MaterialSegmentedControl(
                 Modifier.fillMaxWidth()
                     .height(TOUCH_TARGET_HEIGHT)
                     .padding(horizontal = MATERIAL_TRACK_PADDING)
+                    .then(if (draggable) Modifier.dragsSelection(slider, options.size) else Modifier)
                     .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             options.forEachIndexed { index, option ->
-                val selected = index == selectedIndex
+                val selected = index == slider.shownIndex
                 val interactionSource = remember { MutableInteractionSource() }
                 val textColor by
                     animateColorAsState(
@@ -139,7 +151,7 @@ private fun MaterialSegmentedControl(
                                 interactionSource = interactionSource,
                                 indication = null,
                                 role = Role.RadioButton,
-                                onClick = { onSelect(index) },
+                                onClick = { slider.tap(index) },
                             ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -177,20 +189,14 @@ private fun MaterialSegmentedControl(
 @Composable
 private fun AppleSegmentedControl(
     options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
+    slider: SelectionSlider,
     modifier: Modifier,
     compact: Boolean,
     enabled: Boolean,
+    draggable: Boolean,
 ) {
     val colors = Awara.colors
     val shapes = Awara.shapes
-    val position by
-        animateFloatAsState(
-            targetValue = selectedIndex.toFloat(),
-            animationSpec = Awara.motion.control.spec(0.001f),
-            label = "segmented_control_position",
-        )
     Box(
         modifier =
             modifier
@@ -209,7 +215,7 @@ private fun AppleSegmentedControl(
                         color = colors.lifted,
                         count = options.size,
                         cornerRadius = shapes.extraSmall,
-                        position = { position },
+                        position = { slider.positionWithin(options.size) },
                     )
         )
         Row(
@@ -217,11 +223,12 @@ private fun AppleSegmentedControl(
                 Modifier.fillMaxWidth()
                     .height(TOUCH_TARGET_HEIGHT)
                     .padding(horizontal = 2.dp)
+                    .then(if (draggable) Modifier.dragsSelection(slider, options.size) else Modifier)
                     .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             options.forEachIndexed { index, option ->
-                val selected = index == selectedIndex
+                val selected = index == slider.shownIndex
                 Box(
                     modifier =
                         Modifier.weight(1f)
@@ -233,7 +240,7 @@ private fun AppleSegmentedControl(
                                 interactionSource = null,
                                 indication = null,
                                 role = Role.RadioButton,
-                                onClick = { onSelect(index) },
+                                onClick = { slider.tap(index) },
                             )
                             .padding(horizontal = if (compact) 8.dp else 10.dp),
                     contentAlignment = Alignment.Center,

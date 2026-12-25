@@ -21,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEvent
 import java.time.Duration
+import me.rerere.awara.ui.component.awara.rememberPageBack
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
@@ -47,7 +48,8 @@ class PageNavHostTest {
     private lateinit var navController: NavHostController
     private var interceptsBack by mutableStateOf(false)
     private var intercepted = 0
-    private var interceptedProgress = 0f
+    private var followsBack by mutableStateOf(false)
+    private var followedProgress = 0f
     private var showsDialog by mutableStateOf(false)
     private var interceptedByDialog = 0
 
@@ -59,9 +61,12 @@ class PageNavHostTest {
                 PageNavHost(navController, startRoute = "first", Modifier.fillMaxSize()) {
                     page("first") { Box(Modifier.fillMaxSize().background(FirstPageColor)) }
                     page("second") {
-                        PredictiveBackHandler(interceptsBack) { gesture ->
-                            gesture.collect { interceptedProgress = it.progress }
-                            intercepted++
+                        rememberPageBack(
+                            leave = navController::popBackStack,
+                            exitSelection = if (interceptsBack) ({ intercepted++ }) else null,
+                        )
+                        PredictiveBackHandler(followsBack) { gesture ->
+                            gesture.collect { followedProgress = it.progress }
                         }
                         if (showsDialog) {
                             Dialog(onDismissRequest = { showsDialog = false }) {
@@ -299,11 +304,23 @@ class PageNavHostTest {
         screen.settle()
         gesture.dragTo(progress = 0.5f, screen)
         assertEquals("页面自己处理返回时不缩小", SecondPageColor.toArgb(), screen.colorAt(2, 860))
-        assertEquals("页面拿到的是手指原来的进度", 0.5f, interceptedProgress, 0.001f)
         gesture.backCompleted()
         screen.settle()
         assertEquals(1, intercepted)
         assertEquals("second", currentRoute)
+
+        interceptsBack = false
+        screen.settle()
+        gesture.dragTo(progress = 0.5f, screen)
+        assertNotEquals("下一步就是离开时恢复预览", SecondPageColor.toArgb(), screen.colorAt(2, 860))
+    }
+
+    @Test
+    fun controlsInsideThePageGetTheRealProgress() = onSecondPage { screen, gesture ->
+        followsBack = true
+        screen.settle()
+        gesture.dragTo(progress = 0.5f, screen)
+        assertEquals("例如侧边抽屉要跟着手指走", 0.5f, followedProgress, 0.001f)
     }
 
     @Test

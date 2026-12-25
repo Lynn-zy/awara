@@ -3,6 +3,8 @@ package me.rerere.awara.ui.page.lab
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,7 @@ import me.rerere.awara.ui.component.player.rememberDlnaCastState
 import me.rerere.awara.ui.hooks.rememberFullScreenState
 import me.rerere.awara.ui.hooks.rememberRequestedScreenOrientation
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LabPage() {
     val fullScreenState = rememberFullScreenState()
@@ -60,10 +63,11 @@ fun LabPage() {
         ) {
             item {
                 LabItem {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { router.navigate("lab/style/1") }) { Text("风格框架") }
                         Button(onClick = { router.navigate("lab/components") }) { Text("组件展示") }
                         Button(onClick = { router.navigate("lab/list") }) { Text("列表加载") }
+                        Button(onClick = { router.navigate("lab/gestures") }) { Text("手势与返回") }
                     }
                 }
             }
