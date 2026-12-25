@@ -20,6 +20,8 @@ import java.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import me.rerere.awara.data.PlaybackEndBehavior
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.cdn.CdnDirectory
 import me.rerere.awara.data.diagnostics.CdnConnectionTracker
 import me.rerere.awara.data.diagnostics.CdnTrackingDataSourceFactory
@@ -31,8 +33,6 @@ import me.rerere.awara.data.playback.PlaybackReadAheadDataSource
 import me.rerere.awara.data.playback.PlaybackSettings
 import me.rerere.awara.data.playback.PlaybackSourceRefresher
 import me.rerere.awara.data.playback.PlayerCache
-import me.rerere.awara.ui.page.setting.PlaybackEndBehavior
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.compose_setting.preference.mmkvPreference
 import okhttp3.OkHttpClient
 import org.koin.core.context.GlobalContext

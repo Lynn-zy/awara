@@ -57,7 +57,7 @@ import me.rerere.awara.ui.component.awara.LoadNextPageEffect
 import me.rerere.awara.ui.component.awara.isNearEnd
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.hooks.rememberUnblockedWorks
-import me.rerere.awara.ui.page.user.resolveUserDisplayName
+import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.formatPublishedAgo

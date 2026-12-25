@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
@@ -40,7 +41,6 @@ import me.rerere.awara.ui.component.iwara.ImageFeed
 import me.rerere.awara.ui.component.iwara.PaginationBar
 import me.rerere.awara.ui.component.iwara.VideoFeed
 import me.rerere.awara.ui.component.iwara.VideoListLayout
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.awara.ui.style.Awara
 import me.rerere.compose_setting.preference.rememberIntPreference
 import org.koin.compose.koinInject

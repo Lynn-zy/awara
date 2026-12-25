@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.rerere.awara.R
-import me.rerere.awara.ui.page.setting.PlaybackEndBehavior
+import me.rerere.awara.data.PlaybackEndBehavior
 
 /** 播完模式切换与 A-B 循环操作后的轻提示状态。 */
 internal sealed interface PlayerLoopFeedback {

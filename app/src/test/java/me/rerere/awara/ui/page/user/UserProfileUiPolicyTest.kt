@@ -3,6 +3,7 @@ package me.rerere.awara.ui.page.user
 import androidx.compose.runtime.mutableStateOf
 import java.time.Instant
 import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.user.BlockedUser
 import me.rerere.awara.ui.component.iwara.comment.CommentState
 import org.junit.Assert.assertEquals

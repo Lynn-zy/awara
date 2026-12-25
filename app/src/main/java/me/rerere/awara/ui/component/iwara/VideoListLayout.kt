@@ -1,7 +1,7 @@
 package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.runtime.Composable
-import me.rerere.awara.ui.page.setting.SettingKeys
+import me.rerere.awara.data.SettingKeys
 import me.rerere.compose_setting.preference.rememberIntPreference
 
 /**

@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.awara.R
+import me.rerere.awara.data.DownloadPlayerMode
+import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.ui.LocalMessageProvider
@@ -48,8 +50,6 @@ import me.rerere.awara.ui.component.player.rememberPlayerState
 import me.rerere.awara.ui.component.player.resolveFullscreenOrientation
 import me.rerere.awara.ui.component.player.resolveToggledFullscreenOrientation
 import me.rerere.awara.ui.hooks.rememberRequestedScreenOrientation
-import me.rerere.awara.ui.page.setting.DownloadPlayerMode
-import me.rerere.awara.ui.page.setting.SettingKeys
 import me.rerere.compose_setting.preference.rememberBooleanPreference
 import me.rerere.compose_setting.preference.rememberStringPreference
 

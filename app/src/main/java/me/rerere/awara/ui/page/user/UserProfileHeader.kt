@@ -85,6 +85,7 @@ import me.rerere.awara.R
 import me.rerere.awara.data.dto.FriendStatus
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.entity.toHeaderUrl
 import me.rerere.awara.ui.LocalRouterProvider

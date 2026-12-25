@@ -9,12 +9,12 @@ import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import me.rerere.awara.data.PlaybackEndBehavior
 import me.rerere.awara.data.history.HistoryRetentionPeriod
 import me.rerere.awara.data.playback.PlaybackPositionRepository
 import me.rerere.awara.data.playback.PlaybackPositionStorage
 import me.rerere.awara.data.playback.resolvePositionToSave
 import me.rerere.awara.data.playback.resolveResumePosition
-import me.rerere.awara.ui.page.setting.PlaybackEndBehavior
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
