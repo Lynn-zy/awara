@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.IntRect
 import androidx.core.graphics.Insets
@@ -208,6 +209,34 @@ internal class OverlayTestScreen(
         allUnmergedNodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
         }
+
+    fun findTag(tag: String): SemanticsNode? =
+        allUnmergedNodes().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }
+
+    /** 向指定测试标签（自身或其后代）或首个可编辑输入框写入文本并推进帧。 */
+    fun setInputText(text: String, testTag: String? = null) {
+        val node =
+            requireNotNull(
+                if (testTag == null) {
+                    allNodes().firstOrNull { SemanticsActions.SetText in it.config }
+                } else {
+                    allNodes()
+                        .firstOrNull { candidate ->
+                            SemanticsActions.SetText in candidate.config &&
+                                candidate.config.getOrNull(SemanticsProperties.TestTag) == testTag
+                        }
+                        ?: findTag(testTag)
+                            ?.withDescendants()
+                            ?.firstOrNull { SemanticsActions.SetText in it.config }
+                }
+            ) {
+                "未找到可编辑输入框（testTag=$testTag）"
+            }
+        node.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text))
+        settle()
+    }
 
     /** 返回当前最顶层 Popup 窗口在屏幕坐标系中的边界（若无 Popup 则为 null）。 */
     fun topPopupWindowBounds(): IntRect? {

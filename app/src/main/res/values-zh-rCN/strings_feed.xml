@@ -29,4 +29,25 @@
     <string name="pagination_jump_error_not_number">请输入有效的整数页码</string>
     <string name="pagination_jump_error_too_small">页码不能小于 1</string>
     <string name="pagination_jump_error_too_large">页码不能超过总页数（%1$d）</string>
+    <string name="work_sort_menu_title">排序</string>
+    <string name="filter_rating_all">全部</string>
+    <string name="filter_year_section">年份</string>
+    <string name="filter_year_any">不限</string>
+    <string name="filter_year_item">%1$d 年</string>
+    <string name="filter_tags_section">标签</string>
+    <string name="filter_remove_tag_accessibility">移除标签 %1$s</string>
+    <string-array name="filter_month_names">
+        <item>1 月</item>
+        <item>2 月</item>
+        <item>3 月</item>
+        <item>4 月</item>
+        <item>5 月</item>
+        <item>6 月</item>
+        <item>7 月</item>
+        <item>8 月</item>
+        <item>9 月</item>
+        <item>10 月</item>
+        <item>11 月</item>
+        <item>12 月</item>
+    </string-array>
 </resources>

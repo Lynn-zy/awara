@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,11 +28,8 @@ import me.rerere.awara.ui.component.common.Tag
 import me.rerere.awara.ui.component.common.TagType
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.component.iwara.RichText
+import me.rerere.awara.ui.component.iwara.WorkSortAndFilterControls
 import me.rerere.awara.ui.component.iwara.param.FilterValue
-import me.rerere.awara.ui.component.iwara.param.addNormalizedFilter
-import me.rerere.awara.ui.component.iwara.param.filter.DateFilter
-import me.rerere.awara.ui.component.iwara.param.filter.RatingFilter
-import me.rerere.awara.ui.component.iwara.param.filter.TagFilter
 import me.rerere.awara.ui.component.iwara.param.toParams
 import me.rerere.awara.ui.component.player.DlnaSelector
 import me.rerere.awara.ui.component.player.rememberDlnaCastState
@@ -100,30 +96,17 @@ fun LabPage() {
 
             item {
                 LabItem {
-                    Column {
-                        val filters = remember {
-                            mutableStateListOf<FilterValue>()
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        var sort by remember { mutableStateOf("date") }
+                        var filters by remember { mutableStateOf<List<FilterValue>>(emptyList()) }
                         Text(
-                            text = filters.toParams().toList().joinToString(", ")
+                            text = "sort=$sort | ${filters.toParams().toList().joinToString(", ")}"
                         )
-
-                        DateFilter(
-                            values = filters,
-                            onValueAdd = { filters.addNormalizedFilter(it) },
-                            onValueRemove = { filters.remove(it) }
-                        )
-
-                        RatingFilter(
-                            values = filters,
-                            onValueAdd = { filters.addNormalizedFilter(it) },
-                            onValueRemove = { filters.remove(it) }
-                        )
-
-                        TagFilter(
-                            values = filters,
-                            onValueAdd = { filters.addNormalizedFilter(it) },
-                            onValueRemove = { filters.remove(it) }
+                        WorkSortAndFilterControls(
+                            sort = sort,
+                            onSortChange = { sort = it },
+                            filterValues = filters,
+                            onFiltersApply = { filters = it },
                         )
                     }
                 }

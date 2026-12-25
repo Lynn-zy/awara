@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,6 +90,8 @@ fun AwaraFilterChip(
                 enabled,
                 role,
                 contentDescription,
+                fillWidth = false,
+                horizontalPadding = 14.dp,
             )
         AwaraStyle.Apple ->
             AppleFilterChip(
@@ -102,6 +105,62 @@ fun AwaraFilterChip(
                 enabled,
                 role,
                 contentDescription,
+                fillWidth = false,
+                horizontalPadding = 12.dp,
+            )
+    }
+}
+
+/**
+ * 固定列宽网格专用的紧凑选择胶囊（如筛选抽屉 6 列月份网格）。
+ *
+ * 复用 [AwaraFilterChip] 的双风格圆角、字阶、按压反馈与 48dp 触控高度，内部文字单行居中且
+ * 水平内边距收紧至 2dp；禁用态仅弱化文字颜色、保留胶囊底色，与两版设计原型一致。
+ *
+ * @param label 文案
+ * @param selected 是否选中
+ * @param onClick 点击回调
+ * @param enabled 是否可点
+ * @param modifier 外部布局修饰符（通常为 `Modifier.weight(1f)`）
+ */
+@Composable
+fun AwaraCompactChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    when (Awara.style) {
+        AwaraStyle.Material3 ->
+            MaterialFilterChip(
+                label = label,
+                selected = selected,
+                onClick = onClick,
+                modifier = modifier,
+                leadingIcon = null,
+                trailingIcon = null,
+                count = null,
+                enabled = enabled,
+                role = Role.Checkbox,
+                contentDescription = null,
+                fillWidth = true,
+                horizontalPadding = 2.dp,
+            )
+        AwaraStyle.Apple ->
+            AppleFilterChip(
+                label = label,
+                selected = selected,
+                onClick = onClick,
+                modifier = modifier,
+                leadingIcon = null,
+                trailingIcon = null,
+                count = null,
+                enabled = enabled,
+                role = Role.Checkbox,
+                contentDescription = null,
+                fillWidth = true,
+                horizontalPadding = 2.dp,
             )
     }
 }
@@ -118,6 +177,8 @@ private fun MaterialFilterChip(
     enabled: Boolean,
     role: Role,
     contentDescription: String?,
+    fillWidth: Boolean,
+    horizontalPadding: Dp,
 ) {
     val colors = Awara.colors
     val containerColor by
@@ -128,7 +189,12 @@ private fun MaterialFilterChip(
         )
     val contentColor by
         animateColorAsState(
-            targetValue = if (selected) colors.onAccentSoft else colors.labelSecondary,
+            targetValue =
+                when {
+                    !enabled -> colors.label.copy(alpha = DISABLED_CONTENT_ALPHA)
+                    selected -> colors.onAccentSoft
+                    else -> colors.labelSecondary
+                },
             animationSpec = Awara.motion.fade.spec(),
             label = "material_chip_fg",
         )
@@ -151,7 +217,9 @@ private fun MaterialFilterChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
         iconSize = 18.dp,
-        horizontalPadding = 14.dp,
+        horizontalPadding = horizontalPadding,
+        fillWidth = fillWidth,
+        dimWholeContainerWhenDisabled = !fillWidth,
         useRipple = true,
         badgeUsesBrandFont = true,
     )
@@ -169,6 +237,8 @@ private fun AppleFilterChip(
     enabled: Boolean,
     role: Role,
     contentDescription: String?,
+    fillWidth: Boolean,
+    horizontalPadding: Dp,
 ) {
     val colors = Awara.colors
     FilterChipFrame(
@@ -184,13 +254,20 @@ private fun AppleFilterChip(
         contentDescription = contentDescription,
         shape = RoundedCornerShape(Awara.shapes.small),
         containerColor = if (selected) colors.accentSoft else colors.fillTertiary,
-        contentColor = if (selected) colors.onAccentSoft else colors.label,
+        contentColor =
+            when {
+                !enabled -> colors.labelTertiary
+                selected -> colors.onAccentSoft
+                else -> colors.label
+            },
         textStyle =
             Awara.typography.footnote.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
         iconSize = 16.dp,
-        horizontalPadding = 12.dp,
+        horizontalPadding = horizontalPadding,
+        fillWidth = fillWidth,
+        dimWholeContainerWhenDisabled = !fillWidth,
         useRipple = false,
         badgeUsesBrandFont = false,
     )
@@ -214,6 +291,8 @@ private fun FilterChipFrame(
     textStyle: TextStyle,
     iconSize: Dp,
     horizontalPadding: Dp,
+    fillWidth: Boolean,
+    dimWholeContainerWhenDisabled: Boolean,
     useRipple: Boolean,
     badgeUsesBrandFont: Boolean,
 ) {
@@ -244,7 +323,7 @@ private fun FilterChipFrame(
         modifier =
             modifier
                 .defaultMinSize(minWidth = CHIP_TOUCH_MIN_SIZE, minHeight = CHIP_TOUCH_MIN_SIZE)
-                .alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA)
+                .alpha(if (enabled || !dimWholeContainerWhenDisabled) 1f else DISABLED_CONTENT_ALPHA)
                 .then(
                     if (contentDescription != null) {
                         Modifier.semantics(mergeDescendants = true) {
@@ -260,7 +339,7 @@ private fun FilterChipFrame(
         Row(
             modifier =
                 // 置于横向滚动容器（无界宽度）时给内层加固有宽度，避免带 weight 的文案被测成 0 宽
-                Modifier.width(IntrinsicSize.Max)
+                (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(IntrinsicSize.Max))
                     .height(CHIP_VISUAL_HEIGHT)
                     .then(
                         if (contentDescription != null) {
@@ -283,7 +362,9 @@ private fun FilterChipFrame(
                         }
                     )
                     .padding(horizontal = horizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement =
+                if (fillWidth) Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                else Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CompositionLocalProvider(LocalContentColor provides contentColor) {

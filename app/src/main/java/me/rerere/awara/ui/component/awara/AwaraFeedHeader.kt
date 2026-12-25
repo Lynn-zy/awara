@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,13 +35,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -54,15 +46,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.lerp as lerpTextStyle
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
@@ -456,7 +445,7 @@ fun AwaraFeedToolRow(
                             Modifier.weight(1f)
                                 .fillMaxHeight()
                                 .testTag(TOOL_ROW_CHIPS_SCROLLER_TEST_TAG)
-                                .horizontalEdgeFade(scrollState, TOOL_ROW_EDGE_FADE_WIDTH)
+                                .awaraHorizontalEdgeFade(scrollState, TOOL_ROW_EDGE_FADE_WIDTH)
                                 .horizontalScroll(scrollState, enabled = interactive),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -640,45 +629,3 @@ private fun FeedTopBarFrame(
         }
     }
 }
-
-/** 横向滚动容器的起止边缘透明渐隐，适配任意底色与 RTL 布局方向，随可滚余量平滑出现或消失。 */
-private fun Modifier.horizontalEdgeFade(scrollState: ScrollState, fadeWidth: Dp): Modifier =
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        drawContent()
-        val maxFadePx = fadeWidth.toPx()
-        if (maxFadePx <= 0f || size.width <= 0f) return@drawWithContent
-        val startFadePx = min(maxFadePx, scrollState.value.toFloat())
-        val endFadePx =
-            min(maxFadePx, (scrollState.maxValue - scrollState.value).coerceAtLeast(0).toFloat())
-        val isRtl = layoutDirection == LayoutDirection.Rtl
-        val leftFadePx = if (isRtl) endFadePx else startFadePx
-        val rightFadePx = if (isRtl) startFadePx else endFadePx
-
-        if (leftFadePx > 0.5f) {
-            drawRect(
-                brush =
-                    Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.Black),
-                        startX = 0f,
-                        endX = leftFadePx,
-                    ),
-                topLeft = Offset.Zero,
-                size = Size(leftFadePx, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-        if (rightFadePx > 0.5f) {
-            val startX = (size.width - rightFadePx).coerceAtLeast(0f)
-            drawRect(
-                brush =
-                    Brush.horizontalGradient(
-                        colors = listOf(Color.Black, Color.Transparent),
-                        startX = startX,
-                        endX = size.width,
-                    ),
-                topLeft = Offset(startX, 0f),
-                size = Size(rightFadePx, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }

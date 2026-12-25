@@ -43,7 +43,6 @@ import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonSize
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
-import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.awara.AwaraFeedToolRow
 import me.rerere.awara.ui.component.awara.AwaraFeedTopBar
 import me.rerere.awara.ui.component.awara.AwaraIconButton
@@ -57,6 +56,13 @@ import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTitleTabs
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
+import me.rerere.awara.ui.component.iwara.WorkFilterSheet
+import me.rerere.awara.ui.component.iwara.WorkSortMenu
+import me.rerere.awara.ui.component.iwara.param.FilterKeys
+import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.component.iwara.param.workFilterCount
+import me.rerere.awara.ui.component.iwara.resolveWorkSortItem
 import me.rerere.awara.ui.style.Awara
 
 internal const val DISCOVER_GALLERY_TOTAL_PAGES = 48
@@ -77,8 +83,6 @@ internal data class DiscoverFloatingPreviewState(
     val scrollTopVisible: Boolean,
     val onScrollTopVisibleChange: (Boolean) -> Unit,
 )
-
-private val DiscoverSortLabels = listOf("日期", "趋势", "流行", "播放量", "喜欢")
 
 /**
  * 实验室发现页控件展示区：核对标题标签、工具行（含 360dp 英/日文窄屏渐隐与禁用态）、页码条（含常驻转圈态）、回顶按钮与跳页弹窗。
@@ -101,9 +105,21 @@ internal fun DiscoverControlsShowcase(
     var shrinkProgress by remember { mutableFloatStateOf(0f) }
     var toolCollapseProgress by remember { mutableFloatStateOf(0f) }
 
-    var sortIndex by remember { mutableIntStateOf(0) }
+    var sortApiValue by remember { mutableStateOf(DefaultWorkSortItems.first().apiValue) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
-    var filterCount by remember { mutableIntStateOf(2) }
+    var filterSheetVisible by remember { mutableStateOf(false) }
+    var authorFilterSheetVisible by remember { mutableStateOf(false) }
+    var appliedFilters by remember {
+        mutableStateOf(
+            listOf(
+                FilterValue(FilterKeys.RATING, "general"),
+                FilterValue(FilterKeys.DATE, "2024"),
+            )
+        )
+    }
+    var authorFilters by remember { mutableStateOf<List<FilterValue>>(emptyList()) }
+    val currentSort = resolveWorkSortItem(sortApiValue, DefaultWorkSortItems)
+    val filterCount = remember(appliedFilters) { workFilterCount(appliedFilters, showRating = true) }
     var browseMode by remember { mutableStateOf(BrowseMode.Paged) }
     var subBrowseMode by remember { mutableStateOf(BrowseMode.Waterfall) }
 
@@ -185,26 +201,20 @@ internal fun DiscoverControlsShowcase(
                                 AwaraFeedToolRow(
                                     browseMode = browseMode,
                                     onBrowseModeChange = { browseMode = it },
-                                    sortLabel = DiscoverSortLabels[sortIndex],
-                                    sortSelected = sortIndex > 0,
+                                    sortLabel = stringResource(currentSort.labelRes),
+                                    sortSelected =
+                                        currentSort.apiValue != DefaultWorkSortItems.first().apiValue,
                                     onSortClick = { sortMenuExpanded = true },
                                     sortMenu = {
-                                        AwaraDropdownMenu(
+                                        WorkSortMenu(
                                             expanded = sortMenuExpanded,
+                                            currentSort = currentSort.apiValue,
+                                            onSelectSort = { sortApiValue = it },
                                             onDismissRequest = { sortMenuExpanded = false },
-                                            title = "排序",
-                                        ) {
-                                            DiscoverSortLabels.forEachIndexed { index, label ->
-                                                item(
-                                                    label = label,
-                                                    selected = index == sortIndex,
-                                                    onClick = { sortIndex = index },
-                                                )
-                                            }
-                                        }
+                                        )
                                     },
                                     filterCount = filterCount,
-                                    onFilterClick = { filterCount = (filterCount + 1) % 5 },
+                                    onFilterClick = { filterSheetVisible = true },
                                     collapseProgress = { toolCollapseProgress },
                                 )
                             },
@@ -481,6 +491,24 @@ internal fun DiscoverControlsShowcase(
                 }
             }
         }
+
+        item {
+            GallerySection("作品筛选抽屉") {
+                AwaraListGroup {
+                    item(
+                        title = "发现页筛选抽屉（含评级）",
+                        subtitle = "已选 $filterCount 项，支持键盘避让与候选区独立滚动",
+                        onClick = { filterSheetVisible = true },
+                    )
+                    item(
+                        title = "作者主页筛选抽屉（无评级）",
+                        subtitle =
+                            "已选 ${workFilterCount(authorFilters, showRating = false)} 项，不显示评级一节",
+                        onClick = { authorFilterSheetVisible = true },
+                    )
+                }
+            }
+        }
     }
 
     AwaraJumpPageDialog(
@@ -492,6 +520,22 @@ internal fun DiscoverControlsShowcase(
             triggerDemoTurn(target)
             snackbarState.show("正在跳转到第 $target 页")
         },
+    )
+
+    WorkFilterSheet(
+        visible = filterSheetVisible,
+        initialFilters = appliedFilters,
+        showRating = true,
+        onApply = { appliedFilters = it },
+        onDismissRequest = { filterSheetVisible = false },
+    )
+
+    WorkFilterSheet(
+        visible = authorFilterSheetVisible,
+        initialFilters = authorFilters,
+        showRating = false,
+        onApply = { authorFilters = it },
+        onDismissRequest = { authorFilterSheetVisible = false },
     )
 }
 

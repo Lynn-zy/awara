@@ -5,11 +5,11 @@ import androidx.compose.runtime.Composable
 import kotlinx.coroutines.Deferred
 import me.rerere.awara.data.entity.Media
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.OnlineMediaPagedGrid
 import me.rerere.awara.ui.component.iwara.PagedFeedState
-import me.rerere.awara.ui.component.iwara.param.FilterAndSort
+import me.rerere.awara.ui.component.iwara.WorkSortAndFilterControls
 import me.rerere.awara.ui.component.iwara.param.FilterValue
-import me.rerere.awara.ui.component.iwara.param.sort.MediaSortOptions
 import me.rerere.awara.ui.page.index.IndexVM
 
 /** 首页媒体分页类型，区分视频流与图片流以复用同一网格页面实现。 */
@@ -70,12 +70,13 @@ fun IndexMediaPage(vm: IndexVM, kind: IndexMediaKind, gridState: LazyStaggeredGr
         onErrorRetry = { binding.onReload(false) },
         onRefresh = { binding.onReload(true)?.await() ?: RefreshResult.Ignored },
         paginationLeading = {
-            FilterAndSort(
+            WorkSortAndFilterControls(
                 sort = binding.sort,
                 onSortChange = binding.onSortChange,
-                sortOptions = MediaSortOptions,
+                sortOptions = DefaultWorkSortItems,
                 filterValues = binding.filters,
                 onFiltersApply = { nextFilters -> binding.onFiltersApply(nextFilters) },
+                showRating = true,
             )
         },
     )
