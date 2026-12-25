@@ -41,18 +41,11 @@ import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
 import me.rerere.awara.ui.component.iwara.RichText
-import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.layout.VideoOverviewTitleCardSlot
 import me.rerere.awara.util.openUrl
 import me.rerere.awara.util.shareLink
 import me.rerere.awara.util.toLocalDateTimeString
-
-/**
- * 只要当前视频存在可用的本地已下载记录，即便用户切至在线清晰度播放，详情卡片也应保持展示本地视频标识。
- */
-internal fun shouldShowLocalVideoBadge(state: VideoVM.VideoState): Boolean =
-    state.details.localDownload != null
 
 /**
  * 视频详情概览页主信息卡片，展示标题、可折叠简介、元数据统计、本地标识以及下载/分享/播单/点赞操作栏。

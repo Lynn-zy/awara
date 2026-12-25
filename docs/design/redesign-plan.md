@@ -206,7 +206,7 @@
 
 - 第一次打开应用时先显示用户协议页，同意前不能进入应用。文案以原型为准。
 - 登录页沿用现在的居中表单，只换新视觉。
-- 启动时恢复登录的过程放在系统启动画面里，不再单独显示转圈的准备页（`PreparePage`）。
+- 启动时恢复登录的过程放在系统启动画面里，不再单独显示转圈的准备页。
 
 ### 通用规则
 
@@ -289,7 +289,7 @@
 | 我的 | 好友、好友请求 | `friends/{userId}` | 4 |
 | 我的 | 黑名单 | `user_blocklist` | 4 |
 | 我的 | 设置总览与分类，版本信息、清理缓存等弹窗 | `setting`，`setting/{category}`，`VersionInfoDialog`，`ClearCacheConfirmDialog` | 4 |
-| 我的 | 登录、首次启动的用户协议页、启动准备 | `login`，`PreparePage`，新增 | 4 |
+| 我的 | 登录、首次启动的用户协议页、启动准备 | `login`，新增 | 4 |
 | 搜索 | 搜索页的三个阶段、自定义日期范围 | `search`，`SearchDateRangeSheet` | 5 |
 | 全局 | 外链确认、更新提示、各类确认弹窗、Snackbar | `component/common/` | 5 |
 | 调试 | 实验室 | `lab`（仅 Debug） | 0（加组件展示页） |

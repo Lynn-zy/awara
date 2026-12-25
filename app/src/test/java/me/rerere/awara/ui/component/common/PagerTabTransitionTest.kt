@@ -48,14 +48,4 @@ class PagerTabTransitionTest {
             resolveSelectedPagerTab(clickedTargetPage = null, currentPage = 0, pageCount = 0),
         )
     }
-
-    @Test
-    fun resolvePagerIndicatorProgressTracksOffsetAndClampsEdges() {
-        assertEquals(0f, resolvePagerIndicatorProgress(0, 0f, 3), 1e-4f)
-        assertEquals(0.4f, resolvePagerIndicatorProgress(0, 0.4f, 3), 1e-4f)
-        assertEquals(1.5f, resolvePagerIndicatorProgress(1, 0.5f, 3), 1e-4f)
-        assertEquals(2f, resolvePagerIndicatorProgress(2, 0.25f, 3), 1e-4f)
-        assertEquals(0f, resolvePagerIndicatorProgress(0, -0.3f, 3), 1e-4f)
-        assertEquals(0f, resolvePagerIndicatorProgress(0, 0.2f, 1), 1e-4f)
-    }
 }
