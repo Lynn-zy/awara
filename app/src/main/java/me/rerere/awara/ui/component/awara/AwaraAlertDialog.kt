@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -242,14 +241,17 @@ fun AwaraAlertDialog(
                 val animatedModifier =
                     modifier
                         .semantics { paneTitle = title }
-                        .graphicsLayer {
-                            val clamped = progress.value.coerceIn(0f, 1f)
+                        .overlayCard(
+                            shape = RoundedCornerShape(Awara.shapes.popup),
+                            elevation =
+                                if (Awara.style == AwaraStyle.Material3) 6.dp else 10.dp,
+                            opacity = { progress.value.coerceIn(0f, 1f) },
+                        ) {
                             val scale =
                                 if (reduced) 1f
                                 else DIALOG_ENTER_SCALE_START + (1f - DIALOG_ENTER_SCALE_START) * progress.value
                             scaleX = scale
                             scaleY = scale
-                            alpha = clamped
                         }
 
                 CompositionLocalProvider(
@@ -298,7 +300,6 @@ private fun MaterialAlertDialogCard(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
-    val shape = RoundedCornerShape(Awara.shapes.popup)
     val hasScrollableBody = !message.isNullOrBlank() || mediaPreview != null || content != null
 
     OverlayHeaderBodyFooterLayout(
@@ -310,8 +311,6 @@ private fun MaterialAlertDialogCard(
             modifier
                 .widthIn(min = MATERIAL_DIALOG_MIN_WIDTH, max = MATERIAL_DIALOG_MAX_WIDTH)
                 .fillMaxWidth()
-                .shadow(elevation = 6.dp, shape = shape, clip = false)
-                .clip(shape)
                 .background(colors.elevated)
                 .blockBackgroundTap(),
         header = {
@@ -446,7 +445,6 @@ private fun AppleAlertDialogCard(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
-    val shape = RoundedCornerShape(Awara.shapes.popup)
     val hasScrollableBody = !message.isNullOrBlank() || mediaPreview != null || content != null
 
     OverlayHeaderBodyFooterLayout(
@@ -458,8 +456,6 @@ private fun AppleAlertDialogCard(
             modifier
                 .widthIn(max = APPLE_DIALOG_WIDTH)
                 .fillMaxWidth()
-                .shadow(elevation = 10.dp, shape = shape, clip = false)
-                .clip(shape)
                 .background(colors.elevated)
                 .blockBackgroundTap(),
         header = {
