@@ -187,14 +187,7 @@ private fun Modifier.drawnBy(stage: PageStage, page: PageMotion): Modifier {
         }
         .drawWithContent {
             drawContent()
-            val above = stage.above(page)
-            if (above != null && !reducedMotion) {
-                val strength =
-                    (1f - above.aside.value) *
-                        lerp(1f, PREVIEW_SCRIM_LEFT, above.preview) *
-                        (1f - above.leave.value)
-                drawRect(scrim, alpha = PAGE_SCRIM * strength.coerceIn(0f, 1f))
-            }
+            if (!reducedMotion) drawRect(scrim, alpha = stage.dim(page))
         }
 }
 
@@ -209,8 +202,19 @@ private fun PageMotion.opacity(reducedMotion: Boolean): Float {
     return opacity.coerceIn(0f, 1f)
 }
 
-/** [page] 因为上面有一页而错开了屏宽的多少 */
-private fun PageStage.shift(page: PageMotion): Float {
-    val above = above(page) ?: return 0f
-    return PARALLAX * (1f - above.aside.value).coerceIn(0f, 1f) * above.parallax
-}
+/** [page] 因为上面有页面而错开了屏宽的多少 */
+private fun PageStage.shift(page: PageMotion): Float =
+    PARALLAX * strongest(page) { (1f - it.aside.value) * it.parallax }
+
+/** [page] 因为上面有页面而盖上的遮罩有多浓 */
+private fun PageStage.dim(page: PageMotion): Float =
+    PAGE_SCRIM *
+        strongest(page) {
+            (1f - it.aside.value) *
+                lerp(1f, PREVIEW_SCRIM_LEFT, it.preview) *
+                (1f - it.leave.value)
+        }
+
+/** 上面同时有几页时听影响最大的，其中一页收走时才不会跳 */
+private fun PageStage.strongest(page: PageMotion, effect: (PageMotion) -> Float): Float =
+    (above(page).maxOfOrNull(effect) ?: 0f).coerceIn(0f, 1f)
