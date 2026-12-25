@@ -794,7 +794,7 @@ private fun StatusPreviewCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun rememberSampleCoverBitmaps(): List<Bitmap> = remember {
+internal fun rememberSampleCoverBitmaps(): List<Bitmap> = remember {
     CoverPalettes.mapIndexed { index, (startColor, endColor, glowColor) ->
         createSampleCoverBitmap(
             startColor = startColor,

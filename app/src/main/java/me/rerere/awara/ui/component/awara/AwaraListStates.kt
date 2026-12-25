@@ -274,15 +274,16 @@ fun AwaraVideoRowSkeleton(
 /**
  * 双列视频列表整块骨架屏，直接复用 [AwaraMediaCardDefaults] 网格边距与行列间距。
  *
- * @param itemCount 展示的骨架卡片数量，默认 6 张（3 行）
+ * @param columns 列数，和加载完成后的列表一致，宽屏上会多于 2
+ * @param itemCount 展示的骨架卡片数量，默认 3 行
  */
 @Composable
 fun AwaraVideoGridSkeleton(
     modifier: Modifier = Modifier,
-    itemCount: Int = 6,
+    columns: Int = 2,
+    itemCount: Int = columns * 3,
 ) {
     val pulseAlpha = rememberSkeletonPulseAlphaState()
-    val rows = (itemCount.coerceAtLeast(2) + 1) / 2
     Column(
         modifier =
             modifier
@@ -294,28 +295,20 @@ fun AwaraVideoGridSkeleton(
                 ),
         verticalArrangement = Arrangement.spacedBy(AwaraMediaCardDefaults.GridRowSpacing),
     ) {
-        repeat(rows) { rowIndex ->
-            val leftWider = rowIndex % 2 == 0
+        (0 until itemCount).chunked(columns).forEachIndexed { row, cells ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement =
                     Arrangement.spacedBy(AwaraMediaCardDefaults.GridColumnSpacing),
             ) {
-                AwaraVideoCardSkeleton(
-                    secondTitleLineWidth = if (leftWider) 0.66f else 0.48f,
-                    pulseAlpha = pulseAlpha,
-                    modifier = Modifier.weight(1f),
-                )
-                val rightIndex = rowIndex * 2 + 1
-                if (rightIndex < itemCount) {
+                cells.forEachIndexed { column, _ ->
                     AwaraVideoCardSkeleton(
-                        secondTitleLineWidth = if (leftWider) 0.48f else 0.66f,
+                        secondTitleLineWidth = if ((row + column) % 2 == 0) 0.66f else 0.48f,
                         pulseAlpha = pulseAlpha,
                         modifier = Modifier.weight(1f),
                     )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
                 }
+                repeat(columns - cells.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
@@ -324,20 +317,28 @@ fun AwaraVideoGridSkeleton(
 /**
  * 单列作品列表整块骨架屏。
  *
- * @param itemCount 骨架行数，默认 6 行
+ * @param columns 列数，和加载完成后的列表一致，宽屏上会多于 1
+ * @param itemCount 骨架作品数，默认 6 行
  */
 @Composable
 fun AwaraVideoListSkeleton(
     modifier: Modifier = Modifier,
-    itemCount: Int = 6,
+    columns: Int = 1,
+    itemCount: Int = columns * 6,
 ) {
     val pulseAlpha = rememberSkeletonPulseAlphaState()
     Column(modifier = modifier.fillMaxWidth()) {
-        repeat(itemCount.coerceAtLeast(1)) { index ->
-            AwaraVideoRowSkeleton(
-                secondTitleLineWidth = if (index % 2 == 1) 0.52f else 0.72f,
-                pulseAlpha = pulseAlpha,
-            )
+        (0 until itemCount).chunked(columns).forEachIndexed { row, cells ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                cells.forEachIndexed { column, _ ->
+                    AwaraVideoRowSkeleton(
+                        secondTitleLineWidth = if ((row + column) % 2 == 1) 0.52f else 0.72f,
+                        pulseAlpha = pulseAlpha,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(columns - cells.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
         }
     }
 }
@@ -345,12 +346,15 @@ fun AwaraVideoListSkeleton(
 /**
  * 双列图片瀑布流骨架屏，采用高低错落比例模拟真实图集加载态。
  *
- * @param columnAspectRatios 可选两列各卡片的宽高比列表，默认按原型交错比例展示 6 张
+ * @param columns 列数，和加载完成后的列表一致，宽屏上会多于 2
+ * @param columnAspectRatios 各列卡片的宽高比，默认按原型交错比例每列展示 3 张
  */
 @Composable
 fun AwaraImageMasonrySkeleton(
     modifier: Modifier = Modifier,
-    columnAspectRatios: List<List<Float>> = DefaultMasonrySkeletonColumns,
+    columns: Int = 2,
+    columnAspectRatios: List<List<Float>> =
+        List(columns) { DefaultMasonrySkeletonColumns[it % DefaultMasonrySkeletonColumns.size] },
 ) {
     val pulseAlpha = rememberSkeletonPulseAlphaState()
     Row(

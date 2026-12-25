@@ -344,8 +344,7 @@
     <string name="comment_post_failed">發送評論失敗，請重試</string>
     <string name="comment_image_preview">圖片預覽</string>
     <string name="comment_image_load">載入圖片</string>
-    <string name="setting_comment_image">評論圖片</string>
-    <string name="setting_comment_image_auto_load_title">自動載入並顯示</string>
+    <string name="setting_comment_image_auto_load_title">評論圖片自動載入</string>
     <string name="setting_comment_image_auto_load_text">關閉時，點擊「載入圖片」後才載入並顯示圖片</string>
     <string name="comment_image_save">儲存圖片</string>
     <string name="comment_image_saving">正在儲存圖片…</string>

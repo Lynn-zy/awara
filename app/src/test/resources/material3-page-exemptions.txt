@@ -1,7 +1,6 @@
 download/DownloadItemRow.kt
 download/DownloadManagerComponents.kt
 download/DownloadManagerPage.kt
-download/DownloadManagerVM.kt
 download/DownloadPage.kt
 download/DownloadPageContent.kt
 download/DownloadPageDialogs.kt
@@ -9,7 +8,6 @@ download/DownloadPageTopBar.kt
 download/DownloadPlaybackHost.kt
 download/DownloadTaskCard.kt
 download/DownloadUiCommon.kt
-download/DownloadVM.kt
 download/LinkAuthorDialog.kt
 download/LocalVideoImportComponents.kt
 download/LocalVideoImportPage.kt
@@ -31,13 +29,11 @@ message/ConversationsPage.kt
 message/MessagePage.kt
 message/MessageVM.kt
 notification/NotificationsPage.kt
-notification/NotificationsVM.kt
 playlist/PlaylistDetailPage.kt
 playlist/PlaylistsPage.kt
 search/SearchDateRangeSheet.kt
 search/SearchPage.kt
 search/SearchTokenBar.kt
-search/SearchVM.kt
 setting/SettingPage.kt
 setting/SettingSections.kt
 setting/VersionInfoDialog.kt

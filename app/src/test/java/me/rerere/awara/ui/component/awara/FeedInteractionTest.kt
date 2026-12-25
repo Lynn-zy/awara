@@ -171,7 +171,7 @@ class FeedInteractionTest {
             content = {
                 Themed {
                     gridState = rememberLazyGridState()
-                    LoadNextPageEffect(feed, gridState, onLoadNext = { loadCount++ })
+                    LoadNextPageEffect(feed, gridState::isNearEnd, onLoadNext = { loadCount++ })
                     Rows(count = feed.items.size)
                 }
             }
@@ -203,7 +203,7 @@ class FeedInteractionTest {
             content = {
                 Themed {
                     gridState = rememberLazyGridState()
-                    LoadNextPageEffect(feed, gridState, onLoadNext = { loadCount++ })
+                    LoadNextPageEffect(feed, gridState::isNearEnd, onLoadNext = { loadCount++ })
                     Rows(count = feed.items.size)
                 }
             }

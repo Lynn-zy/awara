@@ -2,7 +2,6 @@ package me.rerere.awara.ui.page.download
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,6 +29,7 @@ import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.UiState
+import me.rerere.awara.ui.component.iwara.UiText
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -78,7 +78,7 @@ class DownloadVM(
                         state =
                             state.copy(
                                 uiState =
-                                    UiState.Error(throwable = throwable, message = { Text(reason) })
+                                    UiState.Error(throwable = throwable, reason = UiText.Dynamic(reason))
                             )
                     }
                     .collect { items ->

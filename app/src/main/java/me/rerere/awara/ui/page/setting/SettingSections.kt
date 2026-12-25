@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Image
@@ -63,6 +64,7 @@ import me.rerere.awara.ui.component.common.AppUpdateDialog
 import me.rerere.awara.ui.component.common.rememberAppUpdateDownloader
 import me.rerere.awara.ui.component.iwara.DownloadDirectoryDialog
 import me.rerere.awara.ui.component.iwara.DownloadNameTemplateDialog
+import me.rerere.awara.ui.component.iwara.VideoListLayout
 import me.rerere.awara.ui.component.iwara.comment.PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_PLAYER_MINIMAL_PROGRESS
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_SEEK_PREVIEW_POSITION
@@ -76,7 +78,7 @@ import me.rerere.compose_setting.preference.rememberIntPreference
 import me.rerere.compose_setting.preference.rememberStringPreference
 import org.koin.compose.koinInject
 
-/** 外观与浏览二级页面内容（含深色模式、动态色彩、工作模式及评论区图片加载）。 */
+/** 外观与浏览二级页面内容（含深色模式、动态色彩、工作模式、作品列表布局及评论区图片加载）。 */
 @Composable
 internal fun AppearanceAndBrowseContent(
     modifier: Modifier = Modifier,
@@ -84,7 +86,7 @@ internal fun AppearanceAndBrowseContent(
 ) {
     LazyColumn(contentPadding = contentPadding, modifier = modifier.fillMaxSize()) {
         item { AppearanceSection() }
-        item { CommentImageSection() }
+        item { BrowseSection() }
     }
 }
 
@@ -538,8 +540,31 @@ private fun AppearanceSection() {
 }
 
 @Composable
-private fun CommentImageSection() {
-    SettingItemCategory(title = { Text(stringResource(R.string.setting_comment_image)) }) {
+private fun BrowseSection() {
+    SettingItemCategory(title = { Text(stringResource(R.string.setting_browse)) }) {
+        val videoListLayout =
+            rememberIntPreference(
+                key = SettingKeys.VIDEO_LIST_LAYOUT,
+                default = VideoListLayout.Cards.value,
+            )
+        SettingPickerItem(
+            selected = VideoListLayout.fromValue(videoListLayout.value),
+            onSelect = { videoListLayout.value = it.value },
+            items = VideoListLayout.entries,
+            itemLabel = { layout ->
+                Text(
+                    stringResource(
+                        when (layout) {
+                            VideoListLayout.Cards -> R.string.setting_video_list_layout_cards
+                            VideoListLayout.Rows -> R.string.setting_video_list_layout_rows
+                        }
+                    )
+                )
+            },
+            title = { Text(stringResource(R.string.setting_video_list_layout_title)) },
+            icon = { Icon(Icons.Outlined.GridView, null) },
+        )
+
         val autoLoadImages =
             rememberBooleanPreference(key = PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD, default = false)
         SettingBooleanItem(
