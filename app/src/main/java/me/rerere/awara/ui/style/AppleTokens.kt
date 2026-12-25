@@ -50,11 +50,11 @@ internal fun appleTokens(
             ),
         motion =
             AwaraMotion(
-                page = AwaraSpring(0.4f, 1f),
-                sheet = AwaraSpring(0.36f, 1f),
-                popup = AwaraSpring(0.3f, 1f),
-                popupOut = AwaraSpring(0.22f, 1f),
-                control = AwaraSpring(0.32f, 1f),
+                page = AwaraSpring(0.3f, 1f),
+                sheet = AwaraSpring(0.28f, 1f),
+                popup = AwaraSpring(0.22f, 1f),
+                popupOut = AwaraSpring(0.18f, 1f),
+                control = AwaraSpring(0.2f, 1f),
                 layout = AwaraSpring(0.34f, 1f),
                 fade = AwaraSpring(0.24f, 1f),
                 lift = AwaraSpring(0.3f, 0.8f),

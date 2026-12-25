@@ -875,7 +875,7 @@ class AwaraDiscoverControlsTest {
         ) { screen ->
             snackbarState.show(
                 message = "已回到顶部",
-                duration = AwaraSnackbarDuration.Indefinite,
+                persistent = true,
             )
             screen.settle()
             val initialBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom

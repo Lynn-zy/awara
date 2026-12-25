@@ -1074,7 +1074,7 @@ class AwaraOverlaysTest {
                 message = "已删除作品",
                 actionLabel = "撤销",
                 onAction = { actionTriggered = true },
-                duration = AwaraSnackbarDuration.Indefinite,
+                persistent = true,
             )
             screen.settle()
 
@@ -1117,7 +1117,7 @@ class AwaraOverlaysTest {
     }
 
     @Test
-    fun snackbarSwipeDownAutoDismissAndReplaceWorkInBothStyles() {
+    fun snackbarStaysAsLongAsItsContentNeedsInBothStyles() {
         listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
             lateinit var snackbarState: AwaraSnackbarState
             runOverlayCompose(
@@ -1130,18 +1130,47 @@ class AwaraOverlaysTest {
                     }
                 }
             ) { screen ->
-                // 自动定时消失（Short = 3800ms）
-                snackbarState.show("短暂提示", duration = AwaraSnackbarDuration.Short)
-                screen.settle()
-                assertNotNull(screen.findText("短暂提示"))
-                screen.advanceTime(4_000L)
-                screen.settle()
-                assertNull("$style 超过自动停留时长后 Snackbar 应自动收起", snackbarState.current)
+                fun assertStays(content: String, stayMillis: Long, show: AwaraSnackbarState.() -> Unit) {
+                    val shownAt = screen.uptimeMillis()
+                    snackbarState.show()
+                    screen.settle()
+                    // settle 本身也会走掉一段时间，从弹出那一刻算起
+                    screen.advanceTime(shownAt + stayMillis - 100 - screen.uptimeMillis())
+                    assertNotNull("$style $content 不到 $stayMillis 毫秒就收起了", snackbarState.current)
+                    screen.advanceTime(200)
+                    assertNull("$style $content 过了 $stayMillis 毫秒还没收起", snackbarState.current)
+                    screen.settle()
+                }
 
+                val twoLines = "扫描完成，新增 12 个视频，另有 3 个文件的名字对不上命名格式，没有导入"
+                assertStays("一行文字", 3_000) { show("链接已复制") }
+                assertStays("两行文字", 3_800) { show(twoLines) }
+                assertStays("一行带按钮", 4_400) { show("已删除", actionLabel = "撤销", onAction = {}) }
+                assertStays("两行带按钮", 4_400) { show(twoLines, actionLabel = "查看", onAction = {}) }
+                // 只给文字不给回调时按钮不显示，按没有按钮算
+                assertStays("缺回调的按钮", 3_000) { show("链接已复制", actionLabel = "查看") }
+            }
+        }
+    }
+
+    @Test
+    fun snackbarSwipeDownAndReplaceWorkInBothStyles() {
+        listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->
+            lateinit var snackbarState: AwaraSnackbarState
+            runOverlayCompose(
+                content = {
+                    Styled(style = style) {
+                        snackbarState = rememberAwaraSnackbarState()
+                        AwaraPage(snackbarHost = { AwaraSnackbarHost(snackbarState) }) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            ) { screen ->
                 // 新提示替换旧提示并支持向下拖动关闭
-                snackbarState.show("第一条提示", duration = AwaraSnackbarDuration.Indefinite)
+                snackbarState.show("第一条提示", persistent = true)
                 screen.settle()
-                snackbarState.show("第二条提示", duration = AwaraSnackbarDuration.Indefinite)
+                snackbarState.show("第二条提示", persistent = true)
                 screen.settle()
                 assertNull(screen.findText("第一条提示"))
                 val snackBounds = requireNotNull(screen.findText("第二条提示")).boundsInRoot
