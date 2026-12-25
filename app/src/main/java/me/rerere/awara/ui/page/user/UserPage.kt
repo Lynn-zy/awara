@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.page.user
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +30,7 @@ import me.rerere.awara.R
 import me.rerere.awara.data.source.stringResource as apiStringResource
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.common.ErrorStatus
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
@@ -101,7 +101,7 @@ fun UserPage(vm: UserVM = koinViewModel()) {
         vm.applyAuthorSearch("")
     }
 
-    BackHandler(enabled = searchActive) { exitAuthorSearch() }
+    HandlePageBack(enabled = searchActive) { exitAuthorSearch() }
 
     // 作者内搜索输入防抖：清空时立即退出搜索态，非空输入停顿 400ms 后提交并收起头部
     LaunchedEffect(searchInput, targetUsername) {

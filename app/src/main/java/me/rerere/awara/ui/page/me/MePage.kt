@@ -25,6 +25,7 @@ import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.page.follow.FollowTab
 import me.rerere.awara.ui.page.index.IndexVM
 import me.rerere.awara.ui.page.setting.VersionInfoFlow
 import me.rerere.awara.ui.stores.LocalUserStore
@@ -89,10 +90,10 @@ internal fun MePage(index: IndexVM.IndexState, scroll: ScrollState) {
                 val friends = stringResource(R.string.friends)
                 AwaraListGroup {
                     item(following, trailingText = index.followingCount?.toString()) {
-                        router.navigate("user/$userId/follow")
+                        router.navigate(FollowTab.FOLLOWING.route(userId))
                     }
                     item(followers, trailingText = index.followerCount?.toString()) {
-                        router.navigate("user/$userId/follow")
+                        router.navigate(FollowTab.FOLLOWER.route(userId))
                     }
                     item(friends, trailingText = index.friendsCount?.toString()) {
                         router.navigate("friends/$userId?self=true")

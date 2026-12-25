@@ -33,6 +33,7 @@ import me.rerere.awara.ui.stores.collectAsState
 @Composable
 internal fun IndexSubscriptionPage(
     vm: IndexVM,
+    index: IndexVM.IndexState,
     gridState: LazyStaggeredGridState,
     actions: @Composable RowScope.() -> Unit,
 ) {
@@ -45,7 +46,7 @@ internal fun IndexSubscriptionPage(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
             when {
-                userState.user != null -> SubscriptionGrid(vm, gridState)
+                userState.user != null -> SubscriptionGrid(vm, index, gridState)
                 userState.sessionStatus == UserSessionStatus.RecoveryFailed ->
                     AwaraErrorState(
                         reason = stringResource(R.string.user_session_recovery_failed),
@@ -59,10 +60,14 @@ internal fun IndexSubscriptionPage(
 
 /** 订阅作品网格，附带视频/图片类型切换入口。 */
 @Composable
-private fun SubscriptionGrid(vm: IndexVM, gridState: LazyStaggeredGridState) {
+private fun SubscriptionGrid(
+    vm: IndexVM,
+    index: IndexVM.IndexState,
+    gridState: LazyStaggeredGridState,
+) {
     OnlineMediaPagedGrid(
         gridState = gridState,
-        feed = vm.state.subscriptions,
+        feed = index.subscriptions,
         authorId = { it.user?.id },
         mediaOf = { it },
         itemKey = { it.id },
@@ -74,7 +79,7 @@ private fun SubscriptionGrid(vm: IndexVM, gridState: LazyStaggeredGridState) {
             // 使用 Box 隔离下拉菜单并稳固锚点，避免菜单展开时向 Row 泄漏子节点触发间距右移
             Box {
                 FilledTonalButton(onClick = { showDropdown = true }) {
-                    Text(stringResource(vm.state.subscriptionType.id))
+                    Text(stringResource(index.subscriptionType.id))
                 }
                 DropdownMenu(
                     expanded = showDropdown,

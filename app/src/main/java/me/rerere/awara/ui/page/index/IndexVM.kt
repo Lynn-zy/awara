@@ -104,9 +104,6 @@ class IndexVM(
             },
         )
 
-    /** 订阅和计数属于哪个账号 */
-    private var accountId: String? = null
-
     init {
         loadVideoList()
         loadImageList()
@@ -158,20 +155,14 @@ class IndexVM(
         subscriptionLoader.load(force = force, refresh = refresh)
 
     /**
-     * 首页显示时调用：账号换了就清掉上一个账号的内容、加载新账号的订阅，没换只更新计数。
+     * 首页显示时调用：账号换了就放弃上一个账号的请求和内容、加载新账号的订阅，没换只更新计数。
      *
      * @param userId 当前登录的账号，没登录时为空
      */
     fun syncAccount(userId: String?) {
-        if (userId != accountId) {
-            accountId = userId
-            state =
-                state.copy(
-                    followingCount = null,
-                    followerCount = null,
-                    friendsCount = null,
-                    notificationCounts = NotificationCounts(),
-                )
+        if (userId != state.accountId) {
+            subscriptionLoader.cancel()
+            state = state.forAccount(userId)
             if (userId != null) subscriptionLoader.reloadFromFirstPage()
         }
         if (userId != null) loadCounts(userId)
@@ -182,7 +173,7 @@ class IndexVM(
             viewModelScope.launch {
                 runAPICatching { request() }
                     // 请求还没回来就换了账号的，结果不能算到新账号头上
-                    .onSuccess { if (accountId == userId) state = state.apply(it) }
+                    .onSuccess { if (state.accountId == userId) state = state.apply(it) }
                     .onError { Log.i(TAG, "loadCounts: $it") }
                     .onException { Log.i(TAG, "loadCounts: $it") }
             }
@@ -254,7 +245,9 @@ class IndexVM(
         return imageLoader.reloadFromFirstPage()
     }
 
+    /** @property accountId 订阅和计数属于哪个账号，没登录时为空 */
     data class IndexState(
+        val accountId: String? = null,
         val subscriptions: PagedFeedState<Media> =
             PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
         val subscriptionType: SubscriptionType = SubscriptionType.VIDEO,
@@ -267,7 +260,20 @@ class IndexVM(
         val friendsCount: Int? = null,
         val notificationCounts: NotificationCounts = NotificationCounts(),
         val availableUpdate: AppUpdateInfo? = null,
-    )
+    ) {
+        /** [userId] 能看到的内容：账号不同时，只留下和账号无关的。 */
+        fun forAccount(userId: String?): IndexState =
+            if (userId == accountId) {
+                this
+            } else {
+                IndexState(
+                    accountId = userId,
+                    videos = videos,
+                    images = images,
+                    availableUpdate = availableUpdate,
+                )
+            }
+    }
 
     enum class SubscriptionType(val id: Int) {
         VIDEO(R.string.video),

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import java.io.File
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
@@ -79,4 +80,18 @@ class PageBackTest {
     }
 
     @Test fun topBarButtonFollowsTheSameOrder() = assertBackOrder { pressTopBarBack() }
+
+    /** 直接用 `BackHandler` 的页面，露在下面时会抢走当前页的返回 */
+    @Test
+    fun pagesOnlyInterceptBackThroughHandlePageBack() {
+        val direct = Regex("androidx\\.activity\\.compose\\.(Predictive)?BackHandler")
+        assertEquals(
+            listOf("PageBack.kt"),
+            File("src/main/java")
+                .walk()
+                .filter { it.extension == "kt" && direct.containsMatchIn(it.readText()) }
+                .map { it.name }
+                .toList(),
+        )
+    }
 }

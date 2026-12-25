@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.page.index.layout
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +33,7 @@ import me.rerere.awara.ui.component.awara.AwaraBottomBar
 import me.rerere.awara.ui.component.awara.AwaraBottomBarItem
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.page.index.IndexTab
 import me.rerere.awara.ui.page.index.IndexVM
 import me.rerere.awara.ui.page.index.pager.IndexDiscoverPage
@@ -56,6 +56,8 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     val userState = LocalUserStore.current.collectAsState()
     val userId = userState.user?.id
     LaunchedEffect(userId) { vm.syncAccount(userId) }
+    // 刚换账号的那一帧还没同步，不能把上一个账号的内容画出来
+    val index = vm.state.forAccount(userId)
 
     val state = rememberIndexTabsState()
     val hasAccount = userState.hasAccount
@@ -74,7 +76,7 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
         }
     }
     val current = state.selected.takeIf { it in tabs } ?: IndexTab.Discover
-    BackHandler(enabled = current != IndexTab.Discover) { state.selected = IndexTab.Discover }
+    HandlePageBack(enabled = current != IndexTab.Discover) { state.selected = IndexTab.Discover }
 
     val scope = rememberCoroutineScope()
     val reducedMotion = Awara.motion.reduced
@@ -83,7 +85,7 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
         state.selected = tab
         if (isReselected) scope.launch { state.returnToTop(animated = !reducedMotion) }
     }
-    val counts = vm.state.notificationCounts
+    val counts = index.notificationCounts
     val hasUnread = userId != null && counts.messages + counts.notifications > 0
 
     AwaraPage(
@@ -114,11 +116,11 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
                 when (current) {
                     IndexTab.Discover -> IndexDiscoverPage(vm, state) { IndexTopActions(userId, counts) }
                     IndexTab.Subscription ->
-                        IndexSubscriptionPage(vm, state.subscriptionGrid) {
+                        IndexSubscriptionPage(vm, index, state.subscriptionGrid) {
                             IndexTopActions(userId, counts)
                         }
                     IndexTab.Library -> LibraryPage(state.libraryScroll)
-                    IndexTab.Me -> MePage(vm.state, state.meScroll)
+                    IndexTab.Me -> MePage(index, state.meScroll)
                 }
             }
         }

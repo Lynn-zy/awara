@@ -2,7 +2,6 @@ package me.rerere.awara.ui.page.lab
 
 import android.app.Activity
 import android.content.ContextWrapper
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +58,7 @@ import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
 import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.style.Awara
@@ -189,7 +189,7 @@ private fun ComponentGalleryScaffold(
         }
     val icons = Awara.icons
 
-    BackHandler(enabled = galleryTab == GalleryTab.Density) { galleryTab = GalleryTab.Media }
+    HandlePageBack(enabled = galleryTab == GalleryTab.Density) { galleryTab = GalleryTab.Media }
 
     AwaraPage(
         topBar = {

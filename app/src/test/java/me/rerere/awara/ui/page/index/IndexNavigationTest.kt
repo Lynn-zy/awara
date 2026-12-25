@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEvent
 import androidx.room.Room
 import coil.Coil
 import coil.ImageLoader
@@ -99,6 +101,9 @@ class IndexNavigationTest {
     private val heldCounts = mutableListOf<Continuation<NotificationCounts>>()
     private var usesRail by mutableStateOf(false)
     private val subscriptionRequests = mutableListOf<String>()
+    /** 打开后视频订阅的请求先不返回，留在 [heldSubscriptions] 里 */
+    private var holdsSubscriptions = false
+    private val heldSubscriptions = mutableListOf<Continuation<Pager<Video>>>()
 
     private val updateApi =
         object : UpdateAPI {
@@ -197,6 +202,8 @@ class IndexNavigationTest {
             thumbnail = 0,
         )
 
+    private fun videos(name: String) = Pager(24, 24, 0, List(24) { video("$name $it") })
+
     private fun viewModel(): IndexVM {
         val api = api()
         return IndexVM(UserRepo(api), MediaRepo(OkHttpClient(), api), updateApi, updatePreferences)
@@ -212,8 +219,13 @@ class IndexNavigationTest {
                         @Suppress("UNCHECKED_CAST") val query = arguments[0] as Map<String, String>
                         val isSubscription = query["subscribed"] == "true"
                         if (isSubscription) subscriptionRequests += query["page"].orEmpty()
-                        val name = if (isSubscription) "订阅作品" else "视频作品"
-                        Pager(24, 24, 0, List(24) { video("$name $it") })
+                        if (isSubscription && holdsSubscriptions) {
+                            @Suppress("UNCHECKED_CAST")
+                            heldSubscriptions += arguments.last() as Continuation<Pager<Video>>
+                            COROUTINE_SUSPENDED
+                        } else {
+                            videos(if (isSubscription) "订阅作品" else "视频作品")
+                        }
                     }
                     "getImageList" -> Pager<Image>(0, 24, 0, emptyList())
                     "getUserFollowing" -> Pager<User>(12, 1, 0, emptyList())
@@ -281,10 +293,10 @@ class IndexNavigationTest {
     private fun onIndex(
         userStore: UserStore,
         saved: Map<String, List<Any?>>? = null,
+        vm: IndexVM = viewModel(),
         block: (ComposeTestScreen, SaveableStateRegistry) -> Unit,
     ) {
         val registry = SaveableStateRegistry(saved) { true }
-        val vm = viewModel()
         runCompose(content = { Index(vm, userStore, registry) }) { screen -> block(screen, registry) }
     }
 
@@ -343,8 +355,8 @@ class IndexNavigationTest {
                 "我的" to
                     mapOf(
                         "昵称 me" to "user/{id}",
-                        "关注中" to "user/{id}/follow",
-                        "粉丝" to "user/{id}/follow",
+                        "关注中" to FOLLOW_ROUTE,
+                        "粉丝" to FOLLOW_ROUTE,
                         "好友" to "friends/{id}?self={self}",
                         "私信" to "conversations/{id}",
                         "通知" to "notifications/{id}",
@@ -361,6 +373,17 @@ class IndexNavigationTest {
                 screen.settle()
                 assertTrue("返回后还在「$tab」", screen.isSelected(tab))
             }
+        }
+    }
+
+    @Test
+    fun followingAndFollowersOpenOnTheirOwnTab() = onIndex(loggedIn()) { screen, _ ->
+        screen.open("我的")
+        for ((row, tab) in mapOf("关注中" to "following", "粉丝" to "follower")) {
+            screen.open(row)
+            assertEquals(row, tab, navController.currentBackStackEntry?.arguments?.getString("tab"))
+            navController.popBackStack()
+            screen.settle()
         }
     }
 
@@ -499,6 +522,46 @@ class IndexNavigationTest {
     }
 
     @Test
+    fun backRightAfterReturningGoesToDiscover() = onIndex(loggedIn()) { screen, _ ->
+        val back = screen.activity.onBackPressedDispatcher
+        screen.open("我的")
+        screen.open("设置")
+        back.onBackPressed()
+        screen.frames(1)
+        back.onBackPressed()
+        screen.settle()
+        assertFalse(screen.activity.isFinishing)
+        assertTrue("设置页还没走完，再按就回到发现", screen.isSelected("发现"))
+    }
+
+    /** 二级页推进来时、拖动返回又取消时，都会露出首页。这时按返回是关掉二级页 */
+    @Test
+    fun theIndexBelowNeverTakesTheBack() {
+        fun afterBack(interrupt: (ComposeTestScreen) -> Unit) = onIndex(loggedIn()) { screen, _ ->
+            screen.open("我的")
+            interrupt(screen)
+            screen.activity.onBackPressedDispatcher.onBackPressed()
+            screen.settle()
+            assertEquals("设置页要关掉", "index", route)
+            assertTrue("首页还停在「我的」", screen.isSelected("我的"))
+        }
+        afterBack { screen ->
+            screen.clickText("设置")
+            screen.frames(3)
+        }
+        afterBack { screen ->
+            screen.open("设置")
+            val gesture = DirectNavigationEventInput()
+            screen.activity.navigationEventDispatcher.addInput(gesture)
+            gesture.backStarted(NavigationEvent())
+            gesture.backProgressed(NavigationEvent(progress = 0.25f))
+            screen.frames(2)
+            gesture.backCancelled()
+            screen.frames(2)
+        }
+    }
+
+    @Test
     fun loggingInOrOutKeepsTheCurrentTab() {
         val out = loggedOut()
         onIndex(out) { screen, _ ->
@@ -538,6 +601,58 @@ class IndexNavigationTest {
             userStore.logIn("b")
             screen.settle()
             assertEquals("换了账号要重新加载", 2, subscriptionRequests.size)
+        }
+    }
+
+    @Test
+    fun lateSubscriptionsOfThePreviousAccountAreDropped() {
+        holdsSubscriptions = true
+        val userStore = loggedIn("a")
+        val vm = viewModel()
+        onIndex(userStore, vm = vm) { screen, _ ->
+            userStore.logout()
+            screen.settle()
+            heldSubscriptions.forEach { it.resume(videos("a 的订阅")) }
+            screen.settle()
+            assertTrue(vm.state.subscriptions.items.isEmpty())
+        }
+    }
+
+    @Test
+    fun anotherAccountStartsWithVideoSubscriptions() {
+        val userStore = loggedIn("a")
+        val vm = viewModel()
+        onIndex(userStore, vm = vm) { screen, _ ->
+            vm.changeSubscriptionType(IndexVM.SubscriptionType.IMAGE)
+            screen.settle()
+            userStore.logout()
+            screen.settle()
+            userStore.logIn("b")
+            screen.settle()
+            screen.open("订阅")
+            assertEquals(IndexVM.SubscriptionType.VIDEO, vm.state.subscriptionType)
+            assertTrue(screen.shows("订阅作品 0"))
+        }
+    }
+
+    /** 换账号时首页可能不在屏幕上，回来的第一帧也不能是上一个账号的内容 */
+    @Test
+    fun subscriptionsOfThePreviousAccountNeverFlash() {
+        val userStore = loggedIn("a")
+        onIndex(userStore) { screen, _ ->
+            screen.open("订阅")
+            assertTrue(screen.shows("订阅作品 0"))
+            navController.navigate("setting")
+            screen.settle()
+            holdsSubscriptions = true
+            userStore.logout()
+            userStore.logIn("b")
+            screen.settle()
+            navController.popBackStack()
+            repeat(10) { frame ->
+                screen.frames(1)
+                assertFalse("第 ${frame + 1} 帧", screen.shows("订阅作品 0"))
+            }
         }
     }
 
@@ -602,6 +717,7 @@ class IndexNavigationTest {
     }
 
     private companion object {
+        const val FOLLOW_ROUTE = "user/{userId}/follow?tab={tab}"
         val Tabs = listOf("发现", "订阅", "库", "我的")
         val Routes =
             listOf(
@@ -616,7 +732,7 @@ class IndexNavigationTest {
                 "download/import",
                 "playlists/{id}",
                 "user/{id}",
-                "user/{id}/follow",
+                FOLLOW_ROUTE,
                 "friends/{id}?self={self}",
                 "conversations/{id}",
                 "notifications/{id}",
