@@ -38,6 +38,7 @@ import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.style.saveCopy
 import me.rerere.awara.ui.theme.LocalDarkMode
+import me.rerere.awara.util.formatPublishedAgo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -369,6 +370,24 @@ class WorkFeedTest {
         }
     }
 
+    /** 换账号这类操作会换掉整个列表状态，批次重新从 1 数起 */
+    @Test
+    fun aListStartedOverReturnsToTheTop() {
+        forEachKind { each, screen ->
+            feed = loaded(works(1..60))
+            screen.settle()
+            screen.dragVertically(1300f, 200f)
+            assertNull(screen.titleOf(1))
+            feed = PagedFeedState(uiState = UiState.Loading)
+            screen.settle()
+            feed = loaded(works(61..120), batch = 1)
+            repeat(5) { frame ->
+                screen.frames(1)
+                assertNotNull("$each 重新开始后第 ${frame + 1} 帧就在开头", screen.titleOf(61))
+            }
+        }
+    }
+
     /** 回收前刷新过，批次数到了 3；恢复后重新从 1 数起，不能当成换了一批 */
     @Test
     fun aRestoredListStaysWhereItWas() {
@@ -407,26 +426,25 @@ class WorkFeedTest {
     @Test
     fun theInsertedRowKeepsItsPlaceWhenWorksAreHidden() {
         val all = (1..6).toList()
-        fun order(target: Any, visible: Collection<Int>, mode: BrowseMode = BrowseMode.Paged): List<Any> {
+        fun order(target: Int, visible: Collection<Int>, mode: BrowseMode = BrowseMode.Paged): List<String> {
             val works = all.map { Work(it, "甲") }
             return feedEntries(
                     feed = loaded(works, mode),
                     visible = works.filter { it.id in visible },
-                    insertion = FeedInsertion(target) {},
-                    keyOf = Work::id,
+                    insertion = FeedInsertion("$target") {},
+                    keyOf = { "${it.id}" },
                 )
                 .map { it.key }
         }
         val row = FeedEntry.Insertion.key
-        assertEquals("没有新作品时在最上面", listOf(row, 1, 2, 3, 4, 5, 6), order(1, all))
-        assertEquals("目标被过滤", listOf(1, 2, row, 5, 6), order(4, listOf(1, 2, 5, 6)))
-        assertEquals("目标和后面的都被过滤", listOf(1, 2, row), order(4, listOf(1, 2)))
-        assertEquals("目标不在列表里", listOf(1, 2, 3, 4, 5, 6), order(9, all))
-        assertEquals(
-            "瀑布的末尾永远在最后",
-            listOf(1, 2, row, FeedEntry.Tail.key),
-            order(4, listOf(1, 2), BrowseMode.Waterfall),
-        )
+        val tail = FeedEntry.Tail.key
+        assertEquals("没有新作品时在最上面", listOf(row, "1", "2", "3", "4", "5", "6"), order(1, all))
+        assertEquals("目标被过滤", listOf("1", "2", row, "5", "6"), order(4, listOf(1, 2, 5, 6)))
+        assertEquals("目标和后面的都被过滤", listOf("1", "2", row), order(4, listOf(1, 2)))
+        assertEquals("目标不在列表里", listOf("1", "2", "3", "4", "5", "6"), order(9, all))
+        val waterfall = BrowseMode.Waterfall
+        assertEquals("瀑布的末尾永远在最后", listOf("1", "2", row, tail), order(4, listOf(1, 2), waterfall))
+        assertEquals("一部都不剩时只有末尾", listOf(tail), order(4, emptyList(), waterfall))
     }
 
     @Test
@@ -440,6 +458,15 @@ class WorkFeedTest {
         assertNull(unknown.coverRatio)
         assertEquals("https://i.iwara.tv/image/thumbnail/f/f.jpg", unknown.listCover())
         assertNull("还没处理完的视频没有封面", Work(1, "甲").video().listCover())
+    }
+
+    /** 手机的时钟常常比服务器慢几秒 */
+    @Test
+    fun aWorkFromTheNearFutureWasJustPublished() {
+        val now = Instant.now()
+        runCompose({ Themed { AwaraText(formatPublishedAgo(now.plusSeconds(5), now)) } }) { screen ->
+            assertNotNull(screen.findText("刚刚"))
+        }
     }
 
     /** 点赞过万、时长二十多分钟的作品，时间也要完整显示 */

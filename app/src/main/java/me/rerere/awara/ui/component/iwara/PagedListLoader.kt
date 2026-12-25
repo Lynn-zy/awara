@@ -237,14 +237,14 @@ class PagedListLoader<T>(
      * 已有请求在路上且 `force = false` 时忽略并返回 `null`，但下拉刷新可以打断瀑布正在加载的下一页。
      *
      * @param refresh 下拉刷新时为 `true`：失败后保留现有列表并通过 `RefreshResult.Failure` 反馈提示。
-     *   用 `force` 取代另一个还没完成的加载时，现有列表不一定是要刷新的内容，失败后按加载失败处理
+     *   屏幕上没有加载完的内容时（正在加载或加载失败），和重试一样处理
      */
     fun load(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? {
         val current = getState()
         val interruptsNextPage = refresh && current.tail == FeedTail.Loading
         if (runner.isRunning && !force && !interruptsNextPage) return null
         val targetPage = if (current.mode == BrowseMode.Waterfall) 1 else current.page
-        val keepsList = refresh && current.uiState != UiState.Loading
+        val keepsList = refresh && current.isSettled
         return loadBatch(targetPage, refresh = keepsList, keepsLoadedPage = keepsList)
     }
 
@@ -274,7 +274,9 @@ class PagedListLoader<T>(
             }
             return probeJumpPage(targetPage)
         }
-        return loadBatch(targetPage, refresh = false, keepsLoadedPage = true)
+        // 旧的一页留到新的到了再换；加载失败时屏幕上已经没有旧的一页，不能再摆出来
+        val keepsLoadedPage = current.uiState !is UiState.Error
+        return loadBatch(targetPage, refresh = false, keepsLoadedPage = keepsLoadedPage)
     }
 
     /** 放弃路上的请求，它的结果不会再写进状态。加载状态留在原样，由调用方接着换掉。 */
@@ -426,9 +428,8 @@ class PagedListLoader<T>(
             updateState(switched)
             return
         }
-        val settled = current.uiState == UiState.Success || current.uiState == UiState.Empty
         val hasFirstPage = current.mode == BrowseMode.Waterfall || current.loadedPage == 1
-        if (!settled || !hasFirstPage) {
+        if (!current.isSettled || !hasFirstPage) {
             updateState(switched)
             reloadFromFirstPage()
             return
@@ -460,6 +461,10 @@ class PagedListLoader<T>(
             )
         )
     }
+
+    /** 屏幕上是加载完的内容，没有请求在路上，也没有失败。 */
+    private val PagedFeedState<T>.isSettled: Boolean
+        get() = uiState == UiState.Success || uiState == UiState.Empty
 
     private val PagedFeedState<T>.settledUiState: UiState
         get() = if (items.isNotEmpty()) UiState.Success else UiState.Empty

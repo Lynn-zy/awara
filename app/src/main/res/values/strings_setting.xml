@@ -4,6 +4,6 @@
     <string name="setting_reduce_motion_text">Replace sliding and bouncing animations with simple fades</string>
     <string name="setting_browse">Browsing</string>
     <string name="setting_video_list_layout_title">Work list layout</string>
-    <string name="setting_video_list_layout_cards">Two-column cards</string>
-    <string name="setting_video_list_layout_rows">Single-column list</string>
+    <string name="setting_video_list_layout_cards">Two columns</string>
+    <string name="setting_video_list_layout_rows">One column</string>
 </resources>

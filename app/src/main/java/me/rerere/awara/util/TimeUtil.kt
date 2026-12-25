@@ -91,7 +91,8 @@ fun formatRelativeTimeText(instant: Instant?, now: Instant = Instant.now()): Str
 fun formatPublishedAgo(instant: Instant, now: Instant = Instant.now()): String {
     val days = Duration.between(instant, now).toDays()
     return when {
-        days < 2 -> formatRelativeTimeText(instant, now)
+        // 手机的时钟比服务器慢时，发布时间会落在将来
+        days < 2 -> formatRelativeTimeText(minOf(instant, now), now)
         days < 7 -> stringResource(R.string.time_days_ago, days)
         days < 30 -> stringResource(R.string.time_weeks_ago, days / 7)
         days < 365 -> stringResource(R.string.time_months_ago, (days / 30).coerceAtMost(11))

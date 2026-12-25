@@ -21,12 +21,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +58,7 @@ import me.rerere.awara.ui.component.awara.isNearEnd
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.hooks.rememberUnblockedWorks
 import me.rerere.awara.ui.page.user.resolveUserDisplayName
+import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.formatPublishedAgo
 import org.koin.compose.koinInject
@@ -76,7 +79,7 @@ private const val TAIL_KEY = "tail"
  *
  * @param beforeKey 插在哪一部作品前面，传它的 id。这部作品不在列表里时不显示，被黑名单过滤时位置不变
  */
-class FeedInsertion(val beforeKey: Any, val content: @Composable () -> Unit)
+class FeedInsertion(val beforeKey: String, val content: @Composable () -> Unit)
 
 /**
  * 视频作品列表，按「作品列表布局」设置排成双列卡片或单列列表。
@@ -121,6 +124,7 @@ fun <T> VideoFeed(
         FeedFrame(
             feed = feed,
             hasVisibleWorks = videos.isNotEmpty(),
+            emptyIcon = Awara.icons.movie,
             bottomPadding = bottomPadding,
             onRetry = onRetry,
             skeleton = {
@@ -193,6 +197,7 @@ fun <T> ImageFeed(
         FeedFrame(
             feed = feed,
             hasVisibleWorks = images.isNotEmpty(),
+            emptyIcon = Awara.icons.images,
             bottomPadding = bottomPadding,
             onRetry = onRetry,
             skeleton = { AwaraImageMasonrySkeleton(columns = columns) },
@@ -224,11 +229,11 @@ fun <T> ImageFeed(
     }
 }
 
-/** 列表里的一格。[key] 会存进界面状态，只能用字符串、数字这类值。 */
+/** 列表里的一格。 */
 internal sealed interface FeedEntry<out T> {
-    val key: Any
+    val key: String
 
-    data class Work<T>(override val key: Any, val item: T) : FeedEntry<T>
+    data class Work<T>(override val key: String, val item: T) : FeedEntry<T>
 
     data object Insertion : FeedEntry<Nothing> {
         override val key = INSERTION_KEY
@@ -245,17 +250,17 @@ internal sealed interface FeedEntry<out T> {
 /**
  * 排出列表里从上到下的每一格。
  *
- * @param visible [PagedFeedState.items] 里去掉黑名单作者之后剩下的，顺序不变
+ * @param visible [PagedFeedState.items] 里去掉黑名单作者之后剩下的，顺序不变；一部都不剩时不放插入的内容
  */
 internal fun <T> feedEntries(
     feed: PagedFeedState<T>,
     visible: List<T>,
     insertion: FeedInsertion?,
-    keyOf: (T) -> Any,
+    keyOf: (T) -> String,
 ): List<FeedEntry<T>> = buildList {
     visible.mapTo(this) { FeedEntry.Work(keyOf(it), it) }
     val target = insertion?.let { feed.items.indexOfFirst { item -> keyOf(item) == it.beforeKey } }
-    if (target != null && target >= 0) {
+    if (visible.isNotEmpty() && target != null && target >= 0) {
         val above = feed.items.take(target).mapTo(mutableSetOf(), keyOf)
         add(visible.count { keyOf(it) in above }, FeedEntry.Insertion)
     }
@@ -280,14 +285,18 @@ private fun <T> FeedRow(
 /**
  * 换了一批内容就回到开头。
  *
- * 在画出新内容之前就滚好，不会闪一下旧位置。应用被回收后恢复时批次从头数起，第一批到的时候留在恢复出来的位置。
+ * 在画出新内容之前就滚好，不会闪一下旧位置。批次归零有两种情况：显示着的时候归零，是整个列表重新开始，要回到开头；
+ * 刚显示就是零，是应用被回收后恢复，第一批到的时候留在恢复出来的位置。
  */
 @Composable
 private fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
     var shown by rememberSaveable { mutableIntStateOf(batch) }
+    var isFirstFrame by remember { mutableStateOf(true) }
     SideEffect {
-        if (shown != 0 && batch != 0 && shown != batch) returnToStart()
+        val isRestored = isFirstFrame && batch == 0
+        if (shown != 0 && shown != batch && !isRestored) returnToStart()
         shown = batch
+        isFirstFrame = false
     }
 }
 
@@ -296,6 +305,7 @@ private fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
 private fun <T> FeedFrame(
     feed: PagedFeedState<T>,
     hasVisibleWorks: Boolean,
+    emptyIcon: ImageVector,
     bottomPadding: Dp,
     onRetry: () -> Unit,
     skeleton: @Composable () -> Unit,
@@ -308,9 +318,14 @@ private fun <T> FeedFrame(
         feed.waitsForFirstBatch -> SkeletonFrame(skeleton)
         state is UiState.Error ->
             AwaraErrorState(state.reason?.asString().orEmpty(), onRetry, aboveBars)
-        feed.items.isEmpty() -> AwaraEmptyState(stringResource(R.string.feed_empty), aboveBars)
+        feed.items.isEmpty() ->
+            AwaraEmptyState(stringResource(R.string.feed_empty), aboveBars, emptyIcon)
         !hasVisibleWorks && !hasMore ->
-            AwaraEmptyState(stringResource(R.string.blocklist_filtered_empty), aboveBars)
+            AwaraEmptyState(
+                stringResource(R.string.blocklist_filtered_empty),
+                aboveBars,
+                emptyIcon,
+            )
         else -> list()
     }
 }
