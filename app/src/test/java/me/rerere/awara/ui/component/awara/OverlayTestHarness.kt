@@ -112,7 +112,7 @@ internal class OverlayTestScreen(
     fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 
     /** 读取当前进程中所有可见窗口的根视图（底→顶排序），包含 Activity、Dialog 与 Popup。 */
-    private fun windowRoots(): List<View> {
+    internal fun windowRoots(): List<View> {
         val managerClass = Class.forName("android.view.WindowManagerGlobal")
         val instance = managerClass.getMethod("getInstance").invoke(null)
         val field = managerClass.getDeclaredField("mViews").apply { isAccessible = true }

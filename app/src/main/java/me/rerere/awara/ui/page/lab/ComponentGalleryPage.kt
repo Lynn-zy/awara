@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.rerere.awara.ui.component.awara.AwaraBottomBar
 import me.rerere.awara.ui.component.awara.AwaraBottomBarItem
 import me.rerere.awara.ui.component.awara.AwaraButton
@@ -52,7 +56,9 @@ import me.rerere.awara.ui.component.awara.AwaraItemTone
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraPaginationBar
 import me.rerere.awara.ui.component.awara.AwaraProgressBar
+import me.rerere.awara.ui.component.awara.AwaraScrollToTopButton
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraTabRow
@@ -80,6 +86,7 @@ private enum class GalleryTab(val label: String) {
     Controls("基础控件"),
     Overlays("浮层"),
     Media("卡片与列表"),
+    Discover("发现控件"),
     Density("一屏密度"),
 }
 
@@ -165,9 +172,37 @@ private fun ComponentGalleryScaffold(
     val controlsListState = rememberLazyListState()
     val overlaysListState = rememberLazyListState()
     val mediaListState = rememberLazyListState()
+    val discoverListState = rememberLazyListState()
     val densityGridState = rememberLazyGridState()
     val snackbarState = rememberAwaraSnackbarState()
+    val scope = rememberCoroutineScope()
     var showMockPaginationBar by remember { mutableStateOf(false) }
+    var discoverFloatingPreview by remember { mutableStateOf(DiscoverFloatingPreview.PaginationBar) }
+    var discoverFloatingPage by remember { mutableIntStateOf(2) }
+    var discoverFloatingLoading by remember { mutableStateOf(false) }
+    var discoverFloatingJob by remember { mutableStateOf<Job?>(null) }
+    var discoverScrollTopVisible by remember { mutableStateOf(true) }
+    val turnDiscoverFloatingPage: (Int) -> Unit = { target ->
+        discoverFloatingPage = target.coerceIn(1, DISCOVER_GALLERY_TOTAL_PAGES)
+        discoverFloatingJob?.cancel()
+        discoverFloatingLoading = true
+        discoverFloatingJob =
+            scope.launch {
+                delay(600L)
+                discoverFloatingLoading = false
+            }
+    }
+    val discoverFloatingState =
+        DiscoverFloatingPreviewState(
+            mode = discoverFloatingPreview,
+            onModeChange = { discoverFloatingPreview = it },
+            page = discoverFloatingPage,
+            totalPages = DISCOVER_GALLERY_TOTAL_PAGES,
+            loading = discoverFloatingLoading,
+            onTurnPage = turnDiscoverFloatingPage,
+            scrollTopVisible = discoverScrollTopVisible,
+            onScrollTopVisibleChange = { discoverScrollTopVisible = it },
+        )
     var galleryTab by remember { mutableStateOf(GalleryTab.Controls) }
     val elevatedTopBar by remember {
         derivedStateOf {
@@ -181,6 +216,9 @@ private fun ComponentGalleryScaffold(
                 GalleryTab.Media ->
                     mediaListState.firstVisibleItemIndex > 0 ||
                         mediaListState.firstVisibleItemScrollOffset > 0
+                GalleryTab.Discover ->
+                    discoverListState.firstVisibleItemIndex > 0 ||
+                        discoverListState.firstVisibleItemScrollOffset > 0
                 GalleryTab.Density ->
                     densityGridState.firstVisibleItemIndex > 0 ||
                         densityGridState.firstVisibleItemScrollOffset > 0
@@ -248,6 +286,7 @@ private fun ComponentGalleryScaffold(
                         tabs = GalleryTab.entries.map { it.label },
                         selectedIndex = galleryTab.ordinal,
                         onSelect = { galleryTab = GalleryTab.entries[it] },
+                        scrollable = true,
                     )
                 }
             }
@@ -260,8 +299,34 @@ private fun ComponentGalleryScaffold(
             )
         },
         floatingBar = {
-            if (galleryTab == GalleryTab.Overlays && showMockPaginationBar) {
-                MockFloatingPaginationBar()
+            when {
+                galleryTab == GalleryTab.Overlays && showMockPaginationBar ->
+                    MockFloatingPaginationBar()
+                galleryTab == GalleryTab.Discover &&
+                    discoverFloatingPreview == DiscoverFloatingPreview.PaginationBar ->
+                    AwaraPaginationBar(
+                        currentPage = discoverFloatingPage,
+                        totalPages = DISCOVER_GALLERY_TOTAL_PAGES,
+                        isLoading = discoverFloatingLoading,
+                        onPageChange = turnDiscoverFloatingPage,
+                        onScrollToTop = { snackbarState.show("已触发悬浮页码条回顶") },
+                        modifier =
+                            Modifier.padding(
+                                end = Awara.spacing.pageEdge,
+                                bottom = Awara.spacing.content,
+                            ),
+                    )
+                galleryTab == GalleryTab.Discover &&
+                    discoverFloatingPreview == DiscoverFloatingPreview.ScrollToTop ->
+                    AwaraScrollToTopButton(
+                        visible = discoverScrollTopVisible,
+                        onClick = { snackbarState.show("已触发悬浮回顶按钮") },
+                        modifier =
+                            Modifier.padding(
+                                end = Awara.spacing.pageEdge,
+                                bottom = Awara.spacing.content,
+                            ),
+                    )
             }
         },
         snackbarHost = { AwaraSnackbarHost(snackbarState) },
@@ -319,6 +384,14 @@ private fun ComponentGalleryScaffold(
                     env = env,
                     listState = mediaListState,
                     contentPadding = innerPadding,
+                )
+            GalleryTab.Discover ->
+                DiscoverControlsShowcase(
+                    env = env,
+                    listState = discoverListState,
+                    contentPadding = innerPadding,
+                    snackbarState = snackbarState,
+                    floating = discoverFloatingState,
                 )
             GalleryTab.Density ->
                 DensityBenchmarkShowcase(
