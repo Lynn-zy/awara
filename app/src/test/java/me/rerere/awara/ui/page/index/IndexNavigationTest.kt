@@ -430,6 +430,38 @@ class IndexNavigationTest {
     }
 
     @Test
+    fun choosingDiscoverBeforeTheAccountIsKnownSticks() {
+        lateinit var saved: Map<String, List<Any?>>
+        onIndex(loggedIn()) { screen, registry ->
+            screen.open("订阅")
+            saved = registry.saveCopy()
+        }
+        val starting = store(UserStoreState())
+        onIndex(starting, saved) { screen, _ ->
+            screen.open("发现")
+            starting.logIn("me")
+            screen.settle()
+            assertTrue("用户已经选了发现，不能再带去订阅", screen.isSelected("发现"))
+        }
+    }
+
+    @Test
+    fun anotherAccountStartsAtTheTopOfItsSubscriptions() {
+        val userStore = loggedIn("a")
+        onIndex(userStore) { screen, _ ->
+            screen.open("订阅")
+            screen.dragVertically(1300f, 200f)
+            assertFalse(screen.shows("订阅作品 0"))
+            userStore.logout()
+            screen.settle()
+            userStore.logIn("b")
+            screen.settle()
+            screen.open("订阅")
+            assertTrue("不能停在上一个账号滚到的位置", screen.shows("订阅作品 0"))
+        }
+    }
+
+    @Test
     fun tappingTheCurrentTabReturnsToTheTop() = onIndex(loggedIn()) { screen, _ ->
         fun assertScrolled(message: String) =
             assertEquals(message, false to true, screen.shows("视频作品 0") to screen.shows("视频作品 6"))

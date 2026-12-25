@@ -13,7 +13,11 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,6 +60,13 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     val state = rememberIndexTabsState()
     val hasAccount = userState.hasAccount
     val tabs = IndexTab.entries.filter { hasAccount || !it.needsAccount }
+    // 换了账号，订阅列表不能停在上一个账号滚到的位置
+    var scrolledBy by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(userId) {
+        if (userId == null) return@LaunchedEffect
+        if (scrolledBy != null && scrolledBy != userId) state.subscriptionGrid.requestScrollToItem(0)
+        scrolledBy = userId
+    }
     // 刚启动时还不知道有没有账号，先不改选中项，免得恢复后回不到原来那一页
     LaunchedEffect(hasAccount, userState.refreshing) {
         if (!hasAccount && !userState.refreshing && state.selected.needsAccount) {
@@ -68,11 +79,9 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     val scope = rememberCoroutineScope()
     val reducedMotion = Awara.motion.reduced
     val select: (IndexTab) -> Unit = { tab ->
-        if (tab == current) {
-            scope.launch { state.returnToTop(animated = !reducedMotion) }
-        } else {
-            state.selected = tab
-        }
+        val isReselected = tab == current
+        state.selected = tab
+        if (isReselected) scope.launch { state.returnToTop(animated = !reducedMotion) }
     }
     val counts = vm.state.notificationCounts
     val hasUnread = userId != null && counts.messages + counts.notifications > 0
