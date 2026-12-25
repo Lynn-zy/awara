@@ -5,4 +5,9 @@
     <string name="me_messages">メッセージ</string>
     <string name="me_settings">設定</string>
     <string name="me_about">アプリ情報と更新</string>
+    <string name="me_logout_subtitle">購読、プレイリスト、お気に入りは利用できなくなります</string>
+    <string name="me_logout_confirm_title">ログアウトしますか？</string>
+    <string name="me_logout_confirm_message">購読、プレイリスト、お気に入りは利用できなくなります。ダウンロードと履歴はこの端末に残ります。</string>
+    <string name="me_pending_friend_requests_a11y">保留中の友達リクエスト %1$d 件</string>
+    <string name="me_unread_count_a11y">未読 %1$d 件</string>
 </resources>

@@ -483,9 +483,10 @@ private fun MediaAuthorLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        CardAuthorAvatar(
+        AwaraAvatar(
             model = avatarModel,
             displayName = trimmed,
+            size = CARD_AUTHOR_AVATAR_SIZE,
         )
         AwaraText(
             text = displayName,

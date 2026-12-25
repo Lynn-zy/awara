@@ -5,4 +5,9 @@
     <string name="me_messages">Messages</string>
     <string name="me_settings">Settings</string>
     <string name="me_about">About &amp; updates</string>
+    <string name="me_logout_subtitle">Subscriptions, playlists, and favorites will be unavailable</string>
+    <string name="me_logout_confirm_title">Log out?</string>
+    <string name="me_logout_confirm_message">Subscriptions, playlists, and favorites will be unavailable. Downloads and history stay on this device.</string>
+    <string name="me_pending_friend_requests_a11y">%1$d pending friend requests</string>
+    <string name="me_unread_count_a11y">%1$d unread</string>
 </resources>

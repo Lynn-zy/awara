@@ -5,4 +5,9 @@
     <string name="me_messages">私信</string>
     <string name="me_settings">设置</string>
     <string name="me_about">关于与更新</string>
+    <string name="me_logout_subtitle">退出后订阅、播单和最爱不可用</string>
+    <string name="me_logout_confirm_title">退出登录？</string>
+    <string name="me_logout_confirm_message">退出后订阅、播单和最爱不可用，下载和历史仍保留在本机。</string>
+    <string name="me_pending_friend_requests_a11y">%1$d 条待处理好友请求</string>
+    <string name="me_unread_count_a11y">%1$d 条未读</string>
 </resources>

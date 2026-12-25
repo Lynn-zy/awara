@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraColors
@@ -22,37 +23,50 @@ import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.theme.AwaraFonts
 
 internal val CARD_AUTHOR_AVATAR_SIZE = 18.dp
-private val CARD_AUTHOR_AVATAR_ICON_SIZE = 12.dp
 
 /**
- * 卡片作者行使用的 18dp 圆形头像，支持远程图片、本地资源与无头像兜底。
+ * 圆形用户头像，支持远程图片加载、缺图时的确定性首字语义占位与无账号中性图标占位。
  *
- * 无头像时使用 [Awara.colors] 语义容器色配对呈现确定性首字符占位，缺作者时展示中性用户图标，
- * 且屏蔽自身读屏文本，避免紧邻作者名时被重复朗读。
+ * 头像本身屏蔽读屏语义，避免与紧邻的昵称或用户名被重复朗读。
  *
- * @param model Coil 支持的头像数据（URL、Drawable、Bitmap 等），为空时直接走兜底占位
- * @param displayName 可选作者显示名，用于无头像时的首字符占位；缺作者传 `null` 展示中性用户图标
+ * @param model Coil 支持的头像数据（URL、Drawable、Bitmap 等），为空时直接显示占位
+ * @param displayName 可选用户显示名；非空时用于无图首字占位，为 `null` 时展示中性用户图标
+ * @param size 头像直径
+ * @param useFilledPlaceholderIcon 中性图标占位时是否使用实心用户图标（如资料行未登录态）
  */
 @Composable
-internal fun CardAuthorAvatar(
+fun AwaraAvatar(
     model: Any?,
     displayName: String?,
+    size: Dp,
     modifier: Modifier = Modifier,
+    useFilledPlaceholderIcon: Boolean = false,
 ) {
     AwaraAsyncImage(
         model = model,
         loadingShape = CircleShape,
-        fallback = { AvatarFallback(displayName = displayName) },
-        modifier = modifier.size(CARD_AUTHOR_AVATAR_SIZE).clip(CircleShape),
+        fallback = {
+            AwaraAvatarFallback(
+                displayName = displayName,
+                size = size,
+                useFilledPlaceholderIcon = useFilledPlaceholderIcon,
+            )
+        },
+        modifier = modifier.size(size).clip(CircleShape),
     )
 }
 
 @Suppress("DEPRECATION")
 @Composable
-private fun AvatarFallback(displayName: String?) {
+private fun AwaraAvatarFallback(
+    displayName: String?,
+    size: Dp,
+    useFilledPlaceholderIcon: Boolean,
+) {
     val colors = Awara.colors
     val initial = remember(displayName) { extractAvatarInitial(displayName) }
     if (initial == null) {
+        val iconSize = (size * 0.54f).coerceAtLeast(12.dp)
         Box(
             modifier =
                 Modifier.fillMaxSize()
@@ -61,17 +75,23 @@ private fun AvatarFallback(displayName: String?) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Awara.icons.user,
+                imageVector = if (useFilledPlaceholderIcon) Awara.icons.userFilled else Awara.icons.user,
                 contentDescription = null,
                 tint = colors.labelSecondary,
-                modifier = Modifier.size(CARD_AUTHOR_AVATAR_ICON_SIZE),
+                modifier = Modifier.size(iconSize),
             )
         }
         return
     }
 
     val (containerColor, contentColor) = resolveAvatarTone(displayName.orEmpty(), colors)
-    val baseStyle = Awara.typography.caption2
+    val baseStyle =
+        when {
+            size >= 52.dp -> Awara.typography.title2
+            size >= 40.dp -> Awara.typography.title3
+            size >= 28.dp -> Awara.typography.footnote
+            else -> Awara.typography.caption2
+        }
     val style =
         baseStyle.copy(
             fontFamily =

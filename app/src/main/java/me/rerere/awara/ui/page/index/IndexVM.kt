@@ -5,9 +5,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import me.rerere.awara.BuildConfig
 import me.rerere.awara.R
@@ -15,14 +23,13 @@ import me.rerere.awara.data.dto.NotificationCounts
 import me.rerere.awara.data.entity.Media
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.data.source.AppUpdateCheckResult
 import me.rerere.awara.data.source.AppUpdateInfo
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.UpdateAPI
-import me.rerere.awara.data.source.onError
-import me.rerere.awara.data.source.onException
-import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
+import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.PagedFeedState
@@ -43,6 +50,9 @@ class IndexVM(
 ) : ViewModel() {
     var state by mutableStateOf(IndexState())
         private set
+
+    private var countsJob: Job? = null
+    private var countsGeneration: Long = 0L
 
     var videoSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)
     val videoFilters: MutableList<FilterValue> = mutableStateListOf()
@@ -160,28 +170,98 @@ class IndexVM(
      * @param userId 当前登录的账号，没登录时为空
      */
     fun syncAccount(userId: String?) {
-        if (userId != state.accountId) {
+        val switched = userId != state.accountId
+        if (switched) {
             subscriptionLoader.cancel()
             state = state.forAccount(userId)
             if (userId != null) subscriptionLoader.reloadFromFirstPage()
         }
-        if (userId != null) loadCounts(userId)
+        countsJob?.cancel()
+        countsJob = null
+        val generation = ++countsGeneration
+        if (userId != null) {
+            lateinit var job: Job
+            job =
+                viewModelScope.launch {
+                    try {
+                        fetchCounts(userId, generation)
+                    } finally {
+                        if (countsJob === job) countsJob = null
+                    }
+                }
+            countsJob = job
+        }
     }
 
-    private fun loadCounts(userId: String) {
-        fun <T : Any> load(request: suspend () -> T, apply: IndexState.(T) -> IndexState) {
-            viewModelScope.launch {
-                runAPICatching { request() }
-                    // 请求还没回来就换了账号的，结果不能算到新账号头上
-                    .onSuccess { if (state.accountId == userId) state = state.apply(it) }
-                    .onError { Log.i(TAG, "loadCounts: $it") }
-                    .onException { Log.i(TAG, "loadCounts: $it") }
+    /**
+     * 下拉刷新当前登录账号的关注、粉丝、好友与未读计数，仅原地更新数字不清空已有内容。
+     *
+     * 未登录、刷新中途切换/退出账号或被更新的一轮刷新取代时返回 [RefreshResult.Ignored]；
+     * 部分或全部请求失败时保留已有数字并返回失败提示。
+     */
+    suspend fun refreshAccountCounts(): RefreshResult {
+        val userId = state.accountId ?: return RefreshResult.Ignored
+        countsJob?.cancel()
+        val generation = ++countsGeneration
+        val job = viewModelScope.async { fetchCounts(userId, generation) }
+        countsJob = job
+        return try {
+            job.await()
+        } catch (cancel: CancellationException) {
+            // 仅当调用方协程仍活跃、是内部任务被切号或新刷新取消时安静返回 Ignored；否则向调用方重抛取消
+            currentCoroutineContext().ensureActive()
+            RefreshResult.Ignored
+        } finally {
+            if (countsJob === job) countsJob = null
+        }
+    }
+
+    private suspend fun fetchCounts(userId: String, generation: Long): RefreshResult {
+        fun isCurrent() = state.accountId == userId && countsGeneration == generation
+        return coroutineScope {
+            suspend fun <T : Any> fetchOne(
+                request: suspend () -> T,
+                apply: IndexState.(T) -> IndexState,
+            ): Boolean {
+                return when (val result = runAPICatching { request() }) {
+                    is APIResult.Success -> {
+                        // 请求还没回来就换了账号或有更新的一轮刷新时，结果不能覆盖当前状态
+                        if (isCurrent()) state = state.apply(result.data)
+                        true
+                    }
+                    is APIResult.Error -> {
+                        Log.i(TAG, "fetchCounts: $result")
+                        false
+                    }
+                    is APIResult.Exception -> {
+                        if (result.exception is CancellationException) throw result.exception
+                        Log.i(TAG, "fetchCounts: ${result.exception}")
+                        false
+                    }
+                }
+            }
+
+            val followingOk = async {
+                fetchOne({ userRepo.getFollowingCount(userId = userId) }) { copy(followingCount = it) }
+            }
+            val followerOk = async {
+                fetchOne({ userRepo.getFollowerCount(userId = userId) }) { copy(followerCount = it) }
+            }
+            val friendsOk = async {
+                fetchOne({ userRepo.getFriendCount(userId = userId) }) { copy(friendsCount = it) }
+            }
+            val unreadOk = async {
+                fetchOne({ userRepo.getNotificationCounts() }) { copy(notificationCounts = it) }
+            }
+
+            val allSucceeded =
+                awaitAll(followingOk, followerOk, friendsOk, unreadOk).all { it }
+            when {
+                !isCurrent() -> RefreshResult.Ignored
+                allSucceeded -> RefreshResult.Success
+                else -> RefreshResult.Failure { AwaraText(stringResource(R.string.load_failed)) }
             }
         }
-        load({ userRepo.getFollowingCount(userId = userId) }) { copy(followingCount = it) }
-        load({ userRepo.getFollowerCount(userId = userId) }) { copy(followerCount = it) }
-        load({ userRepo.getFriendCount(userId = userId) }) { copy(friendsCount = it) }
-        load({ userRepo.getNotificationCounts() }) { copy(notificationCounts = it) }
     }
 
     /** 跳转订阅分页页码。 */

@@ -5,4 +5,9 @@
     <string name="me_messages">私訊</string>
     <string name="me_settings">設定</string>
     <string name="me_about">關於與更新</string>
+    <string name="me_logout_subtitle">登出後訂閱、播放列表和收藏夾將無法使用</string>
+    <string name="me_logout_confirm_title">登出？</string>
+    <string name="me_logout_confirm_message">登出後訂閱、播放列表和收藏夾將無法使用，下載和歷史記錄仍保留在本機。</string>
+    <string name="me_pending_friend_requests_a11y">%1$d 則待處理好友邀請</string>
+    <string name="me_unread_count_a11y">%1$d 則未讀</string>
 </resources>

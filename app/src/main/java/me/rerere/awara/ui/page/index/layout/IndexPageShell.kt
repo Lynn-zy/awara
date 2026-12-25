@@ -120,7 +120,7 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
                             IndexTopActions(userId, counts)
                         }
                     IndexTab.Library -> LibraryPage(state.libraryScroll)
-                    IndexTab.Me -> MePage(index, state.meScroll)
+                    IndexTab.Me -> MePage(index, state.meScroll, vm::refreshAccountCounts)
                 }
             }
         }
