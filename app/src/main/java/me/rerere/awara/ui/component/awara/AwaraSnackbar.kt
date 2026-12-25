@@ -314,7 +314,7 @@ private fun SnackbarSlot(
                             offsetY.release(0f)
                             return@trackVerticalDrag
                         }
-                        val projected = offsetY.value + velocityY * SHEET_MOMENTUM_SECONDS
+                        val projected = offsetY.value + velocityY * DRAG_MOMENTUM_SECONDS
                         offsetY.release(velocityY)
                         if (projected > dismissOffsetPx) onDismiss()
                     },

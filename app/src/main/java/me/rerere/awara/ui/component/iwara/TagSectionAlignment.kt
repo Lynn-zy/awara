@@ -4,7 +4,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,7 +61,6 @@ internal data class TagSectionLayout(
  */
 @Stable
 internal class TagSectionAlignment(private val scrollState: ScrollState) {
-    var imeVisible = false
     private var isSearchFocused by mutableStateOf(false)
     private var userScrolledAway by mutableStateOf(false)
     private var sectionTopPx by mutableIntStateOf(0)
@@ -77,6 +75,7 @@ internal class TagSectionAlignment(private val scrollState: ScrollState) {
      * 挂在外层 verticalScroll 之外，观察用户主动向上滚离标签区（含候选列表到顶冒泡上来的嵌套滚动）。
      *
      * 限定 UserInput 且外层滚向顶部，避免 bringIntoView 或残留惯性误锁自动对齐。
+     * 键盘收起时也会记下，不影响使用：键盘弹出时 [rememberTagSectionAlignment] 会恢复对齐。
      */
     val userScrollDetector =
         object : NestedScrollConnection {
@@ -92,11 +91,7 @@ internal class TagSectionAlignment(private val scrollState: ScrollState) {
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (
-                    imeVisible &&
-                        source == NestedScrollSource.UserInput &&
-                        scrollState.value < scrollBefore
-                ) {
+                if (source == NestedScrollSource.UserInput && scrollState.value < scrollBefore) {
                     userScrolledAway = true
                 }
                 return Offset.Zero
@@ -127,6 +122,9 @@ internal class TagSectionAlignment(private val scrollState: ScrollState) {
      * 按可视高度分配标签区各部分的高度。
      *
      * @param viewportHeight 抽屉内容的可视高度，不限高时为 [Dp.Infinity]
+     * @param imeVisible 软键盘是否弹出，收起时候选列表不限高
+     * @param density 用来把量到的像素换算成 dp
+     * @return 各部分的高度和间距
      */
     fun layoutIn(viewportHeight: Dp, imeVisible: Boolean, density: Density): TagSectionLayout {
         val headerHeight = with(density) { headerHeightPx.toDp() }
@@ -164,7 +162,13 @@ internal class TagSectionAlignment(private val scrollState: ScrollState) {
         )
     }
 
-    /** 标签区高度、可视高度或焦点变化时重新对齐；用户滑走期间不动。 */
+    /**
+     * 标签区高度、可视高度或焦点变化时滚动抽屉重新对齐；用户滑走期间不动。
+     *
+     * @param viewportHeight 抽屉内容的可视高度，不限高时不对齐
+     * @param imeVisible 软键盘是否弹出，收起时不对齐
+     * @param fitsWholeHeader 见 [TagSectionLayout.fitsWholeHeader]，决定以标题还是搜索框为准
+     */
     @Composable
     fun AlignEffect(viewportHeight: Dp, imeVisible: Boolean, fitsWholeHeader: Boolean) {
         val viewportHeightPx =
@@ -201,7 +205,9 @@ internal class TagSectionAlignment(private val scrollState: ScrollState) {
 /**
  * 记住标签区的对齐状态，抽屉重新打开或键盘显隐时恢复自动对齐。
  *
+ * @param scrollState 抽屉内容的滚动状态
  * @param openSession 抽屉第几次打开
+ * @param imeVisible 软键盘是否弹出
  */
 @Composable
 internal fun rememberTagSectionAlignment(
@@ -210,7 +216,6 @@ internal fun rememberTagSectionAlignment(
     imeVisible: Boolean,
 ): TagSectionAlignment {
     val alignment = remember(scrollState) { TagSectionAlignment(scrollState) }
-    SideEffect { alignment.imeVisible = imeVisible }
     LaunchedEffect(openSession, imeVisible) { alignment.resume() }
     return alignment
 }

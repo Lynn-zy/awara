@@ -57,7 +57,7 @@ private val SHEET_MIN_FLICK_VELOCITY = 650.dp
 private val SHEET_BOTTOM_SKIRT_HEIGHT = 64.dp
 
 /** 抽屉与全屏表单在紧凑高度下至少要留给正文输入行的可见高度。 */
-internal val SHEET_MIN_VISIBLE_BODY_HEIGHT = 104.dp
+private val SHEET_MIN_VISIBLE_BODY_HEIGHT = 104.dp
 
 /**
  * 抽屉与全屏表单外壳的物理行为与表面形态配置。

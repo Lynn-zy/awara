@@ -8,7 +8,8 @@ import org.junit.Test
 /**
  * 源文件体积提醒，规则和目的见 `AGENTS.md`「代码组织」。
  *
- * 只做一件事、拆开更难读的文件可以保留，在 `large-file-exemptions.txt` 按「路径 | 理由」各占一行写明。
+ * 只做一件事、拆开更难读的文件可以保留，排定要重做的旧界面可以暂缓，
+ * 都在 `large-file-exemptions.txt` 按「路径 | 理由」各占一行写明。
  */
 class SourceFileSizeTest {
     private val sourceRoot = File("src/main/java/me/rerere/awara")
@@ -32,7 +33,7 @@ class SourceFileSizeTest {
         assertTrue("找不到源码目录：${sourceRoot.absolutePath}", sourceRoot.isDirectory)
         assertEquals(
             "这些文件的纯代码超过 $MAX_CODE_LINES 行。先看是不是混了几件事：是就按职责拆开；" +
-                "只做一件事、拆开更难读，就写进 large-file-exemptions.txt 并说明理由",
+                "只做一件事、拆开更难读，或是排定要重做的旧界面，就写进 large-file-exemptions.txt 并说明理由",
             emptyMap<String, Int>(),
             largeFiles - exemptionReasons.keys,
         )

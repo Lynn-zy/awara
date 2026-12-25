@@ -43,6 +43,14 @@ sealed interface JumpPageValidationResult {
     data class TooLarge(val maxPage: Int) : JumpPageValidationResult
 }
 
+/**
+ * 已知总页数是否只是估算值，后面可能还有更多页。
+ *
+ * @param currentPage 当前已加载的页码
+ * @param totalPages 当前已知总页数
+ * @param allowProbeBeyondMaxPage 是否允许跳到超过 [totalPages] 的页码
+ * @return 总页数应显示成「至少 N 页」时为 true
+ */
 internal fun hasEstimatedMorePages(
     currentPage: Int,
     totalPages: Int,

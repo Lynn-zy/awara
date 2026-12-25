@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 
 /** 投射位移超过抽屉高度的该比例时松手即关闭。 */
-internal const val SHEET_DISMISS_FRACTION = 0.45f
+private const val SHEET_DISMISS_FRACTION = 0.45f
 
 /** 底部抽屉向上越界橡皮筋的柔和系数，匹配原型 `rubberband(-y, H, 0.3)` 手感。 */
 private const val SHEET_UPWARD_ELASTIC_SCALE = 0.5f
@@ -101,7 +101,7 @@ internal class SheetDragController(
             return
         }
         val currentOffset = offsetPx
-        val projectedOffset = currentOffset + velocityYPx * SHEET_MOMENTUM_SECONDS
+        val projectedOffset = currentOffset + velocityYPx * DRAG_MOMENTUM_SECONDS
         val isFastDownwardFlick = currentOffset > 0f && velocityYPx >= minFlickVelocityPx
         val shouldDismiss =
             isFastDownwardFlick ||

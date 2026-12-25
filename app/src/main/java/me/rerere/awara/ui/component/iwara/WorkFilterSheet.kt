@@ -279,6 +279,11 @@ private fun WorkFilterSheetBody(
     }
 }
 
+/**
+ * 筛选抽屉里每一节的标题。
+ *
+ * @param pageEdge 左右边距，和抽屉里其他内容对齐
+ */
 @Composable
 internal fun FilterSectionHeader(
     text: String,

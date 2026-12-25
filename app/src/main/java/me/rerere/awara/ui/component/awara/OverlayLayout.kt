@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 
 /** 浮层外边距自动收紧的视口高度门槛（覆盖横屏弹出软键盘场景）。 */
-internal val COMPACT_OVERLAY_HEIGHT_THRESHOLD = 220.dp
+private val COMPACT_OVERLAY_HEIGHT_THRESHOLD = 220.dp
 
 private enum class OverlaySlot {
     Header,
