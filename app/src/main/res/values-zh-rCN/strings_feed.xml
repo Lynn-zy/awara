@@ -8,6 +8,10 @@
     <string name="media_watch_progress_accessibility">已观看 %1$d%%</string>
     <string name="media_likes_accessibility">%1$s 人喜欢</string>
     <string name="media_likes_and_time_accessibility">%1$s，%2$s</string>
+    <string name="feed_empty">还没有作品</string>
+    <string name="time_weeks_ago">%1$d周前</string>
+    <string name="time_months_ago">%1$d个月前</string>
+    <string name="time_years_ago">%1$d年前</string>
     <string name="feed_browse_mode_waterfall">瀑布</string>
     <string name="feed_browse_mode_paged">分页</string>
     <string name="feed_scroll_to_top">回到顶部</string>

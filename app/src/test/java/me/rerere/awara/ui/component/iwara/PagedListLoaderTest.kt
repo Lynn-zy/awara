@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.iwara
 
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import me.rerere.awara.data.source.Pager
@@ -86,6 +87,50 @@ class PagedListLoaderTest {
         assertTrue(retryOutcome is RefreshResult.Success)
         assertEquals(UiState.Success, state.uiState)
         assertEquals(listOf("fresh"), state.items)
+    }
+
+    /** 翻页失败后屏幕上是失败页，再加载时不能把上一页的作品摆回来 */
+    @Test
+    fun loadingAgainAfterAFailedPageDoesNotShowThePreviousPage() = runBlocking {
+        val retries =
+            mapOf<String, (PagedListLoader<String>) -> Deferred<RefreshResult>?>(
+                "下拉刷新" to { it.load(refresh = true) },
+                "点重试" to { it.load() },
+                "翻到另一页" to { it.jumpPage(3) },
+            )
+        for ((name, retry) in retries) {
+            var state = PagedFeedState<String>()
+            var online = true
+            val loader =
+                PagedListLoader(
+                    scope = this,
+                    getState = { state },
+                    updateState = { state = it },
+                    fetchPage = { page ->
+                        if (!online) throw IOException("network down")
+                        Pager(count = 100, limit = 32, page = page, results = listOf("第 $page 页"))
+                    },
+                )
+            loader.load()?.await()
+            val nextPage = loader.jumpPage(2)
+            assertFalse("正常翻页时留着上一页", state.waitsForFirstBatch)
+            nextPage?.await()
+            loader.jumpPage(1)?.await()
+
+            online = false
+            loader.jumpPage(2)?.await()
+            assertTrue(state.uiState is UiState.Error)
+
+            val failing = retry(loader)
+            assertTrue("$name：等结果时显示骨架", state.waitsForFirstBatch)
+            assertTrue("$name：失败要有提示", failing?.await() is RefreshResult.Failure)
+            assertTrue("$name：再失败还是失败页", state.uiState is UiState.Error)
+
+            online = true
+            loader.load()?.await()
+            assertEquals(name, UiState.Success, state.uiState)
+            assertEquals(name, listOf("第 ${state.page} 页"), state.items)
+        }
     }
 
     @Test

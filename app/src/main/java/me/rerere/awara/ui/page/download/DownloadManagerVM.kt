@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.page.download
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +18,7 @@ import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.DownloadTaskStatus
 import me.rerere.awara.data.entity.DownloadTaskType
 import me.rerere.awara.ui.component.common.UiState
+import me.rerere.awara.ui.component.iwara.UiText
 import org.koin.core.component.KoinComponent
 
 class DownloadManagerVM(private val downloadManager: DownloadManager) : ViewModel(), KoinComponent {
@@ -52,7 +52,7 @@ class DownloadManagerVM(private val downloadManager: DownloadManager) : ViewMode
                         e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                     state =
                         state.copy(
-                            uiState = UiState.Error(throwable = e, message = { Text(reason) })
+                            uiState = UiState.Error(throwable = e, reason = UiText.Dynamic(reason))
                         )
                     return@launch
                 }
@@ -66,7 +66,7 @@ class DownloadManagerVM(private val downloadManager: DownloadManager) : ViewMode
                         state =
                             state.copy(
                                 uiState =
-                                    UiState.Error(throwable = throwable, message = { Text(reason) })
+                                    UiState.Error(throwable = throwable, reason = UiText.Dynamic(reason))
                             )
                     }
                     .collect { tasks ->

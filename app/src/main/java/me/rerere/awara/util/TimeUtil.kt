@@ -3,6 +3,7 @@ package me.rerere.awara.util
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import java.text.DateFormat
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,6 +81,22 @@ fun formatRelativeTimeText(instant: Instant?, now: Instant = Instant.now()): Str
         hours < 24L -> stringResource(R.string.time_hours_ago, hours)
         hours < 48L -> stringResource(R.string.time_days_ago, days.coerceAtLeast(1L))
         else -> instant.toLocalDateString()
+    }
+}
+
+/**
+ * 作品发布了多久。卡片上的位置很窄，放不下完整日期，所以一直用「多久以前」：天、周、个月、年。
+ */
+@Composable
+fun formatPublishedAgo(instant: Instant, now: Instant = Instant.now()): String {
+    val days = Duration.between(instant, now).toDays()
+    return when {
+        // 手机的时钟比服务器慢时，发布时间会落在将来
+        days < 2 -> formatRelativeTimeText(minOf(instant, now), now)
+        days < 7 -> stringResource(R.string.time_days_ago, days)
+        days < 30 -> stringResource(R.string.time_weeks_ago, days / 7)
+        days < 365 -> stringResource(R.string.time_months_ago, (days / 30).coerceAtMost(11))
+        else -> stringResource(R.string.time_years_ago, days / 365)
     }
 }
 

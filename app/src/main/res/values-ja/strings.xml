@@ -344,8 +344,7 @@
     <string name="comment_post_failed">コメントを送信できませんでした。再試行してください</string>
     <string name="comment_image_preview">画像プレビュー</string>
     <string name="comment_image_load">画像を読み込む</string>
-    <string name="setting_comment_image">コメント画像</string>
-    <string name="setting_comment_image_auto_load_title">自動で読み込み表示</string>
+    <string name="setting_comment_image_auto_load_title">コメント画像を自動で読み込む</string>
     <string name="setting_comment_image_auto_load_text">オフにすると、「画像を読み込む」をタップした後に画像を読み込み表示します</string>
     <string name="comment_image_save">画像を保存</string>
     <string name="comment_image_saving">画像を保存中…</string>

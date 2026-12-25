@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.page.search
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -252,7 +251,7 @@ private constructor(
                             uiState =
                                 UiState.Error(
                                     throwable = throwable,
-                                    message = { Text(uiText.asString()) },
+                                    reason = uiText,
                                 )
                         )
                     }
