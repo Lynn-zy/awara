@@ -22,8 +22,8 @@ import me.rerere.awara.data.repo.SearchType
 import me.rerere.awara.data.search.SearchDateRange
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.ui.component.common.UiState
+import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.param.calculateSortMenuPosition
-import me.rerere.awara.ui.component.iwara.param.sort.MediaSortOptions
 import me.rerere.awara.ui.component.iwara.param.sort.sortOptionIcon
 import me.rerere.awara.ui.component.iwara.param.sort.toSortOption
 import me.rerere.awara.util.SerializationConverterFactory
@@ -132,7 +132,7 @@ class SearchSortTest {
     }
 
     @Test
-    fun everySearchSortOptionProvidesIconConsistentWithMediaSortOptions() {
+    fun everySearchSortOptionProvidesIconAndDefaultWorkSortItemsMatchOrder() {
         SearchSort.values().forEach { sort ->
             val option = sort.toSortOption()
             assertEquals(sort.apiValue, option.name)
@@ -146,9 +146,9 @@ class SearchSortTest {
         assertEquals(Icons.Outlined.Favorite, sortOptionIcon(SearchSort.LIKES.apiValue))
         assertEquals(
             listOf("date", "trending", "popularity", "views", "likes"),
-            MediaSortOptions.map { it.name },
+            DefaultWorkSortItems.map { it.apiValue },
         )
-        assertTrue(MediaSortOptions.all { it.icon != null })
+        assertTrue(DefaultWorkSortItems.all { it.labelRes != 0 })
     }
 
     @Test

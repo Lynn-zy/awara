@@ -614,10 +614,7 @@
     <string name="filter_tag_no_results">未找到匹配的标签</string>
     <string name="filter_date_month_section">%1$d 年月份（可选）</string>
     <string name="filter_sheet_title">筛选</string>
-    <string name="filter_sheet_subtitle_empty">按评级、日期或标签筛选内容</string>
-    <string name="filter_sheet_subtitle_count">已选 %1$d 项条件</string>
     <string name="filter_clear">清空</string>
-    <string name="filter_close">关闭</string>
     <string name="external_link_dialog_title">即将打开外部链接</string>
     <string name="external_link_dialog_warning">即将离开 Awara 访问第三方网站，请核实链接安全后再继续。</string>
     <string name="external_link_trust_site">一律信任此站点（%1$s）</string>

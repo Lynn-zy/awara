@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.style
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import me.rerere.awara.ui.component.awara.AwaraBottomBarItem
 import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonSize
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
+import me.rerere.awara.ui.component.awara.AwaraCompactChoiceChip
 import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraIndeterminateProgressBar
@@ -562,6 +564,112 @@ class AwaraComponentsTest {
                 ToggleableState.Off,
                 toggleChip.config.getOrNull(SemanticsProperties.ToggleableState),
             )
+        }
+    }
+
+    @Test
+    fun disabledFilterChipDimsOnceWhileCompactChoiceChipDimsTextOnly() = inBothStyles { style ->
+        lateinit var colors: AwaraColors
+        runCompose(
+            content = {
+                Styled(style) {
+                    colors = Awara.colors
+                    Column(Modifier.background(colors.background)) {
+                        Row {
+                            AwaraFilterChip(label = "启用未选", selected = false, onClick = {})
+                            AwaraFilterChip(label = "禁用未选", selected = false, onClick = {}, enabled = false)
+                        }
+                        Row {
+                            AwaraFilterChip(label = "启用已选", selected = true, onClick = {})
+                            AwaraFilterChip(label = "禁用已选", selected = true, onClick = {}, enabled = false)
+                        }
+                        Row {
+                            AwaraCompactChoiceChip(
+                                label = "11 月",
+                                selected = false,
+                                onClick = {},
+                                modifier = Modifier.width(80.dp),
+                            )
+                            AwaraCompactChoiceChip(
+                                label = "12 月",
+                                selected = false,
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.width(80.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            fun colorOf(text: String) = screen.textLayout(text).layoutInput.style.color
+            // 普通筛选芯片外层整体乘 0.38 透明度，内部文字色应保持正常态，避免被压暗两次
+            val expectedUnselectedColor =
+                if (style == AwaraStyle.Material3) colors.labelSecondary else colors.label
+            assertEquals(
+                "$style 禁用未选筛选芯片文字色不应再次减淡",
+                expectedUnselectedColor,
+                colorOf("禁用未选"),
+            )
+            assertEquals(
+                "$style 禁用已选筛选芯片文字色不应再次减淡",
+                colors.onAccentSoft,
+                colorOf("禁用已选"),
+            )
+
+            // 紧凑选择胶囊不整体减淡，保持胶囊底色并仅弱化文字颜色
+            val expectedCompactDisabledColor =
+                if (style == AwaraStyle.Material3) colors.label.copy(alpha = 0.38f)
+                else colors.labelTertiary
+            assertEquals(
+                "$style 紧凑选择胶囊禁用时应仅弱化文字颜色",
+                expectedCompactDisabledColor,
+                colorOf("12 月"),
+            )
+
+            // 实测渲染像素：普通禁用芯片既确实弱于启用态（外层 0.38 生效），又保持清晰对比度（未被压暗两次）
+            val bitmap = screen.renderToBitmap(width = 600, height = 400)
+            fun relativeLuminance(argb: Int): Double {
+                fun channel(c: Int): Double {
+                    val v = c / 255.0
+                    return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+                }
+                return 0.2126 * channel((argb shr 16) and 0xFF) +
+                    0.7152 * channel((argb shr 8) and 0xFF) +
+                    0.0722 * channel(argb and 0xFF)
+            }
+            fun minAndMaxLuminance(label: String): Pair<Double, Double> {
+                val rect = requireNotNull(screen.findText(label)).boundsInRoot
+                var minLum = 1.0
+                var maxLum = 0.0
+                val left = rect.left.toInt().coerceIn(0, bitmap.width - 1)
+                val right = rect.right.toInt().coerceIn(left + 1, bitmap.width)
+                val top = rect.top.toInt().coerceIn(0, bitmap.height - 1)
+                val bottom = rect.bottom.toInt().coerceIn(top + 1, bitmap.height)
+                for (y in top until bottom) {
+                    for (x in left until right) {
+                        val lum = relativeLuminance(bitmap.getPixel(x, y))
+                        if (lum < minLum) minLum = lum
+                        if (lum > maxLum) maxLum = lum
+                    }
+                }
+                return minLum to maxLum
+            }
+            fun contrast(minLum: Double, maxLum: Double): Double = (maxLum + 0.05) / (minLum + 0.05)
+
+            for ((enabledLabel, disabledLabel) in listOf("启用未选" to "禁用未选", "启用已选" to "禁用已选")) {
+                val (enabledMin, enabledMax) = minAndMaxLuminance(enabledLabel)
+                val (disabledMin, disabledMax) = minAndMaxLuminance(disabledLabel)
+                val disabledContrast = contrast(disabledMin, disabledMax)
+                assertTrue(
+                    "$style 「$disabledLabel」渲染应弱于启用态（enabledMin=$enabledMin, disabledMin=$disabledMin）",
+                    disabledMin > enabledMin + 0.08,
+                )
+                assertTrue(
+                    "$style 「$disabledLabel」渲染对比度过低，疑似被双重压暗（contrast=$disabledContrast）",
+                    disabledContrast >= 1.65 && contrast(enabledMin, enabledMax) > disabledContrast,
+                )
+            }
         }
     }
 

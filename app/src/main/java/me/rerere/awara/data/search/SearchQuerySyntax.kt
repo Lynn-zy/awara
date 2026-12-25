@@ -146,7 +146,7 @@ fun applyCjkExactMatch(rawKeyword: String, enabled: Boolean): String {
 private val YEAR_MONTH_FILTER_REGEX = Regex("""^(\d{4})(?:-(\d{1,2}))?$""")
 
 /**
- * 将 `DateFilter` 产出的 `YYYY` 或 `YYYY-MM` 字符串转换为搜索日期区间；格式非法时返回 [SearchDateRange.EMPTY]。
+ * 将 `WorkDateFilter` 产出的 `YYYY` 或 `YYYY-MM` 字符串转换为搜索日期区间；格式非法时返回 [SearchDateRange.EMPTY]。
  *
  * @param rawDate 年或年月筛选值（如 `"2025"`、`"2025-03"`）
  * @return 对应的闭区间 [SearchDateRange]，无法解析时返回空区间

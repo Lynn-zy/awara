@@ -29,4 +29,25 @@
     <string name="pagination_jump_error_not_number">有効な整数を入力してください</string>
     <string name="pagination_jump_error_too_small">ページ番号は 1 以上にしてください</string>
     <string name="pagination_jump_error_too_large">ページ番号は総ページ数（%1$d）以下にしてください</string>
+    <string name="work_sort_menu_title">並び替え</string>
+    <string name="filter_rating_all">すべて</string>
+    <string name="filter_year_section">年</string>
+    <string name="filter_year_any">指定なし</string>
+    <string name="filter_year_item">%1$d年</string>
+    <string name="filter_tags_section">タグ</string>
+    <string name="filter_remove_tag_accessibility">タグ「%1$s」を削除</string>
+    <string-array name="filter_month_names">
+        <item>1月</item>
+        <item>2月</item>
+        <item>3月</item>
+        <item>4月</item>
+        <item>5月</item>
+        <item>6月</item>
+        <item>7月</item>
+        <item>8月</item>
+        <item>9月</item>
+        <item>10月</item>
+        <item>11月</item>
+        <item>12月</item>
+    </string-array>
 </resources>

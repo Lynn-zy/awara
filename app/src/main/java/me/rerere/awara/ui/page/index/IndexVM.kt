@@ -24,11 +24,11 @@ import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.PagedListLoader
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.param.normalizedFilters
-import me.rerere.awara.ui.component.iwara.param.sort.MediaSortOptions
 import me.rerere.awara.ui.component.iwara.param.toParams
 
 private const val TAG = "IndexVM"
@@ -44,10 +44,10 @@ class IndexVM(
     var state by mutableStateOf(IndexState())
         private set
 
-    var videoSort: String by mutableStateOf(MediaSortOptions.first().name)
+    var videoSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)
     val videoFilters: MutableList<FilterValue> = mutableStateListOf()
 
-    var imageSort: String by mutableStateOf(MediaSortOptions.first().name)
+    var imageSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)
     val imageFilters: MutableList<FilterValue> = mutableStateListOf()
 
     private val subscriptionLoader =

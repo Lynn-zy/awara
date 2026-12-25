@@ -31,17 +31,17 @@ import me.rerere.awara.ui.component.common.BetterTabBar
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.common.rememberPagerTabController
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
+import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.MediaCard
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.PagedStaggeredGridPage
 import me.rerere.awara.ui.component.iwara.PlaylistCard
+import me.rerere.awara.ui.component.iwara.WorkSortAndFilterControls
+import me.rerere.awara.ui.component.iwara.WorkSortItem
 import me.rerere.awara.ui.component.iwara.comment.CommentList
 import me.rerere.awara.ui.component.iwara.comment.CommentState
-import me.rerere.awara.ui.component.iwara.param.FilterAndSort
 import me.rerere.awara.ui.component.iwara.param.FilterValue
-import me.rerere.awara.ui.component.iwara.param.SortOption
-import me.rerere.awara.ui.component.iwara.param.sort.MediaSortOptions
-import me.rerere.awara.ui.component.iwara.param.sort.toSortOption
+import me.rerere.awara.ui.component.iwara.toWorkSortItem
 
 /**
  * 作者主页视频或图片作品标签页的状态与交互回调绑定。
@@ -123,12 +123,14 @@ internal fun UserProfileTabsPager(
     commentTab: AuthorCommentTabBinding,
 ) {
     val router = LocalRouterProvider.current
-    val mediaSortOptions: List<SortOption> =
+    val mediaSortOptions: List<WorkSortItem> =
         remember(isSearchActive) {
             if (isSearchActive) {
-                SearchType.VIDEO.availableSorts(isPureTagList = false).map { it.toSortOption() }
+                SearchType.VIDEO.availableSorts(isPureTagList = false).map {
+                    it.toWorkSortItem(useSearchDateLabel = true)
+                }
             } else {
-                MediaSortOptions
+                DefaultWorkSortItems
             }
         }
 
@@ -209,7 +211,7 @@ internal fun UserProfileTabsPager(
 @Composable
 private fun <T : Media> UserMediaTabPage(
     binding: AuthorMediaTabBinding<T>,
-    sortOptions: List<SortOption>,
+    sortOptions: List<WorkSortItem>,
 ) {
     PagedStaggeredGridPage(
         feed = binding.feed,
@@ -222,7 +224,7 @@ private fun <T : Media> UserMediaTabPage(
         columns = DynamicStaggeredGridCells(150.dp, 2, 4),
         paginationPadding = WindowInsets.navigationBars.asPaddingValues(),
         paginationLeading = {
-            FilterAndSort(
+            WorkSortAndFilterControls(
                 sort = binding.sort.apiValue,
                 onSortChange = { rawSort ->
                     SearchSort.fromApiValue(rawSort)?.let(binding.onSortChange)
