@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.awara
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +21,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
+import coil.Coil
+import coil.EventListener
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.request.ErrorResult
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.size.Scale
+import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
@@ -41,11 +54,14 @@ import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.theme.LocalDarkMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -78,23 +94,36 @@ class AwaraMediaCardTest {
                 }
             }
         ) { screen ->
-            assertNotNull("$style 应展示私享角标", screen.findText("私享"))
-            assertNotNull("$style 应展示点赞与相对时间", screen.findText("1.2K · 2 小时前"))
-            assertNotNull("$style 应展示视频时长", screen.findText("04:18"))
-            assertNotNull("$style 应展示作者名", screen.findText("白露工坊"))
             val watchProgressDesc =
                 screen.activity.getString(R.string.media_watch_progress_accessibility, 65)
-            assertNotNull("$style 已看作品应展示观看进度条", screen.findContentDescription(watchProgressDesc))
             val likesDesc = screen.activity.getString(R.string.media_likes_accessibility, "1.2K")
-            assertNotNull(
-                "$style 应提供点赞数读屏语义",
-                screen.findContentDescription("$likesDesc，2 小时前"),
-            )
+            val likesAndTimeDesc =
+                screen.activity.getString(
+                    R.string.media_likes_and_time_accessibility,
+                    likesDesc,
+                    "2 小时前",
+                )
+
+            // 整张卡片只产生一个读屏焦点，点赞与时间并入卡片语义且不重复暴露视觉文案
+            val focusNodes = screen.accessibilityFocusNodes()
+            assertEquals("$style 作品卡片应只有一个读屏焦点", 1, focusNodes.size)
+            val cardNode = focusNodes.single()
+            val cardTexts =
+                cardNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+            val cardDescriptions =
+                cardNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue("$style 卡片应展示私享角标", "私享" in cardTexts)
+            assertTrue("$style 卡片应展示视频时长", "04:18" in cardTexts)
+            assertTrue("$style 卡片应展示作者名", "白露工坊" in cardTexts)
+            assertFalse("$style 卡片不应重复朗读点赞时间视觉文案", "1.2K · 2 小时前" in cardTexts)
+            assertNull("$style 合并语义树不应单独暴露点赞时间视觉文本", screen.findText("1.2K · 2 小时前"))
+            assertTrue("$style 卡片焦点应包含点赞与时间读屏语义", likesAndTimeDesc in cardDescriptions)
+            assertTrue("$style 卡片焦点应包含观看进度读屏语义", watchProgressDesc in cardDescriptions)
 
             // 校验作者名独占一行：与点赞/时间不在同一纵坐标，且标题位于作者名上方
             val titleNode = requireNotNull(screen.findUnmergedText("【MMD 4K】夜景舞台重制版 · 完整光影测试"))
             val authorNode = requireNotNull(screen.findUnmergedText("白露工坊"))
-            val stripNode = requireNotNull(screen.findUnmergedText("1.2K · 2 小时前"))
+            val stripNode = requireNotNull(screen.findUnmergedContentDescription(likesAndTimeDesc))
             assertTrue(
                 "$style 作者行应在标题下方",
                 authorNode.boundsInRoot.top >= titleNode.boundsInRoot.bottom - 1f,
@@ -106,6 +135,52 @@ class AwaraMediaCardTest {
 
             screen.clickText("白露工坊")
             assertEquals("$style 点击卡片应触发回调", 1, clicks)
+        }
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "en-w400dp-h860dp-xhdpi")
+    fun likesAndTimeAccessibilityUsesLocalizedSeparatorInEnglishAndSingleFocusOnRowAndImage() {
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    Column(modifier = Modifier.width(360.dp)) {
+                        AwaraVideoRow(
+                            title = "English row metadata test",
+                            coverModel = null,
+                            likesText = "1.2K",
+                            relativeTime = "2h ago",
+                            duration = "04:18",
+                            authorName = "Studio A",
+                            authorAvatarModel = null,
+                            onClick = {},
+                        )
+                        Box(modifier = Modifier.width(183.dp)) {
+                            AwaraImageCard(
+                                title = "English image card test",
+                                coverModel = null,
+                                likesText = "86",
+                                relativeTime = "5m ago",
+                                authorName = "Studio B",
+                                authorAvatarModel = null,
+                                imageCount = 4,
+                                onClick = {},
+                            )
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            val focusNodes = screen.accessibilityFocusNodes()
+            assertEquals("单列行与图片卡片应各自只有一个读屏焦点", 2, focusNodes.size)
+            assertNotNull("英文单列行应使用英文逗号拼接读屏描述", screen.findContentDescription("1.2K likes, 2h ago"))
+            assertNotNull("英文图片卡应使用英文逗号拼接读屏描述", screen.findContentDescription("86 likes, 5m ago"))
+            assertNull("合并语义树不应重复暴露视觉分隔文本", screen.findText("1.2K · 2h ago"))
+            val allDescriptions =
+                focusNodes.flatMap {
+                    it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                }
+            assertTrue("英文读屏描述不应混入中文全角逗号", allDescriptions.none { "，" in it })
         }
     }
 
@@ -524,7 +599,7 @@ class AwaraMediaCardTest {
     fun bitmapCoverAndAvatarFinishLoadingInsteadOfStickingOnSkeleton() {
         val coverBitmap =
             Bitmap.createBitmap(220, 160, Bitmap.Config.ARGB_8888).apply {
-                eraseColor(AndroidColor.rgb(0, 210, 120))
+                eraseColor(SAMPLE_GREEN_COVER_COLOR)
             }
         val avatarBitmap =
             Bitmap.createBitmap(36, 36, Bitmap.Config.ARGB_8888).apply {
@@ -552,13 +627,11 @@ class AwaraMediaCardTest {
         ) { screen ->
             val rendered = screen.renderToBitmap()
             // 封面中心附近应真正绘制出绿色位图，而非卡死在灰色骨架上
-            val coverPixel = rendered.getPixel(220, 120)
-            val coverRed = AndroidColor.red(coverPixel)
-            val coverGreen = AndroidColor.green(coverPixel)
-            val coverBlue = AndroidColor.blue(coverPixel)
-            assertTrue(
-                "封面应加载出绿色位图而非停留在灰骨架，实际 RGB=($coverRed,$coverGreen,$coverBlue)",
-                coverGreen > 160 && coverGreen - coverRed > 80,
+            assertGreenCoverPixel(
+                bitmap = rendered,
+                x = 220,
+                y = 120,
+                message = "封面应加载出绿色位图而非停留在灰骨架",
             )
 
             // 作者行头像区域应真正绘制出橙色位图，而非卡死在灰色骨架上
@@ -573,6 +646,110 @@ class AwaraMediaCardTest {
                 "作者头像应加载出橙色位图而非停留在灰骨架，采样=($avatarCenterX,$avatarCenterY) RGB=($avatarRed,$avatarGreen,$avatarBlue)",
                 avatarRed > 180 && avatarRed - avatarBlue > 120,
             )
+        }
+    }
+
+    @Test
+    fun coverDecodesWithFillScaleForCropAndRemountsFromCacheOnFirstFrameWithoutGrayFlash() {
+        val context = RuntimeEnvironment.getApplication()
+        val tempFile = File.createTempFile("awara_cover_1280x720_", ".png", context.cacheDir)
+        var capturedScale: Scale? = null
+        var decodedSize: IntSize? = null
+        var lastDataSource: DataSource? = null
+        var lastError: Throwable? = null
+        val previousLoader = Coil.imageLoader(context)
+        var testLoader: ImageLoader? = null
+
+        try {
+            val sourceBitmap =
+                Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(SAMPLE_GREEN_COVER_COLOR)
+                }
+            try {
+                tempFile.outputStream().use { output ->
+                    assertTrue(sourceBitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                }
+            } finally {
+                sourceBitmap.recycle()
+            }
+
+            val loader =
+                ImageLoader.Builder(context)
+                    .dispatcher(Dispatchers.Main.immediate)
+                    .allowHardware(false)
+                    .eventListener(
+                        object : EventListener {
+                            override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+                                capturedScale = request.scale
+                                lastDataSource = result.dataSource
+                                val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                                if (bitmap != null) {
+                                    decodedSize = IntSize(bitmap.width, bitmap.height)
+                                }
+                            }
+
+                            override fun onError(request: ImageRequest, result: ErrorResult) {
+                                lastError = result.throwable
+                            }
+                        }
+                    )
+                    .build()
+            testLoader = loader
+            Coil.setImageLoader(loader)
+
+            var visible by mutableStateOf(true)
+            runCompose(
+                content = {
+                    Styled(AwaraStyle.Material3) {
+                        if (visible) {
+                            Box(Modifier.fillMaxWidth()) {
+                                AwaraVideoCard(
+                                    title = "裁切解码与缓存首帧测试",
+                                    coverModel = tempFile,
+                                    likesText = "12",
+                                    relativeTime = "刚刚",
+                                    duration = "01:00",
+                                    authorName = "测试作者",
+                                    authorAvatarModel = null,
+                                    onClick = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { screen ->
+                assertNull("封面解码不应出错：${lastError?.stackTraceToString()}", lastError)
+                assertEquals("封面应按 Scale.FILL（Crop）解码而非 FIT", Scale.FILL, capturedScale)
+                val size = requireNotNull(decodedSize) { "应成功解码 1280×720 封面位图" }
+                // 400dp 宽 xhdpi 目标封面为 800×582 px，1280×720 按 FILL 解码应为 1035×582（FIT 会缩到 800×450）
+                assertTrue(
+                    "按裁切解码尺寸应填满 582px 高度而非按 FIT 缩到 800×450，实际=${size.width}×${size.height}",
+                    size.width >= 1030 && size.height >= 580,
+                )
+
+                // 模拟离开列表再返回：销毁后重新挂载，检查命中内存缓存且唯一那次第 1 帧绘制直接出封面而非灰块
+                lastDataSource = null
+                visible = false
+                screen.settle()
+                visible = true
+                val firstFrame = screen.renderNextFrame()
+
+                assertEquals(
+                    "重新挂载同封面应直接命中内存缓存",
+                    DataSource.MEMORY_CACHE,
+                    lastDataSource,
+                )
+                assertGreenCoverPixel(
+                    bitmap = firstFrame,
+                    x = 400,
+                    y = 290,
+                    message = "已缓存封面重新出现时第一帧应直接显示封面绿色而非灰色骨架",
+                )
+            }
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            testLoader?.shutdown()
+            tempFile.delete()
         }
     }
 
@@ -659,4 +836,19 @@ class AwaraMediaCardTest {
     }
 
     private fun inBothStyles(check: (AwaraStyle) -> Unit) = AwaraStyle.entries.forEach(check)
+
+    private fun assertGreenCoverPixel(bitmap: Bitmap, x: Int, y: Int, message: String) {
+        val pixel = bitmap.getPixel(x, y)
+        val red = AndroidColor.red(pixel)
+        val green = AndroidColor.green(pixel)
+        val blue = AndroidColor.blue(pixel)
+        assertTrue(
+            "$message，实际 RGB=($red,$green,$blue)",
+            green > 160 && green - red > 80,
+        )
+    }
+
+    private companion object {
+        val SAMPLE_GREEN_COVER_COLOR: Int = AndroidColor.rgb(0, 210, 120)
+    }
 }

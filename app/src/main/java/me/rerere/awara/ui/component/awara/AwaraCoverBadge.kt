@@ -154,16 +154,23 @@ internal fun LikesAndTimeMetaRow(
     val hasTime = relativeTime.isNotBlank()
     if (!hasLikes && !hasTime) return
 
+    val likesDescription =
+        if (hasLikes) stringResource(R.string.media_likes_accessibility, likesText) else null
     val accessibleDescription =
-        buildString {
-            if (hasLikes) append(stringResource(R.string.media_likes_accessibility, likesText))
-            if (hasLikes && hasTime) append("，")
-            if (hasTime) append(relativeTime)
+        when {
+            likesDescription != null && hasTime ->
+                stringResource(
+                    R.string.media_likes_and_time_accessibility,
+                    likesDescription,
+                    relativeTime,
+                )
+            likesDescription != null -> likesDescription
+            else -> relativeTime
         }
 
     Row(
         modifier =
-            modifier.semantics(mergeDescendants = true) {
+            modifier.clearAndSetSemantics {
                 contentDescription = accessibleDescription
             },
         verticalAlignment = Alignment.CenterVertically,

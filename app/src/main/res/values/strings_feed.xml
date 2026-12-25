@@ -7,4 +7,5 @@
     <string name="media_image_count_accessibility">%1$d images</string>
     <string name="media_watch_progress_accessibility">Watched %1$d%%</string>
     <string name="media_likes_accessibility">%1$s likes</string>
+    <string name="media_likes_and_time_accessibility">%1$s, %2$s</string>
 </resources>

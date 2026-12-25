@@ -7,4 +7,5 @@
     <string name="media_image_count_accessibility">共 %1$d 张图片</string>
     <string name="media_watch_progress_accessibility">已观看 %1$d%%</string>
     <string name="media_likes_accessibility">%1$s 人喜欢</string>
+    <string name="media_likes_and_time_accessibility">%1$s，%2$s</string>
 </resources>
