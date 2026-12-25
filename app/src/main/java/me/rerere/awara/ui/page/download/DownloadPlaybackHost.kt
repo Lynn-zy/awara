@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.util.Log
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import me.rerere.awara.R
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.ui.LocalMessageProvider
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.player.Player
 import me.rerere.awara.ui.component.player.PlayerBackIconButton
@@ -301,7 +301,7 @@ internal fun rememberDownloadPlaybackController(
         }
     }
 
-    BackHandler(controller.fullscreen) { controller.exitFullScreen() }
+    HandlePageBack(controller.fullscreen) { controller.exitFullScreen() }
 
     return controller
 }

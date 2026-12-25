@@ -31,6 +31,7 @@ import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.runCompose
+import me.rerere.awara.ui.style.saveCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -165,17 +166,22 @@ class PageStateTest {
     fun pagesComeBackAfterTheAppWasReclaimed() {
         lateinit var saved: Map<String, List<Any?>>
         onPages { screen, registry ->
+            screen.tap(400f, 860f)
             navController.navigate("video/A")
             screen.settle()
-            saved = registry.performSave()
+            repeat(2) { screen.tap(400f, 860f) }
+            screen.settle()
+            saved = registry.saveCopy()
         }
         lifecycles.clear()
         onPages(saved) { screen, _ ->
             assertEquals("还停在离开时的页面", Lifecycle.State.RESUMED, state("视频 A"))
             assertNull("下面那一页不用显示", lifecycles["首页"])
+            assertNotNull("页面里的状态也要回来", screen.findText("视频 A 点了 2 次"))
             navController.popBackStack()
             screen.settle()
             assertEquals("能返回到它下面那一页", Lifecycle.State.RESUMED, state("首页"))
+            assertNotNull("下面那一页的状态也要回来", screen.findText("首页 点了 1 次"))
         }
     }
 

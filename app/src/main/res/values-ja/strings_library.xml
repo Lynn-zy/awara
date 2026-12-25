@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_group_offline">オフライン</string>
+    <string name="library_downloads">ダウンロード</string>
+    <string name="library_downloaded">ダウンロード済み</string>
+    <string name="library_import">ローカル動画を取り込む</string>
+    <string name="library_group_record">アクティビティ</string>
+    <string name="library_group_collection">保存済み</string>
+    <string name="library_playlists">プレイリスト</string>
+    <string name="library_favorites">お気に入り</string>
+</resources>

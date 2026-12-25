@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
@@ -263,6 +264,21 @@ internal class ComposeTestScreen(
 
     fun inputText(): String? =
         inputNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+}
+
+/**
+ * 存下界面状态，供下一次 [runCompose] 恢复，模拟应用被系统回收后重新打开。
+ *
+ * 系统存的是序列化后的副本。这里也要拷贝一份，否则销毁界面时会把里面的内容一起清掉。
+ */
+internal fun SaveableStateRegistry.saveCopy(): Map<String, List<Any?>> {
+    fun copy(value: Any?): Any? =
+        when (value) {
+            is Map<*, *> -> value.entries.associate { it.key to copy(it.value) }
+            is List<*> -> value.map(::copy)
+            else -> value
+        }
+    return performSave().mapValues { (_, values) -> values.map(::copy) }
 }
 
 /** 显示 [content]，等界面稳定后运行 [block]。 */

@@ -35,7 +35,7 @@
     <string name="pagination_current">%1$d/%2$dページ</string>
     <string name="confirm">確定</string>
     <string name="cancel">キャンセル</string>
-    <string name="index_nav_subscription">サブスクリプション</string>
+    <string name="index_nav_subscription">購読</string>
     <string name="setting_title">設定</string>
     <string name="video">動画</string>
     <string name="image">画像</string>
@@ -93,11 +93,6 @@
     <string name="sort_popularity">人気</string>
     <string name="sort_views">ビュー</string>
     <string name="sort_likes">好き</string>
-    <string name="drawer_favorite">お気に入り</string>
-    <string name="drawer_playlists">プレイリスト</string>
-    <string name="drawer_downloads">ダウンロード</string>
-    <string name="drawer_history">履歴</string>
-    <string name="drawer_setting">設定</string>
     <string name="friends">友達</string>
     <string name="download">ダウンロード</string>
     <string name="please_grant_notification_permission">通知の権限を有効化してください。</string>
@@ -209,9 +204,7 @@
     <string name="download_play_failed">再生できませんでした：%1$s</string>
     <string name="download_empty">ダウンロード済みの動画はありません</string>
     <string name="download_manager">ダウンロード管理</string>
-    <string name="download_manager_description">進捗の確認、一時停止、再開、キャンセル</string>
     <string name="download_completed">ダウンロード済み動画</string>
-    <string name="download_completed_description">ダウンロードした動画の再生と投稿者別の表示</string>
     <string name="download_manager_empty">ダウンロードタスクはありません</string>
     <string name="download_task_queued">待機中</string>
     <string name="download_task_running">ダウンロード中</string>

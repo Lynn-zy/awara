@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -37,6 +38,8 @@ import me.rerere.awara.ui.hooks.rememberUnblockedWorks
  * 通用分页瀑布流网格页面：
  * 统一承载页码切换回滚顶部、可选下拉刷新、标准 `UiStateBox` 以及底部分页栏。
  * 当 `onRefresh == null` 时仅渲染状态容器（适用于外层已提供联动滚动折叠顶栏的用户主页标签页）。
+ *
+ * @param gridState 滚动位置；外面要保留它或让列表回顶时传入
  */
 @Composable
 fun <Item> PagedStaggeredGridPage(
@@ -49,6 +52,7 @@ fun <Item> PagedStaggeredGridPage(
     onRefresh: (suspend () -> RefreshResult)? = null,
     modifier: Modifier = Modifier,
     gridModifier: Modifier = Modifier,
+    gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     columns: StaggeredGridCells = DynamicStaggeredGridCells(),
     showPaginationBar: Boolean = true,
     paginationPadding: PaddingValues = PaddingValues(0.dp),
@@ -57,7 +61,6 @@ fun <Item> PagedStaggeredGridPage(
     emptyStatus: @Composable BoxScope.() -> Unit = { EmptyStatus() },
     itemContent: @Composable (Item) -> Unit,
 ) {
-    val gridState = rememberLazyStaggeredGridState()
     val scope = rememberCoroutineScope()
     val message = LocalMessageProvider.current
     PageScrollEffect(feed.loadedPage) { gridState.scrollToItem(0) }
@@ -146,6 +149,7 @@ fun <Item> OnlineMediaPagedGrid(
     onRefresh: (suspend () -> RefreshResult)?,
     modifier: Modifier = Modifier,
     gridModifier: Modifier = Modifier,
+    gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     showPaginationBar: Boolean = true,
     paginationPadding: PaddingValues = PaddingValues(0.dp),
     paginationLeading: (@Composable RowScope.() -> Unit)? = null,
@@ -163,6 +167,7 @@ fun <Item> OnlineMediaPagedGrid(
         onRefresh = onRefresh,
         modifier = modifier,
         gridModifier = gridModifier,
+        gridState = gridState,
         showPaginationBar = showPaginationBar,
         paginationPadding = paginationPadding,
         paginationLeading = paginationLeading,

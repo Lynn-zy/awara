@@ -3,7 +3,6 @@ package me.rerere.awara.ui.page.video
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +20,7 @@ import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.source.stringResource
 import me.rerere.awara.ui.LocalMessageProvider
+import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.component.player.resolveFullscreenOrientation
 import me.rerere.awara.ui.component.player.resolveToggledFullscreenOrientation
@@ -100,7 +100,7 @@ internal fun rememberVideoFullscreenController(
     controller.sensorRotationEnabled = sensorRotationEnabled
     controller.currentOrientation = configuration.orientation
 
-    BackHandler(controller.fullscreen) { controller.exit() }
+    HandlePageBack(controller.fullscreen) { controller.exit() }
     return controller
 }
 

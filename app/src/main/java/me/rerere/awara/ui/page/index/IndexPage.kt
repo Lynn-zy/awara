@@ -1,23 +1,16 @@
 package me.rerere.awara.ui.page.index
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Subscriptions
-import androidx.compose.material.icons.outlined.VideoLabel
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import me.rerere.awara.BuildConfig
 import me.rerere.awara.R
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.common.AppUpdateDialog
 import me.rerere.awara.ui.component.common.rememberAppUpdateDownloader
 import me.rerere.awara.ui.hooks.rememberWindowSizeClass
-import me.rerere.awara.ui.page.index.layout.IndexPagePhoneLayout
-import me.rerere.awara.ui.page.index.layout.IndexPageTabletLayout
+import me.rerere.awara.ui.page.index.layout.IndexPageShell
 import me.rerere.awara.util.openUrl
 import org.koin.androidx.compose.koinViewModel
 
@@ -25,17 +18,8 @@ import org.koin.androidx.compose.koinViewModel
 fun IndexPage(
     vm: IndexVM = koinViewModel()
 ) {
-    val windowSizeClass = rememberWindowSizeClass()
-    when (windowSizeClass.widthSizeClass) {
-        WindowWidthSizeClass.Expanded, WindowWidthSizeClass.Medium -> {
-            IndexPageTabletLayout(vm)
-        }
-
-        WindowWidthSizeClass.Compact -> {
-            IndexPagePhoneLayout(vm)
-        }
-    }
-
+    val isCompact = rememberWindowSizeClass().widthSizeClass == WindowWidthSizeClass.Compact
+    IndexPageShell(vm, useNavigationRail = !isCompact)
     UpdateCheck(vm)
 }
 
@@ -65,44 +49,3 @@ private fun UpdateCheck(vm: IndexVM) {
         },
     )
 }
-
-data class IndexNavigation(
-    val name: String,
-    val title: @Composable () -> Unit,
-    val icon: @Composable () -> Unit,
-    val needLogin: Boolean = false,
-)
-
-val indexNavigations = listOf(
-    IndexNavigation(
-        name = "subscription",
-        title = {
-            Text(stringResource(R.string.index_nav_subscription), maxLines = 1)
-        },
-        icon = {
-            Icon(
-                Icons.Outlined.Subscriptions,
-                stringResource(R.string.index_nav_subscription),
-            )
-        },
-        needLogin = true
-    ),
-    IndexNavigation(
-        name = "video",
-        title = {
-            Text(stringResource(R.string.index_nav_video), maxLines = 1)
-        },
-        icon = {
-            Icon(Icons.Outlined.VideoLabel, stringResource(R.string.index_nav_video))
-        },
-    ),
-    IndexNavigation(
-        name = "image",
-        title = {
-            Text(stringResource(R.string.index_nav_image), maxLines = 1)
-        },
-        icon = {
-            Icon(Icons.Outlined.Image, stringResource(R.string.index_nav_image))
-        },
-    ),
-)

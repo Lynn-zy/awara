@@ -273,6 +273,12 @@ class PagedListLoader<T>(
         return loadBatch(targetPage, refresh = false, keepsLoadedPage = true)
     }
 
+    /** 放弃路上的请求，它的结果不会再写进状态。加载状态留在原样，由调用方接着换掉。 */
+    fun cancel() {
+        probeGeneration++
+        runner.cancel()
+    }
+
     /** 重置回第 1 页并强制重新加载（如切换排序、过滤条件或订阅类型时调用）。 */
     fun reloadFromFirstPage(): Deferred<RefreshResult>? =
         loadBatch(targetPage = 1, refresh = false, keepsLoadedPage = false)

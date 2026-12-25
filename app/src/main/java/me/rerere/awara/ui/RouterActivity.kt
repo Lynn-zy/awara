@@ -34,7 +34,6 @@ import me.rerere.awara.ui.component.common.AppUpdateInstallHost
 import me.rerere.awara.ui.component.common.DialogProvider
 import me.rerere.awara.ui.component.common.ExternalLinkConfirmDialog
 import me.rerere.awara.ui.component.common.MessageProvider
-import me.rerere.awara.ui.page.download.DownloadHubPage
 import me.rerere.awara.ui.page.download.DownloadManagerPage
 import me.rerere.awara.ui.page.download.DownloadPage
 import me.rerere.awara.ui.page.download.LocalVideoImportPage
@@ -388,7 +387,6 @@ class RouterActivity : FixedTextSizeActivity() {
 
                 page("history") { HistoryPage() }
 
-                page("download") { DownloadHubPage() }
                 page("download/manager") { DownloadManagerPage() }
                 page("download/import") { LocalVideoImportPage() }
                 page("download/videos") { entry ->

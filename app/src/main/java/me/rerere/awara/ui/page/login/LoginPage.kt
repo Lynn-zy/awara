@@ -70,11 +70,7 @@ fun LoginPage(
                     if (previousToken == it.token) {
                         userStore.requestRecovery(force = true)
                     }
-                    router.navigate("index") {
-                        popUpTo("login") {
-                            inclusive = true
-                        }
-                    }
+                    router.popBackStack("login", inclusive = true)
                 }
 
                 is LoginEvent.LoginFailed -> {
