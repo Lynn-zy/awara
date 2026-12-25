@@ -73,8 +73,9 @@ import me.rerere.awara.ui.style.AwaraStyle
 internal const val TITLE_TAB_INDICATOR_TEST_TAG = "awara_title_tab_indicator"
 internal const val TOOL_ROW_CHIPS_SCROLLER_TEST_TAG = "awara_tool_row_chips_scroller"
 
-private val TITLE_ROW_EXPANDED_HEIGHT = 54.dp
-private val TITLE_ROW_COMPACT_HEIGHT = 48.dp
+private val MATERIAL_TITLE_ROW_HEIGHT = 50.dp
+private val APPLE_TITLE_ROW_EXPANDED_HEIGHT = 52.dp
+private val APPLE_TITLE_ROW_COMPACT_HEIGHT = 48.dp
 private val TITLE_TAB_MIN_TOUCH_WIDTH = 48.dp
 private val TITLE_TAB_GAP = 8.dp
 private val TITLE_TAB_TEXT_HORIZONTAL_PADDING = 4.dp
@@ -94,7 +95,7 @@ private val BrowseModeOptions = listOf(BrowseMode.Waterfall, BrowseMode.Paged)
  * 发现页与订阅页顶栏的「视频 | 图片」标题标签（离散选中项版本）。
  *
  * 切换 [selectedIndex] 时指示条按页面弹簧平滑移动，减少动态效果时直接到位；
- * 字号与行高跟随外部传入的 [shrinkProgress] 从大收到小。
+ * Apple 风格下字号与行高跟随外部传入的 [shrinkProgress] 从大收到小，Material 3 保持固定 20sp 与 50dp 行高。
  *
  * @param tabs 标签标题列表（如「视频」「图片」）
  * @param selectedIndex 当前选中项
@@ -132,8 +133,9 @@ fun AwaraTitleTabs(
 /**
  * 发现页与订阅页顶栏的「视频 | 图片」标题标签（连续进度驱动版本）。
  *
- * 指示条位置、宽度与标签着色跟随外部传入的 [tabProgress] 连续变化；字号与行高跟随
- * [shrinkProgress] 在命名宇阶之间从大收到小，触控区全程保持不小于 48dp 且相邻标签互不覆盖。
+ * 指示条位置、宽度与标签着色跟随外部传入的 [tabProgress] 连续变化；Apple 风格下字号与行高跟随
+ * [shrinkProgress] 在命名字阶之间从大收到小，Material 3 固定使用 `titleTab`（20sp）与 50dp 行高，
+ * 触控区全程保持不小于 48dp 且相邻标签互不覆盖。
  *
  * @param tabs 标签标题列表（如「视频」「图片」）
  * @param tabProgress 左右滑动进度（浮点索引，0f..tabs.lastIndex），由外部分页器或交互状态驱动
@@ -157,17 +159,25 @@ fun AwaraTitleTabs(
     val reduced = Awara.motion.reduced
     val dimAlpha = Awara.press.dimAlpha
     val shrink = shrinkProgress().coerceIn(0f, 1f)
-    val rowHeight = lerp(TITLE_ROW_EXPANDED_HEIGHT, TITLE_ROW_COMPACT_HEIGHT, shrink)
+    val rowHeight =
+        when (style) {
+            AwaraStyle.Material3 -> MATERIAL_TITLE_ROW_HEIGHT
+            AwaraStyle.Apple ->
+                lerp(APPLE_TITLE_ROW_EXPANDED_HEIGHT, APPLE_TITLE_ROW_COMPACT_HEIGHT, shrink)
+        }
     val progress = tabProgress().coerceIn(0f, tabs.lastIndex.toFloat())
     val activeIndex = progress.roundToInt().coerceIn(0, tabs.lastIndex)
 
-    val expandedStyle = typography.title1.copy(fontWeight = FontWeight.Bold)
-    val compactStyle =
+    val textStyle =
         when (style) {
-            AwaraStyle.Material3 -> typography.title3.copy(fontWeight = FontWeight.Bold)
-            AwaraStyle.Apple -> typography.headline.copy(fontWeight = FontWeight.Bold)
+            AwaraStyle.Material3 -> typography.titleTab
+            AwaraStyle.Apple ->
+                lerpTextStyle(
+                    typography.titleTab,
+                    typography.headline.copy(fontWeight = FontWeight.Bold),
+                    shrink,
+                )
         }
-    val textStyle = lerpTextStyle(expandedStyle, compactStyle, shrink)
     val activeTextColor =
         when (style) {
             AwaraStyle.Material3 -> colors.accent

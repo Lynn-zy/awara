@@ -107,6 +107,7 @@ data class AwaraColors(
  * @property title1 详情页主标题
  * @property title2 二级页标题、弹窗标题
  * @property title3 分节标题
+ * @property titleTab 一级页顶栏的标题标签（如「视频 | 图片」）
  * @property headline 列表项标题、顶栏标题
  * @property body 正文
  * @property callout 比正文小一档的内容
@@ -121,6 +122,7 @@ data class AwaraTypography(
     val title1: TextStyle,
     val title2: TextStyle,
     val title3: TextStyle,
+    val titleTab: TextStyle,
     val headline: TextStyle,
     val body: TextStyle,
     val callout: TextStyle,

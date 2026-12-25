@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import java.io.File
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
-import me.rerere.awara.ui.page.lab.MockFloatingPaginationBar
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
@@ -1049,7 +1048,19 @@ class AwaraOverlaysTest {
                         bottomBar = {
                             AwaraBottomBar(items = items, selectedIndex = 0, onSelect = {})
                         },
-                        floatingBar = { MockFloatingPaginationBar() },
+                        floatingBar = {
+                            AwaraPaginationBar(
+                                currentPage = 2,
+                                totalPages = 48,
+                                onPageChange = {},
+                                onScrollToTop = {},
+                                modifier =
+                                    Modifier.padding(
+                                        end = Awara.spacing.pageEdge,
+                                        bottom = Awara.spacing.content,
+                                    ),
+                            )
+                        },
                         snackbarHost = {
                             AwaraSnackbarHost(state = snackbarState, extraBottomPadding = 56.dp)
                         },
@@ -1068,7 +1079,7 @@ class AwaraOverlaysTest {
             screen.settle()
 
             val snackbarNode = requireNotNull(screen.findText("已删除作品"))
-            val paginationNode = requireNotNull(screen.findText("2 / 48"))
+            val paginationNode = requireNotNull(screen.findContentDescription("第 2 页，共 48 页，点按跳页"))
             val bottomTabNode = requireNotNull(screen.findText("发现"))
 
             assertEquals(

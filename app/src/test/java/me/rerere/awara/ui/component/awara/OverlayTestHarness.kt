@@ -197,6 +197,13 @@ internal class OverlayTestScreen(
                 node.config.getOrNull(SemanticsProperties.EditableText)?.text == text
         }
 
+    fun findContentDescription(description: String): SemanticsNode? =
+        allNodes().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {
+                it == description
+            } == true
+        }
+
     fun findUnmergedText(text: String): SemanticsNode? =
         allUnmergedNodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true

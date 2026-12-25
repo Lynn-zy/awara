@@ -139,19 +139,54 @@ class AwaraDiscoverControlsTest {
             val compactFontSize = screen.textLayout("视频").layoutInput.style.fontSize.value
             val compactRowHeight = rowHeightPx
 
-            assertTrue(
-                "$style 字号应随收起进度连续变小：$expandedFontSize -> $midFontSize -> $compactFontSize",
-                expandedFontSize > midFontSize && midFontSize > compactFontSize,
-            )
-            assertTrue(
-                "$style 行高应收小且保持 >= 48dp：$expandedRowHeight -> $compactRowHeight",
-                expandedRowHeight > compactRowHeight &&
-                    compactRowHeight >= (48f * screen.density()).toInt(),
-            )
+            if (style == AwaraStyle.Material3) {
+                val expectedHeightPx = (50f * screen.density()).toInt()
+                assertEquals("Material 3 展开态标题字号应固定为 20sp", 20f, expandedFontSize, 0.1f)
+                assertEquals("Material 3 收起态标题字号应保持 20sp 不收小", 20f, compactFontSize, 0.1f)
+                assertEquals("Material 3 展开态标签行高应为 50dp", expectedHeightPx, expandedRowHeight)
+                assertEquals("Material 3 收起态标签行高应保持 50dp 不收小", expectedHeightPx, compactRowHeight)
+            } else {
+                assertTrue(
+                    "$style 字号应随收起进度连续变小：$expandedFontSize -> $midFontSize -> $compactFontSize",
+                    expandedFontSize > midFontSize && midFontSize > compactFontSize,
+                )
+                assertTrue(
+                    "$style 行高应收小且保持 >= 48dp：$expandedRowHeight -> $compactRowHeight",
+                    expandedRowHeight > compactRowHeight &&
+                        compactRowHeight >= (48f * screen.density()).toInt(),
+                )
+            }
 
             screen.clickText("视频")
             screen.frames(2)
             assertEquals("$style 点击第一个标签应回调索引 0", 0, clickedIndex)
+        }
+    }
+
+    @Test
+    fun materialFeedTopBarStillTransitionsBackgroundColorOnShrink() {
+        var shrink by mutableFloatStateOf(0f)
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    AwaraFeedTopBar(
+                        tabs = listOf("视频", "图片"),
+                        tabProgress = { 0f },
+                        onSelectTab = {},
+                        shrinkProgress = { shrink },
+                        windowInsets = WindowInsets(0),
+                    )
+                }
+            }
+        ) { screen ->
+            val sampleX = (360f * screen.density()).toInt()
+            val sampleY = (25f * screen.density()).toInt()
+            val atTopPixel = screen.renderToBitmap().getPixel(sampleX, sampleY)
+
+            shrink = 1f
+            screen.frames(2)
+            val scrolledPixel = screen.renderToBitmap().getPixel(sampleX, sampleY)
+            assertTrue("Material 3 标题不收小但顶栏底色仍应随滚动进度过渡", atTopPixel != scrolledPixel)
         }
     }
 
@@ -705,6 +740,179 @@ class AwaraDiscoverControlsTest {
             JumpPageValidationResult.TooLarge(3),
             validateJumpPageInput("4", currentPage = 3, totalPages = 3, allowProbeBeyondMaxPage = true),
         )
+    }
+
+    @Test
+    fun estimatedTotalPagesUsesAtLeastWordingInDialogAndAccessibility() {
+        var currentPage by mutableIntStateOf(1)
+        var loadedPage by mutableIntStateOf(1)
+        var isLoading by mutableStateOf(false)
+        var dialogVisible by mutableStateOf(true)
+
+        runOverlayCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        AwaraPaginationBar(
+                            currentPage = currentPage,
+                            totalPages = 2,
+                            isLoading = isLoading,
+                            allowProbeBeyondMaxPage = true,
+                            loadedPage = loadedPage,
+                            onPageChange = {},
+                            onScrollToTop = {},
+                        )
+                        AwaraJumpPageDialog(
+                            visible = dialogVisible,
+                            currentPage = currentPage,
+                            totalPages = 2,
+                            allowProbeBeyondMaxPage = true,
+                            onDismissRequest = { dialogVisible = false },
+                            onJump = {},
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            // 仍有下一页（currentPage=1, totalPages=2, allowProbeBeyondMaxPage=true）：弹窗和读屏都用「至少 2 页」
+            assertNotNull("估算总页数弹窗应提示至少 2 页", screen.findText("至少 2 页"))
+            assertNull("估算总页数弹窗不应写共 2 页", screen.findText("共 2 页"))
+            assertNotNull("估算总页数占位应为 1–2+", screen.findText("1–2+"))
+
+            dialogVisible = false
+            screen.settle()
+            assertNotNull(
+                "估算总页数页码按钮读屏应为至少 2 页",
+                screen.findContentDescription("第 1 页，至少 2 页，点按跳页"),
+            )
+            assertNull(
+                "估算总页数页码按钮读屏不应写共 2 页",
+                screen.findContentDescription("第 1 页，共 2 页，点按跳页"),
+            )
+
+            // 加载态转圈出现后，读屏同样使用「至少 2 页」
+            isLoading = true
+            screen.frames(2)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350L))
+            screen.frames(2)
+            assertNotNull(
+                "估算总页数加载中读屏应为至少 2 页",
+                screen.findContentDescription("正在加载第 1 页，至少 2 页"),
+            )
+
+            // 已经到达真实末页（currentPage=2, totalPages=2）：不再估算，恢复「共 2 页」与「1–2」
+            isLoading = false
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(450L))
+            currentPage = 2
+            loadedPage = 2
+            screen.settle()
+            assertNotNull(
+                "到达真实末页后读屏应恢复共 2 页",
+                screen.findContentDescription("第 2 页，共 2 页，点按跳页"),
+            )
+
+            dialogVisible = true
+            screen.settle()
+            assertNotNull("到达真实末页后弹窗应恢复共 2 页", screen.findText("共 2 页"))
+            assertNull("到达真实末页后弹窗不应再写至少 2 页", screen.findText("至少 2 页"))
+            assertNotNull("到达真实末页后占位应恢复 1–2", screen.findText("1–2"))
+        }
+    }
+
+    @Test
+    fun snackbarDoesNotJumpWhenScrollToTopButtonAppearsOrDisappears() {
+        lateinit var snackbarState: AwaraSnackbarState
+        var topVisible by mutableStateOf(true)
+        var showPaginationBar by mutableStateOf(false)
+
+        runOverlayCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    snackbarState = rememberAwaraSnackbarState()
+                    val items =
+                        listOf(
+                            AwaraBottomBarItem("发现", { it.discover }, { it.discoverFilled }),
+                            AwaraBottomBarItem("库", { it.library }, { it.libraryFilled }),
+                        )
+                    AwaraPage(
+                        bottomBar = {
+                            AwaraBottomBar(items = items, selectedIndex = 0, onSelect = {})
+                        },
+                        floatingBar = {
+                            if (showPaginationBar) {
+                                AwaraPaginationBar(
+                                    currentPage = 2,
+                                    totalPages = 48,
+                                    onPageChange = {},
+                                    onScrollToTop = {},
+                                    modifier =
+                                        Modifier.padding(
+                                            end = Awara.spacing.pageEdge,
+                                            bottom = Awara.spacing.content,
+                                        ),
+                                )
+                            } else {
+                                AwaraScrollToTopButton(
+                                    visible = topVisible,
+                                    onClick = {},
+                                    modifier =
+                                        Modifier.padding(
+                                            end = Awara.spacing.pageEdge,
+                                            bottom = Awara.spacing.content,
+                                        ),
+                                )
+                            }
+                        },
+                        snackbarHost = { AwaraSnackbarHost(snackbarState) },
+                    ) {
+                        // 内容区里的内联回顶按钮不得影响 floatingBar 中的页码条避让
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AwaraScrollToTopButton(visible = true, onClick = {})
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            snackbarState.show(
+                message = "已回到顶部",
+                duration = AwaraSnackbarDuration.Indefinite,
+            )
+            screen.settle()
+            val initialBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom
+
+            topVisible = false
+            repeat(6) {
+                screen.frames(2)
+                val midBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom
+                assertEquals("回顶按钮退场途中提示条不得跳位", initialBottom, midBottom, 1f)
+            }
+            screen.settle()
+            val hiddenBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom
+            assertEquals("回顶按钮完全隐藏后提示条位置不得变化", initialBottom, hiddenBottom, 1f)
+
+            topVisible = true
+            repeat(6) {
+                screen.frames(2)
+                val midBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom
+                assertEquals("回顶按钮出现途中提示条不得跳位", initialBottom, midBottom, 1f)
+            }
+            screen.settle()
+            val shownBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom
+            assertEquals("回顶按钮重新出现后提示条位置不得变化", initialBottom, shownBottom, 1f)
+
+            // 切回悬浮页码条后，即便内容区有内联回顶按钮，提示条仍正常避让页码条
+            showPaginationBar = true
+            screen.settle()
+            val aboveBarBottom = requireNotNull(screen.findText("已回到顶部")).boundsInRoot.bottom
+            val barTop =
+                requireNotNull(screen.findContentDescription("第 2 页，共 48 页，点按跳页"))
+                    .boundsInRoot
+                    .top
+            assertTrue(
+                "页码条显示时提示条仍应避让在其上方：snackBottom=$aboveBarBottom, barTop=$barTop",
+                aboveBarBottom < barTop,
+            )
+        }
     }
 
     @Test

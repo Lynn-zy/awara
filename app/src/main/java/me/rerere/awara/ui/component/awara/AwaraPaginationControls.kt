@@ -111,6 +111,12 @@ sealed interface JumpPageValidationResult {
     data class TooLarge(val maxPage: Int) : JumpPageValidationResult
 }
 
+private fun hasEstimatedMorePages(
+    currentPage: Int,
+    totalPages: Int,
+    allowProbeBeyondMaxPage: Boolean,
+): Boolean = allowProbeBeyondMaxPage && totalPages > currentPage
+
 /**
  * 校验跳页弹窗输入的页码文本。
  *
@@ -134,7 +140,7 @@ fun validateJumpPageInput(
     val parsed = trimmed.toIntOrNull() ?: return JumpPageValidationResult.TooLarge(safeMax)
     if (parsed < 1) return JumpPageValidationResult.TooSmall
     if (parsed <= safeMax) return JumpPageValidationResult.Valid(parsed)
-    if (allowProbeBeyondMaxPage && safeMax > currentPage) {
+    if (hasEstimatedMorePages(currentPage, safeMax, allowProbeBeyondMaxPage)) {
         return JumpPageValidationResult.Valid(parsed)
     }
     return JumpPageValidationResult.TooLarge(safeMax)
@@ -277,11 +283,29 @@ fun AwaraPaginationBar(
     val scrollToTopDesc = stringResource(R.string.feed_scroll_to_top)
     val prevPageDesc = stringResource(R.string.pagination_prev_page)
     val nextPageDesc = stringResource(R.string.pagination_next_page)
+    val estimatedTotal = hasEstimatedMorePages(loadedPage, safeTotal, allowProbeBeyondMaxPage)
     val pageA11y =
-        if (showSpinner) {
-            stringResource(R.string.pagination_loading_page_accessibility, safeCurrent, safeTotal)
-        } else {
-            stringResource(R.string.pagination_page_accessibility, safeCurrent, safeTotal)
+        when {
+            showSpinner && estimatedTotal ->
+                stringResource(
+                    R.string.pagination_loading_page_at_least_accessibility,
+                    safeCurrent,
+                    safeTotal,
+                )
+            showSpinner ->
+                stringResource(
+                    R.string.pagination_loading_page_accessibility,
+                    safeCurrent,
+                    safeTotal,
+                )
+            estimatedTotal ->
+                stringResource(
+                    R.string.pagination_page_at_least_accessibility,
+                    safeCurrent,
+                    safeTotal,
+                )
+            else ->
+                stringResource(R.string.pagination_page_accessibility, safeCurrent, safeTotal)
         }
 
     Box(
@@ -637,14 +661,20 @@ fun AwaraJumpPageDialog(
             is JumpPageValidationResult.TooLarge ->
                 stringResource(R.string.pagination_jump_error_too_large, err.maxPage)
         }
-    val placeholder =
-        if (allowProbeBeyondMaxPage && safeTotal > currentPage) "1–$safeTotal+" else "1–$safeTotal"
+    val estimatedTotal = hasEstimatedMorePages(currentPage, safeTotal, allowProbeBeyondMaxPage)
+    val placeholder = if (estimatedTotal) "1–$safeTotal+" else "1–$safeTotal"
+    val totalPagesMessage =
+        stringResource(
+            if (estimatedTotal) R.string.pagination_at_least_pages
+            else R.string.pagination_total_pages,
+            safeTotal,
+        )
 
     AwaraAlertDialog(
         visible = visible,
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.pagination_jump_to_page),
-        message = stringResource(R.string.pagination_total_pages, safeTotal),
+        message = totalPagesMessage,
         actions =
             listOf(
                 AwaraDialogAction(
@@ -724,6 +754,12 @@ fun AwaraScrollToTopButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val floatingClearance = LocalAwaraFloatingBarClearance.current
+    DisposableEffect(floatingClearance) {
+        floatingClearance?.enterTransient()
+        onDispose { floatingClearance?.exitTransient() }
+    }
+
     var isRendered by remember { mutableStateOf(visible) }
     if (visible) isRendered = true
 
@@ -817,21 +853,21 @@ fun AwaraScrollToTopButton(
         Box(
             modifier =
                 Modifier.size(visualSize)
-                    .graphicsLayer {
-                        val current = progress.value
-                        alpha = current.coerceIn(0f, 1f)
+                    .awaraPressScale(pressed && visible, Awara.press.iconScale)
+                    .overlayCard(
+                        shape = shape,
+                        elevation = 6.dp,
+                        opacity = { progress.value.coerceIn(0f, 1f) },
+                    ) {
                         val transitionScale =
                             if (reduced) 1f
                             else
                                 SCROLL_TO_TOP_ENTER_SCALE_START +
-                                    (1f - SCROLL_TO_TOP_ENTER_SCALE_START) * current
+                                    (1f - SCROLL_TO_TOP_ENTER_SCALE_START) * progress.value
                         scaleX = transitionScale
                         scaleY = transitionScale
                     }
-                    .awaraPressScale(pressed && visible, Awara.press.iconScale)
                     .testTag(SCROLL_TO_TOP_VISUAL_TEST_TAG)
-                    .shadow(elevation = 6.dp, shape = shape, clip = false)
-                    .clip(shape)
                     .background(containerColor)
                     .then(
                         if (useRipple) {

@@ -176,7 +176,7 @@ private fun ComponentGalleryScaffold(
     val densityGridState = rememberLazyGridState()
     val snackbarState = rememberAwaraSnackbarState()
     val scope = rememberCoroutineScope()
-    var showMockPaginationBar by remember { mutableStateOf(false) }
+    var showFloatingPaginationBar by remember { mutableStateOf(false) }
     var discoverFloatingPreview by remember { mutableStateOf(DiscoverFloatingPreview.PaginationBar) }
     var discoverFloatingPage by remember { mutableIntStateOf(2) }
     var discoverFloatingLoading by remember { mutableStateOf(false) }
@@ -299,11 +299,12 @@ private fun ComponentGalleryScaffold(
             )
         },
         floatingBar = {
+            val showPaginationBar =
+                (galleryTab == GalleryTab.Overlays && showFloatingPaginationBar) ||
+                    (galleryTab == GalleryTab.Discover &&
+                        discoverFloatingPreview == DiscoverFloatingPreview.PaginationBar)
             when {
-                galleryTab == GalleryTab.Overlays && showMockPaginationBar ->
-                    MockFloatingPaginationBar()
-                galleryTab == GalleryTab.Discover &&
-                    discoverFloatingPreview == DiscoverFloatingPreview.PaginationBar ->
+                showPaginationBar ->
                     AwaraPaginationBar(
                         currentPage = discoverFloatingPage,
                         totalPages = DISCOVER_GALLERY_TOTAL_PAGES,
@@ -376,8 +377,8 @@ private fun ComponentGalleryScaffold(
                     listState = overlaysListState,
                     contentPadding = innerPadding,
                     snackbarState = snackbarState,
-                    showMockPaginationBar = showMockPaginationBar,
-                    onShowMockPaginationBarChange = { showMockPaginationBar = it },
+                    showFloatingPaginationBar = showFloatingPaginationBar,
+                    onShowFloatingPaginationBarChange = { showFloatingPaginationBar = it },
                 )
             GalleryTab.Media ->
                 MediaCardsAndListStatesShowcase(

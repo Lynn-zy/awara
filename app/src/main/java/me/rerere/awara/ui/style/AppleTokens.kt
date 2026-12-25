@@ -231,6 +231,7 @@ private val AppleTypography =
         title1 = textStyle(26.sp, 1.2f, FontWeight.Bold, (-0.021).em),
         title2 = textStyle(22.sp, 1.26f, FontWeight.Bold, (-0.018).em),
         title3 = textStyle(19.sp, 1.3f, FontWeight.SemiBold, (-0.014).em),
+        titleTab = textStyle(26.sp, 1.2f, FontWeight.Bold, (-0.021).em),
         headline = textStyle(16.5.sp, 1.36f, FontWeight.SemiBold, (-0.01).em),
         body = textStyle(16.sp, 1.47f, letterSpacing = (-0.006).em),
         callout = textStyle(15.sp, 1.45f, letterSpacing = (-0.004).em),

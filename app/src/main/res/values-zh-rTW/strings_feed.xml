@@ -14,10 +14,13 @@
     <string name="feed_sort_accessibility">排序：%1$s</string>
     <string name="feed_filter_count_accessibility">篩選，已選 %1$d 項</string>
     <string name="pagination_total_pages">共 %1$d 頁</string>
+    <string name="pagination_at_least_pages">至少 %1$d 頁</string>
     <string name="pagination_page_number_label">目標頁碼</string>
     <string name="pagination_jump_confirm">跳轉</string>
     <string name="pagination_page_accessibility">第 %1$d 頁，共 %2$d 頁，點擊跳頁</string>
+    <string name="pagination_page_at_least_accessibility">第 %1$d 頁，至少 %2$d 頁，點擊跳頁</string>
     <string name="pagination_loading_page_accessibility">正在載入第 %1$d 頁，共 %2$d 頁</string>
+    <string name="pagination_loading_page_at_least_accessibility">正在載入第 %1$d 頁，至少 %2$d 頁</string>
     <string name="pagination_jump_error_empty">請輸入頁碼</string>
     <string name="pagination_jump_error_not_number">請輸入有效的整數頁碼</string>
     <string name="pagination_jump_error_too_small">頁碼不能小於 1</string>
