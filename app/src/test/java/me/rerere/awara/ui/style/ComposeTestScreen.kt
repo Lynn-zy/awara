@@ -73,6 +73,51 @@ internal class ComposeTestScreen(
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
         }
 
+    /** 按未合并语义树查找指定文字节点，用于断言单个文本的独立边界位置。 */
+    fun findUnmergedText(text: String): SemanticsNode? =
+        semantics.unmergedRootSemanticsNode.withDescendants().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+        }
+
+    /** 按未合并语义树查找指定 `testTag` 节点。 */
+    fun findTestTag(tag: String): SemanticsNode? =
+        semantics.unmergedRootSemanticsNode.withDescendants().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }
+
+    /** 按未合并语义树查找指定无障碍描述节点，用于断言单个元素的独立边界位置。 */
+    fun findUnmergedContentDescription(description: String): SemanticsNode? =
+        semantics.unmergedRootSemanticsNode.withDescendants().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {
+                it == description
+            } == true
+        }
+
+    /** 返回合并语义树中带文本、描述或点击行为的读屏焦点节点，用于验证单焦点合并结果。 */
+    fun accessibilityFocusNodes(): List<SemanticsNode> =
+        nodes().filter { node ->
+            node.parent != null &&
+                (SemanticsProperties.Text in node.config ||
+                    SemanticsProperties.ContentDescription in node.config ||
+                    SemanticsActions.OnClick in node.config)
+        }
+
+    /** 推进单帧重组、测量与布局，并仅执行一次绘制输出该帧位图，用于验证缓存命中时首帧无闪烁。 */
+    fun renderNextFrame(width: Int = 800, height: Int = 1720): Bitmap {
+        Snapshot.sendApplyNotifications()
+        frameTimeNanos += 16_666_667L
+        clock.sendFrame(frameTimeNanos)
+        shadowOf(Looper.getMainLooper()).idle()
+        composeView.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1720, View.MeasureSpec.EXACTLY),
+        )
+        composeView.layout(0, 0, 800, 1720)
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            composeView.draw(Canvas(bitmap))
+        }
+    }
+
     fun findContentDescription(description: String): SemanticsNode? =
         nodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {
