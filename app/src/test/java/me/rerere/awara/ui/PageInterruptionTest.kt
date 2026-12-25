@@ -40,6 +40,7 @@ class PageInterruptionTest {
     private lateinit var navController: NavHostController
     private lateinit var gesture: DirectNavigationEventInput
     private var redTaps = 0
+    private var greenTaps = 0
 
     @Composable
     private fun ThreePages(reducedMotion: Boolean) {
@@ -62,7 +63,16 @@ class PageInterruptionTest {
                             )
                         }
                     }
-                    page("green") { Box(Modifier.fillMaxSize().background(Color.Green)) }
+                    page("green") {
+                        Box(
+                            Modifier.fillMaxSize().background(Color.Green).clickable(
+                                interactionSource = null,
+                                indication = null,
+                            ) {
+                                greenTaps++
+                            }
+                        )
+                    }
                     page("blue") { Box(Modifier.fillMaxSize().background(Color.Blue)) }
                 }
             }
@@ -397,6 +407,28 @@ class PageInterruptionTest {
         screen.settle()
         assertEquals("red", currentRoute)
         assertEquals(setOf(Color.Red), screen.scanline().toSet())
+    }
+
+    /** 不然它的菜单会弹在露出来的页面上，或者又打开别的页面 */
+    @Test
+    fun aLeavingPageIgnoresTaps() {
+        for (byGesture in listOf(true, false)) {
+            onPages("green") { screen ->
+                screen.tap(700f, 860f)
+                assertEquals("平时点得到", 1, greenTaps)
+                if (byGesture) {
+                    screen.dragBack(progress = 0.3f)
+                    gesture.backCompleted()
+                } else {
+                    navController.popBackStack()
+                }
+                screen.frames(3)
+                assertTrue("还看得见", screen.scanline()[34].green > 0.5f)
+                screen.tap(700f, 860f)
+                assertEquals("手势 $byGesture", 1, greenTaps)
+                greenTaps = 0
+            }
+        }
     }
 
     @Test

@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -104,7 +106,7 @@ internal fun PageNavHost(
     Box(modifier.background(MaterialTheme.colorScheme.background)) {
         for (page in stage.visiblePages) {
             key(page.id) {
-                Box(Modifier.fillMaxSize().drawnBy(stage, page)) {
+                Box(Modifier.fillMaxSize().drawnBy(stage, page).ignoreTouches(page.isLeaving)) {
                     page.entry.LocalOwnersProvider(savedStates) {
                         (page.entry.destination as PageNavigator.Page).content(page.entry)
                     }
@@ -190,6 +192,20 @@ private fun Modifier.drawnBy(stage: PageStage, page: PageMotion): Modifier {
             if (!reducedMotion) drawRect(scrim, alpha = stage.dim(page))
         }
 }
+
+/** 正在离开的页面不再接收点按，免得它的菜单弹在露出来的页面上。 */
+private fun Modifier.ignoreTouches(ignores: Boolean): Modifier =
+    if (!ignores) {
+        this
+    } else {
+        pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        }
+    }
 
 private fun PageMotion.opacity(reducedMotion: Boolean): Float {
     val opacity =
