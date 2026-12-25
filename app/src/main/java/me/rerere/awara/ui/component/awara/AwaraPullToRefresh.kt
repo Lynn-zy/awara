@@ -8,7 +8,11 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -19,11 +23,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.style.Awara
+import me.rerere.awara.ui.style.AwaraStyle
+
+private val PULL_REFRESH_MATERIAL_SIZE = 48.dp
+private val PULL_REFRESH_MATERIAL_INNER_SIZE = 38.dp
+private val PULL_REFRESH_MATERIAL_ELEVATION = 3.dp
+private val PULL_REFRESH_APPLE_ELEVATION = 2.dp
 
 /**
  * 可以下拉刷新的列表区域。
@@ -73,13 +85,74 @@ fun AwaraPullToRefresh(
         Box(Modifier.fillMaxWidth().dragsList(listState)) { header() }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             content()
-            PullToRefreshDefaults.Indicator(
+            AwaraPullRefreshIndicator(
                 state = pullState,
                 isRefreshing = refreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = Awara.colors.elevated,
-                color = Awara.colors.accent,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AwaraPullRefreshIndicator(
+    state: PullToRefreshState,
+    isRefreshing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Awara.colors
+    val reduced = Awara.motion.reduced
+    val visible = isRefreshing || state.distanceFraction > 0f
+    when (Awara.style) {
+        AwaraStyle.Material3 -> {
+            if (!reduced) {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = state,
+                    isRefreshing = isRefreshing,
+                    modifier = modifier,
+                    containerColor = colors.accentContainer,
+                    color = colors.onAccentContainer,
+                    elevation = PULL_REFRESH_MATERIAL_ELEVATION,
+                )
+            } else {
+                // 减少动态效果时外层 IndicatorBox 承载 48dp 底板；仅下拉或刷新时渲染内部图形，避免静止态泄露进度语义
+                PullToRefreshDefaults.IndicatorBox(
+                    state = state,
+                    isRefreshing = isRefreshing,
+                    modifier = modifier.size(PULL_REFRESH_MATERIAL_SIZE),
+                    containerColor = colors.accentContainer,
+                    elevation = PULL_REFRESH_MATERIAL_ELEVATION,
+                ) {
+                    if (visible) {
+                        val breatheAlpha = if (isRefreshing) rememberBreathingAlphaState() else null
+                        LoadingIndicator(
+                            progress = { 0f },
+                            modifier =
+                                Modifier.size(PULL_REFRESH_MATERIAL_INNER_SIZE).graphicsLayer {
+                                    alpha = breatheAlpha?.value ?: 1f
+                                },
+                            color = colors.onAccentContainer,
+                        )
+                    }
+                }
+            }
+        }
+        AwaraStyle.Apple -> {
+            PullToRefreshDefaults.IndicatorBox(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = modifier,
+                containerColor = colors.elevated,
+                elevation = PULL_REFRESH_APPLE_ELEVATION,
+            ) {
+                if (visible) {
+                    AwaraLoadingIndicator(
+                        prominent = false,
+                        progress = if (isRefreshing) null else ({ state.distanceFraction }),
+                    )
+                }
+            }
         }
     }
 }
