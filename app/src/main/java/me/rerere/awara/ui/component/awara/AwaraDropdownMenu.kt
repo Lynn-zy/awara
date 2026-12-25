@@ -37,10 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -220,6 +218,7 @@ fun AwaraDropdownMenu(
                 dismissOnClickOutside = effectiveExpanded,
             ),
     ) {
+        val isMaterial = Awara.style == AwaraStyle.Material3
         val animatedModifier =
             modifier
                 .heightIn(max = maxMenuHeight)
@@ -228,15 +227,23 @@ fun AwaraDropdownMenu(
                     if (!title.isNullOrBlank()) Modifier.semantics { paneTitle = title }
                     else Modifier
                 )
-                .graphicsLayer {
-                    val clamped = progress.value.coerceIn(0f, 1f)
+                .overlayCard(
+                    shape =
+                        RoundedCornerShape(
+                            if (isMaterial) Awara.shapes.large else Awara.shapes.popup
+                        ),
+                    elevation = if (isMaterial) 4.dp else 8.dp,
+                    opacity = {
+                        val speed = if (reduced) 1f else 1.4f
+                        (progress.value * speed).coerceIn(0f, 1f)
+                    },
+                ) {
                     val scale =
                         if (reduced) 1f
                         else MENU_ENTER_SCALE_START + (1f - MENU_ENTER_SCALE_START) * progress.value
                     transformOrigin = originHolder.origin
                     scaleX = scale
                     scaleY = scale
-                    alpha = if (reduced) clamped else (clamped * 1.4f).coerceIn(0f, 1f)
                 }
 
         val hasSelection = entries.any { it is MenuEntry.Item && it.selected }
@@ -279,15 +286,12 @@ private fun MaterialDropdownMenuCard(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
-    val shape = RoundedCornerShape(Awara.shapes.large)
 
     Column(
         modifier =
             modifier
                 .widthIn(min = MATERIAL_MENU_MIN_WIDTH, max = MATERIAL_MENU_MAX_WIDTH)
                 .width(IntrinsicSize.Max)
-                .shadow(elevation = 4.dp, shape = shape, clip = false)
-                .clip(shape)
                 .background(colors.elevated)
                 .verticalScroll(scrollState)
                 .padding(MATERIAL_MENU_CONTAINER_PADDING),
@@ -413,15 +417,12 @@ private fun AppleDropdownMenuCard(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
-    val shape = RoundedCornerShape(Awara.shapes.popup)
 
     Column(
         modifier =
             modifier
                 .widthIn(min = APPLE_MENU_MIN_WIDTH, max = APPLE_MENU_MAX_WIDTH)
                 .width(IntrinsicSize.Max)
-                .shadow(elevation = 8.dp, shape = shape, clip = false)
-                .clip(shape)
                 .background(colors.elevated)
                 .verticalScroll(scrollState)
                 .padding(vertical = 6.dp),

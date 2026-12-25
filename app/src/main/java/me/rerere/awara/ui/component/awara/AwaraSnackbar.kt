@@ -39,8 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -309,24 +307,20 @@ private fun SnackbarSlot(
             }
         }
 
+    fun shownFraction() = (1f - offsetY.value / enterOffsetPx).coerceIn(0f, 1f)
+    val isMaterial = Awara.style == AwaraStyle.Material3
+    val shape = if (isMaterial) RoundedCornerShape(Awara.shapes.medium) else CircleShape
     val animatedModifier =
         Modifier.widthIn(max = SNACKBAR_MAX_WIDTH)
             .fillMaxWidth()
             .then(if (isActive) swipeDismiss else Modifier)
-            .graphicsLayer {
-                val progress = (1f - offsetY.value / enterOffsetPx).coerceIn(0f, 1f)
-                if (reduced) {
-                    translationY = 0f
-                    scaleX = 1f
-                    scaleY = 1f
-                    alpha = progress
-                } else {
-                    val scale =
-                        SNACKBAR_ENTER_SCALE_START + (1f - SNACKBAR_ENTER_SCALE_START) * progress
+            .overlayCard(shape = shape, elevation = 6.dp, opacity = ::shownFraction) {
+                if (!reduced) {
                     translationY = offsetY.value
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = progress
+                    scaleX =
+                        SNACKBAR_ENTER_SCALE_START +
+                            (1f - SNACKBAR_ENTER_SCALE_START) * shownFraction()
+                    scaleY = scaleX
                 }
             }
             .semantics(mergeDescendants = true) {
@@ -361,15 +355,12 @@ private fun SnackbarCard(
 ) {
     val colors = Awara.colors
     val isMaterial = Awara.style == AwaraStyle.Material3
-    val shape = if (isMaterial) RoundedCornerShape(Awara.shapes.medium) else CircleShape
     val actionLabel = message.actionLabel?.takeIf { it.isNotBlank() && message.onAction != null }
 
     Row(
         modifier =
             modifier
                 .heightIn(min = SNACKBAR_MIN_HEIGHT)
-                .shadow(elevation = 6.dp, shape = shape, clip = false)
-                .clip(shape)
                 .background(colors.snackbar)
                 .padding(
                     start = if (isMaterial) 16.dp else 18.dp,
