@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -43,6 +45,7 @@ import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
 import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.ui.style.runCompose
+import me.rerere.awara.ui.style.saveCopy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -272,6 +275,18 @@ class LastSeenInsertionTest {
 
     private fun onPage(block: (ComposeTestScreen) -> Unit) = runCompose({ Page() }, block)
 
+    /** 界面状态从 [registry] 里恢复，滚到哪里也在里面 */
+    private fun onRestoredPage(
+        registry: SaveableStateRegistry,
+        block: (ComposeTestScreen) -> Unit,
+    ) =
+        runCompose(
+            {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) { Page() }
+            },
+            block,
+        )
+
     private fun forEachKind(block: (ComposeTestScreen) -> Unit) {
         for (each in Kind.entries) {
             kind = each
@@ -494,6 +509,21 @@ class LastSeenInsertionTest {
         assertNull("第 1 页已经有了", screen.divider())
     }
 
+    /** 第 1 页原来全是新的，有一部被删掉，刷新后分界挪进了第 1 页 */
+    @Test
+    fun aDeletedNewWorkDoesNotLeaveTwoDividers() = onPage { screen ->
+        lastVisit(newest = 20)
+        show(works(44, 21))
+        screen.settle()
+        show(works(44, 31) + works(29, 20))
+        screen.settle()
+        repeat(4) { screen.dragVertically(1500f, 300f) }
+        screen.assertDividerBetween("第 1 页最后", above = 21, below = 20)
+        show(works(19, 1), page = 2)
+        screen.settle()
+        assertNull("第 2 页不能再有一条", screen.divider())
+    }
+
     // ---- 离开很久再回来 ----
 
     /** 列表还是原来的内容，没有更新的作品，分隔线要移到最上面并且看得见 */
@@ -508,6 +538,72 @@ class LastSeenInsertionTest {
         screen.settle()
         screen.assertDividerBetween("停在开头", above = null, below = 40)
         assertTrue("$kind 不能藏在顶栏后面", screen.divider()!!.top >= TOP_BAR * screen.density())
+    }
+
+    /** 新的一次浏览开始时，视频列表不在屏幕上：在看图片，或者在别的一级页 */
+    @Test
+    fun aNewVisitStartedElsewhereAlsoRevealsTheDivider() = forEachKind { screen ->
+        lastVisit(newest = 38)
+        show(works(40, 17))
+        screen.settle()
+        isOnPage = false
+        screen.settle()
+        store.onAppLeft()
+        now += Duration.ofMinutes(31)
+        store.onAppReturned()
+        screen.settle()
+        isOnPage = true
+        screen.settle()
+        screen.assertDividerBetween("切回来", above = null, below = 40)
+        assertTrue("$kind 不能藏在顶栏后面", screen.divider()!!.top >= TOP_BAR * screen.density())
+    }
+
+    /** 屏幕上的第一项就是分隔线时，它移走了，列表也不能跟着走 */
+    @Test
+    fun aNewVisitDoesNotDragTheListAlongWithTheDivider() = forEachKind { screen ->
+        lastVisit(newest = 40)
+        show(works(60, 1))
+        screen.settle()
+        when (val current = scroll) {
+            is GridFeedScroll -> current.grid.requestScrollToItem(20)
+            is MasonryFeedScroll -> current.grid.requestScrollToItem(20)
+        }
+        screen.settle()
+        assertNotNull("$kind 分隔线在屏幕最上面", screen.divider())
+        store.onAppLeft()
+        now += Duration.ofMinutes(31)
+        store.onAppReturned()
+        screen.settle()
+        assertNull("$kind 分隔线移到开头去了", screen.divider())
+        assertNotNull("$kind 列表留在原处", screen.work(39))
+        assertNull("$kind 没有回到开头", screen.work(60))
+    }
+
+    /** 应用被系统回收后恢复：位置先回来，作品后到 */
+    @Test
+    fun aRestoredListStaysWhereItWas() {
+        for (each in Kind.entries) {
+            kind = each
+            saved.clear()
+            store = launch()
+            feed = PagedFeedState()
+            val before = SaveableStateRegistry(null) { true }
+            var state = emptyMap<String, List<Any?>>()
+            onRestoredPage(before) { screen ->
+                show(works(40, 1))
+                screen.settle()
+                repeat(2) { screen.dragVertically(1500f, 500f) }
+                assertNull("$kind 滚走了", screen.work(40))
+                state = before.saveCopy()
+            }
+            store = launch()
+            feed = PagedFeedState(uiState = UiState.Loading)
+            onRestoredPage(SaveableStateRegistry(state) { true }) { screen ->
+                show(works(40, 1))
+                screen.settle()
+                assertNull("$kind 不能回到开头", screen.divider() ?: screen.work(40))
+            }
+        }
     }
 
     /** 图片瀑布流两列会重新排，位置有出入，但看着的作品还在屏幕上 */

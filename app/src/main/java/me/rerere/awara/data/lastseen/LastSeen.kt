@@ -66,8 +66,10 @@ fun <T> LastSeen.newPagesAfter(
     page: Int,
     publishedAt: (T) -> Instant,
 ): Int {
-    val isAllNew = works.isNotEmpty() && countThroughLastNew(works, publishedAt) == works.size
-    return if (isAllNew) maxOf(known, page) else known
+    if (works.isEmpty()) return known
+    val isAllNew = countThroughLastNew(works, publishedAt) == works.size
+    // 有新作品被删掉时，后面看过的会补到这一页来，原来数的页数要跟着减
+    return if (isAllNew) maxOf(known, page) else minOf(known, page - 1)
 }
 
 /** 到最后一部新作品为止有几部。不从第一部旧作品断开，顺序和发布时间万一对不上，新作品也不会落到分隔线下面。 */

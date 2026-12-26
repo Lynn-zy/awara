@@ -2,7 +2,6 @@ package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,7 +80,7 @@ private val ROW_COLUMNS = 1..3
 private val PAGE_ENTER_DISTANCE = 20.dp
 private const val ENTER_THRESHOLD = 0.004f
 
-private const val INSERTION_KEY = "insertion"
+private const val INSERTION_KEY_PREFIX = "insertion-"
 private const val TAIL_KEY = "tail"
 
 /**
@@ -129,7 +128,13 @@ fun <T> VideoFeed(
         }
     val isCards = layout == VideoListLayout.Cards
     ReturnToStartEffect(feed.batch) { gridState.requestScrollToItem(0) }
-    RevealTopInsertionEffect(entries, gridState) { gridState.requestScrollToItem(0) }
+    RevealTopInsertionEffect(
+        entries = entries,
+        isAtStart = {
+            gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+        },
+        returnToStart = { gridState.requestScrollToItem(0) },
+    )
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
     BoxWithConstraints(modifier.entersByBatch(feed)) {
@@ -208,7 +213,13 @@ fun <T> ImageFeed(
             feedEntries(feed, images, insertion) { imageOf(it).id }
         }
     ReturnToStartEffect(feed.batch) { gridState.requestScrollToItem(0) }
-    RevealTopInsertionEffect(entries, gridState) { gridState.requestScrollToItem(0) }
+    RevealTopInsertionEffect(
+        entries = entries,
+        isAtStart = {
+            gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+        },
+        returnToStart = { gridState.requestScrollToItem(0) },
+    )
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
     BoxWithConstraints(modifier.entersByBatch(feed)) {
@@ -256,8 +267,9 @@ internal sealed interface FeedEntry<out T> {
 
     data class Work<T>(override val key: String, val item: T) : FeedEntry<T>
 
-    data object Insertion : FeedEntry<Nothing> {
-        override val key = INSERTION_KEY
+    /** 键里带着位置：列表按第一项的键保持位置，这一行移走时不能把列表也带过去。 */
+    data class Insertion(val beforeKey: String) : FeedEntry<Nothing> {
+        override val key = INSERTION_KEY_PREFIX + beforeKey
     }
 
     data object Tail : FeedEntry<Nothing> {
@@ -283,7 +295,7 @@ internal fun <T> feedEntries(
     val target = insertion?.let { feed.items.indexOfFirst { item -> keyOf(item) == it.beforeKey } }
     if (visible.isNotEmpty() && target != null && target >= 0) {
         val above = feed.items.take(target).mapTo(mutableSetOf(), keyOf)
-        add(visible.count { keyOf(it) in above }, FeedEntry.Insertion)
+        add(visible.count { keyOf(it) in above }, FeedEntry.Insertion(insertion.beforeKey))
     }
     if (feed.mode == BrowseMode.Waterfall) add(FeedEntry.Tail)
 }
@@ -298,7 +310,7 @@ private fun <T> FeedRow(
 ) {
     when (entry) {
         is FeedEntry.Work -> work(entry.item)
-        FeedEntry.Insertion -> insertion?.content?.invoke()
+        is FeedEntry.Insertion -> insertion?.content?.invoke()
         FeedEntry.Tail -> AwaraFeedTail(tail, onLoadNext)
     }
 }
@@ -321,17 +333,23 @@ private fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
     }
 }
 
-/** 停在开头时，新插到最上面的那一行要露出来。列表自己会跟着原来第一部作品走，把它挡在顶栏后面。 */
+/**
+ * 停在开头时，新插到最上面的那一行要露出来。列表自己会跟着原来第一部作品走，把它挡在顶栏后面。
+ *
+ * 列表刚显示时也算新插的：不在屏幕上的时候，这一行可能已经换过位置。
+ *
+ * @param isAtStart 列表是不是停在开头，应用被回收后恢复、还没有排出内容时也要准
+ */
 @Composable
 private fun RevealTopInsertionEffect(
     entries: List<FeedEntry<*>>,
-    list: ScrollableState,
+    isAtStart: () -> Boolean,
     returnToStart: () -> Unit,
 ) {
-    val isOnTop = entries.firstOrNull() == FeedEntry.Insertion
-    var wasOnTop by remember { mutableStateOf(isOnTop) }
+    val isOnTop = entries.firstOrNull() is FeedEntry.Insertion
+    var wasOnTop by remember { mutableStateOf(false) }
     SideEffect {
-        if (isOnTop && !wasOnTop && !list.canScrollBackward) returnToStart()
+        if (isOnTop && !wasOnTop && isAtStart()) returnToStart()
         wasOnTop = isOnTop
     }
 }

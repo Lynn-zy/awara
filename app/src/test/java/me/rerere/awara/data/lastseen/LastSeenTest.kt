@@ -74,6 +74,7 @@ class LastSeenTest {
         assertEquals("直接跳到第 3 页还全是新的，前面两页也是", 3, newPages(1, page = 3, 12, 11))
         assertEquals("往回翻不会变少", 3, newPages(3, page = 1, 16, 15))
         assertEquals("这一页有看过的", 1, newPages(1, page = 2, 11, 10))
-        assertEquals("空页什么都说明不了", 1, newPages(1, page = 2))
+        assertEquals("刷新后第 1 页里有了看过的", 0, newPages(1, page = 1, 11, 10))
+        assertEquals("空页什么都说明不了", 1, newPages(1, page = 1))
     }
 }
