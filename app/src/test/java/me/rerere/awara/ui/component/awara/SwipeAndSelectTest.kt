@@ -201,6 +201,18 @@ class SwipeAndSelectTest {
         assertEquals(1, pager.currentPage)
     }
 
+    /** 手指很少滑得完全水平，斜着左滑一行也不能变成翻页。 */
+    @Test
+    fun aSlantedSwipeStillBelongsToTheRow() = onList { screen ->
+        val finger = screen.press(700f, rowY(1))
+        finger.moveTo(560f, rowY(1) + 110f, steps = 20)
+        assertEquals("页面不动", 0f, pager.currentPageOffsetFraction, 0f)
+        assertTrue("行跟着手指 ${screen.left(1)}", screen.left(1) < -60f)
+        finger.lift()
+        screen.settle()
+        assertEquals(1, pager.currentPage)
+    }
+
     @Test
     fun screenReaderGetsTheSameActions() = onList { screen ->
         val row = checkNotNull(screen.findText("视频 1")).config

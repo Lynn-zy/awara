@@ -3,6 +3,7 @@ package me.rerere.awara.ui.component.awara
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -17,7 +18,11 @@ private const val RETURN_THRESHOLD = 0.001f
 
 /** 作品列表滚到了哪里。视频用网格、图片用瀑布流，页面用同一种方式读位置和回顶。 */
 @Stable
-sealed class FeedScroll(val list: ScrollableState) {
+sealed class FeedScroll(val list: ScrollableState, val overscroll: OverscrollEffect?) {
+    /** 列表还在滑，或者滑到头以后拉伸还没弹回来。这时手指一碰，整个手势都会被它拿走。 */
+    val isMoving: Boolean
+        get() = list.isScrollInProgress || overscroll?.isInProgress == true
+
     /**
      * 列表离开头滚过了多少像素，还没排出内容时为空。
      *
@@ -66,7 +71,8 @@ sealed class FeedScroll(val list: ScrollableState) {
 }
 
 /** 视频列表的位置。 */
-class GridFeedScroll(val grid: LazyGridState) : FeedScroll(grid) {
+class GridFeedScroll(val grid: LazyGridState, overscroll: OverscrollEffect?) :
+    FeedScroll(grid, overscroll) {
     override val distanceFromStart: Float?
         get() {
             val items = grid.layoutInfo.visibleItemsInfo
@@ -96,7 +102,8 @@ class GridFeedScroll(val grid: LazyGridState) : FeedScroll(grid) {
 }
 
 /** 图片瀑布流的位置。 */
-class MasonryFeedScroll(val grid: LazyStaggeredGridState) : FeedScroll(grid) {
+class MasonryFeedScroll(val grid: LazyStaggeredGridState, overscroll: OverscrollEffect?) :
+    FeedScroll(grid, overscroll) {
     override val distanceFromStart: Float?
         get() {
             val items = grid.layoutInfo.visibleItemsInfo

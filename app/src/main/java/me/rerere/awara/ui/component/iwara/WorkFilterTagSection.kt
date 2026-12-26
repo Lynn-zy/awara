@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AnimatedFlow
 import me.rerere.awara.ui.component.awara.AwaraFilterChip
@@ -109,7 +110,10 @@ internal fun TagSearchSection(
                         .testTag(WORK_FILTER_PICKED_TAGS_TEST_TAG)
                         .then(
                             if (imeVisible) {
-                                Modifier.heightIn(max = pickedTagsMaxHeight(viewportHeight))
+                                Modifier.shrinksTo(
+                                        pickedTagsMaxHeight(viewportHeight),
+                                        keyboardProgress,
+                                    )
                                     .verticalScroll(pickedScrollState)
                             } else {
                                 Modifier
@@ -200,6 +204,15 @@ internal fun TagSearchSection(
         },
     )
 }
+
+/** 内容比 [limit] 高时压到 [limit]，[progress] 走到一半就压一半，键盘弹出和收起时才不会突然矮一截。 */
+private fun Modifier.shrinksTo(limit: Dp, progress: Float): Modifier =
+    layout { measurable, constraints ->
+        val natural = measurable.maxIntrinsicHeight(constraints.maxWidth)
+        val height = lerp(natural, minOf(natural, limit.roundToPx()), progress)
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = height))
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
 
 /** 键盘弹出时已选标签最高多少，超出后在自己的区域里滚动。竖屏放得下两行，矮视口至少一行，都含下面留的 8dp。 */
 private fun pickedTagsMaxHeight(viewportHeight: Dp): Dp =

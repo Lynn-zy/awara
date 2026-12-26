@@ -214,8 +214,8 @@ class LastSeenInsertionTest {
     private fun Page() {
         val grid = rememberLazyGridState()
         val masonry = rememberLazyStaggeredGridState()
-        val videoScroll = remember { GridFeedScroll(grid) }
-        val imageScroll = remember { MasonryFeedScroll(masonry) }
+        val videoScroll = remember { GridFeedScroll(grid, overscroll = null) }
+        val imageScroll = remember { MasonryFeedScroll(masonry, overscroll = null) }
         scroll = if (kind == Kind.Images) imageScroll else videoScroll
         CompositionLocalProvider(
             LocalKoinScope provides GlobalContext.get().scopeRegistry.rootScope,

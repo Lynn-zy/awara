@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -115,6 +117,7 @@ fun <T> VideoFeed(
     onLoadNext: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
@@ -157,6 +160,7 @@ fun <T> VideoFeed(
                 columns = GridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
+                overscrollEffect = overscrollEffect,
                 contentPadding =
                     if (isCards) {
                         AwaraMediaCardDefaults.gridContentPadding(bottomPadding, topPadding)
@@ -202,6 +206,7 @@ fun <T> ImageFeed(
     onLoadNext: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
@@ -239,6 +244,7 @@ fun <T> ImageFeed(
                 columns = StaggeredGridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
+                overscrollEffect = overscrollEffect,
                 contentPadding =
                     AwaraMediaCardDefaults.gridContentPadding(bottomPadding, topPadding),
                 horizontalArrangement =

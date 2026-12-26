@@ -84,7 +84,7 @@ internal fun IndexDiscoverPage(
         Box(Modifier.fillMaxSize()) {
             AwaraPager(
                 state = pager,
-                isListMoving = { shown.scroll.list.isScrollInProgress },
+                isListMoving = { shown.scroll.isMoving },
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 IndexMediaPage(

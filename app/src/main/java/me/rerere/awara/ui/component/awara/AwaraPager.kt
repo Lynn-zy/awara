@@ -100,8 +100,13 @@ private fun Modifier.turnsPages(
                         if (target != startPage) {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         }
-                        settlePager(pager, target, speed, spec)
-                        finger
+                        if (pager.position == target.toFloat()) {
+                            // 滑到头了还往外甩，速度全留给拉伸效果
+                            Velocity.Zero
+                        } else {
+                            settlePager(pager, target, speed, spec)
+                            finger
+                        }
                     }
                     val lifted = Velocity(velocity, 0f)
                     overscroll?.applyToFling(lifted, land) ?: land(lifted)
@@ -115,8 +120,9 @@ private fun Modifier.turnsPages(
                     tracker.addPointerInputChange(last)
                     drags.trySend(last.positionChange().x)
                 }
+                // 系统半路收走手势（例如侧滑返回）时，抬手这一下是消费过的，不算甩
+                if (!last.isConsumed) velocity = tracker.calculateVelocity().x
                 last.consume()
-                velocity = tracker.calculateVelocity().x
             } finally {
                 drags.close()
             }
@@ -124,7 +130,12 @@ private fun Modifier.turnsPages(
     }
 }
 
-/** 等手指走过触摸阈值，横着走得更多才返回那一刻的位置。竖着走、松手了，或者被页面里的控件拿走了，返回空。 */
+/**
+ * 等手指横着走过触摸阈值，返回那一刻的位置。松手了，或者被页面里的控件拿走了，返回空。
+ *
+ * 平时（[PointerEventPass.Main]）和页面里横着滑的控件用同一个标准，只看横向走了多远，同时到阈值时让给它们。
+ * 抢在列表前面看的时候（[PointerEventPass.Initial]）要自己判断方向，竖着走得更多就返回空。
+ */
 private suspend fun AwaitPointerEventScope.awaitSidewaysDrag(
     down: PointerInputChange,
     tracker: VelocityTracker,
@@ -136,9 +147,10 @@ private suspend fun AwaitPointerEventScope.awaitSidewaysDrag(
         // 按下的那一下会被卡片的点按消费，不算被拿走
         if (finger.isConsumed && finger.previousPressed) return null
         tracker.addPointerInputChange(finger)
-        val moved = finger.position - down.position
-        if (moved.getDistance() > viewConfiguration.touchSlop) {
-            return finger.takeIf { abs(moved.x) > abs(moved.y) }
-        }
+        val sideways = abs(finger.position.x - down.position.x)
+        val upright = abs(finger.position.y - down.position.y)
+        val isEarly = pass == PointerEventPass.Initial
+        if (isEarly && upright > viewConfiguration.touchSlop && upright >= sideways) return null
+        if (sideways > viewConfiguration.touchSlop) return finger
     }
 }

@@ -21,10 +21,10 @@ import me.rerere.awara.ui.style.Awara
 
 private const val FLOW_THRESHOLD = 0.004f
 
-/** 某一刻各条目画在哪、多不透明，以及整块多高。每次测量后更新，下一次变化从这里接着走。 */
+/** 某一刻各条目画在哪、多不透明，以及整块多高。每次摆放时更新，下一次变化从这里接着走。 */
 private class FlowSnapshot<T> {
-    val offsets = mutableMapOf<T, IntOffset>()
-    val alphas = mutableMapOf<T, Float>()
+    var offsets: Map<T, IntOffset> = emptyMap()
+    var alphas: Map<T, Float> = emptyMap()
     var height: Int? = null
 }
 
@@ -66,8 +66,8 @@ internal fun <T : Any> AnimatedFlow(
         remember(items) {
             val from =
                 FlowSnapshot<T>().apply {
-                    offsets += drawn.offsets
-                    alphas += drawn.alphas
+                    offsets = drawn.offsets
+                    alphas = drawn.alphas
                     height = drawn.height
                 }
             val leaving = from.alphas.filter { (item, alpha) -> item !in items && alpha > 0f }.keys
@@ -118,25 +118,25 @@ internal fun <T : Any> AnimatedFlow(
 
         val progress = change.progress.value
         val from = change.from
-        drawn.offsets.clear()
-        drawn.alphas.clear()
+        val offsets = mutableMapOf<T, IntOffset>()
+        val alphas = mutableMapOf<T, Float>()
         // 淡出要在别人滑过来之前结束
         leaving.forEach { item ->
-            drawn.offsets[item] = from.offsets.getValue(item)
-            drawn.alphas[item] =
+            offsets[item] = from.offsets.getValue(item)
+            alphas[item] =
                 (from.alphas.getValue(item) * (1f - 2f * progress)).coerceIn(0f, 1f)
         }
         items.forEachIndexed { index, item ->
             val target = targets[index]
-            drawn.offsets[item] = from.offsets[item]?.let { lerp(it, target, progress) } ?: target
-            drawn.alphas[item] = lerp(from.alphas[item] ?: 0f, 1f, progress).coerceIn(0f, 1f)
+            offsets[item] = from.offsets[item]?.let { lerp(it, target, progress) } ?: target
+            alphas[item] = lerp(from.alphas[item] ?: 0f, 1f, progress).coerceIn(0f, 1f)
         }
         val height = lerp(from.height ?: fullHeight, fullHeight, progress).coerceAtLeast(0)
-        drawn.height = height
-        val offsets = drawn.offsets.toMap()
-        val alphas = drawn.alphas.toMap()
-
         layout(constraints.maxWidth, height) {
+            // 只量高度不摆放的时候不会走到这里
+            drawn.offsets = offsets
+            drawn.alphas = alphas
+            drawn.height = height
             (leaving + items).forEachIndexed { index, item ->
                 // 换行的要斜着穿过去，从别人后面走，字才不会叠在一起
                 val target = targets.getOrNull(index - leaving.size)

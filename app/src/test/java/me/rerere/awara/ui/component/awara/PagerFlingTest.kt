@@ -19,6 +19,7 @@ import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +131,27 @@ class PagerFlingTest {
         assertEquals("拖过半屏后往回甩", 0, pager.currentPage)
         screen.swipe(0.1f, 60)
         assertEquals("只拖一点就慢慢松手", 0, pager.currentPage)
+    }
+
+    /** 从屏幕边缘侧滑返回时，系统会半路把手势收走，这不是松手，不能顺着速度翻过去。 */
+    @Test
+    fun aSwipeTakenOverByTheSystemStays() = runCompose({ Pager() }) { screen ->
+        val finger = screen.press(700f, 900f)
+        finger.moveTo(500f, 900f, steps = 4)
+        finger.cancel()
+        screen.settle()
+        assertEquals(0, pager.currentPage)
+        assertEquals(0f, pager.currentPageOffsetFraction, 0f)
+    }
+
+    /** 在第一页还往前甩：没有地方可去，马上放手，拉伸才能立刻弹回来。 */
+    @Test
+    fun flingingPastTheEndLetsGoAtOnce() = runCompose({ Pager() }) { screen ->
+        val finger = screen.press(200f, 900f)
+        finger.moveTo(500f, 900f, steps = 4)
+        finger.lift()
+        screen.frames(3)
+        assertFalse("还占着手势", pager.isScrollInProgress)
     }
 
     /** 还没停稳就再拖，从手指按住的那一页往后最多一页 */
