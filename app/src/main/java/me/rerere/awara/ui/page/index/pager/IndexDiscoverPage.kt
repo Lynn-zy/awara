@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +32,7 @@ import me.rerere.awara.ui.component.awara.AwaraFeedTopBar
 import me.rerere.awara.ui.component.awara.AwaraFeedTopBarDefaults
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.dragsList
+import me.rerere.awara.ui.component.awara.rememberAwaraPagerFling
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
@@ -44,7 +44,6 @@ import me.rerere.awara.ui.component.iwara.resolveWorkSortItem
 import me.rerere.awara.ui.component.iwara.showsWorkList
 import me.rerere.awara.ui.page.index.IndexTabsState
 import me.rerere.awara.ui.page.index.IndexVM
-import me.rerere.awara.ui.style.Awara
 
 /**
  * 发现页：视频和图片两个列表，点标签或左右滑动切换，各记各的位置、页码、排序和筛选。
@@ -86,11 +85,7 @@ internal fun IndexDiscoverPage(
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
-                flingBehavior =
-                    PagerDefaults.flingBehavior(
-                        state = pager,
-                        snapAnimationSpec = Awara.motion.page.spec(),
-                    ),
+                flingBehavior = rememberAwaraPagerFling(pager),
             ) { page ->
                 IndexMediaPage(
                     page = feeds[page],

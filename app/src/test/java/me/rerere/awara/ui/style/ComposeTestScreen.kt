@@ -183,6 +183,9 @@ internal class ComposeTestScreen(
     inner class Finger(private var x: Float, private var y: Float) {
         private val downTime = SystemClock.uptimeMillis()
 
+        /** 触摸事件自己的时间，每一步正好 16 毫秒。推进一帧会让系统时钟多走十几毫秒，用它测出来的速度只有一半 */
+        private var eventTime = downTime
+
         init {
             touch(MotionEvent.ACTION_DOWN)
         }
@@ -205,11 +208,19 @@ internal class ComposeTestScreen(
         /** 松开，动画还没开始走 */
         fun lift() = touch(MotionEvent.ACTION_UP)
 
+        /** 手还在动就松开：移到这里的同时抬手。[lift] 会先在原地停一帧，速度测出来偏小甚至是 0 */
+        fun liftAt(toX: Float, toY: Float) {
+            x = toX
+            y = toY
+            touch(MotionEvent.ACTION_UP)
+        }
+
         /** 系统打断了这次触摸 */
         fun cancel() = touch(MotionEvent.ACTION_CANCEL)
 
         private fun touch(action: Int) {
-            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+            eventTime += 16
             composeView.dispatchTouchEvent(event)
             event.recycle()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))

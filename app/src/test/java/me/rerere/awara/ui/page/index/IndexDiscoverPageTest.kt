@@ -791,6 +791,7 @@ class IndexDiscoverPageTest {
             assertTrue("$style 跟着手指收回去，不跳：$last → $now", abs(now - last) < 45)
             last = now
         }
+        finger.hold(100)
         finger.lift()
         screen.settle()
         assertEquals("$style 推回去就不刷新", 0, requests.size)
