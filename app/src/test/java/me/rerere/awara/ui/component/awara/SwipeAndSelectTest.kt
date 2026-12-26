@@ -230,6 +230,11 @@ class SwipeAndSelectTest {
             haptics.vibrations,
         )
         screen.longPress(row = 3)
+        assertEquals(
+            "多选时长按也是勾选",
+            HapticFeedbackType.ToggleOn,
+            haptics.vibrations.drop(2).single(),
+        )
         assertEquals("多选时点按和长按都是勾选", setOf("视频 2", "视频 3"), selection.selected)
         assertEquals(
             ToggleableState.On,

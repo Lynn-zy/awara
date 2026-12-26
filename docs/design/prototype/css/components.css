@@ -1457,7 +1457,7 @@
   border-radius: var(--form-corner) var(--form-corner) 0 0;
   max-height: none;
   padding-top: var(--status-h);
-  /* 往下拖开时换成容器色：深色下表单和底下的页面都是纯黑，不换就看不出表单的边缘 */
+  /* 往下拖开时换成容器色：深色下表单和底下的页面同一个底色，不换就看不出表单的边缘 */
   --form-bg: color-mix(in srgb, var(--md-sys-color-surface-container) calc(var(--lift, 0) * 100%), var(--md-sys-color-surface));
   background: var(--form-bg);
   box-shadow: none;

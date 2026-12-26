@@ -40,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -383,6 +384,11 @@ private fun YearAndMonthSection(
     val reduced = Awara.motion.reduced
     val layoutSpec = Awara.motion.layout.spec<IntSize>()
     val fadeSpec = Awara.motion.fade.spec<Float>()
+    val haptics = LocalHapticFeedback.current
+    fun choose(next: WorkDateFilter?) {
+        if (next != date) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        onDateChange(next)
+    }
 
     FilterSectionHeader(text = stringResource(R.string.filter_year_section), pageEdge = pageEdge)
 
@@ -400,7 +406,7 @@ private fun YearAndMonthSection(
             AwaraFilterChip(
                 label = stringResource(R.string.filter_year_any),
                 selected = date == null,
-                onClick = { onDateChange(null) },
+                onClick = { choose(null) },
             )
         }
         items(items = years, key = { it }) { year ->
@@ -410,7 +416,7 @@ private fun YearAndMonthSection(
                 selected = selected,
                 onClick = {
                     // 再点一次已选年份即取消年份筛选
-                    onDateChange(if (selected) null else WorkDateFilter(year = year, month = null))
+                    choose(if (selected) null else WorkDateFilter(year = year, month = null))
                 },
             )
         }
@@ -465,9 +471,7 @@ private fun YearAndMonthSection(
                                         if (date == null) return@AwaraCompactChoiceChip
                                         // 再点一次已选月份只取消月份，保留已选年份
                                         val nextMonth = if (selected) null else month
-                                        onDateChange(
-                                            WorkDateFilter(year = displayYear, month = nextMonth)
-                                        )
+                                        choose(WorkDateFilter(year = displayYear, month = nextMonth))
                                     },
                                     modifier = Modifier.weight(1f),
                                 )

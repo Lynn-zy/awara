@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -186,13 +185,10 @@ private class PagerSlider(
     private var releaseVelocity: Float? = 0f
 
     override val position: Float
-        get() = pager.currentPage + pager.currentPageOffsetFraction
+        get() = pager.position
 
     override val shownIndex: Int
         get() = pager.currentPage
-
-    private val pageStride: Int
-        get() = pager.layoutInfo.run { pageSize + pageSpacing }
 
     override fun tap(index: Int) {
         if (index != pager.currentPage) {
@@ -208,7 +204,7 @@ private class PagerSlider(
         startPage = pager.currentPage
         scope.launch {
             pager.scroll(MutatePriority.UserInput) {
-                for (page in incoming) scrollBy((page - position) * pageStride)
+                for (page in incoming) scrollBy((page - position) * pager.pageStride)
                 val velocity = releaseVelocity
                 val target =
                     if (velocity == null) startPage
@@ -219,10 +215,7 @@ private class PagerSlider(
                 if (target != startPage) {
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 }
-                with(pager) { updateTargetPage(target) }
-                animate(position, target.toFloat(), velocity ?: 0f, spec) { value, _ ->
-                    scrollBy((value - position) * pageStride)
-                }
+                settlePager(pager, target, velocity ?: 0f, spec)
             }
         }
     }

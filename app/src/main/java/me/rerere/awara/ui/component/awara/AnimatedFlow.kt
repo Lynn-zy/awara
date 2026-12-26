@@ -138,7 +138,13 @@ internal fun <T : Any> AnimatedFlow(
 
         layout(constraints.maxWidth, height) {
             (leaving + items).forEachIndexed { index, item ->
-                placeables[index].placeRelativeWithLayer(offsets.getValue(item)) {
+                // 换行的要斜着穿过去，从别人后面走，字才不会叠在一起
+                val target = targets.getOrNull(index - leaving.size)
+                val changesRow = target != null && from.offsets[item].let { it != null && it.y != target.y }
+                placeables[index].placeRelativeWithLayer(
+                    position = offsets.getValue(item),
+                    zIndex = if (changesRow) -1f else 0f,
+                ) {
                     alpha = alphas.getValue(item)
                 }
             }

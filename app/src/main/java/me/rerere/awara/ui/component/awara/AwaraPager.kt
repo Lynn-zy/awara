@@ -66,7 +66,7 @@ private fun Modifier.turnsPages(
     isListMoving: () -> Boolean,
 ): Modifier {
     val scope = rememberCoroutineScope()
-    val spec = Awara.motion.page.spec<Float>()
+    val spec = Awara.motion.page.spec(0.001f)
     val haptics = LocalHapticFeedback.current
     val currentIsListMoving by rememberUpdatedState(isListMoving)
     // 手指往左是往后翻，从右往左排的语言相反
@@ -94,11 +94,14 @@ private fun Modifier.turnsPages(
                             ?: turn(finger)
                     }
                     val land: suspend (Velocity) -> Velocity = { finger ->
-                        val left =
-                            settlePager(pager, startPage, forward * finger.x, spec) {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            }
-                        Velocity(finger.x - forward * left, 0f)
+                        val speed = forward * finger.x / pager.pageStride
+                        val target =
+                            pagerLandingPage(startPage, pager.position, speed, pager.pageCount - 1)
+                        if (target != startPage) {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        }
+                        settlePager(pager, target, speed, spec)
+                        finger
                     }
                     val lifted = Velocity(velocity, 0f)
                     overscroll?.applyToFling(lifted, land) ?: land(lifted)

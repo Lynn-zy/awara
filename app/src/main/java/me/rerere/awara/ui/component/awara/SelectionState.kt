@@ -67,6 +67,10 @@ fun <K : Any> Modifier.selectsOnLongPress(
 ): Modifier {
     val isActive = selection.isActive
     val haptics = LocalHapticFeedback.current
+    fun toggle() {
+        haptics.performToggle(on = key !in selection.selected)
+        selection.toggle(key)
+    }
     return semantics {
             if (isActive) {
                 role = Role.Checkbox
@@ -77,14 +81,9 @@ fun <K : Any> Modifier.selectsOnLongPress(
             interactionSource = null,
             indication = if (Awara.style == AwaraStyle.Material3) ripple() else null,
             onLongClickLabel = if (isActive) null else stringResource(R.string.start_selecting),
-            onLongClick = { if (isActive) selection.toggle(key) else selection.start(key) },
-            onClick = {
-                if (isActive) {
-                    haptics.performToggle(on = key !in selection.selected)
-                    selection.toggle(key)
-                } else {
-                    onOpen()
-                }
-            },
+            onLongClick = { if (isActive) toggle() else selection.start(key) },
+            // 多选时长按也是勾选，震动由 toggle 给
+            hapticFeedbackEnabled = !isActive,
+            onClick = { if (isActive) toggle() else onOpen() },
         )
 }

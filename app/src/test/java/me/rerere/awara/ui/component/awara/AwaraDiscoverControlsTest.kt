@@ -29,9 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -46,6 +48,7 @@ import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -726,19 +729,22 @@ class AwaraDiscoverControlsTest {
     fun jumpPageDialogUsesNumericKeyboardValidatesErrorsResetsOnReopenAndSubmitsOnEnter() {
         var currentPage by mutableIntStateOf(2)
         val jumpedTo = mutableListOf<Int>()
+        val haptics = RecordingHaptics()
 
         runOverlayCompose(
             content = {
                 Styled(AwaraStyle.Material3) {
-                    AwaraPaginationBar(
-                        currentPage = currentPage,
-                        totalPages = 48,
-                        onPageChange = { target ->
-                            jumpedTo += target
-                            currentPage = target
-                        },
-                        onScrollToTop = {},
-                    )
+                    CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                        AwaraPaginationBar(
+                            currentPage = currentPage,
+                            totalPages = 48,
+                            onPageChange = { target ->
+                                jumpedTo += target
+                                currentPage = target
+                            },
+                            onScrollToTop = {},
+                        )
+                    }
                 }
             }
         ) { screen ->
@@ -800,6 +806,7 @@ class AwaraDiscoverControlsTest {
             screen.frames(4)
             assertNotNull("超大整数应提示超过总页数而非非整数", screen.findText("页码不能超过总页数（48）"))
             assertTrue("无效输入不应触发翻页回调", jumpedTo.isEmpty())
+            assertEquals("四次页码不对各震一下", List(4) { HapticFeedbackType.Reject }, haptics.vibrations)
 
             // 取消关闭后再次打开，首帧即应清空上次残留输入与错误提示
             screen.clickText("取消")
@@ -827,6 +834,7 @@ class AwaraDiscoverControlsTest {
             topRoot.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             screen.settle()
             assertEquals("物理键盘配对回车应跳转到第 23 页", listOf(15, 23), jumpedTo)
+            assertEquals("跳成功不震", 4, haptics.vibrations.size)
             assertNull("物理回车确认后弹窗应关闭", screen.findText("跳转到指定页"))
         }
     }
