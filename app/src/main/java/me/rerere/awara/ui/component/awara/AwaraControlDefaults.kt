@@ -1,14 +1,19 @@
 package me.rerere.awara.ui.component.awara
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import me.rerere.awara.ui.style.Awara
 
@@ -35,6 +40,24 @@ internal fun Modifier.awaraPressScale(pressed: Boolean, targetScale: Float): Mod
     return graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
+    }
+}
+
+/**
+ * Apple 风格整行/统计块按下时的高亮底色反馈：按下瞬间叠上按压底色，松手时柔和褪去。
+ *
+ * 仅在绘制阶段读取动画颜色，避免触发额外重组与重测。
+ */
+@Composable
+internal fun Modifier.applePressOverlay(active: Boolean): Modifier {
+    val overlayColor by
+        animateColorAsState(
+            targetValue = if (active) Awara.colors.pressed else Color.Transparent,
+            animationSpec = if (active) snap() else Awara.motion.fade.spec(),
+            label = "apple_press_overlay",
+        )
+    return drawBehind {
+        if (overlayColor.alpha > 0f) drawRect(overlayColor)
     }
 }
 

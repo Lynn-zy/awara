@@ -396,12 +396,12 @@ class IndexNavigationTest {
                 "我的" to
                     mapOf(
                         "昵称 me" to "user/{id}",
-                        "关注中" to FOLLOW_ROUTE,
+                        "关注" to FOLLOW_ROUTE,
                         "粉丝" to FOLLOW_ROUTE,
                         "好友" to "friends/{id}?self={self}",
                         "私信" to "conversations/{id}",
                         "通知" to "notifications/{id}",
-                        "用户黑名单" to "user_blocklist",
+                        "黑名单" to "user_blocklist",
                         "设置" to "setting",
                     ),
             )
@@ -420,7 +420,7 @@ class IndexNavigationTest {
     @Test
     fun followingAndFollowersOpenOnTheirOwnTab() = onIndex(loggedIn()) { screen, _ ->
         screen.open("我的")
-        for ((row, tab) in mapOf("关注中" to "following", "粉丝" to "follower")) {
+        for ((row, tab) in mapOf("关注" to "following", "粉丝" to "follower")) {
             screen.open(row)
             assertEquals(row, tab, navController.currentBackStackEntry?.arguments?.getString("tab"))
             navController.popBackStack()
@@ -435,7 +435,7 @@ class IndexNavigationTest {
         for (row in listOf("播单", "最爱")) assertNull(row, screen.findText(row))
         screen.open("我的")
         assertNotNull(screen.findText("设置"))
-        for (row in listOf("关注中", "粉丝", "好友", "私信", "通知", "退出登录")) {
+        for (row in listOf("关注", "粉丝", "好友", "私信", "通知", "退出登录")) {
             assertNull(row, screen.findText(row))
         }
         screen.open("未登录")

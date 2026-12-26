@@ -212,7 +212,7 @@ internal fun LargeTitleAndAccountShowcase() {
             items =
                 listOf(
                     AwaraStatTileItem(
-                        label = "关注中",
+                        label = "关注",
                         count = if (countsLoaded) 128 else null,
                         onClick = {},
                     ),

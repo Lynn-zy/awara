@@ -3,6 +3,7 @@ package me.rerere.awara.ui.component.awara
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +163,7 @@ private fun StatTileCell(
 ) {
     val colors = Awara.colors
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     val countText = item.count?.toString() ?: STAT_COUNT_PLACEHOLDER
     val countColor = if (item.count != null) colors.label else colors.labelTertiary
     val numberStyle =
@@ -175,6 +178,7 @@ private fun StatTileCell(
             modifier
                 .clip(shape)
                 .background(backgroundColor)
+                .applePressOverlay(active = !useRipple && pressed)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = if (useRipple) ripple(bounded = true, color = colors.label) else null,

@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
@@ -338,6 +339,29 @@ internal class OverlayTestScreen(
             .filter { it !== activityDecor }
             .forEach { root -> ViewCompat.dispatchApplyWindowInsets(root, insets) }
         settle()
+    }
+
+    /** 模拟系统栏与屏幕刘海安全区，向当前页面视图同步派发 WindowInsets。 */
+    fun setSystemInsets(
+        systemBars: Insets = Insets.NONE,
+        displayCutout: Insets = Insets.NONE,
+    ) {
+        val insets =
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemBars(), systemBars)
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), displayCutout)
+                .build()
+        ViewCompat.dispatchApplyWindowInsets(composeView, insets)
+        settle()
+    }
+
+    /** 将当前渲染树绘制到离线位图，供像素级外观断言（如 Apple 按下底色）使用。 */
+    fun captureBitmap(): Bitmap {
+        val width = composeView.width.coerceAtLeast(1)
+        val height = composeView.height.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        composeView.draw(Canvas(bitmap))
+        return bitmap
     }
 
     fun activeDialogCount(): Int =

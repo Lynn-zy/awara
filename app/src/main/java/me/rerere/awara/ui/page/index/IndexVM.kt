@@ -52,7 +52,6 @@ class IndexVM(
         private set
 
     private var countsJob: Job? = null
-    private var countsGeneration: Long = 0L
 
     var videoSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)
     val videoFilters: MutableList<FilterValue> = mutableStateListOf()
@@ -177,20 +176,7 @@ class IndexVM(
             if (userId != null) subscriptionLoader.reloadFromFirstPage()
         }
         countsJob?.cancel()
-        countsJob = null
-        val generation = ++countsGeneration
-        if (userId != null) {
-            lateinit var job: Job
-            job =
-                viewModelScope.launch {
-                    try {
-                        fetchCounts(userId, generation)
-                    } finally {
-                        if (countsJob === job) countsJob = null
-                    }
-                }
-            countsJob = job
-        }
+        countsJob = userId?.let { viewModelScope.launch { fetchCounts(it) } }
     }
 
     /**
@@ -202,8 +188,7 @@ class IndexVM(
     suspend fun refreshAccountCounts(): RefreshResult {
         val userId = state.accountId ?: return RefreshResult.Ignored
         countsJob?.cancel()
-        val generation = ++countsGeneration
-        val job = viewModelScope.async { fetchCounts(userId, generation) }
+        val job = viewModelScope.async { fetchCounts(userId) }
         countsJob = job
         return try {
             job.await()
@@ -211,34 +196,21 @@ class IndexVM(
             // 仅当调用方协程仍活跃、是内部任务被切号或新刷新取消时安静返回 Ignored；否则向调用方重抛取消
             currentCoroutineContext().ensureActive()
             RefreshResult.Ignored
-        } finally {
-            if (countsJob === job) countsJob = null
         }
     }
 
-    private suspend fun fetchCounts(userId: String, generation: Long): RefreshResult {
-        fun isCurrent() = state.accountId == userId && countsGeneration == generation
+    private suspend fun fetchCounts(userId: String): RefreshResult {
         return coroutineScope {
             suspend fun <T : Any> fetchOne(
                 request: suspend () -> T,
                 apply: IndexState.(T) -> IndexState,
             ): Boolean {
-                return when (val result = runAPICatching { request() }) {
-                    is APIResult.Success -> {
-                        // 请求还没回来就换了账号或有更新的一轮刷新时，结果不能覆盖当前状态
-                        if (isCurrent()) state = state.apply(result.data)
-                        true
-                    }
-                    is APIResult.Error -> {
-                        Log.i(TAG, "fetchCounts: $result")
-                        false
-                    }
-                    is APIResult.Exception -> {
-                        if (result.exception is CancellationException) throw result.exception
-                        Log.i(TAG, "fetchCounts: ${result.exception}")
-                        false
-                    }
-                }
+                val result = runAPICatching { request() }
+                // 换了账号或又刷新了一次，这一轮就已经取消，迟到的结果不能再写回去
+                currentCoroutineContext().ensureActive()
+                if (result is APIResult.Success) state = state.apply(result.data)
+                else Log.i(TAG, "fetchCounts: $result")
+                return result is APIResult.Success
             }
 
             val followingOk = async {
@@ -256,11 +228,8 @@ class IndexVM(
 
             val allSucceeded =
                 awaitAll(followingOk, followerOk, friendsOk, unreadOk).all { it }
-            when {
-                !isCurrent() -> RefreshResult.Ignored
-                allSucceeded -> RefreshResult.Success
-                else -> RefreshResult.Failure { AwaraText(stringResource(R.string.load_failed)) }
-            }
+            if (allSucceeded) RefreshResult.Success
+            else RefreshResult.Failure { AwaraText(stringResource(R.string.load_failed)) }
         }
     }
 

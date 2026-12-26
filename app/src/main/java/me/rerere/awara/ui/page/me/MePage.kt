@@ -57,7 +57,7 @@ import me.rerere.awara.ui.style.Awara
 internal fun MePage(
     index: IndexVM.IndexState,
     scroll: ScrollState,
-    onRefresh: suspend () -> RefreshResult = { RefreshResult.Ignored },
+    onRefresh: suspend () -> RefreshResult,
 ) {
     val userStore = LocalUserStore.current
     val userState = userStore.collectAsState()

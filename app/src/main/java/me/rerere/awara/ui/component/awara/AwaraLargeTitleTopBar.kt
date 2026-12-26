@@ -1,6 +1,10 @@
 package me.rerere.awara.ui.component.awara
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,8 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -49,21 +53,22 @@ import me.rerere.awara.ui.style.AwaraStyle
 
 internal const val LARGE_TITLE_HEADER_TEST_TAG = "awara_large_title_header"
 internal const val LARGE_TITLE_COLLAPSED_TEST_TAG = "awara_large_title_collapsed"
+internal const val LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG = "awara_large_title_measure_container"
 
 private val MATERIAL_LARGE_TITLE_BAR_HEIGHT = 50.dp
 private val APPLE_LARGE_TITLE_BAR_HEIGHT = 48.dp
 private val APPLE_CENTERED_TITLE_HORIZONTAL_PADDING = 96.dp
-private val DEFAULT_LARGE_TITLE_HEIGHT_FALLBACK = 66.dp
+private val DEFAULT_LARGE_TITLE_HEIGHT_FALLBACK = 58.dp
 private val LARGE_TITLE_HORIZONTAL_PADDING = 20.dp
-// 合并原型 .pad-root（8dp）与 .large-title 上留白（8dp），保持大标题与状态栏的呼吸距离
-private val LARGE_TITLE_TOP_PADDING = 16.dp
+// 与原型 .pad-root（状态栏下 8dp 留白）和 .large-title（上 8dp、下 14dp）分开测量，保证收拢比例分母与原型一致
+private val LARGE_TITLE_ROOT_TOP_GAP = 8.dp
+private val LARGE_TITLE_TOP_PADDING = 8.dp
 private val LARGE_TITLE_BOTTOM_PADDING = 14.dp
-private const val LARGE_TITLE_FADE_START_RATIO = 0.20f
-private const val LARGE_TITLE_FADE_END_RATIO = 0.52f
-private const val BAR_SURFACE_START_RATIO = 0.30f
+private const val COLLAPSED_TITLE_START_RATIO = 0.36f
+private const val COLLAPSED_TITLE_END_RATIO = 0.56f
+// 顶栏底色起点与小标题跨过 0.5（读屏交棒点）严格重合于 46%，并赶在 58% 前升满遮严残余大标题
+private const val BAR_SURFACE_START_RATIO = 0.46f
 private const val BAR_SURFACE_END_RATIO = 0.58f
-private const val COLLAPSED_TITLE_START_RATIO = 0.52f
-private const val COLLAPSED_TITLE_END_RATIO = 0.82f
 private const val COLLAPSED_SEMANTICS_THRESHOLD = 0.5f
 
 /**
@@ -105,28 +110,29 @@ fun rememberAwaraLargeTitleState(): AwaraLargeTitleState {
 /**
  * 大标题随滚动收拢到顶栏小标题的实时不透明度快照。
  *
+ * 大标题本身保持不透明，随内容滚到状态栏与顶栏底色之后；因此任意位置上大标题的可见度为 `1 - barAlpha`。
+ *
  * @property barAlpha 顶栏底色（及 Apple 底部分隔线）显现进度，范围 `0f..1f`
  * @property collapsedTitleAlpha 顶栏小标题显现进度，范围 `0f..1f`
- * @property largeTitleAlpha 滚动内容顶部大标题不透明度，范围 `0f..1f`
  */
 @Immutable
 data class AwaraLargeTitleProgress(
     val barAlpha: Float,
     val collapsedTitleAlpha: Float,
-    val largeTitleAlpha: Float,
 )
 
 /**
  * 按当前纵向滚动位移与大标题实测高度计算 1:1 跟手收拢进度。
  *
- * 三段时序确保全程无叠字、无小标题裸叠在内容之上：
- * - 大标题在 `20%..52%` 柔和褪去；
- * - 顶栏底色在 `30%..58%` 升至完全不透明，在下方内容上卷至顶栏中部前遮严底板；
- * - 小标题在 `52%..82%` 接棒淡入，与大标题在 `52%` 处无缝交接且始终落在高不透明度底板上。
+ * 对齐原型「大标题本身不褪色、滚至顶栏背后由底色盖住」机制，并针对 Android 窄屏实测收紧交接区间：
+ * - 展开区（`<= 36%`，覆盖 360×800dp 滚底约 `32.5%`）底色与小标题均为 0，大标题不发灰也不被遮挡；
+ * - 小标题在 `36%..56%` 淡入、顶栏底色在 `46%..58%` 升至不透明：两者在 `46%` 同步交接读屏与触摸拦截，
+ *   消除读屏盲区，使任意停留位置 `max(1 - barAlpha, collapsedTitleAlpha) >= 0.70`，并在 360×780dp 滚底（约 `63%`）
+ *   前以不透明顶栏底色遮严残余大标题。
  *
  * @param scrollOffsetPx 内容当前纵向滚动像素，小于 0 时按 0 处理
- * @param largeTitleHeightPx 大标题区块包含上下内边距的实测像素高度，非正数时保持展开态
- * @return 三项实时不透明度
+ * @param largeTitleHeightPx 大标题区块（不含外层 8dp 顶距）的实测像素高度，非正数时保持展开态
+ * @return 顶栏底色与收拢小标题的不透明度
  */
 fun computeLargeTitleProgress(
     scrollOffsetPx: Float,
@@ -136,13 +142,9 @@ fun computeLargeTitleProgress(
         return AwaraLargeTitleProgress(
             barAlpha = 0f,
             collapsedTitleAlpha = 0f,
-            largeTitleAlpha = 1f,
         )
     }
     val ratio = scrollOffsetPx.coerceAtLeast(0f) / largeTitleHeightPx
-    val largeTitleAlpha =
-        (1f - (ratio - LARGE_TITLE_FADE_START_RATIO) / (LARGE_TITLE_FADE_END_RATIO - LARGE_TITLE_FADE_START_RATIO))
-            .coerceIn(0f, 1f)
     val barAlpha =
         ((ratio - BAR_SURFACE_START_RATIO) / (BAR_SURFACE_END_RATIO - BAR_SURFACE_START_RATIO))
             .coerceIn(0f, 1f)
@@ -153,7 +155,6 @@ fun computeLargeTitleProgress(
     return AwaraLargeTitleProgress(
         barAlpha = barAlpha,
         collapsedTitleAlpha = collapsedTitleAlpha,
-        largeTitleAlpha = largeTitleAlpha,
     )
 }
 
@@ -218,15 +219,16 @@ fun AwaraLargeTitlePage(
  * 一级页大标题滚动收拢顶栏，需与放在滚动内容顶部的 [AwaraLargeTitle] 共用 [state]。
  *
  * 状态栏底色随滚动由页面背景平滑过渡为顶栏容器色，防止上卷内容穿过系统状态栏；
- * 下方顶栏行静止时完全透明且不拦截手势，开始显现底色（`barAlpha > 0`）后拦截点击避免误触背后隐藏条目，
- * 若提供 [scrollState] 则同时支持从收拢后的顶栏向下拖动回滚。
+ * 下方顶栏行在展开区（`barAlpha == 0`）完全透明且不拦截手势与无障碍焦点，
+ * 进入底色显现（与读屏切到小标题同步）或顶栏拖动进行中时拦截点击避免误触背后隐藏条目，
+ * 若提供 [scrollState] 则全程承接纵向拖动（拉回 0 后手指不松继续上推不断手势）。
  * 顶栏背景通栏绘制，内部标题与操作区自动避让 [windowInsets] 的水平安全区。
  *
  * @param title 页面标题
  * @param scrollOffsetPx 外部滚动容器当前的纵向滚动像素；使用 `LazyListState` 且 `firstVisibleItemIndex > 0` 时应返回不小于 [AwaraLargeTitleState.effectiveHeightPx] 的值
  * @param state 与 [AwaraLargeTitle] 共享的测量高度状态
  * @param scrollState 可选滚动容器状态，传入后收拢态顶栏仍可纵向拖动带动列表
- * @param windowInsets 顶栏避让的系统栏边距，默认避让顶部状态栏与横屏水平系统栏；内联预览可传 `WindowInsets(0)`
+ * @param windowInsets 顶栏避让的系统栏与刘海边距，默认与 [AwaraPage] 共用 `ScaffoldDefaults.contentWindowInsets` 的顶部与水平安全区；内联预览可传 `WindowInsets(0)`
  * @param actions 可选右侧操作按钮
  */
 @Composable
@@ -237,7 +239,9 @@ fun AwaraLargeTitleTopBar(
     modifier: Modifier = Modifier,
     scrollState: ScrollableState? = null,
     windowInsets: WindowInsets =
-        WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        ScaffoldDefaults.contentWindowInsets.only(
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        ),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val progressProvider = rememberLargeTitleProgressProvider(scrollOffsetPx, state)
@@ -247,16 +251,30 @@ fun AwaraLargeTitleTopBar(
                 progressProvider().collapsedTitleAlpha >= COLLAPSED_SEMANTICS_THRESHOLD
             }
         }
-    val currentScroll by rememberUpdatedState(scrollOffsetPx)
+    val barDragState = rememberScrollableState { delta -> scrollState?.dispatchRawDelta(delta) ?: 0f }
     val blocksBackgroundTaps by
-        remember {
-            // 只要列表已向上滚离顶部就保持防穿透与拖动接力，避免拉回途中 barAlpha 归零时提前卸载 dragsList 断掉手势
-            derivedStateOf { currentScroll() > 0f }
+        remember(progressProvider) {
+            // 仅在底色显现（与读屏交棒点 46% 对齐）或顶栏拖动尚未松手时拦截，避免透明态提前遮挡大标题无障碍与点击
+            derivedStateOf { progressProvider().barAlpha > 0f || barDragState.isScrollInProgress }
         }
+    val layoutDirection = LocalLayoutDirection.current
     val touchShieldModifier =
         if (blocksBackgroundTaps) {
             Modifier.then(
-                    if (scrollState != null) Modifier.dragsList(scrollState) else Modifier
+                    if (scrollState != null) {
+                        Modifier.scrollable(
+                            state = barDragState,
+                            orientation = Orientation.Vertical,
+                            reverseDirection =
+                                ScrollableDefaults.reverseDirection(
+                                    layoutDirection = layoutDirection,
+                                    orientation = Orientation.Vertical,
+                                    reverseScrolling = false,
+                                ),
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
                 .blockBackgroundTap()
         } else {
@@ -313,31 +331,33 @@ fun AwaraLargeTitle(
             }
         }
 
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .onSizeChanged { state.measuredHeightPx = it.height }
-                .padding(
-                    start = LARGE_TITLE_HORIZONTAL_PADDING,
-                    top = LARGE_TITLE_TOP_PADDING,
-                    end = LARGE_TITLE_HORIZONTAL_PADDING,
-                    bottom = LARGE_TITLE_BOTTOM_PADDING,
-                )
-    ) {
-        AwaraText(
-            text = title,
-            style = Awara.typography.largeTitle,
-            color = Awara.colors.label,
-            maxLines = 2,
+    Column(modifier = modifier.fillMaxWidth()) {
+        Spacer(modifier = Modifier.height(LARGE_TITLE_ROOT_TOP_GAP))
+        Box(
             modifier =
-                Modifier.testTag(LARGE_TITLE_HEADER_TEST_TAG)
-                    .graphicsLayer { alpha = progressProvider().largeTitleAlpha }
-                    .then(
-                        if (collapsed) Modifier.clearAndSetSemantics {}
-                        else Modifier.semantics { heading() }
-                    ),
-        )
+                Modifier.fillMaxWidth()
+                    .testTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG)
+                    .onSizeChanged { state.measuredHeightPx = it.height }
+                    .padding(
+                        start = LARGE_TITLE_HORIZONTAL_PADDING,
+                        top = LARGE_TITLE_TOP_PADDING,
+                        end = LARGE_TITLE_HORIZONTAL_PADDING,
+                        bottom = LARGE_TITLE_BOTTOM_PADDING,
+                    )
+        ) {
+            AwaraText(
+                text = title,
+                style = Awara.typography.largeTitle,
+                color = Awara.colors.label,
+                maxLines = 2,
+                modifier =
+                    Modifier.testTag(LARGE_TITLE_HEADER_TEST_TAG)
+                        .then(
+                            if (collapsed) Modifier.clearAndSetSemantics {}
+                            else Modifier.semantics { heading() }
+                        ),
+            )
+        }
     }
 }
 

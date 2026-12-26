@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.core.graphics.Insets
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
@@ -55,6 +56,8 @@ import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.PageNavHost
 import me.rerere.awara.ui.component.awara.LARGE_TITLE_COLLAPSED_TEST_TAG
 import me.rerere.awara.ui.component.awara.LARGE_TITLE_HEADER_TEST_TAG
+import me.rerere.awara.ui.component.awara.LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG
+import me.rerere.awara.ui.component.awara.computeLargeTitleProgress
 import me.rerere.awara.ui.component.awara.runOverlayCompose
 import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
@@ -291,6 +294,7 @@ class LibraryAndMePageTest {
                                     friendsCount = 56,
                                 ),
                             scroll = meScroll,
+                            onRefresh = { RefreshResult.Ignored },
                         )
                     }
                 },
@@ -307,6 +311,75 @@ class LibraryAndMePageTest {
                 assertNotNull(
                     "$style 我的页滚过阈值后顶栏小标题应接管标题语义",
                     screen.findTag(LARGE_TITLE_COLLAPSED_TEST_TAG)?.config?.getOrNull(SemanticsProperties.Heading),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mePageAt360x780dpScrolledToBottomKeepsReadableCollapsedTitleAndHeading() {
+        val userStore =
+            storeWith(UserStoreState(false, UserSessionStatus.Authenticated, sampleUser()))
+        for (style in listOf(AwaraStyle.Material3, AwaraStyle.Apple)) {
+            lateinit var meScroll: ScrollState
+            // 360×780dp @ xhdpi = 720×1560px，模拟带真实状态栏（44dp）与底部导航栏+手势条（104dp）的一级页视口，
+            // 使「我的」滚到底真实落在 ~41dp 的收拢区
+            runOverlayCompose(
+                screenWidthPx = 720,
+                screenHeightPx = 1560,
+                content = {
+                    PageHost(userStore = userStore, style = style) {
+                        meScroll = rememberScrollState()
+                        MePage(
+                            index =
+                                IndexVM.IndexState(
+                                    accountId = "me",
+                                    followingCount = 128,
+                                    followerCount = 12,
+                                    friendsCount = 6,
+                                    notificationCounts =
+                                        NotificationCounts(friendRequests = 2, messages = 3, notifications = 5),
+                                ),
+                            scroll = meScroll,
+                            onRefresh = { RefreshResult.Ignored },
+                        )
+                    }
+                },
+            ) { screen ->
+                screen.setSystemInsets(systemBars = Insets.of(0, 88, 0, 208))
+                val largeTitleHeightPx =
+                    requireNotNull(screen.findTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG))
+                        .boundsInRoot
+                        .height
+
+                // 滚到本页内容底部，确认真正滚到底且进入收拢区（非展开态恒真）
+                val drag = screen.press(360f, 1100f)
+                drag.moveTo(360f, 200f, steps = 14)
+                drag.hold(60)
+                drag.lift()
+                screen.settle()
+
+                assertTrue(
+                    "$style 360×780dp 我的页应存在有限滚底距离（max=${meScroll.maxValue}）",
+                    meScroll.maxValue > 0,
+                )
+                assertEquals("$style 应滚到底部", meScroll.maxValue, meScroll.value)
+                val ratio = meScroll.value / largeTitleHeightPx
+                assertTrue(
+                    "$style 360×780dp 滚到底应实际落入收拢区（ratio=$ratio, scroll=${meScroll.value}, titleH=$largeTitleHeightPx）",
+                    ratio >= 0.58f,
+                )
+                val progress = computeLargeTitleProgress(meScroll.value.toFloat(), largeTitleHeightPx)
+                assertEquals("$style 360×780dp 滚到底时顶栏底色应完全遮严残余大标题", 1f, progress.barAlpha, 0.001f)
+                assertEquals("$style 360×780dp 滚到底时顶栏小标题应完全清晰", 1f, progress.collapsedTitleAlpha, 0.001f)
+                assertEquals("$style 360×780dp 滚到底时读屏应能找到唯一「我的」标题", 1, screen.findAllText("我的").size)
+                assertNotNull(
+                    "$style 360×780dp 滚到底时顶栏小标题必须接管 Heading 语义",
+                    screen.findTag(LARGE_TITLE_COLLAPSED_TEST_TAG)?.config?.getOrNull(SemanticsProperties.Heading),
+                )
+                assertNull(
+                    "$style 360×780dp 滚到底时大标题不再持有 Heading 语义",
+                    screen.findTag(LARGE_TITLE_HEADER_TEST_TAG)?.config?.getOrNull(SemanticsProperties.Heading),
                 )
             }
         }
@@ -360,12 +433,13 @@ class LibraryAndMePageTest {
                                     NotificationCounts(friendRequests = 2, messages = 3, notifications = 5),
                             ),
                         scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
                     )
                 }
             },
         ) { screen ->
             val profileTop = requireNotNull(screen.findText("雪乃 KuroStudio")).boundsInRoot.top
-            val statsTop = requireNotNull(screen.findText("关注中")).boundsInRoot.top
+            val statsTop = requireNotNull(screen.findText("关注")).boundsInRoot.top
             val inboxTop = requireNotNull(screen.findText("私信")).boundsInRoot.top
             val settingsTop = requireNotNull(screen.findText("设置")).boundsInRoot.top
             val logoutTop = requireNotNull(screen.findText("退出登录")).boundsInRoot.top
@@ -377,7 +451,7 @@ class LibraryAndMePageTest {
                     settingsTop < logoutTop,
             )
             // 验证三个数字块水平并排在同一行
-            val followingBounds = requireNotNull(screen.findText("关注中")).boundsInRoot
+            val followingBounds = requireNotNull(screen.findText("关注")).boundsInRoot
             val followerBounds = requireNotNull(screen.findText("粉丝")).boundsInRoot
             val friendsBounds = requireNotNull(screen.findText("好友")).boundsInRoot
             assertEquals(followingBounds.top, followerBounds.top, 2f)
@@ -390,15 +464,19 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = loggedOut) {
-                    MePage(index = IndexVM.IndexState(), scroll = rememberScrollState())
+                    MePage(
+                        index = IndexVM.IndexState(),
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
             assertNotNull(screen.findText("未登录"))
-            assertNotNull(screen.findText("用户黑名单"))
+            assertNotNull(screen.findText("黑名单"))
             assertNotNull(screen.findText("设置"))
             assertNotNull(screen.findText("关于与更新"))
-            for (hidden in listOf("关注中", "粉丝", "好友", "私信", "通知", "退出登录")) {
+            for (hidden in listOf("关注", "粉丝", "好友", "私信", "通知", "退出登录")) {
                 assertNull("未登录时不应显示「$hidden」", screen.findText(hidden))
             }
         }
@@ -412,7 +490,11 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = authenticated) {
-                    MePage(index = IndexVM.IndexState(accountId = "me"), scroll = rememberScrollState())
+                    MePage(
+                        index = IndexVM.IndexState(accountId = "me"),
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
@@ -427,7 +509,11 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = recovering) {
-                    MePage(index = IndexVM.IndexState(), scroll = rememberScrollState())
+                    MePage(
+                        index = IndexVM.IndexState(),
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
@@ -440,7 +526,11 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = failed) {
-                    MePage(index = IndexVM.IndexState(), scroll = rememberScrollState())
+                    MePage(
+                        index = IndexVM.IndexState(),
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
@@ -456,7 +546,11 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = expired) {
-                    MePage(index = IndexVM.IndexState(), scroll = rememberScrollState())
+                    MePage(
+                        index = IndexVM.IndexState(),
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
@@ -471,7 +565,11 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = loggedOut) {
-                    MePage(index = IndexVM.IndexState(), scroll = rememberScrollState())
+                    MePage(
+                        index = IndexVM.IndexState(),
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
@@ -499,7 +597,11 @@ class LibraryAndMePageTest {
         runOverlayCompose(
             content = {
                 PageHost(userStore = loggedIn) {
-                    MePage(index = indexState, scroll = rememberScrollState())
+                    MePage(
+                        index = indexState,
+                        scroll = rememberScrollState(),
+                        onRefresh = { RefreshResult.Ignored },
+                    )
                 }
             },
         ) { screen ->
@@ -567,10 +669,18 @@ class LibraryAndMePageTest {
     @Test
     fun logoutShowsConfirmationWithImpactAndCancelsOrConfirmsCorrectly() {
         val userStore = storeWith(UserStoreState(false, UserSessionStatus.Authenticated, sampleUser()))
+        val messageHolder = MessageHolder()
         runOverlayCompose(
             content = {
-                PageHost(userStore = userStore) {
-                    MePage(index = IndexVM.IndexState(accountId = "me"), scroll = rememberScrollState())
+                PageHost(userStore = userStore, messageHolder = messageHolder) {
+                    Box(Modifier.fillMaxSize()) {
+                        MePage(
+                            index = IndexVM.IndexState(accountId = "me"),
+                            scroll = rememberScrollState(),
+                            onRefresh = { RefreshResult.Ignored },
+                        )
+                        messageHolder.messages.forEach { it.content() }
+                    }
                 }
             },
         ) { screen ->
@@ -601,6 +711,7 @@ class LibraryAndMePageTest {
             assertEquals(UserSessionStatus.LoggedOut, userStore.state.value.sessionStatus)
             assertNull("退出后弹窗关闭", screen.findText("退出登录？"))
             assertNotNull("退出后资料行立即切回未登录", screen.findText("未登录"))
+            assertNotNull("退出后应弹出「已退出登录」提示", screen.findText("已退出登录"))
         }
     }
 
@@ -664,9 +775,30 @@ class LibraryAndMePageTest {
                 updatePreferences = AppUpdatePreferences({ false }, { "" }, {}),
             )
 
-        // 先模拟首次加载全部失败，验证数字不变成 0
-        failAll = true
-        vm.syncAccount("me")
+        // 监测主线程未捕获异常，锁死 syncAccount 同步完成时不抛 lateinit 等异常
+        val uncaughtErrors = mutableListOf<Throwable>()
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable -> uncaughtErrors += throwable }
+        try {
+            // 先模拟首次加载全部失败，验证数字不变成 0
+            failAll = true
+            vm.syncAccount("me")
+            assertTrue("syncAccount 同步返回失败时不应产生未捕获异常：$uncaughtErrors", uncaughtErrors.isEmpty())
+
+            // 再验证同步成功返回时也不产生未捕获异常并正确写入计数
+            failAll = false
+            vm.syncAccount("me")
+            assertTrue("syncAccount 同步返回成功时不应产生未捕获异常：$uncaughtErrors", uncaughtErrors.isEmpty())
+            assertEquals(12, vm.state.followingCount)
+
+            // 重置为失败态后进入界面交互校验
+            vm.syncAccount(null)
+            failAll = true
+            vm.syncAccount("me")
+            assertTrue("syncAccount 切号重拉不应产生未捕获异常：$uncaughtErrors", uncaughtErrors.isEmpty())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+        }
         val loggedIn = storeWith(UserStoreState(false, UserSessionStatus.Authenticated, sampleUser()))
         val messageHolder = MessageHolder()
         runOverlayCompose(
@@ -849,6 +981,7 @@ class LibraryAndMePageTest {
                                                 ),
                                         ),
                                     scroll = rememberScrollState(),
+                                    onRefresh = { RefreshResult.Ignored },
                                 )
                             }
                         },

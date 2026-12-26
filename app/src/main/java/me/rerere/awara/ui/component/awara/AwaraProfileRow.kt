@@ -3,6 +3,7 @@ package me.rerere.awara.ui.component.awara
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +48,8 @@ enum class AwaraProfileSubtitleTone {
  * 账号资料卡片行，用于「我的」页顶部展示头像、昵称与当前账号会话状态。
  *
  * Material 3 采用无边框圆角卡片配水波纹反馈且无披露箭头；Apple 采用分组圆角卡片，
- * 可点击且无自定义行尾控件时展示右向披露箭头。长昵称与长用户名最多占两行后省略，避免挤压头像。
+ * 按下立即叠加按压底色并在松手时淡出，可点击且非加载态时展示右向披露箭头。
+ * 长昵称与长用户名最多占两行后省略，避免挤压头像。
  *
  * @param title 主标题（已登录时为昵称，其余状态为会话状态文案）
  * @param avatarModel 可选用户头像数据源；为空时走 [avatarDisplayName] 首字或中性图标占位
@@ -54,7 +57,6 @@ enum class AwaraProfileSubtitleTone {
  * @param subtitle 可选副标题提示
  * @param subtitleTone 副标题语义色调
  * @param loading 是否处于恢复中等加载态；为 `true` 时行尾展示轻量加载指示器
- * @param trailing 可选自定义行尾控件；[loading] 为 `true` 时优先展示加载指示器
  * @param onClick 点击回调；为 `null` 时整行不可点击（如恢复中状态）
  */
 @Composable
@@ -66,7 +68,6 @@ fun AwaraProfileRow(
     subtitle: String? = null,
     subtitleTone: AwaraProfileSubtitleTone = AwaraProfileSubtitleTone.Secondary,
     loading: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Awara.colors
@@ -75,6 +76,7 @@ fun AwaraProfileRow(
     val isMaterial = Awara.style == AwaraStyle.Material3
     val shape = RoundedCornerShape(shapes.extraLarge)
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     val subtitleColor: Color =
         when (subtitleTone) {
             AwaraProfileSubtitleTone.Secondary -> colors.labelSecondary
@@ -100,6 +102,7 @@ fun AwaraProfileRow(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(colors.card)
+                .applePressOverlay(active = !isMaterial && onClick != null && pressed)
                 .then(clickableModifier)
                 .heightIn(min = PROFILE_ROW_MIN_HEIGHT)
                 .padding(horizontal = spacing.pageEdge, vertical = PROFILE_ROW_VERTICAL_PADDING),
@@ -136,8 +139,6 @@ fun AwaraProfileRow(
                 modifier = Modifier.size(PROFILE_LOADING_INDICATOR_SIZE),
                 prominent = false,
             )
-        } else if (trailing != null) {
-            trailing()
         } else if (!isMaterial && onClick != null) {
             Icon(
                 imageVector = Awara.icons.chevronRight,
