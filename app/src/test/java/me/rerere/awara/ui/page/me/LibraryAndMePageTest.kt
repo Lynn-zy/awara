@@ -679,13 +679,18 @@ class LibraryAndMePageTest {
                         }
                     )
                     .boundsInRoot
-            assertTrue(
-                "待处理好友请求角标应位于好友块偏右位置（badge=$friendBadge, tile=$friendsTile）",
-                friendBadge.center.x > friendsTile.center.x,
+            val friendsNumber = requireNotNull(screen.findUnmergedText("6")).boundsInRoot
+            assertEquals("数字在好友块正中", friendsTile.center.x, friendsNumber.center.x, 1f)
+            assertEquals(
+                "好友请求数紧挨着数字（badge=$friendBadge, number=$friendsNumber）",
+                friendsNumber.right + 2 * screen.density(),
+                // 量到的是角标里的数字，左右各有 5dp 内边距
+                friendBadge.left - 5 * screen.density(),
+                1f,
             )
             assertTrue(
-                "待处理好友请求角标应位于好友块上半部（badge=$friendBadge, tile=$friendsTile）",
-                friendBadge.center.y < friendsTile.center.y,
+                "好友请求数在数字的右上角（badge=$friendBadge, number=$friendsNumber）",
+                friendBadge.top < friendsNumber.top && friendBadge.bottom > friendsNumber.top,
             )
 
             val messagesRow = requireNotNull(screen.findText("私信")).boundsInRoot

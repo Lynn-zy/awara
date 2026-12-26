@@ -204,7 +204,7 @@ fun WorkSortAndFilterControls(
                 label = filterLabel,
                 selected = activeFilterCount > 0,
                 onClick = { filterSheetVisible = true },
-                leadingIcon = icons.filter,
+                leadingIcon = icons.tune,
                 count = activeFilterCount.takeIf { it > 0 },
                 role = Role.Button,
                 contentDescription = filterA11y,

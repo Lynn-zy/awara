@@ -34,7 +34,7 @@ private val FULL_SHEET_LIFT_DISTANCE = 56.dp
  * 全屏表单浮层：多字段输入场景（命名格式、发起私信、扫描规则等）共用。
  *
  * 支持从标题栏或滚到顶的表单主体向下 1:1 跟手拖动关闭；Material 3 风格下拉离开屏幕顶边时，
- * 上沿两角从直角平滑过渡至 28dp 圆角、底色同步过渡到容器色以区分纯黑页面背景。
+ * 上沿两角从直角平滑过渡至 28dp 圆角、底色同步过渡到容器色，和底下的页面分得开。
  * 软键盘弹出时自动收缩表单可视区并将底部操作区固定在键盘上方。
  *
  * @param visible 是否显示全屏表单，由调用方持有
@@ -151,7 +151,7 @@ private fun FullScreenSheetHeader(
             )
             AwaraText(
                 text = title,
-                style = Awara.typography.title3,
+                style = Awara.typography.barTitle,
                 color = Awara.colors.label,
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
@@ -180,7 +180,7 @@ private fun FullScreenSheetHeader(
             )
             AwaraText(
                 text = title,
-                style = Awara.typography.headline,
+                style = Awara.typography.barTitle,
                 color = Awara.colors.label,
                 maxLines = 1,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 90.dp),

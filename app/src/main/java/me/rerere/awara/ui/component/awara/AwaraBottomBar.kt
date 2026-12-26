@@ -170,7 +170,7 @@ private fun MaterialBottomBar(
                 )
             val labelColor by
                 animateColorAsState(
-                    targetValue = if (selected) colors.label else colors.labelSecondary,
+                    targetValue = if (selected) colors.accentMuted else colors.labelSecondary,
                     animationSpec = Awara.motion.fade.spec(),
                     label = "material_bottom_bar_label_color",
                 )

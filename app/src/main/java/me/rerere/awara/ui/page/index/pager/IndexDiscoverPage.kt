@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,8 +30,8 @@ import me.rerere.awara.ui.component.awara.AwaraFeedToolRow
 import me.rerere.awara.ui.component.awara.AwaraFeedTopBar
 import me.rerere.awara.ui.component.awara.AwaraFeedTopBarDefaults
 import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.dragsList
-import me.rerere.awara.ui.component.awara.rememberAwaraPagerFling
 import me.rerere.awara.ui.component.awara.rememberOutsideDragState
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
@@ -83,10 +82,10 @@ internal fun IndexDiscoverPage(
                     innerPadding.calculateBottomPadding() + WorkFeedFloatingBarDefaults.clearance,
             )
         Box(Modifier.fillMaxSize()) {
-            HorizontalPager(
+            AwaraPager(
                 state = pager,
+                isListMoving = { shown.scroll.isMoving },
                 modifier = Modifier.fillMaxSize(),
-                flingBehavior = rememberAwaraPagerFling(pager),
             ) { page ->
                 IndexMediaPage(
                     page = feeds[page],
@@ -132,6 +131,7 @@ internal fun IndexDiscoverPage(
     WorkFilterSheet(
         visible = showsFilters,
         initialFilters = shown.filters,
+        target = pager.currentPage,
         showRating = true,
         onApply = { shown.onFiltersApply(it) },
         onDismissRequest = { showsFilters = false },

@@ -73,7 +73,8 @@ fun PaginationBar(
 
     val dialog = LocalDialogProvider.current
     val message = LocalMessageProvider.current
-    val maxPage = calculateMaxPage(total = total, limit = limit)
+    // 换了条件、新的总数还没到时至少有现在这一页
+    val maxPage = calculateMaxPage(total = total, limit = limit).coerceAtLeast(page)
 
     Surface(
         modifier = modifier,

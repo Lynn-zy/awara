@@ -174,11 +174,6 @@ private fun SheetHeader(
     headerAction: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
-    val titleStyle =
-        when (Awara.style) {
-            AwaraStyle.Material3 -> Awara.typography.title3
-            AwaraStyle.Apple -> Awara.typography.headline
-        }
     Row(
         modifier =
             modifier
@@ -190,7 +185,7 @@ private fun SheetHeader(
         if (!title.isNullOrBlank()) {
             AwaraText(
                 text = title,
-                style = titleStyle,
+                style = Awara.typography.barTitle,
                 color = Awara.colors.label,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),

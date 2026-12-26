@@ -370,6 +370,33 @@ class WorkFeedTest {
         }
     }
 
+    /** 骨架屏要等新内容显出来再退下，中间不能露出空白的底色 */
+    @Test
+    fun theSkeletonStaysUntilTheFirstBatchAppears() {
+        forEachKind { each, screen ->
+            screen.settle()
+            fun paintedPixels(): Int {
+                val bitmap = screen.renderToBitmap()
+                val background = bitmap.getPixel(2, 2)
+                return (0 until 800 step 8).sumOf { x ->
+                    (0 until 1720 step 8).count { y -> bitmap.getPixel(x, y) != background }
+                }
+            }
+            val skeleton = paintedPixels()
+            feed = loaded(works(1..60))
+            repeat(20) { frame ->
+                screen.frames(1)
+                val painted = paintedPixels()
+                assertTrue(
+                    "$each 第 ${frame + 1} 帧只剩 $painted 个点有内容，骨架屏有 $skeleton 个",
+                    painted > skeleton / 2,
+                )
+            }
+            screen.settle()
+            assertNull("$each 骨架屏退下了", screen.findUnmergedContentDescription("正在加载…"))
+        }
+    }
+
     /** 换账号这类操作会换掉整个列表状态，批次重新从 1 数起 */
     @Test
     fun aListStartedOverReturnsToTheTop() {
@@ -473,8 +500,8 @@ class WorkFeedTest {
     @Test
     fun oldWorksShowHowLongAgoWithoutBeingCutOff() {
         val ages =
-            listOf(0L to "刚刚", 1L to "1天前", 6L to "6天前", 7L to "1周前", 29L to "4周前", 30L to "1个月前") +
-                listOf(364L to "11个月前", 365L to "1年前", 4_000L to "10年前")
+            listOf(0L to "刚刚", 1L to "1 天前", 6L to "6 天前", 7L to "1 周前", 29L to "4 周前", 30L to "1 个月前") +
+                listOf(364L to "11 个月前", 365L to "1 年前", 4_000L to "10 年前")
         for (each in listOf(Kind.Cards, Kind.Rows)) {
             for ((days, text) in ages) {
                 kind = each

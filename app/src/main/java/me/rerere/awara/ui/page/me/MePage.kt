@@ -193,7 +193,7 @@ internal fun MePage(
                         AwaraListGroup {
                             item(
                                 messages,
-                                leadingIcon = icons.message,
+                                leadingIcon = icons.messageFilled,
                                 leadingTone = AwaraItemTone.Accent,
                                 trailing = messagesBadge,
                             ) {
@@ -201,7 +201,7 @@ internal fun MePage(
                             }
                             item(
                                 notifications,
-                                leadingIcon = icons.notifications,
+                                leadingIcon = icons.notificationsFilled,
                                 leadingTone = AwaraItemTone.Highlight,
                                 trailing = notificationsBadge,
                             ) {
@@ -216,21 +216,21 @@ internal fun MePage(
                     AwaraListGroup {
                         item(
                             blocklist,
-                            leadingIcon = icons.block,
+                            leadingIcon = icons.blockFilled,
                             leadingTone = AwaraItemTone.Neutral,
                         ) {
                             router.navigate("user_blocklist")
                         }
                         item(
                             settings,
-                            leadingIcon = icons.settings,
+                            leadingIcon = icons.settingsFilled,
                             leadingTone = AwaraItemTone.Neutral,
                         ) {
                             router.navigate("setting")
                         }
                         item(
                             about,
-                            leadingIcon = icons.info,
+                            leadingIcon = icons.infoFilled,
                             leadingTone = AwaraItemTone.Accent,
                         ) {
                             showsVersion = true

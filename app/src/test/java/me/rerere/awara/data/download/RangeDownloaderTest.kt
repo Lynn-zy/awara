@@ -137,7 +137,9 @@ class RangeDownloaderTest {
                     )
                 assertArrayEquals(payload, file.readBytes())
                 assertEquals(64L, newBytes)
-                assertEquals(listOf(0L, 64L), progress)
+                // 下载超过半秒时中途会多报几次，只看头尾和有没有倒退
+                assertEquals("从头报到尾：$progress", 0L to 64L, progress.first() to progress.last())
+                assertEquals("进度不倒退", progress.sorted(), progress)
                 val requests = (0 until 5).map { server.takeRequest(1, TimeUnit.SECONDS)!! }
                 assertEquals((0..4).toList(), requests.map { it.sequenceNumber })
                 assertEquals(

@@ -62,16 +62,18 @@ docs/design/prototype/
 
 ### Awara 产品设计决策（Product Decisions, not in M3）
 
-- **色彩与动态主题（V3.5 OLED 纯黑与低色度壁纸校准）**：默认静态深色采用与 Apple 原型一致的**纯黑 OLED 媒体基底**（`surface: #000000`）与零色相 5 级纯净中性暗灰阶（`#141416` → `#2D2D32`，参照 YouTube / Google Photos 的 M3 媒体深色实践，配合纯净品牌蓝 `primary: #7CC0FF` 与紫罗兰 `tertiary: #DFB8FF`），浅色采用纯净中性浅面（`surface: #F7F8FA`、纯白卡片 `#FFFFFF`、`primary: #005FA8`、`tertiary: #6C4A94`）；开启「跟随壁纸取色」（`.wallpaper-color`）时按 M3 官方标准低色度（Neutral `Chroma = 6`）在基底上克制叠加微青色相（深色 `#0C100F` → `#2A3330`），并搭配鼠尾草青 `primary` 与暖琥珀 `tertiary`。全部文本与容器配对满足 WCAG AA（≥ 4.5:1），全站零 `backdrop-filter`。
+- **色彩与动态主题**：默认静态深色用 M3 规定明度的深灰，底色 `#131316`（tone 6），容器 `#1B1B1F` → `#35353A`（tone 10、12、17、22）；卡片用 `surface-container`（`#1F1F23`），和底色才分得开。原来是和 Apple 版一样的纯黑，12-27 改成深灰：纯黑和卡片反差大，看着偏硬，M3 本身也不用纯黑。播放器和看图的背景仍是纯黑。配合纯净品牌蓝 `primary: #7CC0FF` 与紫罗兰 `tertiary: #DFB8FF`；浅色采用纯净中性浅面（`surface: #F7F8FA`、纯白卡片 `#FFFFFF`、`primary: #005FA8`、`tertiary: #6C4A94`）；开启「跟随壁纸取色」（`.wallpaper-color`）时按 M3 官方标准低色度（Neutral `Chroma = 6`）在基底上克制叠加微青色相（深色 `#0E1513` → `#303634`），并搭配鼠尾草青 `primary` 与暖琥珀 `tertiary`。全部文本与容器配对满足 WCAG AA（≥ 4.5:1），全站零 `backdrop-filter`。
 - **颜色角色的分工（12-23 统一）**：同一种含义在所有页面只用一种颜色。
   - 选中态一律是 `secondary-container` + Bold：底栏指示器、筛选条目、分段按钮、菜单当前项、已加播单。四套配色的 `secondary-container` 都重新调过，和分段槽、底栏底色分得开；
   - `primary` 给主按钮、链接、进度、标签页指示条，`primary-container` 给下载中等进行中的状态；
   - 「喜欢」和「最爱」一律是粉色 `like-container`：视频页按钮、图片页按钮、库里的「最爱」图标；
   - `error` 只给错误、删除和未读（数字徽标与未读圆点同色），不当装饰色用；
-  - `--media-accent` 给封面和播放器上的进度条、滑块。画面始终是深色底，所以浅色主题也用深色那一档 primary（`#7CC0FF`，壁纸取色时 `#7ED6C5`），已播与未播部分的对比度不低于 3:1。
+  - `--media-accent` 给播放器上的进度条、滑块。画面始终是深色底，所以浅色主题也用深色那一档 primary（`#7CC0FF`，壁纸取色时 `#7ED6C5`），已播与未播部分的对比度不低于 3:1。
 - **标签页与分段按钮的分工（12-23 统一）**：切换**内容**用 PrimaryTabRow（视频详情、作者主页、最爱、关注和粉丝、好友请求、扫描结果），可以左右滑动，内容不满一屏时下面的空白处也能滑，指示条与文案同宽；切换**显示方式或选项**用分段按钮（瀑布 | 分页、评级、设置项、规则模式）。首页和订阅的「视频 | 图片」直接用标题当标签。
 - **字体与固定字号**：Brand 槽选用 `Plus Jakarta Sans`，Plain 槽选用 `Roboto + Noto Sans SC`；按项目 12-17 决定采用固定像素字阶，不做全局字号缩放。Headline 与 Title Large 的 Emphasized 官方是 Medium，这里加重到 600–700。
 - **弹簧取值**：`js/motion.js` 在官方 Expressive 档位上把阻尼调高了一点，小控件约 `0.70`（官方 Fast spatial `0.6`），页面 `0.88`（官方 Default spatial `0.8`），回弹更收敛。
+- **搜索框和填写框的分工（12-26 定）**：找东西的输入用灰底胶囊（`.field`），对应 M3 的 Search，只有占位提示；要填写的字段用描边方框（`.m3-field`），对应 M3 的 Outlined text field，一定带悬浮标签。抽屉里的胶囊高 48px，底色用 `surface-container-highest`，和抽屉底色隔两档才看得清边界。
+- **标题字号**：顶栏、弹窗、抽屉和全屏表单的标题都是 20px，字重 600。
 - **顶栏与底栏高度**：TopAppBar `50px`（官方 `64dp`），多露出一截作品；底栏是 `64px` 内容区加 `24px` 手势导航区，共 `88px`。
 - **高密度内容适配与视觉克制（V3.1 / V3.2 校准）**：
   - **分段切换控件（`.seg`）与筛选芯片（`.chip`）保持统一圆角胶囊形态**：取消方圆割裂形变，`.seg` 采用无硬边框的柔和圆角胶囊槽（内部按钮统一全圆角），工具行筛选芯片与右侧「瀑布 | 分页」保持一致的圆角形态，通过 `secondary-container` 底色与 Emphasized Bold 区分选中态；
@@ -82,6 +84,19 @@ docs/design/prototype/
 - **彻底去 Apple 化与原生 Android 细节**：全站列表移除 `>` / `›` 披露箭头；状态栏采用 Pixel 三角信号 `signal_cellular_4_bar`；设置页多选项全部改为上下舒展（`.cell-stacked`）配柔和圆角分段胶囊；底部抽屉采用平铺 `.sheet-list` 去除盒中套盒；全屏表单使用 `OutlinedTextField`（`.m3-field`）；Vertical Segmented Menu 选中项采用 `secondary-container` 圆角高亮；`DateRangePicker` 去外框并以连续 `primary-container` 色带衔接起止区间。
 - **无障碍与减少动态效果**：可点击元素统一接入 Ripple（滚动区内按下延迟 `100ms`）；小于 48px 的按钮用 `::after` 把触控区补到 `48×48`，相邻元素挨得近时以不互相盖住为准（折行的筛选条目约 40px 高）。水波纹由 `.m3-ripple-clip` 单独裁切，按钮自己不要设 `overflow: hidden`，否则补出来的触控区会一起被裁掉；开启「减少动态效果」后，Wavy 波浪展平为直线、7 形状加载器降级为柔和呼吸、页面与浮层改淡入淡出。
 
+## 和应用不同、以应用为准的地方（12-26 核对，两版通用）
+
+照着原型做应用时，这几处不用改回来：
+
+- **页码条**：应用按 360dp 宽的手机收小成 180 × 40dp，两种风格的位置和操作一样，换风格不用重新适应。
+- **可点区域**：菜单每行、顶栏图标按钮都不小于 48dp，这是 Android 的要求。两版原型的顶栏图标是 44px。
+- **底栏**：图标和文字在 64dp 内容区里上下居中，原型偏下 4px。
+- **「库」「我的」的大标题**：离状态栏更近，「我的」在 360dp 宽的手机上正好放得下一屏。
+- **封面角标**：画集张数、时长的角标比原型矮。原型没设行高，被默认行高撑高了。
+- **视频和图片各记各的**页码、排序和筛选，原型是共用一份。
+- **筛选里搜标签**：键盘弹出后，标签区在应用里占满抽屉剩下的高度，搜索框只在键盘弹出时挪一次，候选多少都不动。原型按候选的高度滚，打字时会上下跳。
+- **已选标签增减**：应用里去掉的淡出，后面的滑过来补位，换行时搜索框跟着平滑地挪。原型是直接变。
+
 ## 与 `prototype-apple` 双主题同构对照
 
 两套原型共用完全一致的 48 个路由入口、状态结构与业务交互，对应正式 App 设置中的「外观与浏览 → 界面风格（Material 3 / Apple）」。
@@ -91,14 +106,14 @@ docs/design/prototype/
 - 底栏拖动时，指示胶囊从标签上换成底栏上单独的一颗（`.tab-drag-pill`）跟着手指走，经过的标签随之变成选中样式，落定后换回标签自己的胶囊。
 - 分段按钮拖动时，选中底色从按钮换到容器上（`.seg.is-dragging::before`）跟着手指走；点按时仍是直接切换底色。
 - 标签页拖动时，指示条和页面一起 1:1 跟手。
-- 全屏表单往下拖开时，上沿两角从直角变成 28px 圆角；深色下底色同时从纯黑换成 `surface-container`，否则和底下的纯黑页面分不出边缘。
+- 全屏表单往下拖开时，上沿两角从直角变成 28px 圆角；深色下底色同时从 `surface` 换成 `surface-container`，否则和底下的页面分不出边缘。
 - 返回会先收键盘、关浮层、退出多选或关掉行内搜索时，边缘手势只拉出返回胶囊，不播放预测性返回的缩放预览。
 
 | 维度 | Material 3 Expressive 原型 (`docs/design/prototype/`) | Apple 原型 (`docs/design/prototype-apple/`) |
 | --- | --- | --- |
 | 业务路由与数据 | 48 个入口、`AW.D` / `AW.S` 业务契约完全一致 | 100% 同构基准 |
 | 图标与状态栏 | Material Symbols Outlined（`js/icons.js` 映射）+ Pixel 三角信号 | Phosphor Icons 2.1.2 + 柱状信号 |
-| 色彩与材质 | 默认纯黑 OLED 暗面（`#000000` + 零色相 5 级中性灰阶）与纯净浅面；开启壁纸取色按 Neutral `Chroma = 6` 克制叠加微青动态色相，零毛玻璃 | 纯黑 OLED 深色 + 毛玻璃（`.glass` / `.float-glass`）+「降低透明度」设置 |
+| 色彩与材质 | 默认深灰暗面（`#131316` 起的 5 级中性灰阶）与纯净浅面；开启壁纸取色按 Neutral `Chroma = 6` 克制叠加微青动态色相，零毛玻璃 | 纯黑 OLED 深色 + 毛玻璃（`.glass` / `.float-glass`）+「降低透明度」设置 |
 | 底部导航 | 64dp Flexible NavigationBar（另加 24dp 手势导航区）+ 56×32dp 胶囊指示器 + Emphasized 标签 | 悬浮玻璃标签栏 + 透镜滑块 |
 | 顶栏与返回 | 50px 左对齐 TopAppBar + `arrow_back` + 双边缘 Android 预测性返回 | 居中标题栏 + `caret-left` + 左边缘整页跟手右滑返回、右边缘返回气泡 |
 | 列表与菜单 | 无边框 Expressive 分段容器（外 20px / 内 4px / 2px 缝）、无 `>` 箭头、Vertical Segmented Menu（`secondary-container` 高亮） | iOS Inset Grouped 列表 + 实心彩色圆角图标块 + 披露箭头 |

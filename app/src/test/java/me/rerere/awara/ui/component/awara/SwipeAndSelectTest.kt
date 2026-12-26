@@ -6,15 +6,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -24,6 +26,7 @@ import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +48,7 @@ class SwipeAndSelectTest {
     private val selection = SelectionState<String>()
     private val opened = mutableListOf<String>()
     private val deleteRequests = mutableListOf<String>()
+    private val haptics = RecordingHaptics()
     private lateinit var pager: PagerState
 
     @Composable
@@ -52,7 +56,11 @@ class SwipeAndSelectTest {
         MaterialTheme {
             AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
                 pager = rememberPagerState(initialPage = 1) { 3 }
-                HorizontalPager(pager, Modifier.fillMaxSize()) { VideoList() }
+                CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                    AwaraPager(pager, isListMoving = { false }, Modifier.fillMaxSize()) {
+                        VideoList()
+                    }
+                }
             }
         }
     }
@@ -143,6 +151,11 @@ class SwipeAndSelectTest {
         screen.swipe(row = 2, fromX = 780f, toX = 200f)
         assertEquals(listOf("视频 2"), deleteRequests)
         assertEquals("整行滑走", -800f, screen.left(2), 1f)
+        assertEquals(
+            "滑过松手就删的那条线时震，松手不再震",
+            listOf(HapticFeedbackType.GestureThresholdActivate),
+            haptics.vibrations,
+        )
 
         swipeRows.close()
         screen.settle()
@@ -188,6 +201,18 @@ class SwipeAndSelectTest {
         assertEquals(1, pager.currentPage)
     }
 
+    /** 手指很少滑得完全水平，斜着左滑一行也不能变成翻页。 */
+    @Test
+    fun aSlantedSwipeStillBelongsToTheRow() = onList { screen ->
+        val finger = screen.press(700f, rowY(1))
+        finger.moveTo(560f, rowY(1) + 110f, steps = 20)
+        assertEquals("页面不动", 0f, pager.currentPageOffsetFraction, 0f)
+        assertTrue("行跟着手指 ${screen.left(1)}", screen.left(1) < -60f)
+        finger.lift()
+        screen.settle()
+        assertEquals(1, pager.currentPage)
+    }
+
     @Test
     fun screenReaderGetsTheSameActions() = onList { screen ->
         val row = checkNotNull(screen.findText("视频 1")).config
@@ -208,9 +233,20 @@ class SwipeAndSelectTest {
         assertEquals("长按的那一行一起选上", setOf("视频 1"), selection.selected)
         assertEquals("松手不会再算一次点按", listOf("视频 0"), opened)
 
+        haptics.vibrations.clear()
         screen.tap(300f, rowY(2))
-        screen.longPress(row = 3)
         screen.tap(300f, rowY(1))
+        assertEquals(
+            "勾上和去掉各震一下",
+            listOf(HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOff),
+            haptics.vibrations,
+        )
+        screen.longPress(row = 3)
+        assertEquals(
+            "多选时长按也是勾选",
+            HapticFeedbackType.ToggleOn,
+            haptics.vibrations.drop(2).single(),
+        )
         assertEquals("多选时点按和长按都是勾选", setOf("视频 2", "视频 3"), selection.selected)
         assertEquals(
             ToggleableState.On,

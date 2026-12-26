@@ -6,11 +6,13 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,14 +30,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
+
+private val WATCH_PROGRESS_BAR_HEIGHT = 3.dp
 
 private const val MIN_IMAGE_CARD_ASPECT_RATIO = 0.55f
 private const val MAX_IMAGE_CARD_ASPECT_RATIO = 2.2f
@@ -157,7 +164,7 @@ object AwaraMediaCardDefaults {
  * 双列视频作品卡片。
  *
  * 封面保持 220:160 比例，左上显示私享角标、底部渐变条显示「♥ 点赞数 · 相对时间」与时长；
- * 已看作品封面压暗并在底边显示 3dp 观看进度条；下方为两行省略标题与独占一行的作者头像和昵称。
+ * 下方为两行省略标题与独占一行的作者头像和昵称。
  *
  * @param title 作品标题，最多两行省略
  * @param coverModel 封面数据（URL、本地资源、Drawable 等）；为空时展示统一暗底占位
@@ -168,7 +175,6 @@ object AwaraMediaCardDefaults {
  * @param authorAvatarModel 作者头像数据；为空时展示兜底头像
  * @param onClick 点击卡片回调
  * @param isPrivate 是否为私享作品
- * @param watchProgress 观看进度（`0f..1f`）；非空视为已看并显示暗化与底部进度条，为 `null` 表示未看
  * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
  */
 @Composable
@@ -183,7 +189,6 @@ fun AwaraVideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isPrivate: Boolean = false,
-    watchProgress: Float? = null,
     workMode: Boolean = LocalWorkMode.current,
 ) {
     MediaGridCardFrame(
@@ -195,7 +200,6 @@ fun AwaraVideoCard(
                 bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, relativeTime, duration),
                 imageCount = 1,
                 isPrivate = isPrivate,
-                watchProgress = watchProgress,
                 isImageMedia = false,
                 authorName = authorName,
                 authorAvatarModel = authorAvatarModel,
@@ -253,7 +257,6 @@ fun AwaraImageCard(
                 bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, relativeTime),
                 imageCount = imageCount,
                 isPrivate = isPrivate,
-                watchProgress = null,
                 isImageMedia = true,
                 authorName = authorName,
                 authorAvatarModel = authorAvatarModel,
@@ -276,8 +279,7 @@ fun AwaraImageCard(
  * @param authorAvatarModel 作者头像数据
  * @param onClick 点击整行回调
  * @param isPrivate 是否为私享作品
- * @param watchProgress 观看进度（`0f..1f`）；非空视为已看
- * @param showProgressUnderMeta `true` 时将细进度条画在右侧元信息下方并贴齐封面底边（历史页样式）；`false` 时画在封面底边并压暗封面
+ * @param watchProgress 观看进度（`0f..1f`），画在元信息下方、贴齐封面底边。只给历史页用，其他列表不传
  * @param metaOverride 可选替代元信息文案（如历史页的「看到 02:10」或已下载页的画质体积）
  * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
  */
@@ -294,7 +296,6 @@ fun AwaraVideoRow(
     modifier: Modifier = Modifier,
     isPrivate: Boolean = false,
     watchProgress: Float? = null,
-    showProgressUnderMeta: Boolean = false,
     metaOverride: String? = null,
     workMode: Boolean = LocalWorkMode.current,
 ) {
@@ -302,8 +303,6 @@ fun AwaraVideoRow(
     val cardStyle = currentMediaCardStyle()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val clampedProgress = watchProgress?.coerceIn(0f, 1f)
-    val coverProgress = if (showProgressUnderMeta) null else clampedProgress
     val durationOverlay =
         duration?.takeIf { it.isNotBlank() }?.let { CoverBottomOverlay.DurationBadge(it) }
             ?: CoverBottomOverlay.None
@@ -333,7 +332,6 @@ fun AwaraVideoRow(
             shape = RoundedCornerShape(Awara.shapes.medium),
             isPrivate = isPrivate,
             bottomOverlay = durationOverlay,
-            watchProgress = coverProgress,
             workMode = workMode,
             modifier =
                 Modifier.width(AwaraMediaCardDefaults.RowCoverWidth)
@@ -370,14 +368,8 @@ fun AwaraVideoRow(
                 )
             }
 
-            if (showProgressUnderMeta && clampedProgress != null) {
-                AwaraWatchProgressBar(
-                    progress = clampedProgress,
-                    trackColor = colors.fill,
-                    fillColor = colors.accent,
-                    shape = CircleShape,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+            if (watchProgress != null) {
+                WatchProgressBar(watchProgress, Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -390,7 +382,6 @@ private data class GridCardContent(
     val bottomOverlay: CoverBottomOverlay,
     val imageCount: Int,
     val isPrivate: Boolean,
-    val watchProgress: Float?,
     val isImageMedia: Boolean,
     val authorName: String?,
     val authorAvatarModel: Any?,
@@ -445,7 +436,6 @@ private fun MediaGridCardFrame(
             isPrivate = data.isPrivate,
             imageCount = data.imageCount,
             bottomOverlay = data.bottomOverlay,
-            watchProgress = data.watchProgress,
             isImageMedia = data.isImageMedia,
             workMode = data.workMode,
             modifier = Modifier.fillMaxWidth().aspectRatio(data.coverAspectRatio),
@@ -526,4 +516,26 @@ private fun RowMetaLine(
         textStyle = style,
         contentColor = secondaryColor,
     )
+}
+
+/** 历史行的观看进度条，读屏会念出看到了百分之几。 */
+@Composable
+private fun WatchProgressBar(progress: Float, modifier: Modifier) {
+    val fraction = progress.coerceIn(0f, 1f)
+    val description =
+        stringResource(R.string.media_watch_progress_accessibility, (fraction * 100).roundToInt())
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(WATCH_PROGRESS_BAR_HEIGHT)
+            .clip(CircleShape)
+            .background(Awara.colors.fill)
+            .semantics { contentDescription = description }
+    ) {
+        Box(
+            Modifier.fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(Awara.colors.accent, CircleShape)
+        )
+    }
 }

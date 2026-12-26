@@ -9,6 +9,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationSource
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,13 +33,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
@@ -57,6 +64,7 @@ import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
 import me.rerere.awara.ui.component.awara.AwaraSheetSectionTitle
 import me.rerere.awara.ui.component.awara.awaraHorizontalEdgeFade
+import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.param.WORK_FILTER_MIN_YEAR
 import me.rerere.awara.ui.component.iwara.param.WorkDateFilter
@@ -69,16 +77,32 @@ internal const val WORK_FILTER_YEAR_ROW_TEST_TAG = "work_filter_year_row"
 
 private val YEAR_EDGE_FADE_WIDTH = 20.dp
 
+/** 小标题和说明文字比控件再往里缩这么多，左边和抽屉标题对齐。 */
+internal val SECTION_TEXT_INDENT = 4.dp
+
+/** 草稿按请求条件的写法存成一串「键、值」。 */
+private val DraftSaver =
+    listSaver<WorkFilterDraft, String>(
+        save = { draft -> draft.toFilterValues().flatMap { listOf(it.key, it.value) } },
+        restore = { saved ->
+            WorkFilterDraft.fromFilterValues(
+                saved.chunked(2) { (key, value) -> FilterValue(key, value) }
+            )
+        },
+    )
+
 /**
  * 作品筛选抽屉：发现页与作者主页共用，涵盖评级（作者页不显示）、年份（2014 至今年）、
  * 月份（选年后再展开，未来月份禁用）与多语言标签实时搜索。
  *
- * 抽屉内维护独立草稿：点「确认」才调用 [onApply] 生效，直接关掉抽屉保留原条件，「清空」仅重置草稿。
+ * 抽屉内维护独立草稿：点「确认」才调用 [onApply] 生效，「清空」仅重置草稿。没点确认就关掉（往下划很容易误触）时，
+ * 原条件不变，选到一半的内容留着，下次打开接着选；换了 [target]、外面的条件变了，或者已经清空，就从现在生效的条件重新开始。
  * 软键盘弹出时，竖屏保持标签标题、已选标签、搜索框与候选列表整体可见；横屏等矮视口放不下全部时，
  * 允许标题和已选标签滚出顶部，优先保住完整搜索框与搜索框下方的独立可滚动候选区。
  *
  * @param visible 是否显示抽屉
  * @param initialFilters 当前已生效的筛选条件列表
+ * @param target 正在给第几个列表筛选。几个列表共用一个抽屉时传入，没确认的选择不会带到别的列表
  * @param showRating 是否显示评级一节（发现页为 true，作者主页为 false）
  * @param onApply 点击「确认」时提交归一化后的新筛选列表
  * @param onDismissRequest 关闭抽屉回调
@@ -93,6 +117,7 @@ fun WorkFilterSheet(
     onApply: (List<FilterValue>) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    target: Int = 0,
     today: LocalDate = remember { LocalDate.now() },
     tagSource: WorkFilterTagSource? = null,
 ) {
@@ -101,13 +126,17 @@ fun WorkFilterSheet(
 
     var wasVisible by remember { mutableStateOf(false) }
     var openSession by remember { mutableIntStateOf(0) }
-    var draft by remember {
-        mutableStateOf(WorkFilterDraft.fromFilterValues(initialFilters, showRating))
-    }
+    // 打开时才从生效的条件建草稿。去了别的页面再回来，没确认的选择也还在
+    var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(WorkFilterDraft()) }
+    var draftBasis by rememberSaveable { mutableStateOf("") }
     var tagQuery by remember { mutableStateOf("") }
-    // 仅在由隐藏转为显示的边沿重建草稿，既保证每次打开与外部同步，又避免退场动画闪回旧态
+    // 只在打开的那一刻决定要不要重建草稿，退场动画期间内容不变
     if (visible && !wasVisible) {
-        draft = WorkFilterDraft.fromFilterValues(initialFilters, showRating)
+        val basis = initialFilters.joinToString(prefix = "$target ") { "${it.key}=${it.value}" }
+        if (draftBasis != basis || draft == WorkFilterDraft()) {
+            draft = WorkFilterDraft.fromFilterValues(initialFilters, showRating)
+            draftBasis = basis
+        }
         tagQuery = ""
         openSession++
     }
@@ -185,6 +214,7 @@ private fun WorkFilterSheetBody(
     tagSource: WorkFilterTagSource,
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val spacing = Awara.spacing
     val suggestionState = rememberWorkTagSuggestionState(query = tagQuery, tagSource = tagSource)
 
@@ -221,12 +251,13 @@ private fun WorkFilterSheetBody(
     // 切换搜索关键词时把候选列表滚回顶部，避免停留在上一次滚动位置
     LaunchedEffect(suggestionState.trimmedQuery) { candidateScrollState.scrollTo(0) }
 
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val keyboardProgress = keyboardProgress()
+    val imeVisible = keyboardProgress > 0f
     val alignment = rememberTagSectionAlignment(outerScrollState, openSession, imeVisible)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().testTag(WORK_FILTER_BODY_TEST_TAG)) {
-        val tagLayout = alignment.layoutIn(maxHeight, imeVisible, density)
-        alignment.AlignEffect(maxHeight, imeVisible, tagLayout.fitsWholeHeader)
+        val viewportHeight = maxHeight
+        alignment.AlignEffect(viewportHeight, imeVisible)
 
         Column(
             modifier =
@@ -255,6 +286,7 @@ private fun WorkFilterSheetBody(
                 selectedTags = draft.tags,
                 onToggleTag = { tagId ->
                     alignment.resume()
+                    haptics.performToggle(on = tagId !in draft.tags)
                     updateDraft {
                         val nextTags =
                             if (tagId in tags) tags.filterNot { it == tagId } else tags + tagId
@@ -268,9 +300,9 @@ private fun WorkFilterSheetBody(
                 },
                 suggestionState = suggestionState,
                 tagSource = tagSource,
-                imeVisible = imeVisible,
+                viewportHeight = viewportHeight,
+                keyboardProgress = keyboardProgress,
                 alignment = alignment,
-                layout = tagLayout,
                 candidateScrollState = candidateScrollState,
                 pageEdge = spacing.pageEdge,
                 modifier = Modifier.fillMaxWidth(),
@@ -279,10 +311,26 @@ private fun WorkFilterSheetBody(
     }
 }
 
+/** 软键盘弹出了多少：收起是 0，完全弹出是 1，弹出和收起途中跟着系统的动画走。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun keyboardProgress(): Float {
+    val density = LocalDensity.current
+    val from = WindowInsets.imeAnimationSource.getBottom(density)
+    val to = WindowInsets.imeAnimationTarget.getBottom(density)
+    val height = WindowInsets.ime.getBottom(density)
+    return when {
+        height == 0 -> 0f
+        // 开着的键盘换高度，例如切到表情面板
+        from > 0 && to > 0 -> 1f
+        else -> (height.toFloat() / maxOf(from, to, height)).coerceAtMost(1f)
+    }
+}
+
 /**
- * 筛选抽屉里每一节的标题。
+ * 筛选抽屉里每一节的标题，左边和抽屉标题对齐。
  *
- * @param pageEdge 左右边距，和抽屉里其他内容对齐
+ * @param pageEdge 抽屉里控件的左右边距
  */
 @Composable
 internal fun FilterSectionHeader(
@@ -292,7 +340,13 @@ internal fun FilterSectionHeader(
 ) {
     AwaraSheetSectionTitle(
         text = text,
-        modifier = modifier.padding(start = pageEdge, end = pageEdge, top = 4.dp, bottom = 6.dp),
+        modifier =
+            modifier.padding(
+                start = pageEdge + SECTION_TEXT_INDENT,
+                end = pageEdge,
+                top = 4.dp,
+                bottom = 6.dp,
+            ),
     )
 }
 
@@ -330,6 +384,11 @@ private fun YearAndMonthSection(
     val reduced = Awara.motion.reduced
     val layoutSpec = Awara.motion.layout.spec<IntSize>()
     val fadeSpec = Awara.motion.fade.spec<Float>()
+    val haptics = LocalHapticFeedback.current
+    fun choose(next: WorkDateFilter?) {
+        if (next != date) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        onDateChange(next)
+    }
 
     FilterSectionHeader(text = stringResource(R.string.filter_year_section), pageEdge = pageEdge)
 
@@ -347,7 +406,7 @@ private fun YearAndMonthSection(
             AwaraFilterChip(
                 label = stringResource(R.string.filter_year_any),
                 selected = date == null,
-                onClick = { onDateChange(null) },
+                onClick = { choose(null) },
             )
         }
         items(items = years, key = { it }) { year ->
@@ -357,7 +416,7 @@ private fun YearAndMonthSection(
                 selected = selected,
                 onClick = {
                     // 再点一次已选年份即取消年份筛选
-                    onDateChange(if (selected) null else WorkDateFilter(year = year, month = null))
+                    choose(if (selected) null else WorkDateFilter(year = year, month = null))
                 },
             )
         }
@@ -412,9 +471,7 @@ private fun YearAndMonthSection(
                                         if (date == null) return@AwaraCompactChoiceChip
                                         // 再点一次已选月份只取消月份，保留已选年份
                                         val nextMonth = if (selected) null else month
-                                        onDateChange(
-                                            WorkDateFilter(year = displayYear, month = nextMonth)
-                                        )
+                                        choose(WorkDateFilter(year = displayYear, month = nextMonth))
                                     },
                                     modifier = Modifier.weight(1f),
                                 )

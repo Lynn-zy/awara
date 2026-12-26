@@ -699,7 +699,7 @@ private fun FilterChipShowcase() {
             label = "筛选",
             selected = chipSelected,
             onClick = { chipCount = (chipCount + 1) % 5 },
-            leadingIcon = icons.filter,
+            leadingIcon = icons.tune,
             count = chipCount,
             role = Role.Button,
         )

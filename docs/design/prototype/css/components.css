@@ -517,10 +517,6 @@
 }
 .vstrip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .vstrip b { flex: none; font-family: var(--font-brand); font-weight: 700; }
-.vcard.seen .vcover .art { filter: brightness(0.55) saturate(0.8); }
-.vprog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--media-track-bg); z-index: 2; }
-.vprog > i { display: block; height: 100%; background: var(--media-accent); }
-.vcard.seen .vstrip { bottom: 3px; }
 .private-tag {
   position: absolute;
   top: 8px;
@@ -585,7 +581,6 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.vrow.seen .thumb .art { filter: brightness(0.55); }
 .vrow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 1px 0; }
 .vrow-title { font-size: var(--t-callout); line-height: 1.4; font-weight: 500; color: var(--md-sys-color-on-surface); }
 .vrow-by { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--t-footnote); }
@@ -981,6 +976,8 @@
 }
 .field input::placeholder, .field textarea::placeholder { color: var(--md-sys-color-on-surface-variant); }
 .field i { font-size: 20px; }
+/* 抽屉底色是 surface-container，搜索框只差一档会看不清边界，再亮一档 */
+.sheet .field { height: 48px; background: var(--md-sys-color-surface-container-highest); }
 
 /* ---------- 正宗 M3 OutlinedTextField（12px 圆角、骑线悬浮 Label，防裁切防压线） ---------- */
 .m3-field {
@@ -1240,7 +1237,7 @@
 }
 .sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 20px; min-height: 40px; touch-action: none; }
 .sheet-head .t-headline,
-.sheet-title { flex: 1; font-family: var(--font-brand); font-size: 19px; line-height: 25px; font-weight: 600; letter-spacing: -0.015em; color: var(--md-sys-color-on-surface); }
+.sheet-title { flex: 1; font-family: var(--font-brand); font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.015em; color: var(--md-sys-color-on-surface); }
 .sheet-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .sheet-body::-webkit-scrollbar { display: none; }
 .sheet-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px 28px; }
@@ -1396,7 +1393,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 12px;
   border-radius: 10px;
   text-align: left;
@@ -1460,7 +1457,7 @@
   border-radius: var(--form-corner) var(--form-corner) 0 0;
   max-height: none;
   padding-top: var(--status-h);
-  /* 往下拖开时换成容器色：深色下表单和底下的页面都是纯黑，不换就看不出表单的边缘 */
+  /* 往下拖开时换成容器色：深色下表单和底下的页面同一个底色，不换就看不出表单的边缘 */
   --form-bg: color-mix(in srgb, var(--md-sys-color-surface-container) calc(var(--lift, 0) * 100%), var(--md-sys-color-surface));
   background: var(--form-bg);
   box-shadow: none;
@@ -1485,8 +1482,8 @@
   text-align: left;
   padding-left: 4px;
   font-family: var(--font-brand);
-  font-size: 19px;
-  line-height: 25px;
+  font-size: 20px;
+  line-height: 26px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--md-sys-color-on-surface);

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -729,6 +730,86 @@ class WorkSortAndFilterTest {
         }
     }
 
+    /** 往下一划就能关掉抽屉，选到一半的内容不能丢。 */
+    @Test
+    fun dismissingKeepsUnconfirmedChoicesForTheSameList() {
+        var applied by mutableStateOf(listOf(FilterValue(FilterKeys.TAGS, "genshin_impact")))
+        var visible by mutableStateOf(false)
+        var target by mutableIntStateOf(0)
+        var isOnPage by mutableStateOf(true)
+        runOverlayCompose(
+            content = {
+                val pages = rememberSaveableStateHolder()
+                Styled {
+                    if (isOnPage) {
+                        pages.SaveableStateProvider("发现") {
+                            WorkFilterSheet(
+                                visible = visible,
+                                initialFilters = applied,
+                                showRating = true,
+                                onApply = { applied = it },
+                                onDismissRequest = { visible = false },
+                                target = target,
+                                today = fixedToday,
+                                tagSource = sampleTagSource(),
+                            )
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            fun open() {
+                visible = true
+                screen.settle()
+            }
+            fun dismiss() {
+                screen.pressBack()
+                screen.settle()
+                assertFalse(visible)
+            }
+            fun isPicked(tag: String) = screen.findContentDescription("移除标签 $tag") != null
+            fun monthsShown() = screen.findText("2025 年月份（可选）") != null
+
+            open()
+            screen.clickText("2025 年")
+            screen.setInputText("初音", WORK_FILTER_TAG_INPUT_TEST_TAG)
+            screen.clickText("初音未来")
+            screen.settle()
+            val before = applied
+            dismiss()
+            assertEquals("没点确认，条件不变", before, applied)
+
+            open()
+            assertTrue("年份还选着", monthsShown())
+            assertTrue("新选的标签还在", isPicked("初音未来"))
+            dismiss()
+
+            isOnPage = false
+            screen.settle()
+            isOnPage = true
+            screen.settle()
+            open()
+            assertTrue("去别的页面再回来也还在", monthsShown() && isPicked("初音未来"))
+            dismiss()
+
+            target = 1
+            open()
+            assertFalse("视频列表没确认的选择不带到图片列表", monthsShown() || isPicked("初音未来"))
+            assertTrue("显示现在生效的条件", isPicked("原神"))
+            screen.clickText("清空")
+            screen.settle()
+            dismiss()
+            open()
+            assertTrue("清空后没确认就关掉，回到现在生效的条件", isPicked("原神"))
+            screen.clickText("2025 年")
+            screen.clickText("确认")
+            screen.settle()
+            applied = emptyList()
+            open()
+            assertFalse("外面的条件变了，从新条件开始", monthsShown() || isPicked("原神"))
+        }
+    }
+
     @Test
     fun expandingMonthWhileKeyboardOpenDoesNotSnapBackToTagSection() {
         runOverlayCompose(
@@ -767,6 +848,75 @@ class WorkSortAndFilterTest {
                     monthTitle.top >= bodyBounds.top - 2f &&
                     monthTitle.bottom <= bodyBounds.bottom + 2f,
             )
+        }
+    }
+
+    /** 打字时候选忽多忽少，搜索框不能跟着跳。 */
+    @Test
+    fun theSearchBoxStaysPutWhileTyping() = onTagSearch { style, screen ->
+        val resting = screen.searchBoxTop()
+        for (query in listOf("dance", "dance_tag_1", "dance_tag_14", "没有这个标签", "dance", "")) {
+            screen.setInputText(query, WORK_FILTER_TAG_INPUT_TEST_TAG)
+            screen.advanceTime(400L)
+            assertEquals("$style 搜「$query」时搜索框的位置", resting, screen.searchBoxTop(), 1f)
+        }
+    }
+
+    /** 已选标签增减一行时，每一帧都不能露出上面的年份，候选也不能盖住按钮。 */
+    @Test
+    fun wrappingPickedTagsNeverShowsTheSheetMidLayout() = onTagSearch { style, screen ->
+        fun top(tag: String) = requireNotNull(screen.findTag(tag)).boundsInRoot.top
+        fun bottom(tag: String) = requireNotNull(screen.findTag(tag)).boundsInRoot.bottom
+        screen.setInputText("dance", WORK_FILTER_TAG_INPUT_TEST_TAG)
+        val titleTop = top(WORK_FILTER_TAG_TITLE_TEST_TAG)
+        val resultsBottom = bottom(WORK_FILTER_TAG_RESULTS_TEST_TAG)
+        fun tapAndWatch(what: String, x: Float, y: Float) {
+            screen.press(x, y).lift()
+            repeat(30) { frame ->
+                assertEquals("$style $what 第 $frame 帧标题", titleTop, top(WORK_FILTER_TAG_TITLE_TEST_TAG), 1f)
+                assertEquals("$style $what 第 $frame 帧候选底边", resultsBottom, bottom(WORK_FILTER_TAG_RESULTS_TEST_TAG), 1f)
+                screen.frames(1)
+            }
+        }
+        val rows = mutableSetOf<Float>()
+        for (index in 1..4) {
+            val row = requireNotNull(screen.findText("舞蹈标签 $index")).boundsInRoot
+            tapAndWatch("选第 $index 个", row.center.x, row.center.y)
+            rows += screen.searchBoxTop()
+        }
+        assertTrue("$style 选到换行了 $rows", rows.size > 1)
+        for (index in 4 downTo 1) {
+            val chip =
+                requireNotNull(screen.findContentDescription("移除标签 舞蹈标签 $index")).boundsInRoot
+            tapAndWatch("删第 $index 个", chip.center.x, chip.center.y)
+        }
+    }
+
+    private fun OverlayTestScreen.searchBoxTop() =
+        requireNotNull(findTag(WORK_FILTER_TAG_INPUT_TEST_TAG)).boundsInRoot.top
+
+    /** 两种风格各开一次抽屉，点进标签搜索框并弹出键盘。 */
+    private fun onTagSearch(block: (AwaraStyle, OverlayTestScreen) -> Unit) {
+        for (style in AwaraStyle.entries) {
+            runOverlayCompose(
+                content = {
+                    Styled(style = style) {
+                        WorkFilterSheet(
+                            visible = true,
+                            initialFilters = emptyList(),
+                            showRating = true,
+                            onApply = {},
+                            onDismissRequest = {},
+                            today = fixedToday,
+                            tagSource = manyTagSource(14),
+                        )
+                    }
+                }
+            ) { screen ->
+                screen.focusInput("搜索标签")
+                screen.showKeyboard(visible = true, heightPx = 560)
+                block(style, screen)
+            }
         }
     }
 

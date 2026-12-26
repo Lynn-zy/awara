@@ -73,7 +73,7 @@ private fun MaterialTopBar(
         title = {
             AwaraText(
                 text = title,
-                style = Awara.typography.title2,
+                style = Awara.typography.barTitle,
                 maxLines = 1,
             )
         },
@@ -124,7 +124,7 @@ private fun AppleTopBar(
         AwaraText(
             text = title,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
-            style = Awara.typography.headline,
+            style = Awara.typography.barTitle,
             maxLines = 1,
         )
         Row(Modifier.align(Alignment.CenterEnd), content = actions)

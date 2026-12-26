@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +42,7 @@ import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
 import me.rerere.awara.ui.component.awara.AwaraSwipeRow
@@ -164,7 +164,13 @@ fun GestureLabPage(onLeave: () -> Unit) {
                 )
             },
         ) {
-            HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+            AwaraPager(
+                state = pager,
+                isListMoving = {
+                    (if (pager.currentPage == 0) videoList else taskList).isScrollInProgress
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
                 if (page == 0) {
                     VideoList(
                         videos = videos.filter { query.isNullOrBlank() || query.orEmpty() in it },

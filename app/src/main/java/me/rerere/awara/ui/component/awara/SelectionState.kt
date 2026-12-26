@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -65,6 +66,11 @@ fun <K : Any> Modifier.selectsOnLongPress(
     onOpen: () -> Unit,
 ): Modifier {
     val isActive = selection.isActive
+    val haptics = LocalHapticFeedback.current
+    fun toggle() {
+        haptics.performToggle(on = key !in selection.selected)
+        selection.toggle(key)
+    }
     return semantics {
             if (isActive) {
                 role = Role.Checkbox
@@ -75,7 +81,9 @@ fun <K : Any> Modifier.selectsOnLongPress(
             interactionSource = null,
             indication = if (Awara.style == AwaraStyle.Material3) ripple() else null,
             onLongClickLabel = if (isActive) null else stringResource(R.string.start_selecting),
-            onLongClick = { if (isActive) selection.toggle(key) else selection.start(key) },
-            onClick = { if (isActive) selection.toggle(key) else onOpen() },
+            onLongClick = { if (isActive) toggle() else selection.start(key) },
+            // 多选时长按也是勾选，震动由 toggle 给
+            hapticFeedbackEnabled = !isActive,
+            onClick = { if (isActive) toggle() else onOpen() },
         )
 }

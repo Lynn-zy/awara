@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
@@ -408,12 +410,15 @@ private fun ListGroupRowContent(
     val colors = Awara.colors
     val spacing = Awara.spacing
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val clickAction = entry.onClick
     val rowIndication = if (useRipple) ripple(bounded = true, color = contentColor) else null
+    val haptics = LocalHapticFeedback.current
     val rowModifier =
         Modifier.fillMaxWidth()
             .clip(shape)
             .background(backgroundColor)
+            .applePressOverlay(active = !useRipple && isPressed)
             .then(
                 when (entry) {
                     is ListGroupEntry.SwitchItem ->
@@ -423,7 +428,10 @@ private fun ListGroupRowContent(
                             role = Role.Switch,
                             interactionSource = interactionSource,
                             indication = rowIndication,
-                            onValueChange = entry.onCheckedChange,
+                            onValueChange = { on ->
+                                haptics.performToggle(on)
+                                entry.onCheckedChange(on)
+                            },
                         )
                     else ->
                         Modifier.alpha(if (entry.enabled) 1f else DISABLED_CONTENT_ALPHA)
@@ -434,8 +442,7 @@ private fun ListGroupRowContent(
                             .then(
                                 if (clickAction != null) {
                                     Modifier.clickable(
-                                        interactionSource =
-                                            if (useRipple) interactionSource else null,
+                                        interactionSource = interactionSource,
                                         indication = rowIndication,
                                         enabled = entry.enabled,
                                         role = Role.Button,
@@ -490,9 +497,10 @@ private fun ListGroupRowContent(
                     }
                     AwaraSwitch(
                         checked = entry.checked,
-                        onCheckedChange = null,
+                        onCheckedChange = entry.onCheckedChange,
                         enabled = entry.enabled,
                         interactionSource = interactionSource,
+                        tapsHandledByParent = true,
                     )
                 }
             }
@@ -560,8 +568,9 @@ private fun resolveMaterialTone(colors: AwaraColors, tone: AwaraItemTone): Pair<
         AwaraItemTone.Accent -> colors.accentContainer to colors.onAccentContainer
         AwaraItemTone.Highlight -> colors.highlightSoft to colors.onHighlightSoft
         AwaraItemTone.Like -> colors.likeSoft to colors.onLikeSoft
-        AwaraItemTone.Success -> colors.successSoft to colors.onSuccessSoft
-        AwaraItemTone.Warning -> colors.warningSoft to colors.onWarningSoft
+        // 原型的 Material 3 版在这里不用绿和橙，两种都是灰蓝
+        AwaraItemTone.Success,
+        AwaraItemTone.Warning -> colors.accentSoft to colors.onAccentSoft
         AwaraItemTone.Danger -> colors.dangerSoft to colors.onDangerSoft
         AwaraItemTone.Neutral -> colors.fillSecondary to colors.labelSecondary
     }

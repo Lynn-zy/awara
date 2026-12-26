@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.DpSize
@@ -65,6 +67,7 @@ import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
 import me.rerere.awara.ui.style.MMKV_PACKAGE
+import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.theme.LocalDarkMode
 import okhttp3.OkHttpClient
@@ -192,6 +195,11 @@ class IndexDiscoverPageTest {
                 if (holdsRequests) COROUTINE_SUSPENDED else content
             } as IwaraAPI
 
+
+    private val haptics = RecordingHaptics()
+    private val vibrations
+        get() = haptics.vibrations
+
     private fun viewModel(): IndexVM {
         val api = api()
         val updates =
@@ -235,6 +243,7 @@ class IndexDiscoverPageTest {
             LocalMessageProvider provides messages,
             LocalDialogProvider provides DialogHolder(),
             LocalDarkMode provides false,
+            LocalHapticFeedback provides haptics,
         ) {
             MaterialTheme {
                 AwaraStyleProvider(style, darkTheme = false, reducedMotion = false) { content() }
@@ -322,26 +331,46 @@ class IndexDiscoverPageTest {
         finger.lift()
     }
 
+    /** 手指停在屏幕上看封面时，工具行不能自己动；松手以后才走完剩下的半截。 */
     @Test
-    fun aHalfCollapsedToolRowFinishesOrComesBackByDistance() = inBothStyles { screen ->
-        val finger = screen.press(400f, 1300f)
-        finger.moveTo(400f, 400f)
+    fun aHalfCollapsedToolRowWaitsForTheFingerThenFinishesByDistance() = inBothStyles { screen ->
+        screen.dragVertically(1300f, 400f)
         for ((stopAt, range, end) in
             listOf(Triple(380f, 0.2f..0.49f, 0f), Triple(355f, 0.51f..0.75f, 1f))) {
+            val finger = screen.press(400f, 400f)
+            finger.moveTo(400f, 440f, steps = 5)
             finger.moveTo(400f, 420f, steps = 5)
             finger.hold(600)
+            val halfwayBack = header.toolRowCollapse
+            finger.hold(600)
+            assertEquals("$style 按着不放", halfwayBack, header.toolRowCollapse, 0.001f)
+            finger.moveTo(400f, 460f, steps = 5)
+            finger.hold(600)
             assertEquals("$style 先叫回来", 0f, header.toolRowCollapse, 0f)
-            finger.moveTo(400f, stopAt, steps = 5)
+            finger.moveTo(400f, stopAt + 40f, steps = 5)
             val halfway = header.toolRowCollapse
             assertTrue("$style 停在半截 $halfway", halfway in range)
-            repeat(6) {
-                screen.frames(1)
-                assertEquals("$style 刚停下先不动", halfway, header.toolRowCollapse, 0f)
-            }
-            finger.hold(700)
-            assertEquals("$style 收了 $halfway 停住", end, header.toolRowCollapse, 0.01f)
+            finger.hold(1_000)
+            assertEquals("$style 按着不放", halfway, header.toolRowCollapse, 0f)
+            finger.lift()
+            screen.settle()
+            assertEquals("$style 收了 $halfway 松手", end, header.toolRowCollapse, 0.01f)
         }
-        finger.lift()
+    }
+
+    /** 甩出去的惯性停在半截时也要走完。 */
+    @Test
+    fun aFlingThatEndsHalfwayStillFinishesTheToolRow() = inBothStyles { screen ->
+        for (distance in 60..180 step 40) {
+            header.show()
+            screen.settle()
+            val finger = screen.press(400f, 1000f)
+            finger.moveTo(400f, 1000f - distance, steps = 4)
+            finger.lift()
+            screen.settle()
+            val end = header.toolRowCollapse
+            assertTrue("$style 甩 $distance 后停在 $end", end == 0f || end == 1f)
+        }
     }
 
     /** 往上滚了一大段，手指重新按下去时难免带着列表往回走一点，工具行不能跟着收走。录屏里是 3dp */
@@ -375,7 +404,6 @@ class IndexDiscoverPageTest {
                 assertEquals("$style 带动不到 6dp 时不动", 0f, header.toolRowCollapse, 0f)
             }
             finger.hold(700)
-            assertEquals("$style 带动 $draggedBack dp 再停住", 0f, header.toolRowCollapse, 0.01f)
             finger.lift()
             screen.settle()
             assertEquals("$style 带动 $draggedBack dp 松手以后", 0f, header.toolRowCollapse, 0.01f)
@@ -385,18 +413,22 @@ class IndexDiscoverPageTest {
     /** 每次只往下挪一点、停一下再挪，工具行不能每次都弹回来挡着 */
     @Test
     fun smallScrollsDownAddUpAcrossPauses() = inBothStyles { screen ->
-        val finger = screen.press(400f, 1300f)
-        finger.moveTo(400f, 400f)
-        finger.moveTo(400f, 440f, steps = 4)
-        finger.hold(700)
+        screen.dragVertically(1300f, 400f)
+        val callingBack = screen.press(400f, 400f)
+        callingBack.moveTo(400f, 460f, steps = 4)
+        callingBack.hold(700)
+        callingBack.lift()
+        screen.settle()
         assertEquals("$style 先叫回来", 0f, header.toolRowCollapse, 0f)
-        finger.moveTo(400f, 410f, steps = 5)
-        finger.hold(700)
-        assertEquals("$style 只挪 15dp", 0f, header.toolRowCollapse, 0.01f)
-        finger.moveTo(400f, 380f, steps = 5)
-        finger.hold(700)
-        assertEquals("$style 又挪 15dp", 1f, header.toolRowCollapse, 0.01f)
-        finger.lift()
+        for ((nth, end) in listOf(0f, 1f).withIndex()) {
+            val finger = screen.press(400f, 1000f)
+            // 前 8dp 是触摸阈值
+            finger.moveTo(400f, 1000f - 8 * screen.density() - 40f, steps = 8)
+            finger.hold(700)
+            finger.lift()
+            screen.settle()
+            assertEquals("$style 第 ${nth + 1} 次往下挪 20dp", end, header.toolRowCollapse, 0.01f)
+        }
     }
 
     @Test
@@ -604,6 +636,26 @@ class IndexDiscoverPageTest {
         assertTrue(screen.shows("视频 24"))
     }
 
+    /** 断网时重试还是失败，要能翻回前一页。 */
+    @Test
+    fun retryingAFailedPageKeepsTheWayBack() = onDiscover { screen ->
+        holdsRequests = true
+        screen.clickContentDescription("下一页")
+        screen.frames(2)
+        requests.last().fails()
+        screen.settle()
+        screen.clickText("重试")
+        screen.frames(2)
+        assertEquals("重试时还能翻页", 2, screen.shownPage())
+        requests.last().fails()
+        screen.settle()
+        holdsRequests = false
+        screen.clickContentDescription("上一页")
+        screen.settle()
+        assertEquals(1, screen.shownPage())
+        assertTrue(screen.shows("视频 0"))
+    }
+
     @Test
     fun theSpinnerOfOneListDoesNotFollowToTheOther() = onDiscover { screen ->
         holdsRequests = true
@@ -654,12 +706,16 @@ class IndexDiscoverPageTest {
         old.returns()
         screen.settle()
         assertFalse("旧请求作废", screen.shows("视频 48"))
-        assertEquals(1, screen.shownPage())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        screen.frames(20)
+        assertNull("新内容没到，不知道一共几页", screen.shownPage())
         requests.last().returns()
         screen.frames(1)
         val left = screen.findUnmergedText("likes 视频 0")!!.boundsInRoot.left
         screen.settle()
         assertEquals("只淡入，不平移", left, screen.findUnmergedText("likes 视频 0")!!.boundsInRoot.left)
+        assertEquals(1, screen.shownPage())
+        assertNull("换条件不是翻页", screen.findTestTag(PAGINATION_SPINNER_TEST_TAG))
         assertEquals("0", requests.last().query["page"])
     }
 
@@ -757,6 +813,50 @@ class IndexDiscoverPageTest {
         }
     }
 
+    /** 拉到松手就会刷新的位置震一下；推回去再拉到，又震一下。 */
+    @Test
+    fun pullingFarEnoughVibratesOnce() = inBothStyles { screen ->
+        vibrations.clear()
+        val finger = screen.press(400f, 500f)
+        finger.moveTo(400f, 640f)
+        assertEquals("$style 没拉够", emptyList<HapticFeedbackType>(), vibrations)
+        finger.moveTo(400f, 1000f)
+        finger.hold(200)
+        assertEquals("$style 拉够了", listOf(HapticFeedbackType.GestureThresholdActivate), vibrations)
+        finger.moveTo(400f, 560f)
+        finger.moveTo(400f, 1000f)
+        assertEquals("$style 推回去再拉到", 2, vibrations.size)
+        finger.lift()
+        screen.settle()
+        assertEquals("$style 刷新和收回时不再震", 2, vibrations.size)
+    }
+
+    /** 点标签、滑过去都轻震一下；点已经选中的、滑一半退回来，什么都没变，不震。 */
+    @Test
+    fun switchingListsVibratesOnceAndOnlyWhenItSwitches() = inBothStyles { screen ->
+        val tick = listOf(HapticFeedbackType.SegmentTick)
+        fun felt(block: () -> Unit): List<HapticFeedbackType> {
+            vibrations.clear()
+            block()
+            screen.settle()
+            return vibrations.toList()
+        }
+        fun swipe(toX: Float) {
+            val finger = screen.press(400f, 900f)
+            finger.moveTo(toX, 900f)
+            finger.hold(160)
+            finger.lift()
+        }
+        fun tapTab(name: String) {
+            val tab = requireNotNull(screen.findUnmergedText(name)).boundsInRoot.center
+            screen.press(tab.x, tab.y).lift()
+        }
+        assertEquals("$style 点图片", tick, felt { tapTab("图片") })
+        assertEquals("$style 再点一次图片", emptyList<HapticFeedbackType>(), felt { tapTab("图片") })
+        assertEquals("$style 滑回视频", tick, felt { swipe(toX = 1000f) })
+        assertEquals("$style 只滑一点", emptyList<HapticFeedbackType>(), felt { swipe(toX = 300f) })
+    }
+
     // ---- 做到一半改主意 ----
 
     @Test
@@ -779,6 +879,53 @@ class IndexDiscoverPageTest {
         finger.moveTo(400f, 700f, steps = 3)
         finger.lift()
         frames(2)
+    }
+
+    /** 列表还在滑，手指横着走就换页，不能只把列表按停。 */
+    @Test
+    fun swipingSidewaysDuringAFlingSwitchesLists() = inBothStyles { screen ->
+        screen.flingList()
+        val finger = screen.press(700f, 900f)
+        finger.moveTo(400f, 915f, steps = 6)
+        val position = tabs.mediaPager.run { currentPage + currentPageOffsetFraction }
+        assertEquals("$style 页面跟着手指走", 300f / 800f, position, 0.05f)
+        finger.liftAt(340f, 918f)
+        screen.settle()
+        assertTrue("$style 松手换到图片", screen.shows("图片 0"))
+        assertHeaderComplete("$style 惯性没停就横滑")
+    }
+
+    /** 竖着拖和按住都不归换页管。 */
+    @Test
+    fun draggingDownDuringAFlingStillScrollsTheList() = inBothStyles { screen ->
+        screen.flingList()
+        val finger = screen.press(400f, 900f)
+        val caught = requireNotNull(tabs.videos.distanceFromStart)
+        finger.moveTo(430f, 700f, steps = 8)
+        finger.hold(96)
+        assertEquals("$style 列表跟手", caught + 200f, tabs.videos.distanceFromStart!!, 40f)
+        finger.lift()
+        screen.settle()
+        assertEquals("$style 没有换页", 0, tabs.mediaPager.currentPage)
+    }
+
+    /** 换页还没停稳就竖着滑，新的一页照样滚，换页也接着走完。 */
+    @Test
+    fun scrollingDownWhileThePageStillSettles() = inBothStyles { screen ->
+        val sideways = screen.press(700f, 900f)
+        sideways.moveTo(420f, 900f, steps = 5)
+        sideways.liftAt(360f, 900f)
+        screen.frames(3)
+        val offset = tabs.mediaPager.run { currentPage + currentPageOffsetFraction }
+        assertTrue("$style 还没停稳 $offset", offset > 0.4f && offset < 0.98f)
+        val finger = screen.press(600f, 1200f)
+        finger.moveTo(590f, 900f, steps = 8)
+        val scrolled = requireNotNull(tabs.images.distanceFromStart)
+        assertEquals("$style 图片列表跟手", 300f, scrolled, 60f)
+        finger.lift()
+        screen.settle()
+        assertEquals("$style 停在图片", 1, tabs.mediaPager.currentPage)
+        assertEquals("$style 对齐", 0f, tabs.mediaPager.currentPageOffsetFraction, 0f)
     }
 
     @Test

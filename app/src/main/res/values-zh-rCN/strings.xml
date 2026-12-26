@@ -315,9 +315,9 @@
     <string name="video_local_details_hint">已下载的视频仍可播放，在线详情暂不可用。</string>
     <string name="video_local_cast_unsupported">本地视频暂不支持投屏</string>
     <string name="time_just_now">刚刚</string>
-    <string name="time_minutes_ago">%1$d分钟前</string>
-    <string name="time_hours_ago">%1$d小时前</string>
-    <string name="time_days_ago">%1$d天前</string>
+    <string name="time_minutes_ago">%1$d 分钟前</string>
+    <string name="time_hours_ago">%1$d 小时前</string>
+    <string name="time_days_ago">%1$d 天前</string>
     <string name="user_followed">已关注</string>
     <string name="user_follow">关注</string>
     <string name="setting_cdn_connection_debug_title">CDN 连接调试（实验）</string>

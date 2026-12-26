@@ -73,6 +73,7 @@ private val LightColors =
         card = Color(0xFFFFFFFF),
         cardNested = Color(0xFFF2F2F7),
         elevated = Color(0xFFFFFFFF),
+        floating = Color(0xFFFFFFFF),
         lifted = Color(0xFFFFFFFF),
         bar = Color(0xFFF9F9FB),
         label = Color(0xFF000000),
@@ -87,6 +88,7 @@ private val LightColors =
         fillQuaternary = Color(0x14747480),
         pressed = Color(0x12000000),
         accent = Color(0xFF0A6CD2),
+        accentMuted = Color(0xFF0A6CD2),
         accentSoft = Color(0x1F0A6CD2),
         onAccentSoft = Color(0xFF085AAF),
         accentContainer = Color(0x1F0A6CD2),
@@ -126,6 +128,7 @@ private val DarkColors =
         card = Color(0xFF1C1C1E),
         cardNested = Color(0xFF2C2C2E),
         elevated = Color(0xFF1C1C1E),
+        floating = Color(0xFF1C1C1E),
         lifted = Color(0xFF2C2C2E),
         bar = Color(0xFF1C1C1E),
         label = Color(0xFFFFFFFF),
@@ -140,6 +143,7 @@ private val DarkColors =
         fillQuaternary = Color(0x2E767680),
         pressed = Color(0x1AFFFFFF),
         accent = Color(0xFF3D9CFF),
+        accentMuted = Color(0xFF3D9CFF),
         accentSoft = Color(0x2E3D9CFF),
         onAccentSoft = Color(0xFF8BC4FF),
         accentContainer = Color(0x2E3D9CFF),
@@ -176,6 +180,7 @@ private val DarkColors =
 private val WallpaperLightColors =
     LightColors.copy(
         accent = Color(0xFF2A7A66),
+        accentMuted = Color(0xFF2A7A66),
         accentSoft = Color(0x212A7A66),
         onAccentSoft = Color(0xFF236655),
         accentContainer = Color(0x212A7A66),
@@ -188,6 +193,7 @@ private val WallpaperLightColors =
 private val WallpaperDarkColors =
     DarkColors.copy(
         accent = Color(0xFF5CC8A8),
+        accentMuted = Color(0xFF5CC8A8),
         accentSoft = Color(0x2E5CC8A8),
         onAccentSoft = Color(0xFF86D6BE),
         accentContainer = Color(0x2E5CC8A8),
@@ -201,6 +207,7 @@ internal fun wallpaperAppleColors(palette: WallpaperPalette, darkTheme: Boolean)
     if (darkTheme) {
         DarkColors.copy(
             accent = palette.accent1_200,
+            accentMuted = palette.accent1_200,
             accentSoft = palette.accent1_200.copy(alpha = 0.18f),
             onAccentSoft = palette.accent1_100,
             accentContainer = palette.accent1_200.copy(alpha = 0.18f),
@@ -213,6 +220,7 @@ internal fun wallpaperAppleColors(palette: WallpaperPalette, darkTheme: Boolean)
     } else {
         LightColors.copy(
             accent = palette.accent1_600,
+            accentMuted = palette.accent1_600,
             accentSoft = palette.accent1_600.copy(alpha = 0.13f),
             onAccentSoft = palette.accent1_700,
             accentContainer = palette.accent1_600.copy(alpha = 0.13f),
@@ -231,6 +239,7 @@ private val AppleTypography =
         title1 = textStyle(26.sp, 1.2f, FontWeight.Bold, (-0.021).em),
         title2 = textStyle(22.sp, 1.26f, FontWeight.Bold, (-0.018).em),
         title3 = textStyle(19.sp, 1.3f, FontWeight.SemiBold, (-0.014).em),
+        barTitle = textStyle(16.5.sp, 1.36f, FontWeight.SemiBold, (-0.01).em),
         titleTab = textStyle(26.sp, 1.2f, FontWeight.Bold, (-0.021).em),
         headline = textStyle(16.5.sp, 1.36f, FontWeight.SemiBold, (-0.01).em),
         body = textStyle(16.sp, 1.47f, letterSpacing = (-0.006).em),

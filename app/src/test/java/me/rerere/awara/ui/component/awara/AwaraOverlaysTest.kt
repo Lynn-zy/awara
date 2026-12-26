@@ -1,5 +1,7 @@
 package me.rerere.awara.ui.component.awara
 
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +31,7 @@ import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.RecordingHaptics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1027,6 +1033,150 @@ class AwaraOverlaysTest {
             screen.settle()
             assertEquals(1, selectedCount)
             assertFalse("点击菜单项后应关闭菜单", expanded)
+        }
+    }
+
+    /** 按住一项滑到另一项再松手，选中的是松手时手指下面的那一项。 */
+    @Test
+    fun slidingAcrossTheMenuSelectsWhereTheFingerLifts() {
+        for (style in AwaraStyle.entries) {
+            var expanded by mutableStateOf(true)
+            val chosen = mutableListOf<String>()
+            val haptics = RecordingHaptics()
+            runOverlayCompose(
+                content = {
+                    Styled(style = style) {
+                        CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                            Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                                AwaraDropdownMenu(
+                                    expanded = expanded,
+                                    onDismissRequest = { expanded = false },
+                                ) {
+                                    item("日期", selected = true, onClick = { chosen += "日期" })
+                                    item("暂不可用", enabled = false, onClick = { chosen += "暂不可用" })
+                                    item("趋势", onClick = { chosen += "趋势" })
+                                }
+                            }
+                        }
+                    }
+                }
+            ) { screen ->
+                fun center(label: String) =
+                    requireNotNull(screen.findText(label)).boundsInRoot.center
+                // 弹出窗口只收到自己范围里的坐标
+                fun press(label: String) = center(label).let { screen.press(it.x, it.y) }
+                fun colorBeside(label: String): Int {
+                    val row = requireNotNull(screen.findText(label)).boundsInRoot
+                    return screen
+                        .captureTopWindow()
+                        .getPixel((row.right - 40f).toInt(), row.center.y.toInt())
+                }
+
+                screen.settle()
+                val resting = colorBeside("趋势")
+                val outside = press("日期")
+                outside.moveTo(center("趋势").x, center("趋势").y)
+                outside.hold(100)
+                assertTrue("$style 滑到的那一项有底色", colorBeside("趋势") != resting)
+                outside.moveTo(center("趋势").x, center("趋势").y + 400f)
+                outside.lift()
+                screen.settle()
+                assertEquals("$style 滑出菜单松手不选", emptyList<String>(), chosen)
+                assertTrue("$style 菜单还开着", expanded)
+                assertEquals("$style 底色褪掉", resting, colorBeside("趋势"))
+
+                val onDisabled = press("日期")
+                onDisabled.moveTo(center("暂不可用").x, center("暂不可用").y)
+                onDisabled.lift()
+                screen.settle()
+                assertEquals("$style 不可用的滑上去也不选", emptyList<String>(), chosen)
+
+                // 挪过触摸阈值，仍在同一项里
+                val nudged = press("日期")
+                nudged.moveTo(center("日期").x, center("日期").y + 44f)
+                nudged.lift()
+                screen.settle()
+                assertEquals("$style 在同一项里挪了一下也选中", listOf("日期"), chosen)
+                haptics.vibrations.clear()
+                chosen.clear()
+                expanded = true
+                screen.settle()
+
+                val finger = press("日期")
+                finger.moveTo(center("趋势").x, center("趋势").y)
+                finger.lift()
+                screen.settle()
+                assertEquals("$style 选中松手时的那一项", listOf("趋势"), chosen)
+                assertEquals(
+                    "$style 滑到另一项上震一下，松手不再震",
+                    listOf(HapticFeedbackType.SegmentTick),
+                    haptics.vibrations,
+                )
+                assertFalse("$style 选完就收起", expanded)
+            }
+        }
+    }
+
+    /** 取消勾选时底色直接褪掉，途中不能比抽屉的底色还暗。 */
+    @Test
+    fun deselectingAChoiceFadesStraightToTheSheet() {
+        var selected by mutableStateOf(true)
+        runOverlayCompose(
+            content = {
+                Styled(darkTheme = true) {
+                    Box(Modifier.fillMaxSize().background(Awara.colors.elevated)) {
+                        AwaraSheetChoiceList(
+                            items =
+                                listOf(AwaraSheetChoiceItem(key = "舞蹈", title = "舞蹈", selected = selected)),
+                            onItemClick = {},
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            val row = requireNotNull(screen.findText("舞蹈")).boundsInRoot.center
+            fun brightness() =
+                screen.captureBitmap().getPixel(row.x.toInt(), row.y.toInt()).let {
+                    AndroidColor.red(it) + AndroidColor.green(it) + AndroidColor.blue(it)
+                }
+            selected = false
+            val fading = (0 until 40).map { screen.frames(1).let { brightness() } }
+            assertTrue("底色有一段褪去的过程：$fading", fading.toSet().size > 4)
+            assertTrue("褪到最后是最暗的：$fading", fading.min() >= fading.last() - 2)
+        }
+    }
+
+    /** 长菜单上滑动是在滚动，不能顺手选中一项。 */
+    @Test
+    fun slidingOnALongMenuScrollsIt() {
+        var expanded by mutableStateOf(true)
+        val chosen = mutableListOf<Int>()
+        runOverlayCompose(
+            content = {
+                Styled {
+                    Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                        AwaraDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                        ) {
+                            repeat(40) { item("第 $it 项", onClick = { chosen += it }) }
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            fun top(label: String) = requireNotNull(screen.findText(label)).positionInRoot.y
+            val before = top("第 5 项")
+            val start = requireNotNull(screen.findText("第 5 项")).boundsInRoot.center
+            val finger = screen.press(start.x, start.y)
+            finger.moveTo(start.x, start.y - 250f)
+            finger.hold(200)
+            finger.lift()
+            screen.settle()
+            assertTrue("列表往上滚", top("第 5 项") < before - 150f)
+            assertEquals(emptyList<Int>(), chosen)
+            assertTrue(expanded)
         }
     }
 

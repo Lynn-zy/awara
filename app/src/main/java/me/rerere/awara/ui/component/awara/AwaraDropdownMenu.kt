@@ -40,7 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -48,7 +50,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -159,6 +160,8 @@ fun AwaraDropdownMenu(
 
     val progress = remember { Animatable(0f, OVERLAY_PROGRESS_THRESHOLD) }
     val scrollState = rememberScrollState()
+    val haptics = LocalHapticFeedback.current
+    val onSlideStep = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     val motion = Awara.motion
     val reduced = motion.reduced
     val openSpec =
@@ -260,6 +263,7 @@ fun AwaraDropdownMenu(
                     entries = entries,
                     hasSelection = hasSelection,
                     scrollState = scrollState,
+                    onSlideStep = onSlideStep,
                     onItemSelect = handleItemSelect,
                     modifier = animatedModifier,
                 )
@@ -269,6 +273,7 @@ fun AwaraDropdownMenu(
                     entries = entries,
                     hasSelection = hasSelection,
                     scrollState = scrollState,
+                    onSlideStep = onSlideStep,
                     onItemSelect = handleItemSelect,
                     modifier = animatedModifier,
                 )
@@ -282,19 +287,22 @@ private fun MaterialDropdownMenuCard(
     entries: List<MenuEntry>,
     hasSelection: Boolean,
     scrollState: ScrollState,
+    onSlideStep: () -> Unit,
     onItemSelect: (MenuEntry.Item) -> Unit,
     modifier: Modifier,
 ) {
     val colors = Awara.colors
+    val slide = remember { MenuSlideState() }
 
     Column(
         modifier =
             modifier
                 .widthIn(min = MATERIAL_MENU_MIN_WIDTH, max = MATERIAL_MENU_MAX_WIDTH)
                 .width(IntrinsicSize.Max)
-                .background(colors.elevated)
+                .background(colors.floating)
                 .verticalScroll(scrollState)
-                .padding(MATERIAL_MENU_CONTAINER_PADDING),
+                .padding(MATERIAL_MENU_CONTAINER_PADDING)
+                .slidesOverItems(slide, scrollState, entries, onSlideStep, onItemSelect),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!title.isNullOrBlank()) {
@@ -307,7 +315,7 @@ private fun MaterialDropdownMenuCard(
             )
         }
 
-        entries.forEach { entry ->
+        entries.forEachIndexed { index, entry ->
             when (entry) {
                 MenuEntry.Divider ->
                     HorizontalDivider(
@@ -319,7 +327,9 @@ private fun MaterialDropdownMenuCard(
                     MaterialMenuItemRow(
                         item = entry,
                         showCheckSlot = hasSelection,
+                        isPressed = slide.pressedIndex == index,
                         onSelect = { onItemSelect(entry) },
+                        modifier = Modifier.menuSlideItem(slide, index, entry.enabled),
                     )
             }
         }
@@ -330,7 +340,9 @@ private fun MaterialDropdownMenuCard(
 private fun MaterialMenuItemRow(
     item: MenuEntry.Item,
     showCheckSlot: Boolean,
+    isPressed: Boolean,
     onSelect: () -> Unit,
+    modifier: Modifier,
 ) {
     val colors = Awara.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -355,10 +367,12 @@ private fun MaterialMenuItemRow(
 
     Row(
         modifier =
-            Modifier.fillMaxWidth()
+            modifier
+                .fillMaxWidth()
                 .heightIn(min = MENU_ITEM_MIN_HEIGHT)
                 .clip(itemShape)
                 .background(backgroundColor)
+                .background(if (isPressed) colors.pressed else Color.Transparent)
                 .semantics { if (item.selected) selected = true }
                 .clickable(
                     interactionSource = interactionSource,
@@ -413,19 +427,22 @@ private fun AppleDropdownMenuCard(
     entries: List<MenuEntry>,
     hasSelection: Boolean,
     scrollState: ScrollState,
+    onSlideStep: () -> Unit,
     onItemSelect: (MenuEntry.Item) -> Unit,
     modifier: Modifier,
 ) {
     val colors = Awara.colors
+    val slide = remember { MenuSlideState() }
 
     Column(
         modifier =
             modifier
                 .widthIn(min = APPLE_MENU_MIN_WIDTH, max = APPLE_MENU_MAX_WIDTH)
                 .width(IntrinsicSize.Max)
-                .background(colors.elevated)
+                .background(colors.floating)
                 .verticalScroll(scrollState)
-                .padding(vertical = 6.dp),
+                .padding(vertical = 6.dp)
+                .slidesOverItems(slide, scrollState, entries, onSlideStep, onItemSelect),
     ) {
         if (!title.isNullOrBlank()) {
             AwaraText(
@@ -437,7 +454,7 @@ private fun AppleDropdownMenuCard(
             )
         }
 
-        entries.forEach { entry ->
+        entries.forEachIndexed { index, entry ->
             when (entry) {
                 MenuEntry.Divider ->
                     Spacer(
@@ -457,8 +474,13 @@ private fun AppleDropdownMenuCard(
                         }
                     Row(
                         modifier =
-                            Modifier.fillMaxWidth()
+                            Modifier.menuSlideItem(slide, index, entry.enabled)
+                                .fillMaxWidth()
                                 .heightIn(min = MENU_ITEM_MIN_HEIGHT)
+                                .background(
+                                    if (slide.pressedIndex == index) colors.pressed
+                                    else Color.Transparent
+                                )
                                 .semantics { if (entry.selected) selected = true }
                                 .clickable(
                                     interactionSource = interactionSource,
@@ -504,6 +526,19 @@ private fun AppleDropdownMenuCard(
         }
     }
 }
+
+/** 菜单能一眼看全时，按住滑到哪一项就选哪一项；长到要滚动时让给滚动。 */
+@Composable
+private fun Modifier.slidesOverItems(
+    slide: MenuSlideState,
+    scrollState: ScrollState,
+    entries: List<MenuEntry>,
+    onStep: () -> Unit,
+    onItemSelect: (MenuEntry.Item) -> Unit,
+): Modifier =
+    slidesToSelect(slide, isScrollable = { scrollState.maxValue > 0 }, onStep = onStep) { index ->
+        (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
+    }
 
 private class TransformOriginHolder {
     var origin: TransformOrigin = TransformOrigin(0.5f, 0f)

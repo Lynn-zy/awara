@@ -40,7 +40,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -374,12 +376,16 @@ fun AwaraTitleTabs(
     val scope = rememberCoroutineScope()
     val reduced = Awara.motion.reduced
     val pageSpec = Awara.motion.page.spec<Float>()
+    val haptics = LocalHapticFeedback.current
     AwaraTitleTabs(
         tabs = tabs,
         tabProgress = { pager.currentPage + pager.currentPageOffsetFraction },
         onSelect = { index ->
             if (index == pager.currentPage && abs(pager.currentPageOffsetFraction) < 0.001f) {
                 return@AwaraTitleTabs
+            }
+            if (index != pager.currentPage) {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             }
             onSelect(index)
             scope.launch {
@@ -509,7 +515,7 @@ fun AwaraFeedToolRow(
                                 label = filterLabel,
                                 selected = filterCount > 0,
                                 onClick = onFilterClick,
-                                leadingIcon = icons.filter,
+                                leadingIcon = icons.tune,
                                 count = filterCount.takeIf { it > 0 },
                                 enabled = interactive,
                                 role = Role.Button,

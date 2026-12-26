@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -105,17 +106,18 @@ internal fun rememberIndexTabsState(): IndexTabsState {
     val discoverHeader = rememberAwaraFeedHeaderState()
     val subscriptionVideoGrid = rememberLazyGridState()
     val subscriptionImageGrid = rememberLazyStaggeredGridState()
+    val overscrolls = List(4) { rememberOverscrollEffect() }
     val libraryScroll = rememberScrollState()
     val meScroll = rememberScrollState()
     return remember {
         IndexTabsState(
             selected,
             mediaPager,
-            GridFeedScroll(videoGrid),
-            MasonryFeedScroll(imageGrid),
+            GridFeedScroll(videoGrid, overscrolls[0]),
+            MasonryFeedScroll(imageGrid, overscrolls[1]),
             discoverHeader,
-            GridFeedScroll(subscriptionVideoGrid),
-            MasonryFeedScroll(subscriptionImageGrid),
+            GridFeedScroll(subscriptionVideoGrid, overscrolls[2]),
+            MasonryFeedScroll(subscriptionImageGrid, overscrolls[3]),
             libraryScroll,
             meScroll,
         )

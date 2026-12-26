@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import me.rerere.awara.ui.style.Awara
 
 /** 禁用态通用透明度（Material 3 标准 38%）。 */
@@ -43,6 +45,9 @@ internal fun Modifier.awaraPressScale(pressed: Boolean, targetScale: Float): Mod
     }
 }
 
+/** 底色褪到看不见时用它，不用 `Color.Transparent`：那是透明的黑，褪到一半会比背景还暗。 */
+internal fun Color.faded(): Color = copy(alpha = 0f)
+
 /**
  * Apple 风格整行/统计块按下时的高亮底色反馈：按下瞬间叠上按压底色，松手时柔和褪去。
  *
@@ -50,9 +55,10 @@ internal fun Modifier.awaraPressScale(pressed: Boolean, targetScale: Float): Mod
  */
 @Composable
 internal fun Modifier.applePressOverlay(active: Boolean): Modifier {
+    val pressed = Awara.colors.pressed
     val overlayColor by
         animateColorAsState(
-            targetValue = if (active) Awara.colors.pressed else Color.Transparent,
+            targetValue = if (active) pressed else pressed.faded(),
             animationSpec = if (active) snap() else Awara.motion.fade.spec(),
             label = "apple_press_overlay",
         )
@@ -60,6 +66,10 @@ internal fun Modifier.applePressOverlay(active: Boolean): Modifier {
         if (overlayColor.alpha > 0f) drawRect(overlayColor)
     }
 }
+
+/** 开关拨动、标签勾选时轻震一下，[on] 是切换后的状态。 */
+internal fun HapticFeedback.performToggle(on: Boolean) =
+    performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 
 /**
  * 减少动态效果时加载指示与不确定进度条共用的柔和呼吸透明度状态。

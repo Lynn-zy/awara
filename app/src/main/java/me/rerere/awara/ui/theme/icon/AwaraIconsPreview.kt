@@ -52,8 +52,8 @@ private val LightPreviewPalette =
 
 private val DarkPreviewPalette =
     PreviewPalette(
-        background = Color(0xFF000000),
-        cardBackground = Color(0xFF141416),
+        background = Color(0xFF131316),
+        cardBackground = Color(0xFF1F1F23),
         border = Color(0x1FF2F2F5),
         onSurface = Color(0xFFF2F2F5),
         onSurfaceVariant = Color(0xFFA1A1AA),

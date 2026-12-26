@@ -54,21 +54,21 @@ internal fun LibraryPage(scroll: ScrollState) {
                 AwaraListGroup(title = stringResource(R.string.library_group_offline)) {
                     item(
                         downloads,
-                        leadingIcon = icons.download,
+                        leadingIcon = icons.downloadFilled,
                         leadingTone = AwaraItemTone.Accent,
                     ) {
                         router.navigate("download/manager")
                     }
                     item(
                         downloaded,
-                        leadingIcon = icons.checkCircle,
+                        leadingIcon = icons.checkCircleFilled,
                         leadingTone = AwaraItemTone.Success,
                     ) {
                         router.navigate("download/videos")
                     }
                     item(
                         import,
-                        leadingIcon = icons.folderImport,
+                        leadingIcon = icons.folderOpenFilled,
                         leadingTone = AwaraItemTone.Highlight,
                     ) {
                         router.navigate("download/import")
@@ -79,7 +79,7 @@ internal fun LibraryPage(scroll: ScrollState) {
                 AwaraListGroup(title = stringResource(R.string.library_group_record)) {
                     item(
                         history,
-                        leadingIcon = icons.history,
+                        leadingIcon = icons.historyFilled,
                         leadingTone = AwaraItemTone.Warning,
                     ) {
                         router.navigate("history")
@@ -92,14 +92,14 @@ internal fun LibraryPage(scroll: ScrollState) {
                     AwaraListGroup(title = stringResource(R.string.library_group_collection)) {
                         item(
                             playlists,
-                            leadingIcon = icons.playlist,
+                            leadingIcon = icons.playlistFilled,
                             leadingTone = AwaraItemTone.Highlight,
                         ) {
                             router.navigate("playlists/$userId")
                         }
                         item(
                             favorites,
-                            leadingIcon = icons.like,
+                            leadingIcon = icons.likeFilled,
                             leadingTone = AwaraItemTone.Like,
                         ) {
                             router.navigate("favorites")

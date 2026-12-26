@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,9 +20,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -113,6 +117,7 @@ fun <T> VideoFeed(
     onLoadNext: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
@@ -137,7 +142,7 @@ fun <T> VideoFeed(
     )
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
-    BoxWithConstraints(modifier.entersByBatch(feed)) {
+    BoxWithConstraints(modifier) {
         val columns = if (isCards) cardColumns(maxWidth) else rowColumns(maxWidth)
         FeedFrame(
             feed = feed,
@@ -155,6 +160,7 @@ fun <T> VideoFeed(
                 columns = GridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
+                overscrollEffect = overscrollEffect,
                 contentPadding =
                     if (isCards) {
                         AwaraMediaCardDefaults.gridContentPadding(bottomPadding, topPadding)
@@ -200,6 +206,7 @@ fun <T> ImageFeed(
     onLoadNext: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
@@ -222,7 +229,7 @@ fun <T> ImageFeed(
     )
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
-    BoxWithConstraints(modifier.entersByBatch(feed)) {
+    BoxWithConstraints(modifier) {
         val columns = cardColumns(maxWidth)
         FeedFrame(
             feed = feed,
@@ -237,6 +244,7 @@ fun <T> ImageFeed(
                 columns = StaggeredGridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
+                overscrollEffect = overscrollEffect,
                 contentPadding =
                     AwaraMediaCardDefaults.gridContentPadding(bottomPadding, topPadding),
                 horizontalArrangement =
@@ -354,8 +362,17 @@ private fun RevealTopInsertionEffect(
     }
 }
 
-/** 一批内容正在出现。[side] 是它从哪一侧来，-1 是左边，1 是右边，0 是原地淡入。 */
-private class BatchEnter(val progress: Animatable<Float, AnimationVector1D>, val side: Int)
+/**
+ * 一批内容正在出现。
+ *
+ * @property side 从哪一侧来，-1 是左边，1 是右边，0 是原地淡入
+ * @property replacesSkeleton 换掉的是骨架屏，骨架屏要等它出来了再退下，否则中间会整片黑一下
+ */
+private class BatchEnter(
+    val progress: Animatable<Float, AnimationVector1D>,
+    val side: Int,
+    val replacesSkeleton: Boolean,
+)
 
 /**
  * 换了一批内容就让整块重新出现一次：翻页时从对应的一侧滑入，其他情况只淡入。
@@ -363,9 +380,10 @@ private class BatchEnter(val progress: Animatable<Float, AnimationVector1D>, val
  * 上一次还没走完又换了一批，就从当时的透明度接着走。切走再回来时内容没换，直接显示。
  */
 @Composable
-private fun Modifier.entersByBatch(feed: PagedFeedState<*>): Modifier {
+private fun rememberBatchEnter(feed: PagedFeedState<*>): BatchEnter {
     val motion = Awara.motion
     val latest = remember { arrayOfNulls<BatchEnter>(1) }
+    val showedSkeleton = remember { booleanArrayOf(false) }
     // 新内容排出来的那一帧就要是透明的，所以在组合时换，不能等到副作用里
     val enter =
         remember(feed.batch) {
@@ -382,18 +400,19 @@ private fun Modifier.entersByBatch(feed: PagedFeedState<*>): Modifier {
                     BatchEntrance.FromNextPage -> 1
                     BatchEntrance.FromPreviousPage -> -1
                 }
-            BatchEnter(Animatable(start, ENTER_THRESHOLD), if (motion.reduced) 0 else side)
+            BatchEnter(
+                    progress = Animatable(start, ENTER_THRESHOLD),
+                    side = if (motion.reduced) 0 else side,
+                    replacesSkeleton = showedSkeleton[0],
+                )
                 .also { latest[0] = it }
         }
+    SideEffect { showedSkeleton[0] = feed.waitsForFirstBatch }
     LaunchedEffect(enter) {
         val spring = if (enter.side == 0) motion.fade else motion.layout
         enter.progress.animateTo(1f, spring.spec(ENTER_THRESHOLD))
     }
-    return graphicsLayer {
-        val progress = enter.progress.value
-        alpha = progress.coerceIn(0f, 1f)
-        translationX = enter.side * PAGE_ENTER_DISTANCE.toPx() * (1f - progress)
-    }
+    return enter
 }
 
 /** 列表那块地方现在显示什么。只有 [Works] 可以滚。 */
@@ -438,8 +457,46 @@ private fun <T> FeedFrame(
     list: @Composable () -> Unit,
 ) {
     val betweenBars = Modifier.padding(top = topPadding, bottom = bottomPadding)
-    when (feed.display(hasVisibleWorks)) {
-        FeedDisplay.Skeleton -> SkeletonFrame(topPadding, skeleton)
+    val display = feed.display(hasVisibleWorks)
+    val enter = rememberBatchEnter(feed)
+    val isLoading = display == FeedDisplay.Skeleton
+    val isSkeletonLeaving by
+        remember(enter) {
+            derivedStateOf { enter.replacesSkeleton && enter.progress.value < 1f }
+        }
+    if (isLoading || isSkeletonLeaving) {
+        val loading = stringResource(R.string.feed_tail_loading)
+        SkeletonFrame(
+            topPadding = topPadding,
+            modifier =
+                if (isLoading) Modifier.semantics { contentDescription = loading }
+                else
+                    Modifier.clearAndSetSemantics {}
+                        .graphicsLayer { alpha = 1f - enter.progress.value },
+            skeleton = skeleton,
+        )
+    }
+    val entering =
+        Modifier.graphicsLayer {
+            val progress = enter.progress.value
+            alpha = progress.coerceIn(0f, 1f)
+            translationX = enter.side * PAGE_ENTER_DISTANCE.toPx() * (1f - progress)
+        }
+    Box(entering) { FeedContent(feed, display, emptyIcon, betweenBars, onRetry, list) }
+}
+
+/** 骨架屏以外的几种状态，骨架屏由外面画。 */
+@Composable
+private fun <T> FeedContent(
+    feed: PagedFeedState<T>,
+    display: FeedDisplay,
+    emptyIcon: ImageVector,
+    betweenBars: Modifier,
+    onRetry: () -> Unit,
+    list: @Composable () -> Unit,
+) {
+    when (display) {
+        FeedDisplay.Skeleton -> Unit
         FeedDisplay.Failed -> {
             val reason = (feed.uiState as? UiState.Error)?.reason
             AwaraErrorState(reason?.asString().orEmpty(), onRetry, betweenBars)
@@ -458,9 +515,12 @@ private fun <T> FeedFrame(
 
 /** 骨架比屏幕高时裁掉下面，不能让最后一行被压扁。 */
 @Composable
-private fun SkeletonFrame(topPadding: Dp, skeleton: @Composable () -> Unit) {
-    val loading = stringResource(R.string.feed_tail_loading)
-    Box(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = loading }) {
+private fun SkeletonFrame(
+    topPadding: Dp,
+    modifier: Modifier,
+    skeleton: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxSize().clipToBounds()) {
         Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(top = topPadding)) {
             skeleton()
         }

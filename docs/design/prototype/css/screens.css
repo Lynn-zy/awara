@@ -235,7 +235,8 @@
 .stat-tile:first-child { border-top-left-radius: var(--md-sys-shape-corner-large-increased); border-bottom-left-radius: var(--md-sys-shape-corner-large-increased); }
 .stat-tile:last-child { border-top-right-radius: var(--md-sys-shape-corner-large-increased); border-bottom-right-radius: var(--md-sys-shape-corner-large-increased); }
 .stat-tile .stat-num { font-size: 20px; line-height: 1.2; color: var(--md-sys-color-on-surface); }
-.stat-badge { top: 8px; right: calc(50% - 30px); box-shadow: none; }
+.stat-num { position: relative; }
+.stat-badge { top: -7px; left: calc(100% + 2px); right: auto; box-shadow: none; }
 
 /* ---------- 启动画面与用户协议 ---------- */
 .boot-layer { position: absolute; inset: 0; z-index: 48; background: var(--md-sys-color-surface); }
