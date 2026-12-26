@@ -33,6 +33,7 @@ import me.rerere.awara.ui.component.awara.AwaraFeedTopBarDefaults
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.dragsList
 import me.rerere.awara.ui.component.awara.rememberAwaraPagerFling
+import me.rerere.awara.ui.component.awara.rememberOutsideDragState
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
@@ -109,7 +110,10 @@ internal fun IndexDiscoverPage(
                             isTraversalGroup = true
                             traversalIndex = -1f
                         }
-                        .dragsList(shown.scroll.list, handOverTo = drags[pager.currentPage]),
+                        .dragsList(
+                            rememberOutsideDragState(shown.scroll.list),
+                            handOverTo = drags[pager.currentPage],
+                        ),
                 onSelectTab = { header.show() },
                 shrinkProgress = { header.titleShrink },
                 actions = actions,
