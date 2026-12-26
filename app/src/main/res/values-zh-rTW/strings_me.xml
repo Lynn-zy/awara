@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="me_view_profile">@%1$s · 查看我的主頁</string>
     <string name="me_tap_to_login">點擊登入</string>
     <string name="me_messages">私訊</string>
     <string name="me_settings">設定</string>

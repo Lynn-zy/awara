@@ -1,13 +1,12 @@
 package me.rerere.awara.ui.component.awara
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,6 +20,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,9 +33,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,11 +63,15 @@ internal const val PAGINATION_SPINNER_TEST_TAG = "awara_pagination_spinner"
 
 private val TOUCH_TARGET_MIN_SIZE = 48.dp
 private val PAGINATION_CAPSULE_HEIGHT = 44.dp
+// 按钮挨在一起，都做到 48dp 宽的话，整条比原型长约 30dp，360dp 的屏幕上会伸到底栏「订阅」的上方
+private val PAGINATION_ACTION_WIDTH = 38.dp
 private val PAGINATION_ACTION_VISUAL_SIZE = 36.dp
 private val PAGINATION_ICON_SIZE = 20.dp
 private val PAGINATION_SEPARATOR_HEIGHT = 18.dp
-private val PAGINATION_NUMBER_MIN_WIDTH = 64.dp
+private val PAGINATION_SEPARATOR_MARGIN = 4.dp
+private const val PAGINATION_RESERVED_PAGE = 99
 private val PAGINATION_SPINNER_SIZE = 15.dp
+private val PAGINATION_SPINNER_GAP = 6.dp
 
 private class DelayedLoadingHolder {
     var minHoldElapsed: Boolean = true
@@ -140,6 +142,8 @@ private data class PaginationBarStyleSpec(
     val containerColor: Color,
     val numberFontFamily: FontFamily?,
     val numberAccentColor: Color,
+    val numberMinWidth: Dp,
+    val numberPadding: Dp,
     val useRipple: Boolean,
 )
 
@@ -154,6 +158,8 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
                 containerColor = if (isDarkSurface) colors.lifted else colors.elevated,
                 numberFontFamily = AwaraFonts.Brand,
                 numberAccentColor = colors.accent,
+                numberMinWidth = 60.dp,
+                numberPadding = 10.dp,
                 useRipple = true,
             )
         AwaraStyle.Apple ->
@@ -161,6 +167,8 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
                 containerColor = colors.elevated,
                 numberFontFamily = subheadFamily,
                 numberAccentColor = colors.label,
+                numberMinWidth = 64.dp,
+                numberPadding = 4.dp,
                 useRipple = false,
             )
     }
@@ -169,9 +177,10 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
 /**
  * 列表右下角悬浮页码条：「↑ | ‹ 当前页 / 总页数 ›」。
  *
- * 视觉胶囊高 44dp，内部四个按钮触控区均不小于 48dp 且互不覆盖；第一页与最后一页对应箭头不可点，
+ * 视觉胶囊高 44dp，按钮触控区高 48dp、宽 38dp，互不覆盖；第一页与最后一页对应箭头不可点，
  * 总页数只是估算值时，往后的箭头一直可点。
- * 翻页时立即展示 [currentPage]，加载超过 300ms 才出现转圈且出现后至少停留 400ms，转圈切换保持胶囊等宽不跳动。
+ * 翻页时立即展示 [currentPage]，加载超过 300ms 才出现转圈且出现后至少停留 400ms。
+ * 转圈只替换「/ 总页数」，页码和两边的按钮都不动。
  *
  * @param currentPage 当前或目标页码（从 1 开始），翻页请求发出时应由外部立刻更新为目标页
  * @param totalPages 总页数
@@ -261,7 +270,7 @@ fun AwaraPaginationBar(
             )
             Box(
                 modifier =
-                    Modifier.padding(horizontal = 2.dp)
+                    Modifier.padding(horizontal = PAGINATION_SEPARATOR_MARGIN)
                         .width(Awara.spacing.hairline)
                         .height(PAGINATION_SEPARATOR_HEIGHT)
                         .background(colors.separator)
@@ -319,7 +328,7 @@ private fun PaginationIconAction(
 
     Box(
         modifier =
-            Modifier.size(TOUCH_TARGET_MIN_SIZE)
+            Modifier.size(width = PAGINATION_ACTION_WIDTH, height = TOUCH_TARGET_MIN_SIZE)
                 .alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA)
                 .clickable(
                     interactionSource = interactionSource,
@@ -375,7 +384,7 @@ private fun PaginationPageButton(
     Box(
         modifier =
             Modifier.defaultMinSize(
-                    minWidth = PAGINATION_NUMBER_MIN_WIDTH,
+                    minWidth = styleSpec.numberMinWidth,
                     minHeight = TOUCH_TARGET_MIN_SIZE,
                 )
                 .semantics(mergeDescendants = true) {
@@ -391,7 +400,7 @@ private fun PaginationPageButton(
     ) {
         Box(
             modifier =
-                Modifier.defaultMinSize(minWidth = PAGINATION_NUMBER_MIN_WIDTH)
+                Modifier.defaultMinSize(minWidth = styleSpec.numberMinWidth)
                     .height(PAGINATION_ACTION_VISUAL_SIZE)
                     .clip(CircleShape)
                     .paginationPressSurface(
@@ -401,76 +410,77 @@ private fun PaginationPageButton(
                         rippleColor = colors.label,
                         pressedColor = colors.pressed,
                     )
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = styleSpec.numberPadding),
             contentAlignment = Alignment.Center,
         ) {
-            // 同槽放置不可见的完整页码文本作为宽度基准，避免转圈显隐引起页码条左右跳宽
-            PageFractionRow(
-                currentPage = currentPage,
-                totalPages = totalPages,
+            // 按最大的页码留宽，翻到两位数、三位数时两边的按钮才不会挪。
+            // 首页的总页数是估算的，会跟着翻页从 9 变成 10，所以至少留两位数
+            val widestPage = maxOf(currentPage, totalPages, PAGINATION_RESERVED_PAGE)
+            PageFraction(
+                currentPage = widestPage,
+                totalPages = widestPage,
+                showSpinner = false,
                 textStyle = pageTextStyle,
                 accentColor = styleSpec.numberAccentColor,
-                secondaryColor = colors.labelSecondary,
-                modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                modifier = Modifier.alpha(0f),
             )
-            Crossfade(
-                targetState = showSpinner,
-                animationSpec = Awara.motion.fade.spec(),
-                label = "pagination_spinner_crossfade",
-            ) { spinning ->
-                Box(contentAlignment = Alignment.Center) {
-                    if (spinning) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PaginationInlineSpinner()
-                            AwaraText(
-                                text = currentPage.toString(),
-                                modifier = Modifier.clearAndSetSemantics {},
-                                style = pageTextStyle.copy(fontWeight = FontWeight.Bold),
-                                color = styleSpec.numberAccentColor,
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        PageFractionRow(
-                            currentPage = currentPage,
-                            totalPages = totalPages,
-                            textStyle = pageTextStyle,
-                            accentColor = styleSpec.numberAccentColor,
-                            secondaryColor = colors.labelSecondary,
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
-                    }
-                }
-            }
+            PageFraction(
+                currentPage = currentPage,
+                totalPages = totalPages,
+                showSpinner = showSpinner,
+                textStyle = pageTextStyle,
+                accentColor = styleSpec.numberAccentColor,
+            )
         }
     }
 }
 
+/** 「当前页 / 总页数」。[showSpinner] 时「/ 总页数」淡出换成转圈，它占的宽度不变。 */
 @Composable
-private fun PageFractionRow(
+private fun PageFraction(
     currentPage: Int,
     totalPages: Int,
+    showSpinner: Boolean,
     textStyle: TextStyle,
     accentColor: Color,
-    secondaryColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val spinnerAlpha =
+        animateFloatAsState(
+            targetValue = if (showSpinner) 1f else 0f,
+            animationSpec = Awara.motion.fade.spec(),
+            label = "pagination_spinner_alpha",
+        )
+    val spinnerVisible by remember { derivedStateOf { spinnerAlpha.value > 0f } }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         AwaraText(
             text = currentPage.toString(),
+            modifier = Modifier.clearAndSetSemantics {},
             style = textStyle.copy(fontWeight = FontWeight.Bold),
             color = accentColor,
             maxLines = 1,
         )
-        AwaraText(
-            text = " / $totalPages",
-            style = textStyle.copy(fontWeight = FontWeight.Medium),
-            color = secondaryColor,
-            maxLines = 1,
-        )
+        Box(
+            modifier =
+                Modifier.defaultMinSize(minWidth = PAGINATION_SPINNER_GAP + PAGINATION_SPINNER_SIZE),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            AwaraText(
+                text = " / $totalPages",
+                modifier =
+                    Modifier.graphicsLayer { alpha = 1f - spinnerAlpha.value }
+                        .clearAndSetSemantics {},
+                style = textStyle.copy(fontWeight = FontWeight.Medium),
+                color = Awara.colors.labelSecondary,
+                maxLines = 1,
+            )
+            if (showSpinner || spinnerVisible) {
+                PaginationInlineSpinner(
+                    Modifier.padding(start = PAGINATION_SPINNER_GAP)
+                        .graphicsLayer { alpha = spinnerAlpha.value }
+                )
+            }
+        }
     }
 }
 
@@ -491,7 +501,7 @@ private fun Modifier.paginationPressSurface(
     }
 
 @Composable
-private fun PaginationInlineSpinner() {
+private fun PaginationInlineSpinner(modifier: Modifier = Modifier) {
     val colors = Awara.colors
     val reduced = Awara.motion.reduced
     val angle = if (reduced) null else rememberSpinnerAngleState()
@@ -499,24 +509,21 @@ private fun PaginationInlineSpinner() {
 
     Canvas(
         modifier =
-            Modifier.testTag(PAGINATION_SPINNER_TEST_TAG)
+            modifier
+                .testTag(PAGINATION_SPINNER_TEST_TAG)
                 .size(PAGINATION_SPINNER_SIZE)
                 .clearAndSetSemantics {
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 }
                 .graphicsLayer { alpha = breatheAlpha?.value ?: 1f }
     ) {
-        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-        // 使用半透明分隔色作底轨，确保深色页码胶囊（lifted 底色与 fill 相同）下圆环轨道清晰可见
-        drawCircle(color = colors.separator, style = stroke)
-        rotate(degrees = (angle?.value ?: 0f) - 90f) {
-            drawArc(
-                color = colors.accent,
-                startAngle = 0f,
-                sweepAngle = 100f,
-                useCenter = false,
-                style = stroke,
-            )
-        }
+        drawSpinnerRing(
+            // 使用半透明分隔色作底轨，确保深色页码胶囊（lifted 底色与 fill 相同）下圆环轨道清晰可见
+            trackColor = colors.separator,
+            arcColor = colors.accent,
+            strokeWidth = 2.dp,
+            startAngle = angle?.value ?: 0f,
+            sweepAngle = 100f,
+        )
     }
 }

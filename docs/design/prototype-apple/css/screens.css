@@ -96,10 +96,12 @@
 .pf-num { min-width: 64px; text-align: center; font-size: var(--t-subhead); color: var(--label2); height: 38px; border-radius: 999px; }
 /* 点页码跳到指定页 */
 .pf-num b { color: var(--label); font-weight: 600; }
-/* 翻页请求中：页码位置换成转圈，就在刚点的按钮旁边 */
-.pf-num .spinner { display: inline-block; width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; transition: opacity var(--dur-fade) ease; }
-/* 转圈出现时淡入（见 UI.turnPage：慢于 300ms 才出现） */
-@starting-style { .pf-num .spinner { opacity: 0; } }
+/* 翻页请求中：转圈淡入，只换掉「/ 总页数」，页码和两边的按钮都不动（见 UI.turnPage：慢于 300ms 才出现） */
+.pf-total { position: relative; display: inline-block; min-width: 22px; white-space: pre; text-align: left; }
+.pf-total > span, .pf-num .spinner { transition: opacity var(--dur-fade) ease; }
+.pf-num .spinner { position: absolute; left: 6px; top: 50%; width: 16px; height: 16px; margin-top: -8px; opacity: 0; }
+.pf-num.is-loading .pf-total > span { opacity: 0; }
+.pf-num.is-loading .spinner { opacity: 1; }
 .top-float { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; color: var(--label); font-size: 19px; opacity: 0; }
 
 /* ---------- 我的 ---------- */

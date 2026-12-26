@@ -34,7 +34,7 @@ private val PROFILE_ROW_VERTICAL_PADDING = 14.dp
 
 /** 资料行副标题的语义着色。 */
 enum class AwaraProfileSubtitleTone {
-    /** 常规次要说明（如 `@用户名 · 查看我的主页`、`点击登录`）。 */
+    /** 常规次要说明（如 `@用户名`、`点击登录`）。 */
     Secondary,
 
     /** 暂未恢复等可重试提醒。 */

@@ -770,7 +770,7 @@
       <button class="pf-btn" data-act="${act}.top" ${attrs} aria-label="回到顶部">${icon('arrow-line-up', 'bold')}</button>
       <span class="pf-sep"></span>
       <button class="pf-btn" data-act="${act}.prev" ${attrs} aria-label="上一页" ${pageNo <= 1 ? 'disabled' : ''}>${icon('caret-left', 'bold')}</button>
-      <button class="pf-num num" data-act="${act}.jump" ${attrs} aria-label="跳转到指定页"><b>${pageNo}</b> / ${pages}</button>
+      <button class="pf-num num" data-act="${act}.jump" ${attrs} aria-label="跳转到指定页"><b>${pageNo}</b><span class="pf-total"><span> / ${pages}</span><i class="spinner"></i></span></button>
       <button class="pf-btn" data-act="${act}.next" ${attrs} aria-label="下一页" ${pageNo >= pages ? 'disabled' : ''}>${icon('caret-right', 'bold')}</button>
     </div>`;
 
@@ -806,10 +806,13 @@
   // 翻页请求超过这个时长还没回来才出转圈；转圈出现后至少留这么久，免得一闪而过
   const PAGE_SPINNER_DELAY_MS = 300;
   const PAGE_SPINNER_MIN_MS = 400;
-  /** 页码条显示 shownPage：加载中是「转圈 + 目标页」，否则是「目标页 / 总页数」；两端的箭头按目标页禁用 */
+  /** 页码条显示 shownPage：加载中只把「/ 总页数」换成转圈，页码和按钮不动；两端的箭头按目标页禁用 */
   const paintPageFloat = (float, shownPage, pages, spinning) => {
     if (!float || !float.isConnected) return;
-    float.querySelector('.pf-num').innerHTML = spinning ? `<span class="spinner" aria-label="加载中"></span><b>${shownPage}</b>` : `<b>${shownPage}</b> / ${pages}`;
+    const num = float.querySelector('.pf-num');
+    num.querySelector('b').textContent = shownPage;
+    num.classList.toggle('is-loading', spinning);
+    num.setAttribute('aria-busy', String(spinning));
     float.querySelector('[data-act$=".prev"]').disabled = shownPage <= 1;
     float.querySelector('[data-act$=".next"]').disabled = shownPage >= pages;
   };

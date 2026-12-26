@@ -310,18 +310,16 @@ internal fun DiscoverControlsShowcase(
                                 .clip(RoundedCornerShape(Awara.shapes.medium))
                                 .background(colors.card)
                     ) {
-                        Box(modifier = Modifier.padding(horizontal = spacing.content)) {
-                            AwaraTitleTabs(
-                                tabs =
-                                    listOf(
-                                        stringResource(R.string.index_nav_video),
-                                        stringResource(R.string.index_nav_image),
-                                    ),
-                                selectedIndex = 0,
-                                onSelect = {},
-                                enabled = false,
-                            )
-                        }
+                        AwaraTitleTabs(
+                            tabs =
+                                listOf(
+                                    stringResource(R.string.index_nav_video),
+                                    stringResource(R.string.index_nav_image),
+                                ),
+                            selectedIndex = 0,
+                            onSelect = {},
+                            enabled = false,
+                        )
                         AwaraFeedToolRow(
                             browseMode = BrowseMode.Paged,
                             onBrowseModeChange = {},

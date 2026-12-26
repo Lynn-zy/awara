@@ -406,7 +406,7 @@ class AwaraLargeTitleTopBarTest {
                             title = "雪乃",
                             avatarModel = null,
                             avatarDisplayName = "雪乃",
-                            subtitle = "查看我的主页",
+                            subtitle = "@yukino",
                             onClick = { profileClicked++ },
                         )
                         AwaraProfileRow(

@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.style
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -379,6 +382,41 @@ class AwaraComponentsTest {
                     rangeInfos.any { it == ProgressBarRangeInfo.Indeterminate },
                 )
             }
+        }
+    }
+
+    @Test
+    fun translucentAppleSpinnerKeepsItsWholeOutline() {
+        var spinnerAlpha by mutableFloatStateOf(1f)
+        runCompose(
+            content = {
+                AwaraStyleProvider(style = AwaraStyle.Apple, darkTheme = false, reducedMotion = false) {
+                    Box(Modifier.fillMaxSize().background(Color.White).padding(20.dp)) {
+                        AwaraLoadingIndicator(
+                            prominent = false,
+                            progress = { 1f },
+                            modifier = Modifier.graphicsLayer { alpha = spinnerAlpha },
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            /** 比白底深了 [atLeast] 以上的像素 */
+            fun inked(atLeast: Int): Set<Pair<Int, Int>> {
+                screen.frames(1)
+                val bitmap = screen.renderToBitmap(width = 160, height = 160)
+                return (0 until 160 * 160)
+                    .map { it % 160 to it / 160 }
+                    .filterTo(mutableSetOf()) { (x, y) ->
+                        255 - AndroidColor.red(bitmap.getPixel(x, y)) >= atLeast
+                    }
+            }
+
+            val opaque = inked(atLeast = 16)
+            assertTrue("应画出加载圈", opaque.isNotEmpty())
+            // 下拉时圈是逐渐显现的，半透明时系统会按控件大小裁切
+            spinnerAlpha = 0.9f
+            assertEquals("半透明时圈的四边不能缺", emptySet<Any>(), opaque - inked(atLeast = 8))
         }
     }
 

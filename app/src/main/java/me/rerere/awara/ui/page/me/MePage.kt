@@ -289,11 +289,9 @@ private fun accountRow(state: UserStoreState): AccountRow {
         val displayName = resolveUserDisplayName(user)
         return AccountRow(
             title = displayName ?: stringResource(R.string.user_unknown),
-            subtitle =
-                user.username
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { stringResource(R.string.me_view_profile, it) },
-            avatarModel = user.avatar?.toAvatarUrl(),
+            subtitle = user.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
+            // 没设置头像时是网站的默认头像，和作者主页一致
+            avatarModel = user.avatar.toAvatarUrl(),
             avatarDisplayName = displayName,
             action = user.profileIdentifier?.let(AccountAction::OpenProfile),
         )

@@ -18,10 +18,14 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
@@ -148,24 +152,45 @@ private fun AppleLoadingIndicator(
                     alpha = breatheAlpha?.value ?: 1f
                 }
         ) {
-            val stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(color = colors.fillSecondary, style = stroke)
-            val sweep =
-                when {
-                    progress == null -> 90f
-                    reduced -> 270f
-                    else -> progress().coerceIn(0f, 1f) * 300f
-                }
-            val angle = (angleState?.value ?: 0f) - 90f
-            rotate(degrees = angle) {
-                drawArc(
-                    color = colors.labelSecondary,
-                    startAngle = 0f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    style = stroke,
-                )
-            }
+            drawSpinnerRing(
+                trackColor = colors.fillSecondary,
+                arcColor = colors.labelSecondary,
+                strokeWidth = 2.5.dp,
+                startAngle = angleState?.value ?: 0f,
+                sweepAngle =
+                    when {
+                        progress == null -> 90f
+                        reduced -> 270f
+                        else -> progress().coerceIn(0f, 1f) * 300f
+                    },
+            )
+        }
+    }
+}
+
+/**
+ * 画一圈底轨和从正上方起转过 [startAngle] 的一段弧。
+ *
+ * 描边整个收在画布以内：外面加了半透明时系统会按画布裁切，压着边画的描边会缺一截。
+ */
+internal fun DrawScope.drawSpinnerRing(
+    trackColor: Color,
+    arcColor: Color,
+    strokeWidth: Dp,
+    startAngle: Float,
+    sweepAngle: Float,
+) {
+    val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+    inset(stroke.width / 2) {
+        drawCircle(color = trackColor, style = stroke)
+        rotate(degrees = startAngle - 90f) {
+            drawArc(
+                color = arcColor,
+                startAngle = 0f,
+                sweepAngle = sweepAngle,
+                useCenter = false,
+                style = stroke,
+            )
         }
     }
 }
