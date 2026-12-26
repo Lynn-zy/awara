@@ -678,23 +678,28 @@ class IndexDiscoverPageTest {
     /** 从哪边甩出去的惯性，按住另一边都要停 */
     @Test
     fun aFlingStopsNoMatterWhichPartIsTouched() = inBothStyles { screen ->
+        fun distance() = requireNotNull(tabs.videos.distanceFromStart)
         fun assertHeld(message: String, y: Float) {
+            val before = distance()
+            screen.frames(1)
+            assertTrue("$style $message：按之前还在走", abs(distance() - before) > 5f)
             val finger = screen.press(400f, y)
             finger.hold(32)
-            val caught = requireNotNull(tabs.videos.distanceFromStart)
+            val caught = distance()
             finger.hold(160)
-            assertEquals("$style $message", caught, tabs.videos.distanceFromStart!!, 0.5f)
+            assertEquals("$style $message", caught, distance(), 0.5f)
             finger.lift()
+            screen.settle()
         }
-        repeat(3) { screen.dragVertically(1500f, 100f) }
+        screen.flingList()
+        assertHeld("甩列表，按住顶栏", y = 50f)
+
+        repeat(2) { screen.dragVertically(1500f, 100f) }
         val finger = screen.press(400f, 50f)
         finger.moveTo(400f, 450f, steps = 5)
         finger.lift()
         screen.frames(2)
         assertHeld("从顶栏甩，按住列表", y = 900f)
-        screen.settle()
-        screen.flingList()
-        assertHeld("甩列表，按住顶栏", y = 50f)
     }
 
     @Test
