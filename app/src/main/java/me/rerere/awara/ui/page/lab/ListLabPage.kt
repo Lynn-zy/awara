@@ -24,10 +24,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.rerere.awara.data.SettingKeys
+import me.rerere.awara.ui.component.awara.AwaraLastSeenDivider
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
@@ -41,7 +41,9 @@ import me.rerere.awara.ui.component.iwara.ImageFeed
 import me.rerere.awara.ui.component.iwara.PaginationBar
 import me.rerere.awara.ui.component.iwara.VideoFeed
 import me.rerere.awara.ui.component.iwara.VideoListLayout
+import me.rerere.awara.ui.component.iwara.rememberVideoListLayout
 import me.rerere.awara.ui.style.Awara
+import me.rerere.awara.util.formatDayAndTime
 import me.rerere.compose_setting.preference.rememberIntPreference
 import org.koin.compose.koinInject
 
@@ -61,8 +63,8 @@ fun ListLabPage(onBack: () -> Unit) {
     val imageGrid = rememberLazyStaggeredGridState()
     val covers = rememberSampleCoverBitmaps()
     val insertion =
-        remember(vm.showsInsertion) {
-            if (vm.showsInsertion) FeedInsertion("$LAB_INSERTION_WORK") { LabInsertion() } else null
+        remember(vm, vm.showsLastSeen) {
+            if (vm.showsLastSeen) FeedInsertion("$LAB_LAST_SEEN_WORK") { LabLastSeen(vm) } else null
         }
     AwaraPage(
         topBar = { AwaraTopBar(title = "列表加载", onBack = onBack) },
@@ -148,7 +150,7 @@ private fun ListLabTools(vm: ListLabVM) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LabSwitch("图片", vm.showsImages) { vm.showsImages = !vm.showsImages }
-            LabSwitch("插入一行", vm.showsInsertion) { vm.showsInsertion = !vm.showsInsertion }
+            LabSwitch("上次看到这里", vm.showsLastSeen) { vm.showsLastSeen = !vm.showsLastSeen }
             LabSwitch("断网", vm.offline) { vm.offline = !vm.offline }
             LabSwitch("屏蔽作者甲", blocked.isNotEmpty()) { vm.toggleBlock() }
             LabSwitch("旧的在前", vm.oldestFirst) { vm.toggleSort() }
@@ -166,12 +168,10 @@ private fun ListLabTools(vm: ListLabVM) {
 }
 
 @Composable
-private fun LabInsertion() {
-    AwaraText(
-        text = "插在 $LAB_INSERTION_WORK 号前面的一整行",
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        style = Awara.typography.footnote.copy(textAlign = TextAlign.Center),
-        color = Awara.colors.labelSecondary,
+private fun LabLastSeen(vm: ListLabVM) {
+    AwaraLastSeenDivider(
+        time = formatDayAndTime(vm.lastSeenAt),
+        inRows = !vm.showsImages && rememberVideoListLayout() == VideoListLayout.Rows,
     )
 }
 

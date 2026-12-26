@@ -7,6 +7,7 @@ import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import me.rerere.awara.data.download.DownloadNotifications
+import me.rerere.awara.data.lastseen.VisitLifecycleCallbacks
 import me.rerere.awara.data.playback.PlayerCache
 import me.rerere.awara.data.playback.PlayerCacheLifecycleCallbacks
 import me.rerere.awara.di.TagI18NResolver
@@ -46,6 +47,7 @@ class App : Application(), ImageLoaderFactory, KoinComponent {
                 viewModelModule,
             )
         }
+        registerActivityLifecycleCallbacks(VisitLifecycleCallbacks(get()))
         get<TagI18NResolver>().startAsyncInitialization()
     }
 

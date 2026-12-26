@@ -1,6 +1,7 @@
 package me.rerere.awara.di
 
 import me.rerere.awara.data.SettingKeys
+import me.rerere.awara.data.lastseen.LastSeenStore
 import me.rerere.awara.data.playback.PlaybackPositionRepository
 import me.rerere.awara.data.playback.PlaybackPositionStore
 import me.rerere.awara.data.repo.CommentRepo
@@ -51,6 +52,14 @@ val repoModule = module {
                 mmkvPreference.getInt(SettingKeys.BROWSE_MODE, BrowseMode.Paged.value)
             },
             writeValue = { mmkvPreference.putInt(SettingKeys.BROWSE_MODE, it) },
+        )
+    }
+
+    // 和偏好设置存在一起，清理缓存时不会丢。
+    single {
+        LastSeenStore(
+            readText = { key -> mmkvPreference.getString(key, "").orEmpty() },
+            writeText = { key, text -> mmkvPreference.putString(key, text) },
         )
     }
 

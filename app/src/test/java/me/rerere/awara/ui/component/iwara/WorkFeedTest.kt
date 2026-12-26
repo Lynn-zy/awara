@@ -434,9 +434,9 @@ class WorkFeedTest {
                     insertion = FeedInsertion("$target") {},
                     keyOf = { "${it.id}" },
                 )
-                .map { it.key }
+                .map { if (it is FeedEntry.Insertion) "插入的一行" else it.key }
         }
-        val row = FeedEntry.Insertion.key
+        val row = "插入的一行"
         val tail = FeedEntry.Tail.key
         assertEquals("没有新作品时在最上面", listOf(row, "1", "2", "3", "4", "5", "6"), order(1, all))
         assertEquals("目标被过滤", listOf("1", "2", row, "5", "6"), order(4, listOf(1, 2, 5, 6)))

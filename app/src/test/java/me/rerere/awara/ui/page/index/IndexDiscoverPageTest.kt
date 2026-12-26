@@ -32,6 +32,8 @@ import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.lastseen.LastSeenList
+import me.rerere.awara.data.lastseen.LastSeenStore
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdateCheckResult
@@ -54,6 +56,8 @@ import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.OnlineMediaPagedGrid
 import me.rerere.awara.ui.component.iwara.WorkSortAndFilterControls
+import me.rerere.awara.ui.component.iwara.param.FilterKeys
+import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.page.index.pager.IndexDiscoverPage
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
@@ -126,7 +130,14 @@ class IndexDiscoverPageTest {
         val app = RuntimeEnvironment.getApplication()
         blocklist = UserBlocklist(readText = { "" }, writeText = {})
         browseMode = BrowseModeStore(readValue = { BrowseMode.Paged.value }, writeValue = {})
-        startKoin { modules(module { single { blocklist } }) }
+        startKoin {
+            modules(
+                module {
+                    single { blocklist }
+                    single { lastSeenStore() }
+                }
+            )
+        }
         // 封面地址指向真实网站，测试里不发请求
         Coil.setImageLoader(
             ImageLoader.Builder(app)
@@ -142,6 +153,15 @@ class IndexDiscoverPageTest {
         Coil.reset()
         stopKoin()
     }
+
+    private val savedLastSeen = mutableMapOf<String, String>()
+
+    private fun lastSeenStore() =
+        LastSeenStore(
+            readText = { savedLastSeen[it].orEmpty() },
+            writeText = { key, text -> savedLastSeen[key] = text },
+            now = { Instant.parse("2020-05-01T12:00:00Z") },
+        )
 
     // ---- 服务端：每一页都估算「后面还有一页」，一共 9 页 ----
 
@@ -600,6 +620,38 @@ class IndexDiscoverPageTest {
         vm.selectBrowseMode(BrowseMode.Paged)
         screen.settle()
         assertEquals("在别处切换，这里也跟着变", 1, screen.shownPage())
+    }
+
+    // ---- 上次看到这里 ----
+
+    /** 上次浏览是 2020 年，两个列表都看过现有的全部作品 */
+    @Test
+    fun theLastSeenDividerNeedsNewestFirstAndNoYear() {
+        for (list in listOf(LastSeenList.DiscoverVideos, LastSeenList.DiscoverImages)) {
+            lastSeenStore().markSeen(list, Instant.EPOCH)
+        }
+        val divider = "上次看到这里 · 2020-05-01"
+        onDiscover { screen ->
+            fun assertShown(message: String, expected: Boolean, filters: List<FilterValue>) {
+                vm.applyVideoFilters(filters)
+                screen.settle()
+                assertEquals(message, expected, screen.shows(divider))
+            }
+            assertTrue("按日期排序", screen.shows(divider))
+            assertHeaderComplete("分隔线在最上面")
+            assertShown("筛标签", true, listOf(FilterValue(FilterKeys.TAGS, "blender")))
+            assertShown("筛评级", true, listOf(FilterValue(FilterKeys.RATING, "ecchi")))
+            assertShown("筛年份", false, listOf(FilterValue(FilterKeys.DATE, "2024")))
+            assertShown("筛月份", false, listOf(FilterValue(FilterKeys.DATE, "2024-3")))
+            assertShown("清掉筛选", true, emptyList())
+            vm.updateVideoSort("likes")
+            screen.settle()
+            assertFalse("按喜欢排序", screen.shows(divider))
+
+            screen.clickText("图片")
+            screen.settle()
+            assertTrue("图片仍按日期排", screen.shows(divider))
+        }
     }
 
     // ---- 下拉刷新 ----

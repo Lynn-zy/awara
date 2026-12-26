@@ -15,6 +15,8 @@ private val dateDividerFormatter =
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
+private val monthDayTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
 /**
  * Convert [Instant] to [Date]
  *
@@ -47,6 +49,36 @@ fun Instant.toDateDividerString(): String = dateDividerFormatter.format(this)
 
 /** 格式化为气泡末端底部的短时间。 */
 fun Instant.toTimeString(): String = timeFormatter.format(this)
+
+/** 精简的日期和时间：今年的写成 `MM-dd HH:mm`，往年的只写日期 `yyyy-MM-dd`。 */
+fun formatShortDateTime(
+    instant: Instant,
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val local = instant.atZone(zoneId)
+    val formatter =
+        if (local.year == now.atZone(zoneId).year) monthDayTimeFormatter
+        else DateTimeFormatter.ISO_LOCAL_DATE
+    return formatter.format(local)
+}
+
+/** 哪天几点：「今天 08:12」「昨天 23:40」，更早的写日期，见 [formatShortDateTime]。 */
+@Composable
+fun formatDayAndTime(
+    instant: Instant,
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val day = instant.atZone(zoneId).toLocalDate()
+    val today = now.atZone(zoneId).toLocalDate()
+    val time = timeFormatter.withZone(zoneId).format(instant)
+    return when (day) {
+        today -> stringResource(R.string.time_today_at, time)
+        today.minusDays(1) -> stringResource(R.string.time_yesterday_at, time)
+        else -> formatShortDateTime(instant, now, zoneId)
+    }
+}
 
 /** 格式化秒数为时长文本，非正数返回 null。 */
 fun formatDurationSeconds(seconds: Long?): String? {

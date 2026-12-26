@@ -39,6 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 import me.rerere.awara.ui.component.awara.AwaraCoverBadge
 import me.rerere.awara.ui.component.awara.AwaraEmptyState
@@ -47,6 +51,7 @@ import me.rerere.awara.ui.component.awara.AwaraFeedTail
 import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraImageCard
 import me.rerere.awara.ui.component.awara.AwaraImageMasonrySkeleton
+import me.rerere.awara.ui.component.awara.AwaraLastSeenDivider
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraMediaCardDefaults
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
@@ -59,6 +64,7 @@ import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.FeedTail
 import me.rerere.awara.ui.component.iwara.UiText
 import me.rerere.awara.ui.style.Awara
+import me.rerere.awara.util.formatDayAndTime
 
 private enum class SkeletonCompareKind(val label: String) {
     VideoGrid("双列视频"),
@@ -370,6 +376,12 @@ internal fun MediaCardsAndListStatesShowcase(
                             workMode = env.workMode,
                         )
                     }
+                }
+            }
+
+            item {
+                GallerySection(title = "「上次看到这里」分隔线", fullBleed = true) {
+                    LastSeenShowcase(coverBitmaps, avatarBitmaps, env.workMode)
                 }
             }
 
@@ -729,6 +741,45 @@ private fun VideoCardPairRows(
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+/** 双列和单列里各放一条，再列出更早的时间怎么写。 */
+@Composable
+private fun LastSeenShowcase(
+    coverBitmaps: List<Bitmap>,
+    avatarBitmaps: List<Bitmap>,
+    workMode: Boolean,
+) {
+    val now = remember { Instant.now() }
+    val startOfToday = remember { LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant() }
+    val gridEdge = Modifier.padding(horizontal = AwaraMediaCardDefaults.GridHorizontalPadding)
+    Column(verticalArrangement = Arrangement.spacedBy(AwaraMediaCardDefaults.GridRowSpacing)) {
+        VideoCardPairRows(GalleryVideoSamples.take(2), coverBitmaps, avatarBitmaps, workMode)
+        AwaraLastSeenDivider(formatDayAndTime(startOfToday, now), gridEdge)
+        VideoCardPairRows(GalleryVideoSamples.drop(2), coverBitmaps, avatarBitmaps, workMode)
+        Column {
+            for ((index, sample) in GalleryVideoSamples.take(2).withIndex()) {
+                if (index == 1) {
+                    val yesterday = startOfToday - Duration.ofMinutes(20)
+                    AwaraLastSeenDivider(formatDayAndTime(yesterday, now), inRows = true)
+                }
+                AwaraVideoRow(
+                    title = sample.title,
+                    coverModel = coverBitmaps[index],
+                    likesText = sample.likes,
+                    relativeTime = sample.relativeTime,
+                    duration = sample.duration,
+                    authorName = sample.author,
+                    authorAvatarModel = avatarBitmaps[index],
+                    onClick = {},
+                    workMode = workMode,
+                )
+            }
+        }
+        for (days in listOf(5L, 400L)) {
+            AwaraLastSeenDivider(formatDayAndTime(now - Duration.ofDays(days), now), gridEdge)
         }
     }
 }

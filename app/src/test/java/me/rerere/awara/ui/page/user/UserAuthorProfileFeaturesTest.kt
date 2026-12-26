@@ -21,6 +21,7 @@ import me.rerere.awara.ui.component.iwara.resolveUserRoleBadgeColors
 import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.page.follow.FollowTab
 import me.rerere.awara.util.formatCompactCount
+import me.rerere.awara.util.formatShortDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,15 +144,15 @@ class UserAuthorProfileFeaturesTest {
     }
 
     @Test
-    fun formatUserLastSeenOmitsSecondsAndUsesDateAcrossYears() {
+    fun shortDateTimeOmitsSecondsAndUsesDateAcrossYears() {
         val now = Instant.parse("2026-12-11T09:30:00Z")
         val sameYear = Instant.parse("2026-12-11T08:18:49Z")
         val previousYear = Instant.parse("2025-04-05T14:22:10Z")
 
-        assertEquals("12-11 08:18", formatUserLastSeen(sameYear, now = now, zoneId = ZoneOffset.UTC))
+        assertEquals("12-11 08:18", formatShortDateTime(sameYear, now = now, zoneId = ZoneOffset.UTC))
         assertEquals(
             "2025-04-05",
-            formatUserLastSeen(previousYear, now = now, zoneId = ZoneOffset.UTC),
+            formatShortDateTime(previousYear, now = now, zoneId = ZoneOffset.UTC),
         )
     }
 
