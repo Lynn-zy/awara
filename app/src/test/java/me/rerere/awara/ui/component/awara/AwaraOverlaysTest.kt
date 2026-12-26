@@ -1,5 +1,7 @@
 package me.rerere.awara.ui.component.awara
 
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1099,6 +1101,35 @@ class AwaraOverlaysTest {
                 assertEquals("$style 选中松手时的那一项", listOf("趋势"), chosen)
                 assertFalse("$style 选完就收起", expanded)
             }
+        }
+    }
+
+    /** 取消勾选时底色直接褪掉，途中不能比抽屉的底色还暗。 */
+    @Test
+    fun deselectingAChoiceFadesStraightToTheSheet() {
+        var selected by mutableStateOf(true)
+        runOverlayCompose(
+            content = {
+                Styled(darkTheme = true) {
+                    Box(Modifier.fillMaxSize().background(Awara.colors.elevated)) {
+                        AwaraSheetChoiceList(
+                            items =
+                                listOf(AwaraSheetChoiceItem(key = "舞蹈", title = "舞蹈", selected = selected)),
+                            onItemClick = {},
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            val row = requireNotNull(screen.findText("舞蹈")).boundsInRoot.center
+            fun brightness() =
+                screen.captureBitmap().getPixel(row.x.toInt(), row.y.toInt()).let {
+                    AndroidColor.red(it) + AndroidColor.green(it) + AndroidColor.blue(it)
+                }
+            selected = false
+            val fading = (0 until 40).map { screen.frames(1).let { brightness() } }
+            assertTrue("底色有一段褪去的过程：$fading", fading.toSet().size > 4)
+            assertTrue("褪到最后是最暗的：$fading", fading.min() >= fading.last() - 2)
         }
     }
 

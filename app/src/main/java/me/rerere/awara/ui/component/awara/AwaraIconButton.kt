@@ -76,7 +76,7 @@ private fun MaterialIconButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val containerColor by
         animateColorAsState(
-            targetValue = if (selected) colors.accentSoft else Color.Transparent,
+            targetValue = if (selected) colors.accentSoft else colors.accentSoft.faded(),
             animationSpec = Awara.motion.fade.spec(),
             label = "material_icon_button_bg",
         )

@@ -158,7 +158,7 @@ private fun MaterialSheetChoiceRow(
     val interactionSource = remember { MutableInteractionSource() }
     val backgroundColor by
         animateColorAsState(
-            targetValue = if (item.selected) colors.accentSoft else Color.Transparent,
+            targetValue = if (item.selected) colors.accentSoft else colors.accentSoft.faded(),
             animationSpec = Awara.motion.fade.spec(),
             label = "material_sheet_choice_bg",
         )

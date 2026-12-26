@@ -9,6 +9,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationSource
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -247,12 +250,13 @@ private fun WorkFilterSheetBody(
     // 切换搜索关键词时把候选列表滚回顶部，避免停留在上一次滚动位置
     LaunchedEffect(suggestionState.trimmedQuery) { candidateScrollState.scrollTo(0) }
 
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val keyboardProgress = keyboardProgress()
+    val imeVisible = keyboardProgress > 0f
     val alignment = rememberTagSectionAlignment(outerScrollState, openSession, imeVisible)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().testTag(WORK_FILTER_BODY_TEST_TAG)) {
-        val tagLayout = alignment.layoutIn(maxHeight, imeVisible, density)
-        alignment.AlignEffect(maxHeight, imeVisible, tagLayout.fitsWholeHeader)
+        val viewportHeight = maxHeight
+        alignment.AlignEffect(viewportHeight, imeVisible)
 
         Column(
             modifier =
@@ -295,14 +299,30 @@ private fun WorkFilterSheetBody(
                 },
                 suggestionState = suggestionState,
                 tagSource = tagSource,
-                imeVisible = imeVisible,
+                viewportHeight = viewportHeight,
+                keyboardProgress = keyboardProgress,
                 alignment = alignment,
-                layout = tagLayout,
                 candidateScrollState = candidateScrollState,
                 pageEdge = spacing.pageEdge,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/** 软键盘弹出了多少：收起是 0，完全弹出是 1，弹出和收起途中跟着系统的动画走。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun keyboardProgress(): Float {
+    val density = LocalDensity.current
+    val from = WindowInsets.imeAnimationSource.getBottom(density)
+    val to = WindowInsets.imeAnimationTarget.getBottom(density)
+    val height = WindowInsets.ime.getBottom(density)
+    return when {
+        height == 0 -> 0f
+        // 开着的键盘换高度，例如切到表情面板
+        from > 0 && to > 0 -> 1f
+        else -> (height.toFloat() / maxOf(from, to, height)).coerceAtMost(1f)
     }
 }
 

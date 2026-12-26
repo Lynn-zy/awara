@@ -45,6 +45,9 @@ internal fun Modifier.awaraPressScale(pressed: Boolean, targetScale: Float): Mod
     }
 }
 
+/** 底色褪到看不见时用它，不用 `Color.Transparent`：那是透明的黑，褪到一半会比背景还暗。 */
+internal fun Color.faded(): Color = copy(alpha = 0f)
+
 /**
  * Apple 风格整行/统计块按下时的高亮底色反馈：按下瞬间叠上按压底色，松手时柔和褪去。
  *
@@ -52,9 +55,10 @@ internal fun Modifier.awaraPressScale(pressed: Boolean, targetScale: Float): Mod
  */
 @Composable
 internal fun Modifier.applePressOverlay(active: Boolean): Modifier {
+    val pressed = Awara.colors.pressed
     val overlayColor by
         animateColorAsState(
-            targetValue = if (active) Awara.colors.pressed else Color.Transparent,
+            targetValue = if (active) pressed else pressed.faded(),
             animationSpec = if (active) snap() else Awara.motion.fade.spec(),
             label = "apple_press_overlay",
         )

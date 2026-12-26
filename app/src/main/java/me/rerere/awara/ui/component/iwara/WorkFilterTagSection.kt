@@ -5,12 +5,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -50,13 +46,16 @@ internal const val WORK_FILTER_PICKED_TAGS_TEST_TAG = "work_filter_picked_tags"
 internal const val WORK_FILTER_TAG_INPUT_TEST_TAG = "work_filter_tag_input"
 internal const val WORK_FILTER_TAG_RESULTS_TEST_TAG = "work_filter_tag_results"
 
+/** 可视区比这还矮时（多半是横屏加键盘），搜索框和候选之间收紧一点。 */
+private val COMPACT_VIEWPORT_HEIGHT = 220.dp
+
 /**
  * 筛选抽屉的标签区：标题、已选标签、搜索框和候选列表。
  *
  * @param onToggleTag 点候选或已选标签时调用，参数是标签 ID
- * @param imeVisible 软键盘是否弹出
+ * @param viewportHeight 抽屉内容的可视高度
+ * @param keyboardProgress 见 [TagSectionStack]
  * @param alignment 记录本区各部分的位置和焦点，键盘弹出时据此对齐
- * @param layout 键盘弹出时各部分能占的高度
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,9 +66,9 @@ internal fun TagSearchSection(
     onQueryChange: (String) -> Unit,
     suggestionState: WorkTagSuggestionState,
     tagSource: WorkFilterTagSource,
-    imeVisible: Boolean,
+    viewportHeight: Dp,
+    keyboardProgress: Float,
     alignment: TagSectionAlignment,
-    layout: TagSectionLayout,
     candidateScrollState: ScrollState,
     pageEdge: Dp,
     modifier: Modifier = Modifier,
@@ -79,6 +78,7 @@ internal fun TagSearchSection(
     val focusManager = LocalFocusManager.current
     val selectedTagSet = remember(selectedTags) { selectedTags.toHashSet() }
     val pickedScrollState = rememberScrollState()
+    val imeVisible = keyboardProgress > 0f
     var lastPickedCount by remember { mutableIntStateOf(selectedTags.size) }
 
     // 软键盘弹出期间连续新增已选标签导致超出两行上限时，自动滚到底部露出刚选中的新标签
@@ -91,12 +91,11 @@ internal fun TagSearchSection(
         }
     }
 
-    Column(modifier = modifier.onGloballyPositioned(alignment::onSectionPlaced)) {
-        // 头部整体量高（标签标题 + 已选标签 + 搜索框），供软键盘弹出时计算候选列表可用剩余高度
-        Column(
-            modifier =
-                Modifier.fillMaxWidth().onSizeChanged { alignment.headerHeightPx = it.height }
-        ) {
+    TagSectionStack(
+        viewportHeight = viewportHeight,
+        keyboardProgress = keyboardProgress,
+        modifier = modifier.onGloballyPositioned(alignment::onSectionPlaced),
+        heading = {
             FilterSectionHeader(
                 text = stringResource(R.string.filter_tags_section),
                 pageEdge = pageEdge,
@@ -111,7 +110,7 @@ internal fun TagSearchSection(
                             .testTag(WORK_FILTER_PICKED_TAGS_TEST_TAG)
                             .then(
                                 if (imeVisible) {
-                                    Modifier.heightIn(max = layout.pickedTagsMaxHeight)
+                                    Modifier.heightIn(max = pickedTagsMaxHeight(viewportHeight))
                                         .verticalScroll(pickedScrollState)
                                 } else {
                                     Modifier
@@ -141,7 +140,9 @@ internal fun TagSearchSection(
                     }
                 }
             }
-
+        },
+        searchBox = {
+            val isCompact = imeVisible && viewportHeight < COMPACT_VIEWPORT_HEIGHT
             Box(
                 modifier =
                     Modifier.fillMaxWidth()
@@ -166,7 +167,11 @@ internal fun TagSearchSection(
                                 }
                             }
                         }
-                        .padding(start = pageEdge, end = pageEdge, bottom = layout.inputBottomPadding)
+                        .padding(
+                            start = pageEdge,
+                            end = pageEdge,
+                            bottom = if (isCompact) 6.dp else 10.dp,
+                        )
             ) {
                 AwaraSearchField(
                     value = query,
@@ -182,32 +187,32 @@ internal fun TagSearchSection(
                             .onFocusChanged { alignment.onSearchFocusChanged(it.hasFocus) },
                 )
             }
-        }
-
-        val resultsModifier =
-            Modifier.fillMaxWidth()
-                .testTag(WORK_FILTER_TAG_RESULTS_TEST_TAG)
-                .then(
-                    if (layout.candidateMaxHeight != null) {
-                        Modifier.heightIn(max = layout.candidateMaxHeight)
-                            .verticalScroll(candidateScrollState)
-                    } else {
-                        Modifier
-                    }
+        },
+        candidates = {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .testTag(WORK_FILTER_TAG_RESULTS_TEST_TAG)
+                        .then(
+                            if (imeVisible) Modifier.verticalScroll(candidateScrollState)
+                            else Modifier
+                        )
+            ) {
+                TagCandidateContent(
+                    suggestionState = suggestionState,
+                    selectedTagSet = selectedTagSet,
+                    tagSource = tagSource,
+                    onToggleTag = onToggleTag,
+                    pageEdge = pageEdge,
                 )
-
-        Box(modifier = resultsModifier) {
-            TagCandidateContent(
-                suggestionState = suggestionState,
-                selectedTagSet = selectedTagSet,
-                tagSource = tagSource,
-                onToggleTag = onToggleTag,
-                pageEdge = pageEdge,
-            )
-        }
-        Spacer(modifier = Modifier.height(layout.blockBottomPadding))
-    }
+            }
+        },
+    )
 }
+
+/** 键盘弹出时已选标签最高多少，超出后在自己的区域里滚动。竖屏放得下两行，矮视口至少一行。 */
+private fun pickedTagsMaxHeight(viewportHeight: Dp): Dp =
+    (viewportHeight * 0.35f).coerceIn(48.dp, 100.dp)
 
 @Composable
 private fun TagCandidateContent(
