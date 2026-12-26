@@ -178,9 +178,9 @@
 .pf-sep { width: var(--hair); height: 18px; margin: 0 2px; background: var(--md-sys-color-outline-variant); }
 .pf-num {
   position: relative;
-  min-width: 66px; /* 放得下两位数的页码，翻到第 10 页时按钮不挪 */
+  min-width: 60px;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 7px; /* 两位数的页码也放得下，翻到第 10 页时按钮不挪 */
   text-align: center;
   font-family: var(--font-brand);
   font-size: var(--md-sys-typescale-label-large-size);

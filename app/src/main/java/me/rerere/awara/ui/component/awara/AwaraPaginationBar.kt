@@ -62,16 +62,19 @@ internal const val PAGINATION_SPINNER_MIN_DISPLAY_MS = 400L
 internal const val PAGINATION_SPINNER_TEST_TAG = "awara_pagination_spinner"
 
 private val TOUCH_TARGET_MIN_SIZE = 48.dp
-private val PAGINATION_CAPSULE_HEIGHT = 44.dp
-// 按钮挨在一起，都做到 48dp 宽的话，整条比原型长约 30dp，360dp 的屏幕上会伸到底栏「订阅」的上方
+
+// 原型按 390 宽的屏幕画，页码条宽 195、高 44，占屏幕的一半。手机多是 360dp 宽，照抄会显大，这里等比收小
+private val PAGINATION_CAPSULE_HEIGHT = 40.dp
+private val PAGINATION_CAPSULE_PADDING = 2.dp
 private val PAGINATION_ACTION_WIDTH = 38.dp
-private val PAGINATION_ACTION_VISUAL_SIZE = 36.dp
-private val PAGINATION_ICON_SIZE = 20.dp
-private val PAGINATION_SEPARATOR_HEIGHT = 18.dp
-private val PAGINATION_SEPARATOR_MARGIN = 4.dp
+private val PAGINATION_ACTION_VISUAL_SIZE = 34.dp
+private val PAGINATION_SEPARATOR_HEIGHT = 16.dp
+private val PAGINATION_SEPARATOR_MARGIN = 3.dp
+private val PAGINATION_NUMBER_MIN_WIDTH = 56.dp
+private val PAGINATION_NUMBER_PADDING = 4.dp
 private const val PAGINATION_RESERVED_PAGE = 99
-private val PAGINATION_SPINNER_SIZE = 15.dp
-private val PAGINATION_SPINNER_GAP = 6.dp
+private val PAGINATION_SPINNER_SIZE = 14.dp
+private val PAGINATION_SPINNER_GAP = 5.dp
 
 private class DelayedLoadingHolder {
     var minHoldElapsed: Boolean = true
@@ -142,15 +145,14 @@ private data class PaginationBarStyleSpec(
     val containerColor: Color,
     val numberFontFamily: FontFamily?,
     val numberAccentColor: Color,
-    val numberMinWidth: Dp,
-    val numberPadding: Dp,
+    val iconSize: Dp,
     val useRipple: Boolean,
 )
 
 @Composable
 private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
     val colors = Awara.colors
-    val subheadFamily = Awara.typography.subhead.fontFamily
+    val plainFamily = Awara.typography.footnote.fontFamily
     val isDarkSurface = colors.background.luminance() < 0.5f
     return when (Awara.style) {
         AwaraStyle.Material3 ->
@@ -158,17 +160,15 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
                 containerColor = if (isDarkSurface) colors.lifted else colors.elevated,
                 numberFontFamily = AwaraFonts.Brand,
                 numberAccentColor = colors.accent,
-                numberMinWidth = 60.dp,
-                numberPadding = 10.dp,
+                iconSize = 18.dp,
                 useRipple = true,
             )
         AwaraStyle.Apple ->
             PaginationBarStyleSpec(
                 containerColor = colors.elevated,
-                numberFontFamily = subheadFamily,
+                numberFontFamily = plainFamily,
                 numberAccentColor = colors.label,
-                numberMinWidth = 64.dp,
-                numberPadding = 4.dp,
+                iconSize = 16.dp,
                 useRipple = false,
             )
     }
@@ -177,7 +177,7 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
 /**
  * 列表右下角悬浮页码条：「↑ | ‹ 当前页 / 总页数 ›」。
  *
- * 视觉胶囊高 44dp，按钮触控区高 48dp、宽 38dp，互不覆盖；第一页与最后一页对应箭头不可点，
+ * 视觉胶囊高 40dp，按钮触控区高 48dp、宽 38dp，互不覆盖；第一页与最后一页对应箭头不可点，
  * 总页数只是估算值时，往后的箭头一直可点。
  * 翻页时立即展示 [currentPage]，加载超过 300ms 才出现转圈且出现后至少停留 400ms。
  * 转圈只替换「/ 总页数」，页码和两边的按钮都不动。
@@ -248,7 +248,7 @@ fun AwaraPaginationBar(
         modifier = modifier.height(TOUCH_TARGET_MIN_SIZE),
         contentAlignment = Alignment.Center,
     ) {
-        // 视觉胶囊固定 44dp 高，按钮外层维持 48dp 高以兼顾精致外框与完整触控区
+        // 视觉胶囊固定 40dp 高，按钮外层维持 48dp 高以兼顾精致外框与完整触控区
         Box(
             modifier =
                 Modifier.matchParentSize()
@@ -258,13 +258,16 @@ fun AwaraPaginationBar(
                     .background(styleSpec.containerColor)
         )
         Row(
-            modifier = Modifier.height(TOUCH_TARGET_MIN_SIZE).padding(horizontal = 4.dp),
+            modifier =
+                Modifier.height(TOUCH_TARGET_MIN_SIZE)
+                    .padding(horizontal = PAGINATION_CAPSULE_PADDING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PaginationIconAction(
                 icon = Awara.icons.scrollToTop,
                 contentDescription = scrollToTopDesc,
                 enabled = true,
+                iconSize = styleSpec.iconSize,
                 useRipple = styleSpec.useRipple,
                 onClick = onScrollToTop,
             )
@@ -279,6 +282,7 @@ fun AwaraPaginationBar(
                 icon = Awara.icons.chevronLeft,
                 contentDescription = prevPageDesc,
                 enabled = canGoPrev,
+                iconSize = styleSpec.iconSize,
                 useRipple = styleSpec.useRipple,
                 onClick = { if (canGoPrev) onPageChange(safeCurrent - 1) },
             )
@@ -296,6 +300,7 @@ fun AwaraPaginationBar(
                 icon = Awara.icons.chevronRight,
                 contentDescription = nextPageDesc,
                 enabled = canGoNext,
+                iconSize = styleSpec.iconSize,
                 useRipple = styleSpec.useRipple,
                 onClick = { if (canGoNext) onPageChange(safeCurrent + 1) },
             )
@@ -319,6 +324,7 @@ private fun PaginationIconAction(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
+    iconSize: Dp,
     useRipple: Boolean,
     onClick: () -> Unit,
 ) {
@@ -356,7 +362,7 @@ private fun PaginationIconAction(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(PAGINATION_ICON_SIZE),
+                modifier = Modifier.size(iconSize),
                 tint = colors.label,
             )
         }
@@ -376,7 +382,7 @@ private fun PaginationPageButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pageTextStyle =
-        Awara.typography.subhead.copy(
+        Awara.typography.footnote.copy(
             fontFamily = styleSpec.numberFontFamily,
             fontFeatureSettings = "tnum",
         )
@@ -384,7 +390,7 @@ private fun PaginationPageButton(
     Box(
         modifier =
             Modifier.defaultMinSize(
-                    minWidth = styleSpec.numberMinWidth,
+                    minWidth = PAGINATION_NUMBER_MIN_WIDTH,
                     minHeight = TOUCH_TARGET_MIN_SIZE,
                 )
                 .semantics(mergeDescendants = true) {
@@ -400,7 +406,7 @@ private fun PaginationPageButton(
     ) {
         Box(
             modifier =
-                Modifier.defaultMinSize(minWidth = styleSpec.numberMinWidth)
+                Modifier.defaultMinSize(minWidth = PAGINATION_NUMBER_MIN_WIDTH)
                     .height(PAGINATION_ACTION_VISUAL_SIZE)
                     .clip(CircleShape)
                     .paginationPressSurface(
@@ -410,7 +416,7 @@ private fun PaginationPageButton(
                         rippleColor = colors.label,
                         pressedColor = colors.pressed,
                     )
-                    .padding(horizontal = styleSpec.numberPadding),
+                    .padding(horizontal = PAGINATION_NUMBER_PADDING),
             contentAlignment = Alignment.Center,
         ) {
             // 按最大的页码留宽，翻到两位数、三位数时两边的按钮才不会挪。

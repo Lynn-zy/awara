@@ -581,7 +581,7 @@ class AwaraDiscoverControlsTest {
 
             val idleButtons = buttons()
             val barWidth = barWidthPx / screen.density()
-            assertTrue("$style 页码条应和原型一样约 195dp，实际 $barWidth", barWidth in 185f..200f)
+            assertTrue("$style 页码条应占 360dp 屏幕的一半，实际 $barWidth", barWidth in 175f..185f)
             val idleNumber = numberColumns("第 9 页，共 48 页，点按跳页")
 
             isLoading = true
