@@ -36,15 +36,13 @@ class LastSeenTest {
     @Test
     fun theFirstRecordKeepsTheNewestWorkAndTheTime() {
         val none: LastSeen? = null
-        assertEquals(LastSeen(hour(7), now), none.afterSeeing(listOf(hour(5), hour(7), hour(6)), now))
-        assertNull("一部作品都没看到", none.afterSeeing(emptyList(), now))
+        assertEquals(LastSeen(hour(7), now), none.afterSeeing(hour(7), now))
     }
 
     @Test
     fun theRecordOnlyMovesToNewerWorks() {
-        assertEquals("看到更新的", LastSeen(hour(12), now), lastSeen.afterSeeing(listOf(hour(12), hour(9)), now))
-        assertEquals("翻看旧作品只更新时间", LastSeen(hour(10), now), lastSeen.afterSeeing(listOf(hour(3), hour(2)), now))
-        assertEquals("空列表不算浏览过", lastSeen, lastSeen.afterSeeing(emptyList(), now))
+        assertEquals("看到更新的", LastSeen(hour(12), now), lastSeen.afterSeeing(hour(12), now))
+        assertEquals("翻看旧作品只更新时间", LastSeen(hour(10), now), lastSeen.afterSeeing(hour(3), now))
     }
 
     @Test

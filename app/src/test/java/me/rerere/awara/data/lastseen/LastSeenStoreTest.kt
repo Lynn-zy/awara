@@ -23,8 +23,14 @@ class LastSeenStoreTest {
 
     private fun hour(value: Int): Instant = Instant.EPOCH + Duration.ofHours(value.toLong())
 
-    private fun LastSeenStore.see(list: LastSeenList, vararg hours: Int) =
-        markSeen(list, hours.map(::hour))
+    private fun LastSeenStore.see(list: LastSeenList, newestHour: Int) =
+        markSeen(list, hour(newestHour))
+
+    private fun LastSeenStore.boundary(
+        vararg works: Int,
+        page: Int = 1,
+        conditions: Any = "全部",
+    ): Int? = boundary(videos, works.toList(), page, conditions, ::hour)
 
     private fun LastSeenStore.leaveFor(duration: Duration) {
         onAppLeft()
@@ -36,28 +42,28 @@ class LastSeenStoreTest {
     fun theFirstVisitNeverHasABoundary() {
         val store = launch()
         assertNull("还没看到作品", store.atVisitStart(videos))
-        store.see(videos, 5, 4)
+        store.see(videos, 5)
         assertNull("看过一批以后也不能冒出来", store.atVisitStart(videos))
     }
 
     @Test
     fun aVisitThatMarksWorksBeforeAskingStillHasNoBoundary() {
         val store = launch()
-        store.see(videos, 5, 4)
+        store.see(videos, 5)
         assertNull(store.atVisitStart(videos))
     }
 
     @Test
     fun theBoundaryStaysWhileTheRecordMovesOn() {
-        launch().see(videos, 5, 4)
+        launch().see(videos, 5)
         val firstSeenAt = now
         now += Duration.ofHours(15)
 
         val second = launch()
         val boundary = LastSeen(hour(5), firstSeenAt)
         assertEquals(boundary, second.atVisitStart(videos))
-        second.see(videos, 9, 8, 7)
-        second.see(videos, 3, 2)
+        second.see(videos, 9)
+        second.see(videos, 3)
         second.leaveFor(Duration.ofMinutes(30))
         assertEquals("刷新、翻页、离开一小会儿都不动", boundary, second.atVisitStart(videos))
         assertEquals("还是同一次浏览", 0, second.visit.value)
@@ -83,6 +89,37 @@ class LastSeenStoreTest {
         now += Duration.ofHours(2)
         store.onAppReturned()
         assertEquals("刚启动，以及回来以后一直在前台放着，都不算新的一次", 0, store.visit.value)
+    }
+
+    /** 后台下载时进程不会退出，划掉应用再打开，对象还是原来那个 */
+    @Test
+    fun openingTheAppAgainStartsANewVisitEvenIfItNeverStopped() {
+        val store = launch()
+        store.see(videos, 5)
+        store.onAppLeft()
+        store.startVisit()
+        store.onAppReturned()
+        assertEquals("只算一次", 1, store.visit.value)
+        assertEquals(hour(5), store.atVisitStart(videos)?.newestWorkAt)
+    }
+
+    @Test
+    fun aBoundaryBetweenPagesIsRememberedDuringTheVisit() {
+        launch().see(videos, 10)
+        val store = launch()
+        assertNull("第 1 页全是新的", store.boundary(13, 12, 11))
+        assertEquals("第 2 页最上面", 10, store.boundary(10, 9, page = 2))
+        assertNull("第 3 页都在分界后面", store.boundary(7, 6, page = 3))
+        assertEquals("翻回来还在", 10, store.boundary(10, 9, page = 2))
+    }
+
+    @Test
+    fun otherConditionsCountTheirPagesFromTheStart() {
+        launch().see(videos, 10)
+        val store = launch()
+        assertNull(store.boundary(13, 12, 11))
+        assertEquals("换了标签，第 1 页就有分界", 9, store.boundary(12, 9, conditions = "标签"))
+        assertNull("第 2 页不能再有一条", store.boundary(8, 7, page = 2, conditions = "标签"))
     }
 
     @Test

@@ -20,6 +20,8 @@ import kotlinx.coroutines.Deferred
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Media
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.lastseen.LastSeenList
+import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.FeedScroll
@@ -27,10 +29,14 @@ import me.rerere.awara.ui.component.awara.GridFeedScroll
 import me.rerere.awara.ui.component.awara.MasonryFeedScroll
 import me.rerere.awara.ui.component.awara.takesOverDrags
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.FeedInsertion
 import me.rerere.awara.ui.component.iwara.ImageFeed
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.VideoFeed
+import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
+import me.rerere.awara.ui.component.iwara.param.toParams
+import me.rerere.awara.ui.component.iwara.rememberLastSeenInsertion
 import me.rerere.awara.ui.page.index.IndexTabsState
 import me.rerere.awara.ui.page.index.IndexVM
 
@@ -40,12 +46,17 @@ enum class IndexMediaKind {
     IMAGE,
 }
 
-/** 发现页的一个列表：内容、条件、滚到了哪里，以及能对它做的操作。 */
+/**
+ * 发现页的一个列表：内容、条件、滚到了哪里，以及能对它做的操作。
+ *
+ * @property lastSeenList 「上次看到这里」记在哪个列表名下，现在的条件不显示它时为空
+ */
 internal class DiscoverFeed(
     val feed: PagedFeedState<out Media>,
     val sort: String,
     val filters: List<FilterValue>,
     val scroll: FeedScroll,
+    val lastSeenList: LastSeenList?,
     val onPageChange: (Int) -> Deferred<RefreshResult>?,
     val onRefresh: () -> Deferred<RefreshResult>?,
     val onRetry: () -> Unit,
@@ -62,6 +73,8 @@ internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): D
                 sort = videoSort,
                 filters = videoFilters,
                 scroll = tabs.videos,
+                lastSeenList =
+                    LastSeenList.DiscoverVideos.takeIf { showsLastSeen(videoSort, videoFilters) },
                 onPageChange = ::updateVideoPage,
                 onRefresh = { loadVideoList(refresh = true) },
                 onRetry = { loadVideoList(force = true) },
@@ -75,6 +88,8 @@ internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): D
                 sort = imageSort,
                 filters = imageFilters,
                 scroll = tabs.images,
+                lastSeenList =
+                    LastSeenList.DiscoverImages.takeIf { showsLastSeen(imageSort, imageFilters) },
                 onPageChange = ::updateImagePage,
                 onRefresh = { loadImageList(refresh = true) },
                 onRetry = { loadImageList(force = true) },
@@ -83,6 +98,10 @@ internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): D
                 onFiltersApply = { applyImageFilters(it) },
             )
     }
+
+/** 从新到旧排、又没有限定年份，才分得出哪些是上次浏览之后发布的。 */
+private fun showsLastSeen(sort: String, filters: List<FilterValue>): Boolean =
+    sort == SearchSort.DATE.apiValue && filters.none { it.key == FilterKeys.DATE }
 
 /**
  * 发现页的一个列表和它的下拉刷新。
@@ -111,6 +130,14 @@ internal fun IndexMediaPage(
                 distanceFromStart = { page.scroll.distanceFromStart },
             )
         }
+    val insertion =
+        rememberLastSeenInsertion(
+            list = page.lastSeenList,
+            feed = page.feed,
+            scroll = page.scroll,
+            conditions = page.filters.toParams(),
+            isShown = isShown,
+        )
     val listModifier =
         Modifier.fillMaxSize()
             .padding(
@@ -130,6 +157,7 @@ internal fun IndexMediaPage(
                 onRetry = page.onRetry,
                 onLoadNext = page.onLoadNext,
                 modifier = listModifier,
+                insertion = insertion,
                 topPadding = topPadding,
                 bottomPadding = bottomPadding,
             )
@@ -147,6 +175,7 @@ internal fun IndexMediaList(
     modifier: Modifier,
     bottomPadding: Dp,
     topPadding: Dp = 0.dp,
+    insertion: FeedInsertion? = null,
 ) {
     when (scroll) {
         is GridFeedScroll ->
@@ -159,6 +188,7 @@ internal fun IndexMediaList(
                 gridState = scroll.grid,
                 topPadding = topPadding,
                 bottomPadding = bottomPadding,
+                insertion = insertion,
             )
         is MasonryFeedScroll ->
             ImageFeed(
@@ -170,6 +200,7 @@ internal fun IndexMediaList(
                 gridState = scroll.grid,
                 topPadding = topPadding,
                 bottomPadding = bottomPadding,
+                insertion = insertion,
             )
     }
 }

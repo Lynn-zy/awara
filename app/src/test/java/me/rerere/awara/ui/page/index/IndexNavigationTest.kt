@@ -44,6 +44,8 @@ import me.rerere.awara.data.dto.Self
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.lastseen.LastSeenList
+import me.rerere.awara.data.lastseen.LastSeenStore
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdateCheckResult
@@ -130,6 +132,14 @@ class IndexNavigationTest {
     private val browseMode = BrowseModeStore({ BrowseMode.Paged.value }, {})
     private val blocklist = UserBlocklist(readText = { "" }, writeText = {})
 
+    private val savedLastSeen = mutableMapOf<String, String>()
+    private val lastSeen =
+        LastSeenStore(
+            readText = { savedLastSeen[it].orEmpty() },
+            writeText = { key, text -> savedLastSeen[key] = text },
+            now = { Instant.parse("2020-05-01T12:00:00Z") },
+        )
+
     private lateinit var database: AppDatabase
 
     @Before
@@ -144,6 +154,7 @@ class IndexNavigationTest {
                 module {
                     single<Context> { app }
                     single { blocklist }
+                    single { lastSeen }
                     single<UpdateAPI> { updateApi }
                     single { updatePreferences }
                     // 版本信息里检查到新版本后要用它下载，这里只要能创建
@@ -539,6 +550,26 @@ class IndexNavigationTest {
         assertEquals(BrowseMode.Waterfall, browseMode.mode.value)
         screen.open("发现")
         assertTrue("不能停在换之前滚到的位置", screen.shows("视频作品 0"))
+    }
+
+    @Test
+    fun onlyDiscoverShowsWhereTheUserLeftOff() {
+        val divider = "上次看到这里 · 2020-05-01"
+        lastSeen.markSeen(LastSeenList.DiscoverVideos, Instant.EPOCH)
+        lastSeen.startVisit()
+        onIndex(loggedIn()) { screen, _ ->
+            assertTrue(screen.shows(divider))
+            screen.open("订阅")
+            assertTrue(screen.shows("订阅作品 0"))
+            assertFalse("订阅页在阶段 2 接入", screen.shows(divider))
+            screen.open("发现")
+            assertTrue("切走再回来还在", screen.shows(divider))
+            navController.navigate("setting")
+            screen.settle()
+            navController.popBackStack()
+            screen.settle()
+            assertTrue("打开别的页面再返回还在", screen.shows(divider))
+        }
     }
 
     @Test

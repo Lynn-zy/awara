@@ -28,12 +28,10 @@ fun startsNewVisit(leftAt: Instant, returnedAt: Instant): Boolean =
  * 看到一些作品之后的记录。位置只往新的方向移动，翻看旧作品时只更新浏览时间。
  *
  * @receiver 原来的记录，第一次使用时为空
- * @param publishedAt 看到的作品各自的发布时间；一部都没有时记录不变
+ * @param newestWorkAt 这些作品里最新一部的发布时间
  */
-fun LastSeen?.afterSeeing(publishedAt: List<Instant>, now: Instant): LastSeen? {
-    val newest = publishedAt.maxOrNull() ?: return this
-    return LastSeen(newestWorkAt = maxOf(newest, this?.newestWorkAt ?: newest), seenAt = now)
-}
+fun LastSeen?.afterSeeing(newestWorkAt: Instant, now: Instant): LastSeen =
+    LastSeen(maxOf(newestWorkAt, this?.newestWorkAt ?: newestWorkAt), seenAt = now)
 
 /**
  * 分界在哪一部作品前面，它上面都是上次浏览之后发布的。

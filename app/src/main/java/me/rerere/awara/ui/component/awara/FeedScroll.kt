@@ -25,6 +25,9 @@ sealed class FeedScroll(val list: ScrollableState) {
      */
     abstract val distanceFromStart: Float?
 
+    /** 屏幕上现在有哪几项，用它们的 key 表示。 */
+    abstract val visibleKeys: List<Any>
+
     /** 去掉上下留白后一屏有多高，像素。 */
     protected abstract val screenHeight: Int
 
@@ -75,6 +78,9 @@ class GridFeedScroll(val grid: LazyGridState) : FeedScroll(grid) {
             return first.row * rowHeight - first.offset.y
         }
 
+    override val visibleKeys: List<Any>
+        get() = grid.layoutInfo.visibleItemsInfo.map { it.key }
+
     override val screenHeight: Int
         get() =
             with(grid.layoutInfo) {
@@ -100,6 +106,9 @@ class MasonryFeedScroll(val grid: LazyStaggeredGridState) : FeedScroll(grid) {
             val height = items.maxOf { it.offset.y + it.size.height } - top
             return items.minOf { it.index } * height.toFloat() / items.size - top
         }
+
+    override val visibleKeys: List<Any>
+        get() = grid.layoutInfo.visibleItemsInfo.map { it.key }
 
     override val screenHeight: Int
         get() =

@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -128,6 +129,7 @@ fun <T> VideoFeed(
         }
     val isCards = layout == VideoListLayout.Cards
     ReturnToStartEffect(feed.batch) { gridState.requestScrollToItem(0) }
+    RevealTopInsertionEffect(entries, gridState) { gridState.requestScrollToItem(0) }
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
     BoxWithConstraints(modifier.entersByBatch(feed)) {
@@ -206,6 +208,7 @@ fun <T> ImageFeed(
             feedEntries(feed, images, insertion) { imageOf(it).id }
         }
     ReturnToStartEffect(feed.batch) { gridState.requestScrollToItem(0) }
+    RevealTopInsertionEffect(entries, gridState) { gridState.requestScrollToItem(0) }
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
     BoxWithConstraints(modifier.entersByBatch(feed)) {
@@ -315,6 +318,21 @@ private fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
         if (shown != 0 && shown != batch && !isRestored) returnToStart()
         shown = batch
         isFirstFrame = false
+    }
+}
+
+/** 停在开头时，新插到最上面的那一行要露出来。列表自己会跟着原来第一部作品走，把它挡在顶栏后面。 */
+@Composable
+private fun RevealTopInsertionEffect(
+    entries: List<FeedEntry<*>>,
+    list: ScrollableState,
+    returnToStart: () -> Unit,
+) {
+    val isOnTop = entries.firstOrNull() == FeedEntry.Insertion
+    var wasOnTop by remember { mutableStateOf(isOnTop) }
+    SideEffect {
+        if (isOnTop && !wasOnTop && !list.canScrollBackward) returnToStart()
+        wasOnTop = isOnTop
     }
 }
 
