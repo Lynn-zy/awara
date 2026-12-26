@@ -25,7 +25,7 @@ sealed class FeedScroll(val list: ScrollableState) {
      */
     abstract val distanceFromStart: Float?
 
-    /** 屏幕上现在有哪几项，用它们的 key 表示。 */
+    /** 屏幕上有哪几项，用它们的 key 表示。列表换成空状态或加载失败以后，还是换之前的那几项。 */
     abstract val visibleKeys: List<Any>
 
     /** 去掉上下留白后一屏有多高，像素。 */
