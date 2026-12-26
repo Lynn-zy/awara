@@ -169,7 +169,8 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
 /**
  * 列表右下角悬浮页码条：「↑ | ‹ 当前页 / 总页数 ›」。
  *
- * 视觉胶囊高 44dp，内部四个按钮触控区均不小于 48dp 且互不覆盖；第一页与最后一页对应箭头不可点。
+ * 视觉胶囊高 44dp，内部四个按钮触控区均不小于 48dp 且互不覆盖；第一页与最后一页对应箭头不可点，
+ * 总页数只是估算值时，往后的箭头一直可点。
  * 翻页时立即展示 [currentPage]，加载超过 300ms 才出现转圈且出现后至少停留 400ms，转圈切换保持胶囊等宽不跳动。
  *
  * @param currentPage 当前或目标页码（从 1 开始），翻页请求发出时应由外部立刻更新为目标页
@@ -177,7 +178,7 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
  * @param onPageChange 点击上一页、下一页或在跳页弹窗确认有效页码时调用
  * @param onScrollToTop 点击左侧回顶按钮时调用
  * @param isLoading 是否正在加载目标页；用于驱动延迟转圈
- * @param allowProbeBeyondMaxPage 是否允许在跳页弹窗中探测超出已知总页数的页码
+ * @param allowProbeBeyondMaxPage 是否允许用箭头或跳页弹窗探测超出已知总页数的页码
  * @param loadedPage 当前已加载页码（仅在 [allowProbeBeyondMaxPage] 为 true 时用于判断是否已有下一页）
  * @param onJumpClick 可选自定义点页码回调；传 null 时默认弹出 [AwaraJumpPageDialog]
  */
@@ -202,13 +203,14 @@ fun AwaraPaginationBar(
 
     val colors = Awara.colors
     val styleSpec = rememberPaginationBarStyleSpec()
+    val estimatedTotal = hasEstimatedMorePages(loadedPage, safeTotal, allowProbeBeyondMaxPage)
     val canGoPrev = safeCurrent > 1
-    val canGoNext = safeCurrent < safeTotal
+    // 总数是估算的，后面还有多少页要翻过去才知道，不能在它这里停住
+    val canGoNext = safeCurrent < safeTotal || estimatedTotal
 
     val scrollToTopDesc = stringResource(R.string.feed_scroll_to_top)
     val prevPageDesc = stringResource(R.string.pagination_prev_page)
     val nextPageDesc = stringResource(R.string.pagination_next_page)
-    val estimatedTotal = hasEstimatedMorePages(loadedPage, safeTotal, allowProbeBeyondMaxPage)
     val pageA11y =
         when {
             showSpinner && estimatedTotal ->

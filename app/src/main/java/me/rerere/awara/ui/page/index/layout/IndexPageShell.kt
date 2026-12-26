@@ -5,11 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,8 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.rerere.awara.BuildConfig
@@ -31,9 +24,12 @@ import me.rerere.awara.data.dto.NotificationCounts
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraBottomBar
 import me.rerere.awara.ui.component.awara.AwaraBottomBarItem
+import me.rerere.awara.ui.component.awara.AwaraCountBadge
 import me.rerere.awara.ui.component.awara.AwaraIconButton
+import me.rerere.awara.ui.component.awara.AwaraNavigationRail
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.HandlePageBack
+import me.rerere.awara.ui.component.awara.besideNavigationRail
 import me.rerere.awara.ui.page.index.IndexTab
 import me.rerere.awara.ui.page.index.IndexVM
 import me.rerere.awara.ui.page.index.pager.IndexDiscoverPage
@@ -66,7 +62,10 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     var scrolledBy by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) {
         if (userId == null) return@LaunchedEffect
-        if (scrolledBy != null && scrolledBy != userId) state.subscriptionGrid.requestScrollToItem(0)
+        if (scrolledBy != null && scrolledBy != userId) {
+            state.subscriptionVideos.requestStart()
+            state.subscriptionImages.requestStart()
+        }
         scrolledBy = userId
     }
     // 刚启动时还不知道有没有账号，先不改选中项，免得恢复后回不到原来那一页
@@ -79,31 +78,32 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     HandlePageBack(enabled = current != IndexTab.Discover) { state.selected = IndexTab.Discover }
 
     val scope = rememberCoroutineScope()
-    val reducedMotion = Awara.motion.reduced
-    val select: (IndexTab) -> Unit = { tab ->
+    val returnSpring = Awara.motion.page
+    val returnToTop: () -> Unit = { 
+        scope.launch { state.returnToTop(returnSpring, vm.state.subscriptionType) }
+    }
+    val select: (Int) -> Unit = { index ->
+        val tab = tabs[index]
         val isReselected = tab == current
         state.selected = tab
-        if (isReselected) scope.launch { state.returnToTop(animated = !reducedMotion) }
+        if (isReselected) returnToTop()
     }
     val counts = index.notificationCounts
     val hasUnread = userId != null && counts.messages + counts.notifications > 0
+    val navigationItems =
+        tabs.map { tab ->
+            AwaraBottomBarItem(
+                label = stringResource(tab.label),
+                icon = tab.icon,
+                selectedIcon = tab.selectedIcon,
+                hasBadge = tab == IndexTab.Me && hasUnread,
+            )
+        }
 
     AwaraPage(
         bottomBar = {
             if (!useNavigationRail) {
-                AwaraBottomBar(
-                    items =
-                        tabs.map { tab ->
-                            AwaraBottomBarItem(
-                                label = stringResource(tab.label),
-                                icon = tab.icon,
-                                selectedIcon = tab.selectedIcon,
-                                hasBadge = tab == IndexTab.Me && hasUnread,
-                            )
-                        },
-                    selectedIndex = tabs.indexOf(current),
-                    onSelect = { select(tabs[it]) },
-                )
+                AwaraBottomBar(navigationItems, tabs.indexOf(current), onSelect = select)
             }
         }
     ) { innerPadding ->
@@ -111,50 +111,22 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
         val barHeight = if (useNavigationRail) 0.dp else innerPadding.calculateBottomPadding()
         val barPadding = PaddingValues(bottom = barHeight)
         Row(Modifier.padding(barPadding).consumeWindowInsets(barPadding)) {
-            if (useNavigationRail) IndexNavigationRail(tabs, current, hasUnread, select)
-            Box(Modifier.weight(1f)) {
+            if (useNavigationRail) {
+                AwaraNavigationRail(navigationItems, tabs.indexOf(current), onSelect = select)
+            }
+            val besideRail = if (useNavigationRail) Modifier.besideNavigationRail() else Modifier
+            Box(Modifier.weight(1f).then(besideRail)) {
                 when (current) {
-                    IndexTab.Discover -> IndexDiscoverPage(vm, state) { IndexTopActions(userId, counts) }
+                    IndexTab.Discover ->
+                        IndexDiscoverPage(vm, state, returnToTop) { IndexTopActions(userId, counts) }
                     IndexTab.Subscription ->
-                        IndexSubscriptionPage(vm, index, state.subscriptionGrid) {
+                        IndexSubscriptionPage(vm, index, state, returnToTop) {
                             IndexTopActions(userId, counts)
                         }
                     IndexTab.Library -> LibraryPage(state.libraryScroll)
                     IndexTab.Me -> MePage(index, state.meScroll, vm::refreshAccountCounts)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun IndexNavigationRail(
-    tabs: List<IndexTab>,
-    current: IndexTab,
-    hasUnread: Boolean,
-    onSelect: (IndexTab) -> Unit,
-) {
-    val icons = Awara.icons
-    val unreadDescription = stringResource(R.string.unread_indicator)
-    NavigationRail {
-        for (tab in tabs) {
-            NavigationRailItem(
-                selected = tab == current,
-                onClick = { onSelect(tab) },
-                icon = {
-                    Box {
-                        Icon(if (tab == current) tab.selectedIcon(icons) else tab.icon(icons), null)
-                        if (tab == IndexTab.Me && hasUnread) {
-                            Badge(
-                                Modifier.align(Alignment.TopEnd).semantics {
-                                    contentDescription = unreadDescription
-                                }
-                            )
-                        }
-                    }
-                },
-                label = { Text(stringResource(tab.label), maxLines = 1) },
-            )
         }
     }
 }
@@ -194,8 +166,6 @@ private fun BadgedIconButton(
 ) {
     Box {
         AwaraIconButton(icon, contentDescription, onClick)
-        if (count > 0) {
-            Badge(Modifier.align(Alignment.TopEnd).padding(4.dp)) { Text(count.toString()) }
-        }
+        AwaraCountBadge(count, Modifier.align(Alignment.TopEnd).padding(4.dp), compact = true)
     }
 }

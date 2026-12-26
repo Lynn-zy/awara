@@ -1,5 +1,7 @@
 package me.rerere.awara.ui.component.iwara
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -71,6 +75,10 @@ private val CARD_COLUMNS = 2..4
 private val ROW_MIN_WIDTH = 360.dp
 private val ROW_COLUMNS = 1..3
 
+/** 翻页时新的一页从旁边多远滑进来，取自原型 `ui.js` 的 `enterList` */
+private val PAGE_ENTER_DISTANCE = 20.dp
+private const val ENTER_THRESHOLD = 0.004f
+
 private const val INSERTION_KEY = "insertion"
 private const val TAIL_KEY = "tail"
 
@@ -85,12 +93,13 @@ class FeedInsertion(val beforeKey: String, val content: @Composable () -> Unit)
  * 视频作品列表，按「作品列表布局」设置排成双列卡片或单列列表。
  *
  * 负责首次加载、空、失败、整页被过滤和列表末尾这些状态，换一批内容时回到开头，瀑布模式下自动接下一页。
- * 工具行、下拉刷新和页码条由页面放在外面。
+ * 换上来的内容整块淡入，翻页时还从对应的一侧滑进来。工具行、下拉刷新和页码条由页面放在外面。
  *
  * @param videoOf 从列表的一条里取出视频；收藏、播单的一条不是视频本身
  * @param onRetry 首次加载失败后点「重试」
  * @param onLoadNext 瀑布模式接下一页，自动触发或由用户在列表末尾点
  * @param gridState 滚动位置；两种布局共用，切换后停在原来的作品附近
+ * @param topPadding 盖在列表上面的顶栏的高度，顶栏收起时也不要改，否则列表会跳
  * @param bottomPadding 列表最后要为底部导航、页码条留出的高度
  * @param coverOf 封面图片，Coil 能加载的类型都可以
  * @param onOpen 点一部作品，默认打开它的详情页
@@ -103,6 +112,7 @@ fun <T> VideoFeed(
     onLoadNext: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
     layout: VideoListLayout = rememberVideoListLayout(),
@@ -119,12 +129,13 @@ fun <T> VideoFeed(
     ReturnToStartEffect(feed.batch) { gridState.requestScrollToItem(0) }
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier.entersByBatch(feed)) {
         val columns = if (isCards) cardColumns(maxWidth) else rowColumns(maxWidth)
         FeedFrame(
             feed = feed,
             hasVisibleWorks = videos.isNotEmpty(),
             emptyIcon = Awara.icons.movie,
+            topPadding = topPadding,
             bottomPadding = bottomPadding,
             onRetry = onRetry,
             skeleton = {
@@ -137,8 +148,11 @@ fun <T> VideoFeed(
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
                 contentPadding =
-                    if (isCards) AwaraMediaCardDefaults.gridContentPadding(bottomPadding)
-                    else PaddingValues(bottom = bottomPadding),
+                    if (isCards) {
+                        AwaraMediaCardDefaults.gridContentPadding(bottomPadding, topPadding)
+                    } else {
+                        PaddingValues(top = topPadding, bottom = bottomPadding)
+                    },
                 horizontalArrangement =
                     Arrangement.spacedBy(
                         if (isCards) AwaraMediaCardDefaults.GridColumnSpacing else 0.dp
@@ -178,6 +192,7 @@ fun <T> ImageFeed(
     onLoadNext: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
     blocklist: UserBlocklist = koinInject(),
@@ -192,12 +207,13 @@ fun <T> ImageFeed(
     ReturnToStartEffect(feed.batch) { gridState.requestScrollToItem(0) }
     LoadNextPageEffect(feed, isNearEnd = gridState::isNearEnd, onLoadNext)
 
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier.entersByBatch(feed)) {
         val columns = cardColumns(maxWidth)
         FeedFrame(
             feed = feed,
             hasVisibleWorks = images.isNotEmpty(),
             emptyIcon = Awara.icons.images,
+            topPadding = topPadding,
             bottomPadding = bottomPadding,
             onRetry = onRetry,
             skeleton = { AwaraImageMasonrySkeleton(columns = columns) },
@@ -206,7 +222,8 @@ fun <T> ImageFeed(
                 columns = StaggeredGridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
-                contentPadding = AwaraMediaCardDefaults.gridContentPadding(bottomPadding),
+                contentPadding =
+                    AwaraMediaCardDefaults.gridContentPadding(bottomPadding, topPadding),
                 horizontalArrangement =
                     Arrangement.spacedBy(AwaraMediaCardDefaults.GridColumnSpacing),
                 verticalItemSpacing = AwaraMediaCardDefaults.MasonryVerticalSpacing,
@@ -300,12 +317,55 @@ private fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
     }
 }
 
+/** 一批内容正在出现。[side] 是它从哪一侧来，-1 是左边，1 是右边，0 是原地淡入。 */
+private class BatchEnter(val progress: Animatable<Float, AnimationVector1D>, val side: Int)
+
+/**
+ * 换了一批内容就让整块重新出现一次：翻页时从对应的一侧滑入，其他情况只淡入。
+ *
+ * 上一次还没走完又换了一批，就从当时的透明度接着走。切走再回来时内容没换，直接显示。
+ */
+@Composable
+private fun Modifier.entersByBatch(feed: PagedFeedState<*>): Modifier {
+    val motion = Awara.motion
+    val latest = remember { arrayOfNulls<BatchEnter>(1) }
+    // 新内容排出来的那一帧就要是透明的，所以在组合时换，不能等到副作用里
+    val enter =
+        remember(feed.batch) {
+            val previous = latest[0]?.progress
+            val start =
+                when {
+                    previous == null -> 1f
+                    previous.isRunning -> previous.value
+                    else -> 0f
+                }
+            val side =
+                when (feed.batchEntrance) {
+                    BatchEntrance.InPlace -> 0
+                    BatchEntrance.FromNextPage -> 1
+                    BatchEntrance.FromPreviousPage -> -1
+                }
+            BatchEnter(Animatable(start, ENTER_THRESHOLD), if (motion.reduced) 0 else side)
+                .also { latest[0] = it }
+        }
+    LaunchedEffect(enter) {
+        val spring = if (enter.side == 0) motion.fade else motion.layout
+        enter.progress.animateTo(1f, spring.spec())
+    }
+    return graphicsLayer {
+        val progress = enter.progress.value
+        alpha = progress.coerceIn(0f, 1f)
+        translationX = enter.side * PAGE_ENTER_DISTANCE.toPx() * (1f - progress)
+    }
+}
+
 /** 没有列表可显示时换成对应的状态，否则显示 [list]。 */
 @Composable
 private fun <T> FeedFrame(
     feed: PagedFeedState<T>,
     hasVisibleWorks: Boolean,
     emptyIcon: ImageVector,
+    topPadding: Dp,
     bottomPadding: Dp,
     onRetry: () -> Unit,
     skeleton: @Composable () -> Unit,
@@ -313,17 +373,17 @@ private fun <T> FeedFrame(
 ) {
     val state = feed.uiState
     val hasMore = feed.mode == BrowseMode.Waterfall && feed.tail != FeedTail.End
-    val aboveBars = Modifier.padding(bottom = bottomPadding)
+    val betweenBars = Modifier.padding(top = topPadding, bottom = bottomPadding)
     when {
-        feed.waitsForFirstBatch -> SkeletonFrame(skeleton)
+        feed.waitsForFirstBatch -> SkeletonFrame(topPadding, skeleton)
         state is UiState.Error ->
-            AwaraErrorState(state.reason?.asString().orEmpty(), onRetry, aboveBars)
+            AwaraErrorState(state.reason?.asString().orEmpty(), onRetry, betweenBars)
         feed.items.isEmpty() ->
-            AwaraEmptyState(stringResource(R.string.feed_empty), aboveBars, emptyIcon)
+            AwaraEmptyState(stringResource(R.string.feed_empty), betweenBars, emptyIcon)
         !hasVisibleWorks && !hasMore ->
             AwaraEmptyState(
                 stringResource(R.string.blocklist_filtered_empty),
-                aboveBars,
+                betweenBars,
                 emptyIcon,
             )
         else -> list()
@@ -332,10 +392,12 @@ private fun <T> FeedFrame(
 
 /** 骨架比屏幕高时裁掉下面，不能让最后一行被压扁。 */
 @Composable
-private fun SkeletonFrame(skeleton: @Composable () -> Unit) {
+private fun SkeletonFrame(topPadding: Dp, skeleton: @Composable () -> Unit) {
     val loading = stringResource(R.string.feed_tail_loading)
     Box(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = loading }) {
-        Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) { skeleton() }
+        Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(top = topPadding)) {
+            skeleton()
+        }
     }
 }
 

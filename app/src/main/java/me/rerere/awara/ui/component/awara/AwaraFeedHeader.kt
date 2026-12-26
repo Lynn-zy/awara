@@ -12,17 +12,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.lerp as lerpTextStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
@@ -71,7 +74,7 @@ private val TITLE_TAB_TEXT_HORIZONTAL_PADDING = 4.dp
 private val TITLE_TAB_INDICATOR_HEIGHT = 3.dp
 private val TITLE_TAB_INDICATOR_BOTTOM_MARGIN = 4.dp
 private val TITLE_TAB_INDICATOR_MIN_WIDTH = 24.dp
-private val TOOL_ROW_HEIGHT = 48.dp
+internal val TOOL_ROW_HEIGHT = 48.dp
 private val TOOL_ROW_EDGE_FADE_WIDTH = 20.dp
 private const val TOOL_ROW_FADE_ACCELERATION = 1.4f
 private const val TOOL_ROW_INVISIBLE_ALPHA = 0.01f
@@ -79,6 +82,30 @@ private const val APPLE_INACTIVE_TAB_SCALE = 0.86f
 private const val FULL_COLLAPSE_THRESHOLD = 0.999f
 
 private val BrowseModeOptions = listOf(BrowseMode.Waterfall, BrowseMode.Paged)
+
+object AwaraFeedTopBarDefaults {
+    /** 顶栏要避开的系统栏和刘海。 */
+    val windowInsets: WindowInsets
+        @Composable
+        get() =
+            ScaffoldDefaults.contentWindowInsets.only(
+                WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            )
+
+    /**
+     * 标题行和工具行都完整露出时的高度，不含系统栏。
+     *
+     * 列表开头按它留白。顶栏收起时留白不变，列表才不会跳。
+     */
+    val expandedHeight: Dp
+        @Composable
+        get() =
+            TOOL_ROW_HEIGHT +
+                when (Awara.style) {
+                    AwaraStyle.Material3 -> MATERIAL_TITLE_ROW_HEIGHT
+                    AwaraStyle.Apple -> APPLE_TITLE_ROW_EXPANDED_HEIGHT
+                }
+}
 
 /**
  * 发现页与订阅页顶栏的「视频 | 图片」标题标签（离散选中项版本）。
@@ -322,6 +349,7 @@ fun AwaraTitleTabs(
  * @param pager 内容分页器
  * @param shrinkProgress 标题收小进度（0f 展开大标题，1f 紧凑标题）
  * @param enabled 是否允许切换
+ * @param onSelect 点了另一项标签、分页器开始切换时调用
  */
 @Composable
 fun AwaraTitleTabs(
@@ -330,6 +358,7 @@ fun AwaraTitleTabs(
     modifier: Modifier = Modifier,
     shrinkProgress: () -> Float = { 0f },
     enabled: Boolean = true,
+    onSelect: (Int) -> Unit = {},
 ) {
     if (tabs.isEmpty()) return
     val scope = rememberCoroutineScope()
@@ -342,6 +371,7 @@ fun AwaraTitleTabs(
             if (index == pager.currentPage && abs(pager.currentPageOffsetFraction) < 0.001f) {
                 return@AwaraTitleTabs
             }
+            onSelect(index)
             scope.launch {
                 if (reduced) {
                     pager.scrollToPage(index)
@@ -416,8 +446,6 @@ fun AwaraFeedToolRow(
 
     val interactive = enabled && !visuallyHidden
     val hasLeftControls = (sortLabel != null && onSortClick != null) || onFilterClick != null
-    val waterfallLabel = stringResource(R.string.feed_browse_mode_waterfall)
-    val pagedLabel = stringResource(R.string.feed_browse_mode_paged)
     val filterLabel = stringResource(R.string.filter_sheet_title)
     val sortA11y = sortLabel?.let { stringResource(R.string.feed_sort_accessibility, it) }
     val filterA11y =
@@ -481,13 +509,7 @@ fun AwaraFeedToolRow(
                     Spacer(modifier = Modifier.weight(1f))
                 }
 
-                AwaraSegmentedControl(
-                    options = listOf(waterfallLabel, pagedLabel),
-                    selectedIndex = BrowseModeOptions.indexOf(browseMode).coerceAtLeast(0),
-                    onSelect = { index -> onBrowseModeChange(BrowseModeOptions[index]) },
-                    compact = true,
-                    enabled = interactive,
-                )
+                AwaraBrowseModeControl(browseMode, onBrowseModeChange, enabled = interactive)
             }
         },
     ) { measurables, constraints ->
@@ -512,6 +534,28 @@ fun AwaraFeedToolRow(
     }
 }
 
+/** 「瀑布 | 分页」，全站列表共用的浏览方式设置。 */
+@Composable
+fun AwaraBrowseModeControl(
+    mode: BrowseMode,
+    onChange: (BrowseMode) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    AwaraSegmentedControl(
+        options =
+            listOf(
+                stringResource(R.string.feed_browse_mode_waterfall),
+                stringResource(R.string.feed_browse_mode_paged),
+            ),
+        selectedIndex = BrowseModeOptions.indexOf(mode),
+        onSelect = { index -> onChange(BrowseModeOptions[index]) },
+        modifier = modifier,
+        compact = true,
+        enabled = enabled,
+    )
+}
+
 /**
  * 发现页与订阅页共用的两段收起顶栏骨架：上方为状态栏留白、标题标签与右侧操作按钮，下方为可选工具行。
  *
@@ -521,7 +565,7 @@ fun AwaraFeedToolRow(
  * @param tabProgress 左右滑动进度（浮点索引，0f..tabs.lastIndex）
  * @param onSelectTab 点击标签回调
  * @param shrinkProgress 标题收小与顶栏底色抬升进度（0f..1f）
- * @param windowInsets 顶部系统栏内边距，默认适配状态栏；卡片内预览可传 `WindowInsets(0)`
+ * @param windowInsets 要避开的系统栏和刘海；卡片内预览可传 `WindowInsets(0)`
  * @param actions 右侧操作图标（如搜索、私信、通知）
  * @param toolRow 下方工具行（通常为 [AwaraFeedToolRow]）
  */
@@ -532,7 +576,7 @@ fun AwaraFeedTopBar(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
     shrinkProgress: () -> Float = { 0f },
-    windowInsets: WindowInsets = WindowInsets.statusBars,
+    windowInsets: WindowInsets = AwaraFeedTopBarDefaults.windowInsets,
     actions: @Composable RowScope.() -> Unit = {},
     toolRow: (@Composable () -> Unit)? = null,
 ) {
@@ -558,8 +602,9 @@ fun AwaraFeedTopBar(
  *
  * @param tabs 标题标签文案列表，与分页器页数一一对应
  * @param pager 内容分页器
+ * @param onSelectTab 点了另一项标签、分页器开始切换时调用
  * @param shrinkProgress 标题收小与顶栏底色抬升进度（0f..1f）
- * @param windowInsets 顶部系统栏内边距，默认适配状态栏
+ * @param windowInsets 要避开的系统栏和刘海
  * @param actions 右侧操作图标（如搜索、私信、通知）
  * @param toolRow 下方工具行（通常为 [AwaraFeedToolRow]）
  */
@@ -568,8 +613,9 @@ fun AwaraFeedTopBar(
     tabs: List<String>,
     pager: PagerState,
     modifier: Modifier = Modifier,
+    onSelectTab: (Int) -> Unit = {},
     shrinkProgress: () -> Float = { 0f },
-    windowInsets: WindowInsets = WindowInsets.statusBars,
+    windowInsets: WindowInsets = AwaraFeedTopBarDefaults.windowInsets,
     actions: @Composable RowScope.() -> Unit = {},
     toolRow: (@Composable () -> Unit)? = null,
 ) {
@@ -582,6 +628,7 @@ fun AwaraFeedTopBar(
                 tabs = tabs,
                 pager = pager,
                 shrinkProgress = shrinkProgress,
+                onSelect = onSelectTab,
             )
         },
         actions = actions,

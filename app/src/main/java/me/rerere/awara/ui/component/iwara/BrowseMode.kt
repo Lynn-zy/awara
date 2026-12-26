@@ -61,7 +61,7 @@ sealed interface FeedTail {
  * @param keyOf 每一条的唯一标识，用来去掉前后两页重复的内容
  * @param isVisible 这一条会不会显示；被本地黑名单过滤掉的返回 false
  */
-class WaterfallOptions<T>(
+class WaterfallOptions<in T>(
     val mode: StateFlow<BrowseMode>,
     val keyOf: (T) -> Any,
     val isVisible: (T) -> Boolean = { true },

@@ -46,19 +46,21 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
-import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.data.source.AppUpdateCheckResult
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.UpdateAPI
 import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.LocalDialogProvider
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.PageNavHost
 import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page
 import me.rerere.awara.ui.page.index.layout.IndexPageShell
 import me.rerere.awara.ui.stores.LocalUserStore
@@ -118,6 +120,8 @@ class IndexNavigationTest {
             ) = AppUpdateCheckResult.UpToDate
         }
     private val updatePreferences = AppUpdatePreferences({ false }, { "" }, {})
+    private val browseMode = BrowseModeStore({ BrowseMode.Paged.value }, {})
+    private val blocklist = UserBlocklist(readText = { "" }, writeText = {})
 
     private lateinit var database: AppDatabase
 
@@ -132,7 +136,7 @@ class IndexNavigationTest {
             modules(
                 module {
                     single<Context> { app }
-                    single { UserBlocklist(readText = { "" }, writeText = {}) }
+                    single { blocklist }
                     single<UpdateAPI> { updateApi }
                     single { updatePreferences }
                     // 版本信息里检查到新版本后要用它下载，这里只要能创建
@@ -211,7 +215,14 @@ class IndexNavigationTest {
 
     private fun viewModel(): IndexVM {
         val api = api()
-        return IndexVM(UserRepo(api), MediaRepo(OkHttpClient(), api), updateApi, updatePreferences)
+        return IndexVM(
+            UserRepo(api),
+            MediaRepo(OkHttpClient(), api),
+            updateApi,
+            updatePreferences,
+            browseMode,
+            blocklist,
+        )
     }
 
     private fun api(): IwaraAPI =
