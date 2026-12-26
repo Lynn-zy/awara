@@ -12,7 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
@@ -72,12 +72,13 @@ class AwaraLargeTitleDragTest {
         for (style in AwaraStyle.entries) {
             refreshes = 0
             actionClicks = 0
-            runCompose({ Page(style) }) { screen -> block(style, screen) }
+            runCompose({ Page(style) }, Dispatchers.Main) { screen -> block(style, screen) }
         }
     }
 
+    /** 不走滚动锁：惯性没停时等锁会占住主线程，两边互相等 */
     private fun ComposeTestScreen.scrollTo(offset: Int) {
-        runBlocking { scroll.scrollTo(offset) }
+        scroll.dispatchRawDelta((offset - scroll.value).toFloat())
         settle()
     }
 
