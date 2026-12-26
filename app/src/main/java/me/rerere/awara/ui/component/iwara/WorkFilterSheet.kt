@@ -71,16 +71,21 @@ internal const val WORK_FILTER_YEAR_ROW_TEST_TAG = "work_filter_year_row"
 
 private val YEAR_EDGE_FADE_WIDTH = 20.dp
 
+/** 小标题和说明文字比控件再往里缩这么多，左边和抽屉标题对齐。 */
+internal val SECTION_TEXT_INDENT = 4.dp
+
 /**
  * 作品筛选抽屉：发现页与作者主页共用，涵盖评级（作者页不显示）、年份（2014 至今年）、
  * 月份（选年后再展开，未来月份禁用）与多语言标签实时搜索。
  *
- * 抽屉内维护独立草稿：点「确认」才调用 [onApply] 生效，直接关掉抽屉保留原条件，「清空」仅重置草稿。
+ * 抽屉内维护独立草稿：点「确认」才调用 [onApply] 生效，「清空」仅重置草稿。没点确认就关掉（往下划很容易误触）时，
+ * 原条件不变，选到一半的内容留着，下次打开接着选；换了 [target]、外面的条件变了，或者已经清空，就从现在生效的条件重新开始。
  * 软键盘弹出时，竖屏保持标签标题、已选标签、搜索框与候选列表整体可见；横屏等矮视口放不下全部时，
  * 允许标题和已选标签滚出顶部，优先保住完整搜索框与搜索框下方的独立可滚动候选区。
  *
  * @param visible 是否显示抽屉
  * @param initialFilters 当前已生效的筛选条件列表
+ * @param target 正在给哪个列表筛选。几个列表共用一个抽屉时传入，没确认的选择不会带到别的列表
  * @param showRating 是否显示评级一节（发现页为 true，作者主页为 false）
  * @param onApply 点击「确认」时提交归一化后的新筛选列表
  * @param onDismissRequest 关闭抽屉回调
@@ -95,6 +100,7 @@ fun WorkFilterSheet(
     onApply: (List<FilterValue>) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    target: Any? = null,
     today: LocalDate = remember { LocalDate.now() },
     tagSource: WorkFilterTagSource? = null,
 ) {
@@ -106,10 +112,16 @@ fun WorkFilterSheet(
     var draft by remember {
         mutableStateOf(WorkFilterDraft.fromFilterValues(initialFilters, showRating))
     }
+    var draftBasis by remember { mutableStateOf(target to initialFilters.toList()) }
     var tagQuery by remember { mutableStateOf("") }
-    // 仅在由隐藏转为显示的边沿重建草稿，既保证每次打开与外部同步，又避免退场动画闪回旧态
+    // 只在打开的那一刻决定要不要重建草稿，退场动画期间内容不变
     if (visible && !wasVisible) {
-        draft = WorkFilterDraft.fromFilterValues(initialFilters, showRating)
+        // 传进来的列表可能原地修改，要存一份副本才比得出变化
+        val basis = target to initialFilters.toList()
+        if (draftBasis != basis || draft == WorkFilterDraft()) {
+            draft = WorkFilterDraft.fromFilterValues(initialFilters, showRating)
+            draftBasis = basis
+        }
         tagQuery = ""
         openSession++
     }
@@ -287,9 +299,9 @@ private fun WorkFilterSheetBody(
 }
 
 /**
- * 筛选抽屉里每一节的标题。
+ * 筛选抽屉里每一节的标题，左边和抽屉标题对齐。
  *
- * @param pageEdge 左右边距，和抽屉里其他内容对齐
+ * @param pageEdge 抽屉里控件的左右边距
  */
 @Composable
 internal fun FilterSectionHeader(
@@ -299,7 +311,13 @@ internal fun FilterSectionHeader(
 ) {
     AwaraSheetSectionTitle(
         text = text,
-        modifier = modifier.padding(start = pageEdge, end = pageEdge, top = 4.dp, bottom = 6.dp),
+        modifier =
+            modifier.padding(
+                start = pageEdge + SECTION_TEXT_INDENT,
+                end = pageEdge,
+                top = 4.dp,
+                bottom = 6.dp,
+            ),
     )
 }
 

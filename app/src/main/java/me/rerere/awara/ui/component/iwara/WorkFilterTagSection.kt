@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,16 +34,15 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
+import me.rerere.awara.ui.component.awara.AwaraSearchField
 import me.rerere.awara.ui.component.awara.AwaraSheetChoiceItem
 import me.rerere.awara.ui.component.awara.AwaraSheetChoiceList
 import me.rerere.awara.ui.component.awara.AwaraText
-import me.rerere.awara.ui.component.awara.AwaraTextField
 import me.rerere.awara.ui.style.Awara
 
 internal const val WORK_FILTER_TAG_TITLE_TEST_TAG = "work_filter_tag_title"
@@ -171,21 +168,14 @@ internal fun TagSearchSection(
                         }
                         .padding(start = pageEdge, end = pageEdge, bottom = layout.inputBottomPadding)
             ) {
-                AwaraTextField(
+                AwaraSearchField(
                     value = query,
                     onValueChange = onQueryChange,
                     placeholder = stringResource(R.string.filter_tag_search_hint),
-                    leadingIcon = Awara.icons.search,
-                    showClearButton = true,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions =
-                        KeyboardActions(
-                            onSearch = {
-                                keyboardController?.hide()
-                                focusManager.clearFocus()
-                            }
-                        ),
+                    onSearch = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    },
                     modifier =
                         Modifier.fillMaxWidth()
                             .testTag(WORK_FILTER_TAG_INPUT_TEST_TAG)
@@ -235,7 +225,9 @@ private fun TagCandidateContent(
                 text = stringResource(R.string.filter_tag_empty_guide),
                 style = Awara.typography.footnote,
                 color = colors.labelSecondary,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = pageEdge, vertical = 4.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = pageEdge + SECTION_TEXT_INDENT, vertical = 4.dp),
             )
         }
 
@@ -281,7 +273,9 @@ private fun TagCandidateContent(
                 text = emptyText,
                 style = Awara.typography.footnote,
                 color = colors.labelSecondary,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = pageEdge, vertical = 8.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = pageEdge + SECTION_TEXT_INDENT, vertical = 8.dp),
             )
         }
     }

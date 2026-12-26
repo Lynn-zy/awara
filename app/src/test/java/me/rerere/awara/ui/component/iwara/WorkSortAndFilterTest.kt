@@ -729,6 +729,72 @@ class WorkSortAndFilterTest {
         }
     }
 
+    /** 往下一划就能关掉抽屉，选到一半的内容不能丢。 */
+    @Test
+    fun dismissingKeepsUnconfirmedChoicesForTheSameList() {
+        var applied by mutableStateOf(listOf(FilterValue(FilterKeys.TAGS, "genshin_impact")))
+        var visible by mutableStateOf(false)
+        var target by mutableStateOf("视频")
+        runOverlayCompose(
+            content = {
+                Styled {
+                    WorkFilterSheet(
+                        visible = visible,
+                        initialFilters = applied,
+                        showRating = true,
+                        onApply = { applied = it },
+                        onDismissRequest = { visible = false },
+                        target = target,
+                        today = fixedToday,
+                        tagSource = sampleTagSource(),
+                    )
+                }
+            }
+        ) { screen ->
+            fun open() {
+                visible = true
+                screen.settle()
+            }
+            fun dismiss() {
+                screen.pressBack()
+                screen.settle()
+                assertFalse(visible)
+            }
+            fun isPicked(tag: String) = screen.findContentDescription("移除标签 $tag") != null
+            fun monthsShown() = screen.findText("2025 年月份（可选）") != null
+
+            open()
+            screen.clickText("2025 年")
+            screen.setInputText("初音", WORK_FILTER_TAG_INPUT_TEST_TAG)
+            screen.clickText("初音未来")
+            screen.settle()
+            val before = applied
+            dismiss()
+            assertEquals("没点确认，条件不变", before, applied)
+
+            open()
+            assertTrue("年份还选着", monthsShown())
+            assertTrue("新选的标签还在", isPicked("初音未来"))
+            dismiss()
+
+            target = "图片"
+            open()
+            assertFalse("视频列表没确认的选择不带到图片列表", monthsShown() || isPicked("初音未来"))
+            assertTrue("显示现在生效的条件", isPicked("原神"))
+            screen.clickText("清空")
+            screen.settle()
+            dismiss()
+            open()
+            assertTrue("清空后没确认就关掉，回到现在生效的条件", isPicked("原神"))
+            screen.clickText("2025 年")
+            screen.clickText("确认")
+            screen.settle()
+            applied = emptyList()
+            open()
+            assertFalse("外面的条件变了，从新条件开始", monthsShown() || isPicked("原神"))
+        }
+    }
+
     @Test
     fun expandingMonthWhileKeyboardOpenDoesNotSnapBackToTagSection() {
         runOverlayCompose(

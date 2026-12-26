@@ -88,20 +88,6 @@ fun AwaraTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    var hasFocus by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val containerHeightPx = LocalWindowInfo.current.containerSize.height
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-
-    // 软键盘弹出或横竖屏切换导致可视高度收缩时，确保已聚焦输入框自动滚入可见区域
-    LaunchedEffect(hasFocus, imeBottomPx, containerHeightPx, screenHeightDp) {
-        if (!hasFocus) return@LaunchedEffect
-        withFrameNanos {}
-        bringIntoViewRequester.bringIntoView()
-    }
-
     val dialogConfirm = LocalAwaraDialogConfirmAction.current
     val currentDialogConfirm by rememberUpdatedState(dialogConfirm)
     val useDialogDoneAction =
@@ -118,21 +104,13 @@ fun AwaraTextField(
             keyboardActions
         }
 
-    val fieldModifier =
-        modifier
-            .bringIntoViewRequester(bringIntoViewRequester)
-            .onFocusChanged { hasFocus = it.hasFocus }
+    val fieldModifier = modifier.staysInViewWhileFocused()
 
     val resolvedTrailing: (@Composable () -> Unit)? =
         trailingAction
             ?: if (showClearButton && value.isNotEmpty() && enabled && !readOnly) {
                 {
-                    AwaraIconButton(
-                        icon = Awara.icons.close,
-                        contentDescription = stringResource(R.string.clear_input),
-                        onClick = { onValueChange("") },
-                        tint = Awara.colors.labelSecondary,
-                    )
+                    ClearInputButton { onValueChange("") }
                 }
             } else {
                 null
@@ -177,6 +155,32 @@ fun AwaraTextField(
             )
     }
 }
+
+/** 软键盘弹出、横竖屏切换让可视高度变小时，正在输入的框自动滚进可见区域。 */
+@Composable
+internal fun Modifier.staysInViewWhileFocused(): Modifier {
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    LaunchedEffect(hasFocus, imeBottomPx, containerHeightPx, screenHeightDp) {
+        if (!hasFocus) return@LaunchedEffect
+        withFrameNanos {}
+        bringIntoViewRequester.bringIntoView()
+    }
+    return bringIntoViewRequester(bringIntoViewRequester).onFocusChanged { hasFocus = it.hasFocus }
+}
+
+/** 输入框尾部的清除按钮。 */
+@Composable
+internal fun ClearInputButton(onClick: () -> Unit) =
+    AwaraIconButton(
+        icon = Awara.icons.close,
+        contentDescription = stringResource(R.string.clear_input),
+        onClick = onClick,
+        tint = Awara.colors.labelSecondary,
+    )
 
 @Composable
 private fun MaterialTextField(

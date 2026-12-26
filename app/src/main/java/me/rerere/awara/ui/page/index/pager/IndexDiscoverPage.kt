@@ -137,6 +137,7 @@ internal fun IndexDiscoverPage(
     WorkFilterSheet(
         visible = showsFilters,
         initialFilters = shown.filters,
+        target = pager.currentPage,
         showRating = true,
         onApply = { shown.onFiltersApply(it) },
         onDismissRequest = { showsFilters = false },
