@@ -883,6 +883,25 @@ class IndexDiscoverPageTest {
         assertEquals("$style 没有换页", 0, tabs.mediaPager.currentPage)
     }
 
+    /** 换页还没停稳就竖着滑，新的一页照样滚，换页也接着走完。 */
+    @Test
+    fun scrollingDownWhileThePageStillSettles() = inBothStyles { screen ->
+        val sideways = screen.press(700f, 900f)
+        sideways.moveTo(420f, 900f, steps = 5)
+        sideways.liftAt(360f, 900f)
+        screen.frames(3)
+        val offset = tabs.mediaPager.run { currentPage + currentPageOffsetFraction }
+        assertTrue("$style 还没停稳 $offset", offset > 0.4f && offset < 0.98f)
+        val finger = screen.press(600f, 1200f)
+        finger.moveTo(590f, 900f, steps = 8)
+        val scrolled = requireNotNull(tabs.images.distanceFromStart)
+        assertEquals("$style 图片列表跟手", 300f, scrolled, 60f)
+        finger.lift()
+        screen.settle()
+        assertEquals("$style 停在图片", 1, tabs.mediaPager.currentPage)
+        assertEquals("$style 对齐", 0f, tabs.mediaPager.currentPageOffsetFraction, 0f)
+    }
+
     @Test
     fun switchingDuringAFlingStillBringsTheHeaderBack() = inBothStyles { screen ->
         screen.flingList()

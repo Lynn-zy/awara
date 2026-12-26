@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,10 +30,9 @@ import me.rerere.awara.ui.component.awara.AwaraFeedToolRow
 import me.rerere.awara.ui.component.awara.AwaraFeedTopBar
 import me.rerere.awara.ui.component.awara.AwaraFeedTopBarDefaults
 import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.dragsList
-import me.rerere.awara.ui.component.awara.rememberAwaraPagerFling
 import me.rerere.awara.ui.component.awara.rememberOutsideDragState
-import me.rerere.awara.ui.component.awara.turnsPagesOverMovingList
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
@@ -84,14 +82,10 @@ internal fun IndexDiscoverPage(
                     innerPadding.calculateBottomPadding() + WorkFeedFloatingBarDefaults.clearance,
             )
         Box(Modifier.fillMaxSize()) {
-            val fling = rememberAwaraPagerFling(pager)
-            HorizontalPager(
+            AwaraPager(
                 state = pager,
-                modifier =
-                    Modifier.fillMaxSize().turnsPagesOverMovingList(pager, fling) {
-                        shown.scroll.list.isScrollInProgress
-                    },
-                flingBehavior = fling,
+                isListMoving = { shown.scroll.list.isScrollInProgress },
+                modifier = Modifier.fillMaxSize(),
             ) { page ->
                 IndexMediaPage(
                     page = feeds[page],

@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -84,10 +83,10 @@ class PagerFlingTest {
                 val platform = LocalViewConfiguration.current
                 val phone = remember { PhoneViewConfiguration(platform) }
                 CompositionLocalProvider(LocalViewConfiguration provides phone) {
-                    HorizontalPager(
+                    AwaraPager(
                         state = pager,
+                        isListMoving = { false },
                         modifier = Modifier.fillMaxSize(),
-                        flingBehavior = rememberAwaraPagerFling(pager),
                     ) {
                         AwaraText("第 $it 页")
                     }
