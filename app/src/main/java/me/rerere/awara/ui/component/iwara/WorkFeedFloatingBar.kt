@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -52,25 +53,29 @@ fun WorkFeedFloatingBar(
     val modifier =
         Modifier.padding(end = Awara.spacing.pageEdge, bottom = Awara.spacing.content)
     if (feed.mode == BrowseMode.Paged && feed.maxPage > 1) {
-        AwaraPaginationBar(
-            currentPage = feed.targetPage,
-            totalPages = feed.maxPage,
-            onPageChange = { page ->
-                val isProbe = feed.allowProbeBeyondMaxPage && page > feed.maxPage
-                val request = onPageChange(page)
-                if (isProbe && request != null) {
-                    scope.launch {
-                        val result = request.await()
-                        if (result is RefreshResult.Failure) message.error(content = result.message)
-                    }
+        val turnPage: (Int) -> Unit = { page ->
+            val isProbe = feed.allowProbeBeyondMaxPage && page > feed.maxPage
+            val request = onPageChange(page)
+            if (isProbe && request != null) {
+                scope.launch {
+                    val result = request.await()
+                    if (result is RefreshResult.Failure) message.error(content = result.message)
                 }
-            },
-            onScrollToTop = onReturnToTop,
-            modifier = modifier,
-            isLoading = feed.isTurningPage,
-            allowProbeBeyondMaxPage = feed.allowProbeBeyondMaxPage,
-            loadedPage = feed.loadedPage ?: feed.page,
-        )
+            }
+        }
+        // 左右切换列表时换一条新的，上一个列表的转圈不能留在这个列表的页码上
+        key(scroll) {
+            AwaraPaginationBar(
+                currentPage = feed.targetPage,
+                totalPages = feed.maxPage,
+                onPageChange = turnPage,
+                onScrollToTop = onReturnToTop,
+                modifier = modifier,
+                isLoading = feed.isTurningPage,
+                allowProbeBeyondMaxPage = feed.allowProbeBeyondMaxPage,
+                loadedPage = feed.loadedPage ?: feed.page,
+            )
+        }
     } else {
         val isPastFirstScreen by remember(scroll) { derivedStateOf { scroll.isPastFirstScreen } }
         AwaraScrollToTopButton(

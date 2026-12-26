@@ -1,7 +1,10 @@
 package me.rerere.awara.ui.page.index
 
+import android.os.Looper
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,12 +12,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import coil.Coil
 import coil.ImageLoader
 import coil.request.ErrorResult
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
@@ -40,6 +46,7 @@ import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.component.awara.PAGINATION_SPINNER_TEST_TAG
 import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
@@ -74,6 +81,7 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -502,6 +510,28 @@ class IndexDiscoverPageTest {
         assertTrue(screen.shows("视频 24"))
     }
 
+    @Test
+    fun theSpinnerOfOneListDoesNotFollowToTheOther() = onDiscover { screen ->
+        holdsRequests = true
+        screen.clickContentDescription("下一页")
+        screen.frames(1)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        screen.frames(20)
+        assertNotNull("视频在转圈", screen.findTestTag(PAGINATION_SPINNER_TEST_TAG))
+        screen.clickText("图片")
+        screen.frames(14)
+        assertEquals(1, tabs.mediaPager.currentPage)
+        assertNull("图片没有在翻页", screen.findTestTag(PAGINATION_SPINNER_TEST_TAG))
+        assertEquals(1, screen.shownPage())
+    }
+
+    @Test
+    fun thePageBarClearsTheCutout() = onDiscover { screen ->
+        screen.showDisplayCutout(right = 100)
+        val right = screen.findContentDescription("下一页")!!.boundsInRoot.right
+        assertTrue("右边被刘海占掉 100 像素，页码条到 $right", right <= 700)
+    }
+
     // ---- 换条件 ----
 
     @Test
@@ -691,9 +721,15 @@ class IndexDiscoverPageTest {
 
     // ---- 一屏放得下多少 ----
 
-    /** 改版前后同样大的屏幕、同样的作品，数一数完整露出来几部；页码条盖住的也算没露出来 */
+    /** 改版前后同样大的屏幕、同样的作品，数一数完整露出来几部；页码条那么高的地方不算 */
     @Test
     fun aPhoneScreenShowsNoFewerWorksThanBefore() {
+        for (size in listOf(DpSize(360.dp, 700.dp), DpSize(400.dp, 780.dp), DpSize(400.dp, 860.dp))) {
+            countWorks(size)
+        }
+    }
+
+    private fun countWorks(size: DpSize) {
         fun ComposeTestScreen.wholeWorks(bottomBar: String): Int {
             val limit = requireNotNull(findUnmergedContentDescription(bottomBar)).positionInRoot.y
             return (0 until PAGE_SIZE).count { index ->
@@ -705,10 +741,13 @@ class IndexDiscoverPageTest {
         }
         var before = 0
         vm = viewModel()
-        runCompose(content = { OldDiscover() }) { screen -> before = screen.wholeWorks("下一页") }
-        onDiscover { screen ->
+        val area = Modifier.requiredSize(size)
+        runCompose(content = { Box(area) { OldDiscover() } }) { screen ->
+            before = screen.wholeWorks("下一页")
+        }
+        runCompose(content = { Box(area) { Discover() } }) { screen ->
             val now = screen.wholeWorks("下一页")
-            assertTrue("改版前 $before 部，现在 $now 部", before >= 4 && now >= before)
+            assertTrue("$size 改版前 $before 部，现在 $now 部", before >= 4 && now >= before)
         }
     }
 

@@ -240,6 +240,17 @@ internal class ComposeTestScreen(
         settle()
     }
 
+    /** 屏幕左右两侧被刘海占掉的像素 */
+    fun showDisplayCutout(left: Int = 0, right: Int = 0) {
+        ViewCompat.dispatchApplyWindowInsets(
+            composeView,
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(left, 0, right, 0))
+                .build(),
+        )
+        settle()
+    }
+
     /** 手指从 [fromY] 竖着拖到 [toY]，停一下再松开；坐标以像素为单位。 */
     fun dragVertically(fromY: Float, toY: Float) {
         val downTime = SystemClock.uptimeMillis()

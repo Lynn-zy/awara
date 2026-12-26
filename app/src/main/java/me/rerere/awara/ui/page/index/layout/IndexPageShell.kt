@@ -80,7 +80,7 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
 
     val scope = rememberCoroutineScope()
     val returnSpring = Awara.motion.page
-    val returnToTop: () -> Unit = { 
+    val returnToTop: () -> Unit = {
         scope.launch { state.returnToTop(returnSpring, vm.state.subscriptionType) }
     }
     val select: (Int) -> Unit = { index ->
