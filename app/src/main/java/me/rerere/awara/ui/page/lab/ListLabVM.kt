@@ -29,8 +29,8 @@ private const val REQUEST_MILLIS = 900L
 private const val NEWEST_WORK = 120
 private val PROLIFIC_AUTHOR_WORKS = 25..84
 
-/** 「上次看到这里」试在这一件前面 */
-internal const val LAB_INSERTION_WORK = 113
+/** 「上次看到这里」显示在这一件前面 */
+internal const val LAB_LAST_SEEN_WORK = 113
 
 private val SAMPLE_TITLES =
     listOf(
@@ -108,6 +108,7 @@ data class LabWork(val id: Int, val author: User, val createdAt: Instant) {
 /** 列表加载实验页：用模拟的服务端数据驱动真实的加载器和列表。 */
 class ListLabVM(private val browseMode: BrowseModeStore) : ViewModel() {
     private val now = Instant.now()
+    val lastSeenAt: Instant = now - Duration.ofDays(1)
 
     // 作者甲连续发了 60 件，屏蔽后中间有好几页什么都不显示
     private var works =
@@ -123,7 +124,7 @@ class ListLabVM(private val browseMode: BrowseModeStore) : ViewModel() {
 
     var offline by mutableStateOf(false)
     var showsImages by mutableStateOf(false)
-    var showsInsertion by mutableStateOf(false)
+    var showsLastSeen by mutableStateOf(false)
 
     var oldestFirst by mutableStateOf(false)
         private set

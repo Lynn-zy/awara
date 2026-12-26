@@ -12,6 +12,9 @@
     <string name="time_weeks_ago">%1$d周前</string>
     <string name="time_months_ago">%1$d个月前</string>
     <string name="time_years_ago">%1$d年前</string>
+    <string name="time_today_at">今天 %1$s</string>
+    <string name="time_yesterday_at">昨天 %1$s</string>
+    <string name="feed_last_seen">上次看到这里</string>
     <string name="feed_browse_mode_waterfall">瀑布</string>
     <string name="feed_browse_mode_paged">分页</string>
     <string name="feed_scroll_to_top">回到顶部</string>

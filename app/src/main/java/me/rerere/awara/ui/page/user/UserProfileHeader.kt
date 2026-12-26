@@ -94,6 +94,7 @@ import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.UserStatus
 import me.rerere.awara.util.formatCompactCount
+import me.rerere.awara.util.formatShortDateTime
 import me.rerere.awara.util.openUrl
 import me.rerere.awara.util.writeToClipboard
 
@@ -884,7 +885,7 @@ private fun UserMetadataRow(
     seenAt: Instant?,
 ) {
     val joinedDate = remember(createdAt) { formatUserJoinDate(createdAt) }
-    val lastSeenText = remember(seenAt) { seenAt?.let { formatUserLastSeen(it) } }
+    val lastSeenText = remember(seenAt) { seenAt?.let { formatShortDateTime(it) } }
     val subtleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
 
     FlowRow(
