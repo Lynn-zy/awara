@@ -68,9 +68,11 @@ private val LARGE_TITLE_BOTTOM_PADDING = 14.dp
 private val COLLAPSED_TITLE_RISE = 12.dp
 private const val COLLAPSED_TITLE_START_RATIO = 0.44f
 private const val COLLAPSED_TITLE_END_RATIO = 0.54f
-// 底色在小标题过半、读屏换到小标题时才出现，早了会挡住还在朗读的大标题
-private const val BAR_SURFACE_START_RATIO = 0.49f
 private const val BAR_SURFACE_END_RATIO = 0.58f
+
+/** 大小标题各半、读屏换到小标题的位置。底色从这里开始出现，早了会挡住还在朗读的大标题。 */
+internal const val LARGE_TITLE_HANDOVER_RATIO =
+    (COLLAPSED_TITLE_START_RATIO + COLLAPSED_TITLE_END_RATIO) / 2
 private const val COLLAPSED_SEMANTICS_THRESHOLD = 0.5f
 
 /**
@@ -147,7 +149,7 @@ fun computeLargeTitleProgress(
     }
     val ratio = scrollOffsetPx.coerceAtLeast(0f) / largeTitleHeightPx
     val barAlpha =
-        ((ratio - BAR_SURFACE_START_RATIO) / (BAR_SURFACE_END_RATIO - BAR_SURFACE_START_RATIO))
+        ((ratio - LARGE_TITLE_HANDOVER_RATIO) / (BAR_SURFACE_END_RATIO - LARGE_TITLE_HANDOVER_RATIO))
             .coerceIn(0f, 1f)
     val collapsedTitleAlpha =
         ((ratio - COLLAPSED_TITLE_START_RATIO) / (COLLAPSED_TITLE_END_RATIO - COLLAPSED_TITLE_START_RATIO))
@@ -220,7 +222,7 @@ fun AwaraLargeTitlePage(
  * 一级页大标题滚动收拢顶栏，需与放在滚动内容顶部的 [AwaraLargeTitle] 共用 [state]。
  *
  * 状态栏底色随滚动由页面背景平滑过渡为顶栏容器色，防止上卷内容穿过系统状态栏；
- * 下方顶栏行在展开区（`barAlpha == 0`）完全透明且不拦截手势与无障碍焦点，
+ * 下方顶栏行在展开区（`barAlpha == 0`）没有底色，也不拦截手势与无障碍焦点，
  * 进入底色显现（与读屏切到小标题同步）或顶栏拖动进行中时拦截点击避免误触背后隐藏条目，
  * 若提供 [scrollState] 则全程承接纵向拖动（拉回 0 后手指不松继续上推不断手势）。
  * 顶栏背景通栏绘制，内部标题与操作区自动避让 [windowInsets] 的水平安全区。

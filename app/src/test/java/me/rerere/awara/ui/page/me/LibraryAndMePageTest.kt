@@ -322,8 +322,8 @@ class LibraryAndMePageTest {
             storeWith(UserStoreState(false, UserSessionStatus.Authenticated, sampleUser()))
         for (style in listOf(AwaraStyle.Material3, AwaraStyle.Apple)) {
             lateinit var meScroll: ScrollState
-            // 360×780dp @ xhdpi = 720×1560px，模拟带真实状态栏（44dp）与底部导航栏+手势条（88dp）的一级页视口，
-            // 使「我的」滚到底真实落在 ~41dp 的收拢区
+            // 360×780dp @ xhdpi = 720×1560px，模拟带状态栏（44dp）与底栏+手势条（Material 3 共 88dp，Apple 共 92dp）的一级页视口。
+            // Material 3 下「我的」滚到底约 41dp，刚好收拢完
             runOverlayCompose(
                 screenWidthPx = 720,
                 screenHeightPx = 1560,
@@ -346,7 +346,8 @@ class LibraryAndMePageTest {
                     }
                 },
             ) { screen ->
-                screen.setSystemInsets(systemBars = Insets.of(0, 88, 0, 176))
+                val bottomBarPx = if (style == AwaraStyle.Material3) 176 else 184
+                screen.setSystemInsets(systemBars = Insets.of(0, 88, 0, bottomBarPx))
                 val largeTitleHeightPx =
                     requireNotNull(screen.findTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG))
                         .boundsInRoot
@@ -369,6 +370,8 @@ class LibraryAndMePageTest {
                     "$style 360×780dp 滚到底应实际落入收拢区（ratio=$ratio, scroll=${meScroll.value}, titleH=$largeTitleHeightPx）",
                     ratio >= 0.58f,
                 )
+                // 停得太靠下时，收拢区间偏晚的曲线也能通过。Apple 的内容更高，本来就停得靠下
+                if (style == AwaraStyle.Material3) assertTrue("应停在刚收拢完的位置（ratio=$ratio）", ratio <= 0.75f)
                 val progress = computeLargeTitleProgress(meScroll.value.toFloat(), largeTitleHeightPx)
                 assertEquals("$style 360×780dp 滚到底时顶栏底色应完全遮严残余大标题", 1f, progress.barAlpha, 0.001f)
                 assertEquals("$style 360×780dp 滚到底时顶栏小标题应完全清晰", 1f, progress.collapsedTitleAlpha, 0.001f)

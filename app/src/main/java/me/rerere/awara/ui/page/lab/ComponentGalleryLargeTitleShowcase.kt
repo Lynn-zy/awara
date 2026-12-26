@@ -39,6 +39,7 @@ import me.rerere.awara.ui.component.awara.AwaraProfileRow
 import me.rerere.awara.ui.component.awara.AwaraProfileSubtitleTone
 import me.rerere.awara.ui.component.awara.AwaraStatTileItem
 import me.rerere.awara.ui.component.awara.AwaraStatTiles
+import me.rerere.awara.ui.component.awara.LARGE_TITLE_HANDOVER_RATIO
 import me.rerere.awara.ui.component.awara.rememberAwaraLargeTitleState
 import me.rerere.awara.ui.style.Awara
 
@@ -133,7 +134,7 @@ internal fun LargeTitleAndAccountShowcase() {
             AwaraButton(
                 text = "收拢一半",
                 onClick = {
-                    val mid = (titleState.effectiveHeightPx * 0.49f).toInt()
+                    val mid = (titleState.effectiveHeightPx * LARGE_TITLE_HANDOVER_RATIO).toInt()
                     scope.launch { previewScroll.animateScrollTo(mid) }
                 },
                 variant = AwaraButtonVariant.Secondary,

@@ -33,6 +33,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+// 汉字笔画在基线上方和下方大约占字号的多少
+private const val HAN_ASCENT = 0.86f
+private const val HAN_DESCENT = 0.1f
+
 /** 验证大标题滚动收拢顶栏与配套账号控件的曲线、防点击穿透、横屏 insets、语义互斥与双风格渲染。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -81,65 +85,68 @@ class AwaraLargeTitleTopBarTest {
         assertEquals(1f, collapsed.collapsedTitleAlpha, 0.001f)
     }
 
-    /** 交接途中两个标题都看得见，笔画不能压在一起。Apple 的小标题居中，左右本来就错开。 */
+    /** 交接途中两个标题都看得见，上下不能叠在一起。 */
     @Test
     fun titlesDoNotOverlapWhileHandingOver() {
-        lateinit var scroll: androidx.compose.foundation.ScrollState
-        runOverlayCompose(
-            screenWidthPx = 720,
-            screenHeightPx = 900,
-            content = {
-                AwaraStyleProvider(style = AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
-                    scroll = rememberScrollState()
-                    AwaraLargeTitlePage(
-                        title = "我的",
-                        scroll = scroll,
-                        scrollOffsetPx = { scroll.value.toFloat() },
-                    ) { bottomInset, largeTitle ->
-                        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = bottomInset)) {
-                            largeTitle()
-                            repeat(12) { index -> AwaraListGroup { item("条目 $index") {} } }
+        for (style in AwaraStyle.entries) {
+            lateinit var scroll: androidx.compose.foundation.ScrollState
+            runOverlayCompose(
+                screenWidthPx = 720,
+                screenHeightPx = 900,
+                content = {
+                    AwaraStyleProvider(style = style, darkTheme = false, reducedMotion = false) {
+                        scroll = rememberScrollState()
+                        AwaraLargeTitlePage(
+                            title = "我的",
+                            scroll = scroll,
+                            scrollOffsetPx = { scroll.value.toFloat() },
+                        ) { bottomInset, largeTitle ->
+                            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = bottomInset)) {
+                                largeTitle()
+                                repeat(12) { index -> AwaraListGroup { item("条目 $index") {} } }
+                            }
                         }
                     }
+                },
+            ) { screen ->
+                fun scrollTo(offset: Int) {
+                    scroll.dispatchRawDelta((offset - scroll.value).toFloat())
+                    screen.frames(1)
                 }
-            },
-        ) { screen ->
-            fun scrollTo(offset: Int) {
-                scroll.dispatchRawDelta((offset - scroll.value).toFloat())
-                screen.frames(1)
-            }
-            /** 汉字笔画相对文字框顶部的上下沿，框里还有留白，不能直接比框。只有正在朗读的标题量得到。 */
-            fun strokesIn(tag: String): ClosedFloatingPointRange<Float> {
-                val layouts = mutableListOf<TextLayoutResult>()
-                requireNotNull(screen.findTag(tag)).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-                val layout = layouts.single()
-                val size = layout.layoutInput.style.fontSize.value * screen.density()
-                return layout.firstBaseline - size * 0.86f..layout.firstBaseline + size * 0.1f
-            }
-            fun topOf(tag: String) = requireNotNull(screen.findTag(tag)).positionInRoot.y
+                /** 汉字笔画相对文字框顶部的上下沿。框里还有留白，不能直接比框；只有正在朗读的标题量得到。 */
+                fun strokesIn(tag: String): ClosedFloatingPointRange<Float> {
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    requireNotNull(screen.findTag(tag)).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                    val layout = layouts.single()
+                    val size = layout.layoutInput.style.fontSize.value * screen.density()
+                    return layout.firstBaseline - size * HAN_ASCENT..layout.firstBaseline + size * HAN_DESCENT
+                }
+                fun topOf(tag: String) = requireNotNull(screen.findTag(tag)).positionInRoot.y
 
-            val titleHeight =
-                requireNotNull(screen.findTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG)).boundsInRoot.height
-            val largeStrokes = strokesIn(LARGE_TITLE_HEADER_TEST_TAG)
-            scrollTo(titleHeight.toInt())
-            val smallStrokes = strokesIn(LARGE_TITLE_COLLAPSED_TEST_TAG)
+                val titleHeight =
+                    requireNotNull(screen.findTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG)).boundsInRoot.height
+                val largeStrokes = strokesIn(LARGE_TITLE_HEADER_TEST_TAG)
+                scrollTo(titleHeight.toInt())
+                val smallStrokes = strokesIn(LARGE_TITLE_COLLAPSED_TEST_TAG)
 
-            var handoverStops = 0
-            for (offset in 0..titleHeight.toInt()) {
-                scrollTo(offset)
-                val progress = computeLargeTitleProgress(offset.toFloat(), titleHeight)
-                val fainter = minOf(1f - progress.collapsedTitleAlpha, progress.collapsedTitleAlpha)
-                if (fainter < 0.2f) continue
-                handoverStops++
-                val overlap =
-                    (topOf(LARGE_TITLE_HEADER_TEST_TAG) + largeStrokes.endInclusive) -
-                        (topOf(LARGE_TITLE_COLLAPSED_TEST_TAG) + smallStrokes.start)
-                assertTrue(
-                    "滚到 $offset 时两个标题叠了 ${overlap / screen.density()}dp：$progress",
-                    overlap <= 2f * screen.density(),
-                )
+                var handoverStops = 0
+                for (offset in 0..titleHeight.toInt()) {
+                    scrollTo(offset)
+                    val progress = computeLargeTitleProgress(offset.toFloat(), titleHeight)
+                    val fainter = minOf(1f - progress.collapsedTitleAlpha, progress.collapsedTitleAlpha)
+                    if (fainter < 0.2f) continue
+                    handoverStops++
+                    val overlap =
+                        (topOf(LARGE_TITLE_HEADER_TEST_TAG) + largeStrokes.endInclusive) -
+                            (topOf(LARGE_TITLE_COLLAPSED_TEST_TAG) + smallStrokes.start)
+                    // 笔画高度是按字号估的，留 2dp 误差
+                    assertTrue(
+                        "$style 滚到 $offset 时两个标题叠了 ${overlap / screen.density()}dp：$progress",
+                        overlap <= 2f * screen.density(),
+                    )
+                }
+                assertTrue("$style 没有经过交接区", handoverStops > 0)
             }
-            assertTrue("没有经过交接区", handoverStops > 0)
         }
     }
 
