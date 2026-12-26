@@ -976,6 +976,8 @@
 }
 .field input::placeholder, .field textarea::placeholder { color: var(--md-sys-color-on-surface-variant); }
 .field i { font-size: 20px; }
+/* 抽屉底色是 surface-container，搜索框只差一档会看不清边界，再亮一档 */
+.sheet .field { height: 48px; background: var(--md-sys-color-surface-container-highest); }
 
 /* ---------- 正宗 M3 OutlinedTextField（12px 圆角、骑线悬浮 Label，防裁切防压线） ---------- */
 .m3-field {
@@ -1235,7 +1237,7 @@
 }
 .sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 20px; min-height: 40px; touch-action: none; }
 .sheet-head .t-headline,
-.sheet-title { flex: 1; font-family: var(--font-brand); font-size: 19px; line-height: 25px; font-weight: 600; letter-spacing: -0.015em; color: var(--md-sys-color-on-surface); }
+.sheet-title { flex: 1; font-family: var(--font-brand); font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.015em; color: var(--md-sys-color-on-surface); }
 .sheet-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .sheet-body::-webkit-scrollbar { display: none; }
 .sheet-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px 28px; }
@@ -1391,7 +1393,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 12px;
   border-radius: 10px;
   text-align: left;
@@ -1480,8 +1482,8 @@
   text-align: left;
   padding-left: 4px;
   font-family: var(--font-brand);
-  font-size: 19px;
-  line-height: 25px;
+  font-size: 20px;
+  line-height: 26px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--md-sys-color-on-surface);

@@ -138,11 +138,13 @@
           Scroll.momentum(scroller, -vy);
         }
         scroller._pull && scroller._pull.flush();
+        scroller._onRelease && scroller._onRelease();
       },
       cancel() {
         scroller._held = false;
         if (scroller._over) overscrollSpring(scroller).to(restingOverscroll(scroller));
         scroller._pull && scroller._pull.flush();
+        scroller._onRelease && scroller._onRelease();
       },
     };
   };
@@ -285,7 +287,7 @@
    * 一级列表页的顶栏（发现、订阅）有两段收起，进度都写进顶栏，样式据此缩放标签、移动和裁切工具行：
    * - --shrink 标签行从大标题收成紧凑标题（0 大，1 紧凑）：往下滚 1:1 收，往上滚不放大，只有靠近顶部或切换页面时放大；
    * - --hide 工具行收进标签行下面（0 露出，1 收起）：朝一个方向滚过 6px 才算数，往下 1:1 收
-   *   （离顶部不远时不用等这 6px），往上整条弹回来；停在半截时，往下一共滚过半行高
+   *   （离顶部不远时不用等这 6px），往上整条弹回来；停在半截时等手指松开，往下一共滚过半行高
    *   就收完，不到就放回来，中间停顿也接着累计。
    * 两段都不超过已经滚过的距离，回到顶部一定完整露出。
    * @param {HTMLElement[]} scrollers 共享这条顶栏的滚动容器（分页器的每一页各一个）
@@ -334,13 +336,21 @@
         if (turned && hide.target !== 0) hide.to(0);
         else if (hide.value > hideCeiling) hide.set(hideCeiling);
       }
+      settle(scroller);
+    };
+    // 停在半截时自己走完。手指还按着就不动，松手以后（惯性也停了）再走
+    const settle = (scroller) => {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
-        if (hide.running || hide.value <= 0 || hide.value >= 1) return;
-        hide.to(travel >= toolsSpan / 2 && top > toolsSpan ? 1 : 0);
+        if (scroller._held || hide.running || hide.value <= 0 || hide.value >= 1) return;
+        const toolsSpan = ranges.tools();
+        hide.to(travel >= toolsSpan / 2 && scroller.scrollTop > toolsSpan ? 1 : 0);
       }, 140);
     };
-    scrollers.forEach((scroller) => scroller.addEventListener('scroll', onScroll, { passive: true }));
+    scrollers.forEach((scroller) => {
+      scroller.addEventListener('scroll', onScroll, { passive: true });
+      scroller._onRelease = () => { if (isActive(scroller)) settle(scroller); };
+    });
     return { show: () => { shrink.to(0); hide.to(0); } };
   };
 

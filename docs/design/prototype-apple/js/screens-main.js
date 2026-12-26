@@ -289,7 +289,9 @@
    * @param {{rating: boolean, onApply: (filter: object) => void}} options rating 是否有评级一节；onApply 确认时调用
    */
   const openWorksFilter = (current, { rating, onApply }) => {
-    const draft = JSON.parse(JSON.stringify(current));
+    // 没点「确认」就关掉时，选到一半的条件存在 current.unconfirmed 里，下次打开接着选；确认后 current 会换成新的
+    const { unconfirmed, ...applied } = current;
+    const draft = JSON.parse(JSON.stringify(unconfirmed || applied));
     const today = AW.Day.parts(AW.Day.today());
     // 和应用一致：2014 年起到今年，新的在前
     const years = Array.from({ length: today.year - 2014 + 1 }, (_, i) => today.year - i);
@@ -325,6 +327,10 @@
       <div data-tag-results data-search-results>${tagResults('')}</div>`;
     UI.sheet({
       title: '筛选',
+      onClose: () => {
+        const isCleared = (!draft.rating || draft.rating === '全部') && !draft.date && !draft.tags.length;
+        if (isCleared) delete current.unconfirmed; else current.unconfirmed = draft;
+      },
       body: body(),
       foot: '<button class="btn btn-gray btn-large" data-filter="clear" style="flex:1">清空</button><button class="btn btn-filled btn-large" data-filter="ok" style="flex:2">确认</button>',
       onMount: (sheet, api) => {
@@ -525,7 +531,7 @@
         ? `<div class="group stat-group">
             <button class="stat-tile" data-act="go" data-to="follow" data-params='{"tab":0}'><b class="t-title2 num">128</b><span class="t-footnote c2">关注</span></button>
             <button class="stat-tile" data-act="go" data-to="follow" data-params='{"tab":1}'><b class="t-title2 num">12</b><span class="t-footnote c2">粉丝</span></button>
-            <button class="stat-tile" data-act="go" data-to="friends"><b class="t-title2 num">${AW.D.friends.length}</b><span class="t-footnote c2">好友</span>${AW.D.friendRequests.length ? `<span class="badge stat-badge">${AW.D.friendRequests.length}</span>` : ''}</button>
+            <button class="stat-tile" data-act="go" data-to="friends"><b class="t-title2 num stat-num">${AW.D.friends.length}${AW.D.friendRequests.length ? `<span class="badge stat-badge">${AW.D.friendRequests.length}</span>` : ''}</b><span class="t-footnote c2">好友</span></button>
           </div>`
         : '';
       const rows = [

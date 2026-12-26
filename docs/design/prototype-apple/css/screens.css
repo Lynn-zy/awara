@@ -113,7 +113,8 @@
 .stat-group { display: flex; }
 .stat-tile { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 14px 0; }
 .stat-tile + .stat-tile::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: var(--hair); background: var(--sep); }
-.stat-badge { top: 10px; right: calc(50% - 30px); box-shadow: none; }
+.stat-num { position: relative; }
+.stat-badge { top: -7px; left: calc(100% + 2px); right: auto; box-shadow: none; }
 
 /* ---------- 启动画面与用户协议 ---------- */
 /* 启动层在浮层之上、状态栏之下：系统状态栏始终可见 */
