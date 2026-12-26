@@ -360,18 +360,33 @@ private fun Modifier.entersByBatch(feed: PagedFeedState<*>): Modifier {
     }
 }
 
-/** 作品全被过滤时，只有瀑布还能接着加载才留着列表。 */
-private fun PagedFeedState<*>.hasRowsToShow(hasVisibleWorks: Boolean): Boolean =
-    hasVisibleWorks || (mode == BrowseMode.Waterfall && tail != FeedTail.End)
+/** 列表那块地方现在显示什么。只有 [Works] 可以滚。 */
+private enum class FeedDisplay {
+    Skeleton,
+    Failed,
+    Empty,
+
+    /** 有作品，但都被本地黑名单过滤了，也没有更多可以加载 */
+    AllHidden,
+    Works,
+}
+
+private fun PagedFeedState<*>.display(hasVisibleWorks: Boolean): FeedDisplay {
+    val canLoadMore = mode == BrowseMode.Waterfall && tail != FeedTail.End
+    return when {
+        waitsForFirstBatch -> FeedDisplay.Skeleton
+        uiState is UiState.Error -> FeedDisplay.Failed
+        items.isEmpty() -> FeedDisplay.Empty
+        !hasVisibleWorks && !canLoadMore -> FeedDisplay.AllHidden
+        else -> FeedDisplay.Works
+    }
+}
 
 /** 屏幕上是不是可以滚的列表，而不是骨架、空状态或加载失败。拉黑作者后会跟着变。 */
 @Composable
 fun showsWorkList(feed: PagedFeedState<out Media>): Boolean {
-    val hasVisibleWorks = rememberUnblockedWorks(feed.items) { it.user?.id }.isNotEmpty()
-    return !feed.waitsForFirstBatch &&
-        feed.uiState !is UiState.Error &&
-        feed.items.isNotEmpty() &&
-        feed.hasRowsToShow(hasVisibleWorks)
+    val visible = rememberUnblockedWorks(feed.items) { it.user?.id }
+    return feed.display(visible.isNotEmpty()) == FeedDisplay.Works
 }
 
 /** 没有列表可显示时换成对应的状态，否则显示 [list]。 */
@@ -386,21 +401,22 @@ private fun <T> FeedFrame(
     skeleton: @Composable () -> Unit,
     list: @Composable () -> Unit,
 ) {
-    val state = feed.uiState
     val betweenBars = Modifier.padding(top = topPadding, bottom = bottomPadding)
-    when {
-        feed.waitsForFirstBatch -> SkeletonFrame(topPadding, skeleton)
-        state is UiState.Error ->
-            AwaraErrorState(state.reason?.asString().orEmpty(), onRetry, betweenBars)
-        feed.items.isEmpty() ->
+    when (feed.display(hasVisibleWorks)) {
+        FeedDisplay.Skeleton -> SkeletonFrame(topPadding, skeleton)
+        FeedDisplay.Failed -> {
+            val reason = (feed.uiState as? UiState.Error)?.reason
+            AwaraErrorState(reason?.asString().orEmpty(), onRetry, betweenBars)
+        }
+        FeedDisplay.Empty ->
             AwaraEmptyState(stringResource(R.string.feed_empty), betweenBars, emptyIcon)
-        !feed.hasRowsToShow(hasVisibleWorks) ->
+        FeedDisplay.AllHidden ->
             AwaraEmptyState(
                 stringResource(R.string.blocklist_filtered_empty),
                 betweenBars,
                 emptyIcon,
             )
-        else -> list()
+        FeedDisplay.Works -> list()
     }
 }
 

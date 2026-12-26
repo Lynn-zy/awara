@@ -88,16 +88,20 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
     /**
      * 挂在列表外面一层，把列表滚过的距离换算成收起进度。
      *
+     * @param isShown 是不是当前显示的列表。几个列表共用一条顶栏时，刚切走的那个可能还有惯性，不能再动顶栏
      * @param distanceFromStart 列表现在离开头多少像素，还不知道时为空
      */
-    fun nestedScrollConnection(distanceFromStart: () -> Float?): NestedScrollConnection =
+    fun nestedScrollConnection(
+        isShown: () -> Boolean,
+        distanceFromStart: () -> Float?,
+    ): NestedScrollConnection =
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (consumed.y != 0f) {
+                if (consumed.y != 0f && isShown()) {
                     onListScrolled(-consumed.y, distanceFromStart() ?: Float.POSITIVE_INFINITY)
                 }
                 return Offset.Zero

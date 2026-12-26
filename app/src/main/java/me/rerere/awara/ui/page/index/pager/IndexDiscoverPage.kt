@@ -92,7 +92,14 @@ internal fun IndexDiscoverPage(
                         snapAnimationSpec = Awara.motion.page.spec(),
                     ),
             ) { page ->
-                IndexMediaPage(vm, feeds[page], header, drags[page], contentPadding)
+                IndexMediaPage(
+                    page = feeds[page],
+                    // 点标签后目标页马上变，当前页要滑过一半才变，两个都是它才算
+                    isShown = { pager.currentPage == page && pager.targetPage == page },
+                    header = header,
+                    drags = drags[page],
+                    contentPadding = contentPadding,
+                )
             }
             AwaraFeedTopBar(
                 tabs =

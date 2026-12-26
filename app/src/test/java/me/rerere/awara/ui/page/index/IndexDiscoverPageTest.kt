@@ -647,6 +647,86 @@ class IndexDiscoverPageTest {
         catcher.lift()
     }
 
+    /** 甩一下列表，惯性还没停 */
+    private fun ComposeTestScreen.flingList() {
+        val finger = press(400f, 1400f)
+        finger.moveTo(400f, 700f, steps = 3)
+        finger.lift()
+        frames(2)
+    }
+
+    @Test
+    fun switchingDuringAFlingStillBringsTheHeaderBack() = inBothStyles { screen ->
+        screen.flingList()
+        val tab = requireNotNull(screen.findUnmergedText("图片")).boundsInRoot.center
+        screen.press(tab.x, tab.y).lift()
+        repeat(2) { screen.settle() }
+        assertTrue("$style 惯性没停也一点就切换", screen.shows("图片 0"))
+        assertHeaderComplete("$style 惯性没停就点标签")
+    }
+
+    /** 读屏的点按没有手指按下，列表的惯性会继续走，但它已经不是当前列表 */
+    @Test
+    fun aListLeftBehindNoLongerMovesTheHeader() = inBothStyles { screen ->
+        screen.flingList()
+        screen.clickText("图片")
+        repeat(2) { screen.settle() }
+        assertTrue(screen.shows("图片 0"))
+        assertHeaderComplete("$style 旧列表还在滚")
+    }
+
+    /** 从哪边甩出去的惯性，按住另一边都要停 */
+    @Test
+    fun aFlingStopsNoMatterWhichPartIsTouched() = inBothStyles { screen ->
+        fun assertHeld(message: String, y: Float) {
+            val finger = screen.press(400f, y)
+            finger.hold(32)
+            val caught = requireNotNull(tabs.videos.distanceFromStart)
+            finger.hold(160)
+            assertEquals("$style $message", caught, tabs.videos.distanceFromStart!!, 0.5f)
+            finger.lift()
+        }
+        repeat(3) { screen.dragVertically(1500f, 100f) }
+        val finger = screen.press(400f, 50f)
+        finger.moveTo(400f, 450f, steps = 5)
+        finger.lift()
+        screen.frames(2)
+        assertHeld("从顶栏甩，按住列表", y = 900f)
+        screen.settle()
+        screen.flingList()
+        assertHeld("甩列表，按住顶栏", y = 50f)
+    }
+
+    @Test
+    fun draggingTheHeaderTakesOverTheReturnToTheTop() = inBothStyles { screen ->
+        screen.dragVertically(1500f, 100f)
+        screen.clickContentDescription("回到顶部")
+        screen.frames(5)
+        val finger = screen.press(400f, 90f)
+        val caught = requireNotNull(tabs.videos.distanceFromStart)
+        finger.moveTo(400f, 10f, steps = 8)
+        finger.hold(100)
+        val dragged = requireNotNull(tabs.videos.distanceFromStart)
+        assertTrue("$style 跟着手指往下滚，$caught → $dragged", dragged > caught)
+        finger.lift()
+    }
+
+    /** 滚下去以后翻页失败，列表已经拆掉，从工具行往下拉仍然要能重试 */
+    @Test
+    fun aFailedPageCanBePulledFromTheToolRow() = inBothStyles { screen ->
+        screen.dragVertically(1300f, 200f)
+        holdsRequests = true
+        screen.clickContentDescription("下一页")
+        screen.frames(2)
+        requests.last().fails()
+        screen.settle()
+        requests.clear()
+        screen.dragVertically(150f, 850f)
+        assertEquals("$style", 1, requests.size)
+        requests.last().returns()
+        screen.settle()
+    }
+
     @Test
     fun scrollingAgainWhileTheToolRowReturnsContinuesFromThere() = inBothStyles { screen ->
         val finger = screen.press(400f, 1300f)

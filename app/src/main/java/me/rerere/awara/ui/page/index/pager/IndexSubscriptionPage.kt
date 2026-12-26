@@ -21,8 +21,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import me.rerere.awara.R
-import me.rerere.awara.data.entity.Image
-import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.component.awara.AwaraBrowseModeControl
 import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.awara.AwaraErrorState
@@ -32,11 +30,7 @@ import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.awara.FeedScroll
-import me.rerere.awara.ui.component.awara.GridFeedScroll
-import me.rerere.awara.ui.component.awara.MasonryFeedScroll
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.iwara.ImageFeed
-import me.rerere.awara.ui.component.iwara.VideoFeed
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBarDefaults
 import me.rerere.awara.ui.page.index.IndexTabsState
@@ -123,28 +117,14 @@ private fun SubscriptionList(
         enabled = !feed.waitsForFirstBatch,
         header = { SubscriptionToolRow(vm, index) },
     ) {
-        when (scroll) {
-            is GridFeedScroll ->
-                VideoFeed(
-                    feed = feed,
-                    videoOf = { it as Video },
-                    onRetry = { vm.loadSubscriptions(force = true) },
-                    onLoadNext = { vm.loadNextSubscriptions() },
-                    modifier = Modifier.fillMaxSize(),
-                    gridState = scroll.grid,
-                    bottomPadding = bottomPadding,
-                )
-            is MasonryFeedScroll ->
-                ImageFeed(
-                    feed = feed,
-                    imageOf = { it as Image },
-                    onRetry = { vm.loadSubscriptions(force = true) },
-                    onLoadNext = { vm.loadNextSubscriptions() },
-                    modifier = Modifier.fillMaxSize(),
-                    gridState = scroll.grid,
-                    bottomPadding = bottomPadding,
-                )
-        }
+        IndexMediaList(
+            feed = feed,
+            scroll = scroll,
+            onRetry = { vm.loadSubscriptions(force = true) },
+            onLoadNext = { vm.loadNextSubscriptions() },
+            modifier = Modifier.fillMaxSize(),
+            bottomPadding = bottomPadding,
+        )
     }
 }
 

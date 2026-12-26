@@ -7,13 +7,19 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Deferred
+import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Media
+import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.FeedScroll
@@ -42,6 +48,8 @@ internal class DiscoverFeed(
     val scroll: FeedScroll,
     val onPageChange: (Int) -> Deferred<RefreshResult>?,
     val onRefresh: () -> Deferred<RefreshResult>?,
+    val onRetry: () -> Unit,
+    val onLoadNext: () -> Unit,
     val onSortChange: (String) -> Unit,
     val onFiltersApply: (List<FilterValue>) -> Unit,
 )
@@ -56,6 +64,8 @@ internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): D
                 scroll = tabs.videos,
                 onPageChange = ::updateVideoPage,
                 onRefresh = { loadVideoList(refresh = true) },
+                onRetry = { loadVideoList(force = true) },
+                onLoadNext = { loadNextVideos() },
                 onSortChange = ::updateVideoSort,
                 onFiltersApply = { applyVideoFilters(it) },
             )
@@ -67,6 +77,8 @@ internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): D
                 scroll = tabs.images,
                 onPageChange = ::updateImagePage,
                 onRefresh = { loadImageList(refresh = true) },
+                onRetry = { loadImageList(force = true) },
+                onLoadNext = { loadNextImages() },
                 onSortChange = ::updateImageSort,
                 onFiltersApply = { applyImageFilters(it) },
             )
@@ -75,14 +87,15 @@ internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): D
 /**
  * 发现页的一个列表和它的下拉刷新。
  *
+ * @param isShown 现在显示的是不是这个列表
  * @param header 盖在列表上面的顶栏，跟着这个列表的滚动收起
  * @param drags 从顶栏上起手的拖动从这里交过来
  * @param contentPadding 列表四周要避开的顶栏、悬浮控件和系统栏
  */
 @Composable
 internal fun IndexMediaPage(
-    vm: IndexVM,
     page: DiscoverFeed,
+    isShown: () -> Boolean,
     header: AwaraFeedHeaderState,
     drags: NestedScrollDispatcher,
     contentPadding: PaddingValues,
@@ -90,9 +103,13 @@ internal fun IndexMediaPage(
     val direction = LocalLayoutDirection.current
     val topPadding = contentPadding.calculateTopPadding()
     val bottomPadding = contentPadding.calculateBottomPadding()
+    val currentIsShown by rememberUpdatedState(isShown)
     val collapsesHeader =
         remember(header, page.scroll) {
-            header.nestedScrollConnection { page.scroll.distanceFromStart }
+            header.nestedScrollConnection(
+                isShown = { currentIsShown() },
+                distanceFromStart = { page.scroll.distanceFromStart },
+            )
         }
     val listModifier =
         Modifier.fillMaxSize()
@@ -107,30 +124,52 @@ internal fun IndexMediaPage(
         indicatorTop = topPadding,
     ) {
         Box(Modifier.fillMaxSize().nestedScroll(collapsesHeader).takesOverDrags(drags)) {
-            when (val scroll = page.scroll) {
-                is GridFeedScroll ->
-                    VideoFeed(
-                        feed = vm.state.videos,
-                        videoOf = { it },
-                        onRetry = { vm.loadVideoList(force = true) },
-                        onLoadNext = { vm.loadNextVideos() },
-                        modifier = listModifier,
-                        gridState = scroll.grid,
-                        topPadding = topPadding,
-                        bottomPadding = bottomPadding,
-                    )
-                is MasonryFeedScroll ->
-                    ImageFeed(
-                        feed = vm.state.images,
-                        imageOf = { it },
-                        onRetry = { vm.loadImageList(force = true) },
-                        onLoadNext = { vm.loadNextImages() },
-                        modifier = listModifier,
-                        gridState = scroll.grid,
-                        topPadding = topPadding,
-                        bottomPadding = bottomPadding,
-                    )
-            }
+            IndexMediaList(
+                feed = page.feed,
+                scroll = page.scroll,
+                onRetry = page.onRetry,
+                onLoadNext = page.onLoadNext,
+                modifier = listModifier,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+            )
         }
+    }
+}
+
+/** 首页里的作品列表：[scroll] 是网格就排视频，是瀑布流就排图片。 */
+@Composable
+internal fun IndexMediaList(
+    feed: PagedFeedState<out Media>,
+    scroll: FeedScroll,
+    onRetry: () -> Unit,
+    onLoadNext: () -> Unit,
+    modifier: Modifier,
+    bottomPadding: Dp,
+    topPadding: Dp = 0.dp,
+) {
+    when (scroll) {
+        is GridFeedScroll ->
+            VideoFeed(
+                feed = feed,
+                videoOf = { it as Video },
+                onRetry = onRetry,
+                onLoadNext = onLoadNext,
+                modifier = modifier,
+                gridState = scroll.grid,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+            )
+        is MasonryFeedScroll ->
+            ImageFeed(
+                feed = feed,
+                imageOf = { it as Image },
+                onRetry = onRetry,
+                onLoadNext = onLoadNext,
+                modifier = modifier,
+                gridState = scroll.grid,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+            )
     }
 }
