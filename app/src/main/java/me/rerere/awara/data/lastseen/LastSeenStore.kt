@@ -56,6 +56,7 @@ class LastSeenStore(
      * @param publishedAt 屏幕上这一批作品各自的发布时间
      */
     fun markSeen(list: LastSeenList, publishedAt: List<Instant>) {
+        // 先留住浏览开始时的记录，下面写入以后就读不到了
         atVisitStart(list)
         val updated = read(list).afterSeeing(publishedAt, now()) ?: return
         writeText(list.storageKey, JsonInstance.encodeToString(updated))
