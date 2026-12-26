@@ -3,10 +3,7 @@ package me.rerere.awara.ui.component.iwara
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,7 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -33,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.AnimatedFlow
 import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraSearchField
@@ -57,7 +55,6 @@ private val COMPACT_VIEWPORT_HEIGHT = 220.dp
  * @param keyboardProgress 见 [TagSectionStack]
  * @param alignment 记录本区各部分的位置和焦点，键盘弹出时据此对齐
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TagSearchSection(
     selectedTags: List<String>,
@@ -86,8 +83,8 @@ internal fun TagSearchSection(
         val grew = selectedTags.size > lastPickedCount
         lastPickedCount = selectedTags.size
         if (imeVisible && grew) {
-            withFrameNanos {}
-            pickedScrollState.scrollTo(pickedScrollState.maxValue)
+            // 行数是慢慢撑开的，跟到底为止
+            snapshotFlow { pickedScrollState.maxValue }.collect { pickedScrollState.scrollTo(it) }
         }
     }
 
@@ -102,43 +99,37 @@ internal fun TagSearchSection(
                 modifier = Modifier.testTag(WORK_FILTER_TAG_TITLE_TEST_TAG),
             )
 
-            if (selectedTags.isNotEmpty()) {
-                Box(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(bottom = 8.dp)
-                            .testTag(WORK_FILTER_PICKED_TAGS_TEST_TAG)
-                            .then(
-                                if (imeVisible) {
-                                    Modifier.heightIn(max = pickedTagsMaxHeight(viewportHeight))
-                                        .verticalScroll(pickedScrollState)
-                                } else {
-                                    Modifier
-                                }
-                            )
-                ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = pageEdge),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        selectedTags.forEach { tagId ->
-                            val label =
-                                remember(tagId, locales, tagSource, tagSource.version) {
-                                    tagSource.displayName(tagId, locales)
-                                }
-                            AwaraFilterChip(
-                                label = label,
-                                selected = true,
-                                onClick = { onToggleTag(tagId) },
-                                trailingIcon = Awara.icons.close,
-                                role = Role.Button,
-                                contentDescription =
-                                    stringResource(R.string.filter_remove_tag_accessibility, label),
-                            )
-                        }
+            AnimatedFlow(
+                items = selectedTags,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp,
+                bottomSpacing = 8.dp,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .testTag(WORK_FILTER_PICKED_TAGS_TEST_TAG)
+                        .then(
+                            if (imeVisible) {
+                                Modifier.heightIn(max = pickedTagsMaxHeight(viewportHeight))
+                                    .verticalScroll(pickedScrollState)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = pageEdge),
+            ) { tagId ->
+                val label =
+                    remember(tagId, locales, tagSource, tagSource.version) {
+                        tagSource.displayName(tagId, locales)
                     }
-                }
+                AwaraFilterChip(
+                    label = label,
+                    selected = true,
+                    onClick = { onToggleTag(tagId) },
+                    trailingIcon = Awara.icons.close,
+                    role = Role.Button,
+                    contentDescription =
+                        stringResource(R.string.filter_remove_tag_accessibility, label),
+                )
             }
         },
         searchBox = {
@@ -210,9 +201,9 @@ internal fun TagSearchSection(
     )
 }
 
-/** 键盘弹出时已选标签最高多少，超出后在自己的区域里滚动。竖屏放得下两行，矮视口至少一行。 */
+/** 键盘弹出时已选标签最高多少，超出后在自己的区域里滚动。竖屏放得下两行，矮视口至少一行，都含下面留的 8dp。 */
 private fun pickedTagsMaxHeight(viewportHeight: Dp): Dp =
-    (viewportHeight * 0.35f).coerceIn(48.dp, 100.dp)
+    (viewportHeight * 0.35f).coerceIn(48.dp, 98.dp) + 8.dp
 
 @Composable
 private fun TagCandidateContent(
