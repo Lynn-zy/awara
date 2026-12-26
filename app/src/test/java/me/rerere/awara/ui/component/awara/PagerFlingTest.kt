@@ -8,11 +8,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
@@ -64,6 +66,7 @@ class PagerFlingTest {
     }
 
     private lateinit var pager: PagerState
+    private lateinit var jump: (Int) -> Unit
 
     /** 手指走多远才开始跟手：测试环境写死成 16dp，手机和原型都是 8dp */
     private class PhoneViewConfiguration(platform: ViewConfiguration) :
@@ -75,7 +78,9 @@ class PagerFlingTest {
     private fun Pager() {
         MaterialTheme {
             AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
-                pager = rememberPagerState { 3 }
+                pager = rememberPagerState { 5 }
+                val scope = rememberCoroutineScope()
+                jump = { page -> scope.launch { pager.animateScrollToPage(page) } }
                 val platform = LocalViewConfiguration.current
                 val phone = remember { PhoneViewConfiguration(platform) }
                 CompositionLocalProvider(LocalViewConfiguration provides phone) {
@@ -137,6 +142,22 @@ class PagerFlingTest {
         screen.swipeUnsettled()
         screen.settle()
         assertEquals(2, pager.currentPage)
+    }
+
+    /** 点标签跨好几页时半路按住，也从按住的那一页算，不能一下退回出发的那一页 */
+    @Test
+    fun grabbingALongJumpCountsFromWhereItWasCaught() = runCompose({ Pager() }) { screen ->
+        jump(3)
+        var frames = 0
+        while (pager.currentPage < 2 && frames++ < 30) screen.frames(1)
+        assertTrue("还在半路", pager.currentPage == 2 && pager.isScrollInProgress)
+        val finger = screen.press(400f, 900f)
+        finger.hold(100)
+        val held = pager.currentPage
+        finger.moveTo(480f, 900f, steps = 4)
+        finger.liftAt(500f, 900f)
+        screen.settle()
+        assertEquals("在第 $held 页按住后往回甩", held - 1, pager.currentPage)
     }
 
     private fun ComposeTestScreen.swipeUnsettled() {

@@ -4,10 +4,8 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.snapFlingBehavior
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import kotlin.math.roundToInt
 import me.rerere.awara.ui.style.Awara
@@ -40,21 +38,16 @@ internal fun pagerLandingPage(
 @Composable
 fun rememberAwaraPagerFling(pager: PagerState): TargetedFlingBehavior {
     val spec = Awara.motion.page.spec<Float>()
-    val snapping = remember(pager) { PagerSnapping(pager) }
-    LaunchedEffect(snapping) {
-        pager.interactionSource.interactions.collect { interaction ->
-            // 上一次还没停稳就又拖起来，也从手指按住的那一页算
-            if (interaction is DragInteraction.Start) snapping.startPage = pager.currentPage
-        }
-    }
-    return remember(snapping, spec) {
-        snapFlingBehavior(snapping, decayAnimationSpec = exponentialDecay(), snapAnimationSpec = spec)
+    return remember(pager, spec) {
+        snapFlingBehavior(
+            snapLayoutInfoProvider = PagerSnapping(pager),
+            decayAnimationSpec = exponentialDecay(),
+            snapAnimationSpec = spec,
+        )
     }
 }
 
 private class PagerSnapping(private val pager: PagerState) : SnapLayoutInfoProvider {
-    var startPage = pager.currentPage
-
     /** 不先滑行一段，松手直接进弹簧。 */
     override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float = 0f
 
@@ -63,7 +56,13 @@ private class PagerSnapping(private val pager: PagerState) : SnapLayoutInfoProvi
         if (pageWidth == 0) return 0f
         val position = pager.currentPage + pager.currentPageOffsetFraction
         val target =
-            pagerLandingPage(startPage, position, velocity / pageWidth, pager.pageCount - 1)
+            pagerLandingPage(
+                // 半路按住时平台会把它改成按住的那一页
+                startPage = pager.settledPage,
+                position = position,
+                velocity = velocity / pageWidth,
+                lastPage = pager.pageCount - 1,
+            )
         return (target - position) * pageWidth
     }
 }
