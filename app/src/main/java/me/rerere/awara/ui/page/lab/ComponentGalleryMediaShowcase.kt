@@ -573,7 +573,7 @@ internal fun DensityBenchmarkShowcase(
                         label = "筛选",
                         selected = true,
                         onClick = {},
-                        leadingIcon = icons.filter,
+                        leadingIcon = icons.tune,
                         count = 2,
                         role = Role.Button,
                     )

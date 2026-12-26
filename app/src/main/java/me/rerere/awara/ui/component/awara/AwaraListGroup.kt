@@ -564,8 +564,9 @@ private fun resolveMaterialTone(colors: AwaraColors, tone: AwaraItemTone): Pair<
         AwaraItemTone.Accent -> colors.accentContainer to colors.onAccentContainer
         AwaraItemTone.Highlight -> colors.highlightSoft to colors.onHighlightSoft
         AwaraItemTone.Like -> colors.likeSoft to colors.onLikeSoft
-        AwaraItemTone.Success -> colors.successSoft to colors.onSuccessSoft
-        AwaraItemTone.Warning -> colors.warningSoft to colors.onWarningSoft
+        // 原型的 Material 3 版在这里不用绿和橙，两种都是灰蓝
+        AwaraItemTone.Success,
+        AwaraItemTone.Warning -> colors.accentSoft to colors.onAccentSoft
         AwaraItemTone.Danger -> colors.dangerSoft to colors.onDangerSoft
         AwaraItemTone.Neutral -> colors.fillSecondary to colors.labelSecondary
     }

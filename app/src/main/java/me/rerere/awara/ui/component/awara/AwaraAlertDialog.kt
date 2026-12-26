@@ -323,7 +323,7 @@ private fun MaterialAlertDialogCard(
         header = {
             AwaraText(
                 text = title,
-                style = Awara.typography.title2,
+                style = Awara.typography.barTitle,
                 color = colors.label,
                 maxLines = 4,
                 modifier =
@@ -468,7 +468,7 @@ private fun AppleAlertDialogCard(
         header = {
             AwaraText(
                 text = title,
-                style = Awara.typography.headline.copy(textAlign = TextAlign.Center),
+                style = Awara.typography.barTitle.copy(textAlign = TextAlign.Center),
                 color = colors.label,
                 maxLines = 4,
                 modifier =

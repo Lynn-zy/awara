@@ -26,10 +26,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
@@ -37,8 +40,8 @@ import me.rerere.awara.ui.style.AwaraStyle
 private const val STAT_COUNT_PLACEHOLDER = "—"
 private val STAT_TILE_VERTICAL_PADDING = 15.dp
 private val STAT_TILE_HORIZONTAL_PADDING = 6.dp
-private val STAT_TILE_BADGE_TOP_PADDING = 6.dp
-private val STAT_TILE_BADGE_END_PADDING = 6.dp
+private val STAT_BADGE_GAP = 2.dp
+private val STAT_BADGE_RISE = 7.dp
 private val APPLE_DIVIDER_VERTICAL_PADDING = 14.dp
 
 /**
@@ -108,6 +111,7 @@ private fun MaterialStatTiles(
                 item = item,
                 shape = tileShape,
                 backgroundColor = colors.card,
+                numberStyle = Awara.typography.barTitle,
                 useRipple = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -146,6 +150,7 @@ private fun AppleStatTiles(
                 item = item,
                 shape = RectangleShape,
                 backgroundColor = Color.Transparent,
+                numberStyle = Awara.typography.title2,
                 useRipple = false,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -158,6 +163,7 @@ private fun StatTileCell(
     item: AwaraStatTileItem,
     shape: Shape,
     backgroundColor: Color,
+    numberStyle: TextStyle,
     useRipple: Boolean,
     modifier: Modifier,
 ) {
@@ -166,12 +172,6 @@ private fun StatTileCell(
     val pressed by interactionSource.collectIsPressedAsState()
     val countText = item.count?.toString() ?: STAT_COUNT_PLACEHOLDER
     val countColor = if (item.count != null) colors.label else colors.labelTertiary
-    val numberStyle =
-        Awara.typography.title2.copy(
-            fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum",
-            textAlign = TextAlign.Center,
-        )
 
     Box(
         modifier =
@@ -197,15 +197,28 @@ private fun StatTileCell(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            AwaraText(
-                text = countText,
-                style = numberStyle,
-                color = countColor,
-                maxLines = 1,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .then(if (item.count == null) Modifier.clearAndSetSemantics {} else Modifier),
-            )
+            Box {
+                AwaraText(
+                    text = countText,
+                    style =
+                        numberStyle.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    color = countColor,
+                    maxLines = 1,
+                    modifier =
+                        if (item.count == null) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+                if (item.badgeCount > 0) {
+                    AwaraCountBadge(
+                        count = item.badgeCount,
+                        compact = true,
+                        accessibilityLabel = item.badgeAccessibilityLabel,
+                        modifier = Modifier.align(Alignment.TopEnd).besideNumber(),
+                    )
+                }
+            }
             AwaraText(
                 text = item.label,
                 style = Awara.typography.footnote.copy(textAlign = TextAlign.Center),
@@ -214,18 +227,11 @@ private fun StatTileCell(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (item.badgeCount > 0) {
-            AwaraCountBadge(
-                count = item.badgeCount,
-                compact = true,
-                accessibilityLabel = item.badgeAccessibilityLabel,
-                modifier =
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(
-                            top = STAT_TILE_BADGE_TOP_PADDING,
-                            end = STAT_TILE_BADGE_END_PADDING,
-                        ),
-            )
-        }
     }
+}
+
+/** 角标挂在数字右上角外面，不占地方，数字因此始终居中。 */
+private fun Modifier.besideNumber(): Modifier = layout { measurable, constraints ->
+    val badge = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+    layout(0, 0) { badge.placeRelative(STAT_BADGE_GAP.roundToPx(), -STAT_BADGE_RISE.roundToPx()) }
 }

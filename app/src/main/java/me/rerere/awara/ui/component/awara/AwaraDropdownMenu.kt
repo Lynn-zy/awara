@@ -292,7 +292,7 @@ private fun MaterialDropdownMenuCard(
             modifier
                 .widthIn(min = MATERIAL_MENU_MIN_WIDTH, max = MATERIAL_MENU_MAX_WIDTH)
                 .width(IntrinsicSize.Max)
-                .background(colors.elevated)
+                .background(colors.floating)
                 .verticalScroll(scrollState)
                 .padding(MATERIAL_MENU_CONTAINER_PADDING)
                 .slidesToSelect(slide, { scrollState.maxValue > 0 }) { index ->
@@ -433,7 +433,7 @@ private fun AppleDropdownMenuCard(
             modifier
                 .widthIn(min = APPLE_MENU_MIN_WIDTH, max = APPLE_MENU_MAX_WIDTH)
                 .width(IntrinsicSize.Max)
-                .background(colors.elevated)
+                .background(colors.floating)
                 .verticalScroll(scrollState)
                 .padding(vertical = 6.dp)
                 .slidesToSelect(slide, { scrollState.maxValue > 0 }) { index ->

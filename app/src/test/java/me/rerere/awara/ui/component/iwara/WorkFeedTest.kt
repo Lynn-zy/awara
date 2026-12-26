@@ -500,8 +500,8 @@ class WorkFeedTest {
     @Test
     fun oldWorksShowHowLongAgoWithoutBeingCutOff() {
         val ages =
-            listOf(0L to "刚刚", 1L to "1天前", 6L to "6天前", 7L to "1周前", 29L to "4周前", 30L to "1个月前") +
-                listOf(364L to "11个月前", 365L to "1年前", 4_000L to "10年前")
+            listOf(0L to "刚刚", 1L to "1 天前", 6L to "6 天前", 7L to "1 周前", 29L to "4 周前", 30L to "1 个月前") +
+                listOf(364L to "11 个月前", 365L to "1 年前", 4_000L to "10 年前")
         for (each in listOf(Kind.Cards, Kind.Rows)) {
             for ((days, text) in ages) {
                 kind = each

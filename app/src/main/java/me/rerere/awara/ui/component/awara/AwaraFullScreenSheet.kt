@@ -151,7 +151,7 @@ private fun FullScreenSheetHeader(
             )
             AwaraText(
                 text = title,
-                style = Awara.typography.title3,
+                style = Awara.typography.barTitle,
                 color = Awara.colors.label,
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
@@ -180,7 +180,7 @@ private fun FullScreenSheetHeader(
             )
             AwaraText(
                 text = title,
-                style = Awara.typography.headline,
+                style = Awara.typography.barTitle,
                 color = Awara.colors.label,
                 maxLines = 1,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 90.dp),

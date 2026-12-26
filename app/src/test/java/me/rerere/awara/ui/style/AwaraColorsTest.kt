@@ -5,9 +5,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.google.android.material.color.utilities.CorePalette
+import kotlin.math.roundToInt
 import me.rerere.awara.ui.theme.WallpaperPalette
 import me.rerere.awara.ui.theme.wallpaperColorScheme
-import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -89,6 +89,10 @@ class AwaraColorsTest {
             Triple("accent on background", accent, background),
             Triple("accent on card", accent, card),
             Triple("accent on bar", accent, bar),
+            Triple("accentMuted on bar", accentMuted, bar),
+            Triple("label on floating", label, floating),
+            Triple("labelSecondary on floating", labelSecondary, floating),
+            Triple("labelSecondary on fill", labelSecondary, fill),
             Triple("danger on background", danger, background),
             Triple("danger on card", danger, card),
             Triple("accentSoft", onAccentSoft, accentSoft),

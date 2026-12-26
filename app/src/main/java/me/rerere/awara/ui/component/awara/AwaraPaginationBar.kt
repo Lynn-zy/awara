@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -153,11 +152,10 @@ private data class PaginationBarStyleSpec(
 private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
     val colors = Awara.colors
     val plainFamily = Awara.typography.footnote.fontFamily
-    val isDarkSurface = colors.background.luminance() < 0.5f
     return when (Awara.style) {
         AwaraStyle.Material3 ->
             PaginationBarStyleSpec(
-                containerColor = if (isDarkSurface) colors.lifted else colors.elevated,
+                containerColor = colors.floating,
                 numberFontFamily = AwaraFonts.Brand,
                 numberAccentColor = colors.accent,
                 iconSize = 18.dp,
@@ -165,7 +163,7 @@ private fun rememberPaginationBarStyleSpec(): PaginationBarStyleSpec {
             )
         AwaraStyle.Apple ->
             PaginationBarStyleSpec(
-                containerColor = colors.elevated,
+                containerColor = colors.floating,
                 numberFontFamily = plainFamily,
                 numberAccentColor = colors.label,
                 iconSize = 16.dp,

@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Dp
  * @property card 分组和卡片
  * @property cardNested 卡片里再套一层的底色
  * @property elevated 弹窗、菜单、抽屉等浮层
+ * @property floating 悬在页面上的小块控件：菜单、页码条
  * @property lifted 拖动排序时抬起的行
  * @property bar 悬在内容上方的栏
  * @property label 正文和标题
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.Dp
  * @property fill 控件底色，从 [fill] 到 [fillQuaternary] 依次变弱
  * @property pressed 整行按下时叠加的颜色
  * @property accent 强调色文字和图标
+ * @property accentMuted 比 [accent] 弱一档的强调色：底栏选中项的文字
  * @property accentSoft 浅强调底：选中项、浅色按钮
  * @property onAccentSoft [accentSoft] 上的文字和图标
  * @property accentContainer 比 [accentSoft] 醒目的强调底：加载指示、进行中的按钮、日期区间；不表示选中
@@ -54,6 +56,7 @@ data class AwaraColors(
     val card: Color,
     val cardNested: Color,
     val elevated: Color,
+    val floating: Color,
     val lifted: Color,
     val bar: Color,
     val label: Color,
@@ -68,6 +71,7 @@ data class AwaraColors(
     val fillQuaternary: Color,
     val pressed: Color,
     val accent: Color,
+    val accentMuted: Color,
     val accentSoft: Color,
     val onAccentSoft: Color,
     val accentContainer: Color,
@@ -105,10 +109,11 @@ data class AwaraColors(
  *
  * @property largeTitle 一级页的大标题
  * @property title1 详情页主标题
- * @property title2 二级页标题、弹窗标题
+ * @property title2 页面主角的名字：作者名、播单名
  * @property title3 分节标题
+ * @property barTitle 顶栏、弹窗、抽屉和全屏表单的标题
  * @property titleTab 一级页顶栏的标题标签（如「视频 | 图片」）
- * @property headline 列表项标题、顶栏标题
+ * @property headline 列表项标题
  * @property body 正文
  * @property callout 比正文小一档的内容
  * @property subhead 列表项说明
@@ -122,6 +127,7 @@ data class AwaraTypography(
     val title1: TextStyle,
     val title2: TextStyle,
     val title3: TextStyle,
+    val barTitle: TextStyle,
     val titleTab: TextStyle,
     val headline: TextStyle,
     val body: TextStyle,

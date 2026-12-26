@@ -509,7 +509,7 @@ fun AwaraFeedToolRow(
                                 label = filterLabel,
                                 selected = filterCount > 0,
                                 onClick = onFilterClick,
-                                leadingIcon = icons.filter,
+                                leadingIcon = icons.tune,
                                 count = filterCount.takeIf { it > 0 },
                                 enabled = interactive,
                                 role = Role.Button,

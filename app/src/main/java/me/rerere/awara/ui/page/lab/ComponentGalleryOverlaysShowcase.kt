@@ -248,7 +248,7 @@ internal fun OverlaysShowcase(
                     item(
                         title = "打开底部抽屉（筛选 + 搜索输入）",
                         subtitle = "支持顶栏/内容下拉关闭、键盘避让与嵌套弹窗",
-                        leadingIcon = icons.filter,
+                        leadingIcon = icons.tune,
                         leadingTone = AwaraItemTone.Accent,
                         onClick = { showFilterSheet = true },
                     )
