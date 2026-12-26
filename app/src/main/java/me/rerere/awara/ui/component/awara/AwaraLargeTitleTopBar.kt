@@ -64,10 +64,12 @@ private val LARGE_TITLE_HORIZONTAL_PADDING = 20.dp
 private val LARGE_TITLE_ROOT_TOP_GAP = 8.dp
 private val LARGE_TITLE_TOP_PADDING = 8.dp
 private val LARGE_TITLE_BOTTOM_PADDING = 14.dp
-private const val COLLAPSED_TITLE_START_RATIO = 0.36f
-private const val COLLAPSED_TITLE_END_RATIO = 0.56f
-// 顶栏底色起点与小标题跨过 0.5（读屏交棒点）严格重合于 46%，并赶在 58% 前升满遮严残余大标题
-private const val BAR_SURFACE_START_RATIO = 0.46f
+// 小标题从下方跟着大标题往上走，交接时两个标题的笔画才不会叠在一起
+private val COLLAPSED_TITLE_RISE = 12.dp
+private const val COLLAPSED_TITLE_START_RATIO = 0.44f
+private const val COLLAPSED_TITLE_END_RATIO = 0.54f
+// 底色在小标题过半、读屏换到小标题时才出现，早了会挡住还在朗读的大标题
+private const val BAR_SURFACE_START_RATIO = 0.49f
 private const val BAR_SURFACE_END_RATIO = 0.58f
 private const val COLLAPSED_SEMANTICS_THRESHOLD = 0.5f
 
@@ -110,7 +112,7 @@ fun rememberAwaraLargeTitleState(): AwaraLargeTitleState {
 /**
  * 大标题随滚动收拢到顶栏小标题的实时不透明度快照。
  *
- * 大标题本身保持不透明，随内容滚到状态栏与顶栏底色之后；因此任意位置上大标题的可见度为 `1 - barAlpha`。
+ * 大标题的不透明度是 `1 - collapsedTitleAlpha`，同时还会被顶栏底色盖住。
  *
  * @property barAlpha 顶栏底色（及 Apple 底部分隔线）显现进度，范围 `0f..1f`
  * @property collapsedTitleAlpha 顶栏小标题显现进度，范围 `0f..1f`
@@ -124,11 +126,10 @@ data class AwaraLargeTitleProgress(
 /**
  * 按当前纵向滚动位移与大标题实测高度计算 1:1 跟手收拢进度。
  *
- * 对齐原型「大标题本身不褪色、滚至顶栏背后由底色盖住」机制，并针对 Android 窄屏实测收紧交接区间：
- * - 展开区（`<= 36%`，覆盖 360×800dp 滚底约 `32.5%`）底色与小标题均为 0，大标题不发灰也不被遮挡；
- * - 小标题在 `36%..56%` 淡入、顶栏底色在 `46%..58%` 升至不透明：两者在 `46%` 同步交接读屏与触摸拦截，
- *   消除读屏盲区，使任意停留位置 `max(1 - barAlpha, collapsedTitleAlpha) >= 0.70`，并在 360×780dp 滚底（约 `63%`）
- *   前以不透明顶栏底色遮严残余大标题。
+ * 内容高度决定页面能滚多远，滚到底时可能停在任何位置，所以区间按常见手机的滚底位置定：
+ * - `44%` 之前只有大标题，360×800dp 滚到底（约 `33%`）时它保持完整；
+ * - `44%..54%` 小标题淡入、大标题淡出，任何位置都有一个标题不低于 `0.5`；
+ * - `49%..58%` 底色升到不透明，360×780dp 滚到底（约 `63%`）时已经完全收拢。
  *
  * @param scrollOffsetPx 内容当前纵向滚动像素，小于 0 时按 0 处理
  * @param largeTitleHeightPx 大标题区块（不含外层 8dp 顶距）的实测像素高度，非正数时保持展开态
@@ -254,7 +255,7 @@ fun AwaraLargeTitleTopBar(
     val barDragState = rememberScrollableState { delta -> scrollState?.dispatchRawDelta(delta) ?: 0f }
     val blocksBackgroundTaps by
         remember(progressProvider) {
-            // 仅在底色显现（与读屏交棒点 46% 对齐）或顶栏拖动尚未松手时拦截，避免透明态提前遮挡大标题无障碍与点击
+            // 仅在底色显现（与读屏换到小标题的位置一致）或顶栏拖动尚未松手时拦截，避免透明态提前遮挡大标题无障碍与点击
             derivedStateOf { progressProvider().barAlpha > 0f || barDragState.isScrollInProgress }
         }
     val layoutDirection = LocalLayoutDirection.current
@@ -352,6 +353,7 @@ fun AwaraLargeTitle(
                 maxLines = 2,
                 modifier =
                     Modifier.testTag(LARGE_TITLE_HEADER_TEST_TAG)
+                        .graphicsLayer { alpha = 1f - progressProvider().collapsedTitleAlpha }
                         .then(
                             if (collapsed) Modifier.clearAndSetSemantics {}
                             else Modifier.semantics { heading() }
@@ -398,8 +400,11 @@ private fun Modifier.collapsedTitleAppearance(
     progressProvider: () -> AwaraLargeTitleProgress,
     collapsed: Boolean,
 ): Modifier =
-    this.testTag(LARGE_TITLE_COLLAPSED_TEST_TAG)
-        .graphicsLayer { alpha = progressProvider().collapsedTitleAlpha }
+    graphicsLayer {
+            alpha = progressProvider().collapsedTitleAlpha
+            translationY = (1f - alpha) * COLLAPSED_TITLE_RISE.toPx()
+        }
+        .testTag(LARGE_TITLE_COLLAPSED_TEST_TAG)
         .then(
             if (collapsed) Modifier.semantics { heading() }
             else Modifier.clearAndSetSemantics {}

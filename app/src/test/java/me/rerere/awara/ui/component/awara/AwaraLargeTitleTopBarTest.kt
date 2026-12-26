@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
@@ -52,13 +53,14 @@ class AwaraLargeTitleTopBarTest {
         assertEquals(0f, shallowStop.barAlpha, 0.001f)
         assertEquals(0f, shallowStop.collapsedTitleAlpha, 0.001f)
 
-        // 全程采样：大标题本身保持不透明，任意停留位置上「未被底色遮挡的大标题」与「小标题」至少有一个清晰可见
+        // 滚到底可能停在任何位置，每个位置上大标题（会淡出，也会被底色盖住）和小标题至少有一个看得清
         for (scroll in 0..120) {
             val progress = computeLargeTitleProgress(scroll.toFloat(), 100f)
-            val readableAlpha = maxOf(1f - progress.barAlpha, progress.collapsedTitleAlpha)
+            val largeTitleAlpha = (1f - progress.collapsedTitleAlpha) * (1f - progress.barAlpha)
+            val readableAlpha = maxOf(largeTitleAlpha, progress.collapsedTitleAlpha)
             assertTrue(
                 "scroll=$scroll 时两个标题都不够清晰（bar=${progress.barAlpha}, collapsed=${progress.collapsedTitleAlpha}, max=$readableAlpha）",
-                readableAlpha >= 0.70f,
+                readableAlpha >= 0.5f,
             )
             // 顶栏开始显现底色（开启触摸拦截）时小标题必须已过 0.5 接管读屏语义，消除无障碍盲区
             if (progress.barAlpha > 0f) {
@@ -77,6 +79,68 @@ class AwaraLargeTitleTopBarTest {
         val collapsed = computeLargeTitleProgress(scrollOffsetPx = 100f, largeTitleHeightPx = 100f)
         assertEquals(1f, collapsed.barAlpha, 0.001f)
         assertEquals(1f, collapsed.collapsedTitleAlpha, 0.001f)
+    }
+
+    /** 交接途中两个标题都看得见，笔画不能压在一起。Apple 的小标题居中，左右本来就错开。 */
+    @Test
+    fun titlesDoNotOverlapWhileHandingOver() {
+        lateinit var scroll: androidx.compose.foundation.ScrollState
+        runOverlayCompose(
+            screenWidthPx = 720,
+            screenHeightPx = 900,
+            content = {
+                AwaraStyleProvider(style = AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
+                    scroll = rememberScrollState()
+                    AwaraLargeTitlePage(
+                        title = "我的",
+                        scroll = scroll,
+                        scrollOffsetPx = { scroll.value.toFloat() },
+                    ) { bottomInset, largeTitle ->
+                        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = bottomInset)) {
+                            largeTitle()
+                            repeat(12) { index -> AwaraListGroup { item("条目 $index") {} } }
+                        }
+                    }
+                }
+            },
+        ) { screen ->
+            fun scrollTo(offset: Int) {
+                scroll.dispatchRawDelta((offset - scroll.value).toFloat())
+                screen.frames(1)
+            }
+            /** 汉字笔画相对文字框顶部的上下沿，框里还有留白，不能直接比框。只有正在朗读的标题量得到。 */
+            fun strokesIn(tag: String): ClosedFloatingPointRange<Float> {
+                val layouts = mutableListOf<TextLayoutResult>()
+                requireNotNull(screen.findTag(tag)).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                val layout = layouts.single()
+                val size = layout.layoutInput.style.fontSize.value * screen.density()
+                return layout.firstBaseline - size * 0.86f..layout.firstBaseline + size * 0.1f
+            }
+            fun topOf(tag: String) = requireNotNull(screen.findTag(tag)).positionInRoot.y
+
+            val titleHeight =
+                requireNotNull(screen.findTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG)).boundsInRoot.height
+            val largeStrokes = strokesIn(LARGE_TITLE_HEADER_TEST_TAG)
+            scrollTo(titleHeight.toInt())
+            val smallStrokes = strokesIn(LARGE_TITLE_COLLAPSED_TEST_TAG)
+
+            var handoverStops = 0
+            for (offset in 0..titleHeight.toInt()) {
+                scrollTo(offset)
+                val progress = computeLargeTitleProgress(offset.toFloat(), titleHeight)
+                val fainter = minOf(1f - progress.collapsedTitleAlpha, progress.collapsedTitleAlpha)
+                if (fainter < 0.2f) continue
+                handoverStops++
+                val overlap =
+                    (topOf(LARGE_TITLE_HEADER_TEST_TAG) + largeStrokes.endInclusive) -
+                        (topOf(LARGE_TITLE_COLLAPSED_TEST_TAG) + smallStrokes.start)
+                assertTrue(
+                    "滚到 $offset 时两个标题叠了 ${overlap / screen.density()}dp：$progress",
+                    overlap <= 2f * screen.density(),
+                )
+            }
+            assertTrue("没有经过交接区", handoverStops > 0)
+        }
     }
 
     @Test

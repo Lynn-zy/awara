@@ -133,7 +133,7 @@ internal fun LargeTitleAndAccountShowcase() {
             AwaraButton(
                 text = "收拢一半",
                 onClick = {
-                    val mid = (titleState.effectiveHeightPx * 0.65f).toInt()
+                    val mid = (titleState.effectiveHeightPx * 0.49f).toInt()
                     scope.launch { previewScroll.animateScrollTo(mid) }
                 },
                 variant = AwaraButtonVariant.Secondary,

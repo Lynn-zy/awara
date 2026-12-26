@@ -322,7 +322,7 @@ class LibraryAndMePageTest {
             storeWith(UserStoreState(false, UserSessionStatus.Authenticated, sampleUser()))
         for (style in listOf(AwaraStyle.Material3, AwaraStyle.Apple)) {
             lateinit var meScroll: ScrollState
-            // 360×780dp @ xhdpi = 720×1560px，模拟带真实状态栏（44dp）与底部导航栏+手势条（104dp）的一级页视口，
+            // 360×780dp @ xhdpi = 720×1560px，模拟带真实状态栏（44dp）与底部导航栏+手势条（88dp）的一级页视口，
             // 使「我的」滚到底真实落在 ~41dp 的收拢区
             runOverlayCompose(
                 screenWidthPx = 720,
@@ -346,7 +346,7 @@ class LibraryAndMePageTest {
                     }
                 },
             ) { screen ->
-                screen.setSystemInsets(systemBars = Insets.of(0, 88, 0, 208))
+                screen.setSystemInsets(systemBars = Insets.of(0, 88, 0, 176))
                 val largeTitleHeightPx =
                     requireNotNull(screen.findTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG))
                         .boundsInRoot
