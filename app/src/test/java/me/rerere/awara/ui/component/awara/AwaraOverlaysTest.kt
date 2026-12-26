@@ -1030,6 +1030,102 @@ class AwaraOverlaysTest {
         }
     }
 
+    /** 按住一项滑到另一项再松手，选中的是松手时手指下面的那一项。 */
+    @Test
+    fun slidingAcrossTheMenuSelectsWhereTheFingerLifts() {
+        for (style in AwaraStyle.entries) {
+            var expanded by mutableStateOf(true)
+            val chosen = mutableListOf<String>()
+            runOverlayCompose(
+                content = {
+                    Styled(style = style) {
+                        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                            AwaraDropdownMenu(
+                                expanded = expanded,
+                                onDismissRequest = { expanded = false },
+                            ) {
+                                item("日期", selected = true, onClick = { chosen += "日期" })
+                                item("暂不可用", enabled = false, onClick = { chosen += "暂不可用" })
+                                item("趋势", onClick = { chosen += "趋势" })
+                            }
+                        }
+                    }
+                }
+            ) { screen ->
+                fun center(label: String) =
+                    requireNotNull(screen.findText(label)).boundsInRoot.center
+                // 弹出窗口只收到自己范围里的坐标
+                fun press(label: String) = center(label).let { screen.press(it.x, it.y) }
+                fun colorBeside(label: String): Int {
+                    val row = requireNotNull(screen.findText(label)).boundsInRoot
+                    return screen
+                        .captureTopWindow()
+                        .getPixel((row.right - 40f).toInt(), row.center.y.toInt())
+                }
+
+                screen.settle()
+                val resting = colorBeside("趋势")
+                val outside = press("日期")
+                outside.moveTo(center("趋势").x, center("趋势").y)
+                outside.hold(100)
+                assertTrue("$style 滑到的那一项有底色", colorBeside("趋势") != resting)
+                outside.moveTo(center("趋势").x, center("趋势").y + 400f)
+                outside.lift()
+                screen.settle()
+                assertEquals("$style 滑出菜单松手不选", emptyList<String>(), chosen)
+                assertTrue("$style 菜单还开着", expanded)
+                assertEquals("$style 底色褪掉", resting, colorBeside("趋势"))
+
+                val onDisabled = press("日期")
+                onDisabled.moveTo(center("暂不可用").x, center("暂不可用").y)
+                onDisabled.lift()
+                screen.settle()
+                assertEquals("$style 不可用的滑上去也不选", emptyList<String>(), chosen)
+
+                val finger = press("日期")
+                finger.moveTo(center("趋势").x, center("趋势").y)
+                finger.lift()
+                screen.settle()
+                assertEquals("$style 选中松手时的那一项", listOf("趋势"), chosen)
+                assertFalse("$style 选完就收起", expanded)
+            }
+        }
+    }
+
+    /** 长菜单上滑动是在滚动，不能顺手选中一项。 */
+    @Test
+    fun slidingOnALongMenuScrollsIt() {
+        var expanded by mutableStateOf(true)
+        val chosen = mutableListOf<Int>()
+        runOverlayCompose(
+            content = {
+                Styled {
+                    Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                        AwaraDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                        ) {
+                            repeat(40) { item("第 $it 项", onClick = { chosen += it }) }
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            fun top(label: String) = requireNotNull(screen.findText(label)).positionInRoot.y
+            val before = top("第 5 项")
+            val start = requireNotNull(screen.findText("第 5 项")).boundsInRoot.center
+            val finger = screen.press(start.x, start.y)
+            finger.moveTo(start.x, start.y - 250f)
+            finger.hold(200)
+            finger.lift()
+            screen.settle()
+            assertTrue("列表往上滚", top("第 5 项") < before - 150f)
+            assertEquals(emptyList<Int>(), chosen)
+            assertTrue(expanded)
+        }
+    }
+
     @Test
     fun snackbarRendersAboveBottomBarPaginationBarImeAndExtraBar() {
         lateinit var snackbarState: AwaraSnackbarState

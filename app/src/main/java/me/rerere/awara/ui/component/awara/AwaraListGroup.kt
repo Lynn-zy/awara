@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -408,12 +409,15 @@ private fun ListGroupRowContent(
     val colors = Awara.colors
     val spacing = Awara.spacing
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val clickAction = entry.onClick
     val rowIndication = if (useRipple) ripple(bounded = true, color = contentColor) else null
+    val toggle = rememberHapticToggle { (entry as? ListGroupEntry.SwitchItem)?.onCheckedChange(it) }
     val rowModifier =
         Modifier.fillMaxWidth()
             .clip(shape)
             .background(backgroundColor)
+            .applePressOverlay(active = !useRipple && isPressed)
             .then(
                 when (entry) {
                     is ListGroupEntry.SwitchItem ->
@@ -423,7 +427,7 @@ private fun ListGroupRowContent(
                             role = Role.Switch,
                             interactionSource = interactionSource,
                             indication = rowIndication,
-                            onValueChange = entry.onCheckedChange,
+                            onValueChange = toggle,
                         )
                     else ->
                         Modifier.alpha(if (entry.enabled) 1f else DISABLED_CONTENT_ALPHA)
@@ -434,8 +438,7 @@ private fun ListGroupRowContent(
                             .then(
                                 if (clickAction != null) {
                                     Modifier.clickable(
-                                        interactionSource =
-                                            if (useRipple) interactionSource else null,
+                                        interactionSource = interactionSource,
                                         indication = rowIndication,
                                         enabled = entry.enabled,
                                         role = Role.Button,
@@ -490,9 +493,10 @@ private fun ListGroupRowContent(
                     }
                     AwaraSwitch(
                         checked = entry.checked,
-                        onCheckedChange = null,
+                        onCheckedChange = entry.onCheckedChange,
                         enabled = entry.enabled,
                         interactionSource = interactionSource,
+                        tapsHandledByParent = true,
                     )
                 }
             }

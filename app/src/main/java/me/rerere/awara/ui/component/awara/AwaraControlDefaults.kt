@@ -11,10 +11,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import me.rerere.awara.ui.style.Awara
 
 /** 禁用态通用透明度（Material 3 标准 38%）。 */
@@ -58,6 +62,21 @@ internal fun Modifier.applePressOverlay(active: Boolean): Modifier {
         )
     return drawBehind {
         if (overlayColor.alpha > 0f) drawRect(overlayColor)
+    }
+}
+
+/** 开关和勾选切换时轻震一下，再调用 [onToggle]。 */
+@Composable
+internal fun rememberHapticToggle(onToggle: (Boolean) -> Unit): (Boolean) -> Unit {
+    val haptics = LocalHapticFeedback.current
+    val currentOnToggle by rememberUpdatedState(onToggle)
+    return remember(haptics) {
+        { on ->
+            haptics.performHapticFeedback(
+                if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+            )
+            currentOnToggle(on)
+        }
     }
 }
 

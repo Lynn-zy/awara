@@ -1,0 +1,88 @@
+package me.rerere.awara.ui.component.awara
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.dp
+
+/** 菜单里手指现在按着哪一项。各项用序号表示。 */
+@Stable
+internal class MenuSlideState {
+    private val bounds = mutableMapOf<Int, Rect>()
+
+    /** 手指下面的那一项，松手后为空 */
+    var pressedIndex by mutableStateOf<Int?>(null)
+        internal set
+
+    internal fun place(index: Int, rect: Rect?) {
+        if (rect == null) bounds.remove(index) else bounds[index] = rect
+    }
+
+    internal fun indexAt(position: Offset, reach: Float): Int? =
+        bounds.entries.firstOrNull { it.value.inflate(reach).contains(position) }?.key
+}
+
+/** 登记菜单里的一项，[enabled] 为假时滑不到它。 */
+internal fun Modifier.menuSlideItem(state: MenuSlideState, index: Int, enabled: Boolean): Modifier =
+    onPlaced { state.place(index, if (enabled) it.boundsInParent() else null) }
+
+/**
+ * 按住菜单里的一项滑到另一项，松手选中手指下面的那一项；滑到菜单外面松手就不选。
+ *
+ * 没有离开按下的那一项时是普通的点按，由那一项自己处理。挂在各项的父级上，放在内边距后面。
+ *
+ * @param isScrollable 菜单长得要滚动时传真，这时滑动用来滚动，不能滑选
+ */
+@Composable
+internal fun Modifier.slidesToSelect(
+    state: MenuSlideState,
+    isScrollable: () -> Boolean,
+    onSelect: (Int) -> Unit,
+): Modifier {
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    return pointerInput(state) {
+        // 两项之间有细缝，手指停在缝里也要算
+        val reach = 1.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val start = state.indexAt(down.position, reach)
+            state.pressedIndex = start
+            var isSliding = false
+            try {
+                while (true) {
+                    val finger =
+                        awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull {
+                            it.id == down.id
+                        } ?: break
+                    if (isScrollable()) {
+                        val moved = (finger.position - down.position).getDistance()
+                        if (!finger.pressed || moved > viewConfiguration.touchSlop) break
+                        continue
+                    }
+                    val under = state.indexAt(finger.position, reach)
+                    if (under != start) isSliding = true
+                    if (isSliding) finger.consume()
+                    state.pressedIndex = under
+                    if (!finger.pressed) {
+                        if (isSliding && under != null) currentOnSelect(under)
+                        break
+                    }
+                }
+            } finally {
+                state.pressedIndex = null
+            }
+        }
+    }
+}

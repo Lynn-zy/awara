@@ -48,7 +48,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -286,6 +285,7 @@ private fun MaterialDropdownMenuCard(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
+    val slide = remember { MenuSlideState() }
 
     Column(
         modifier =
@@ -294,7 +294,10 @@ private fun MaterialDropdownMenuCard(
                 .width(IntrinsicSize.Max)
                 .background(colors.elevated)
                 .verticalScroll(scrollState)
-                .padding(MATERIAL_MENU_CONTAINER_PADDING),
+                .padding(MATERIAL_MENU_CONTAINER_PADDING)
+                .slidesToSelect(slide, { scrollState.maxValue > 0 }) { index ->
+                    (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
+                },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!title.isNullOrBlank()) {
@@ -307,7 +310,7 @@ private fun MaterialDropdownMenuCard(
             )
         }
 
-        entries.forEach { entry ->
+        entries.forEachIndexed { index, entry ->
             when (entry) {
                 MenuEntry.Divider ->
                     HorizontalDivider(
@@ -319,7 +322,9 @@ private fun MaterialDropdownMenuCard(
                     MaterialMenuItemRow(
                         item = entry,
                         showCheckSlot = hasSelection,
+                        isPressed = slide.pressedIndex == index,
                         onSelect = { onItemSelect(entry) },
+                        modifier = Modifier.menuSlideItem(slide, index, entry.enabled),
                     )
             }
         }
@@ -330,7 +335,9 @@ private fun MaterialDropdownMenuCard(
 private fun MaterialMenuItemRow(
     item: MenuEntry.Item,
     showCheckSlot: Boolean,
+    isPressed: Boolean,
     onSelect: () -> Unit,
+    modifier: Modifier,
 ) {
     val colors = Awara.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -355,10 +362,12 @@ private fun MaterialMenuItemRow(
 
     Row(
         modifier =
-            Modifier.fillMaxWidth()
+            modifier
+                .fillMaxWidth()
                 .heightIn(min = MENU_ITEM_MIN_HEIGHT)
                 .clip(itemShape)
                 .background(backgroundColor)
+                .background(if (isPressed) colors.pressed else Color.Transparent)
                 .semantics { if (item.selected) selected = true }
                 .clickable(
                     interactionSource = interactionSource,
@@ -417,6 +426,7 @@ private fun AppleDropdownMenuCard(
     modifier: Modifier,
 ) {
     val colors = Awara.colors
+    val slide = remember { MenuSlideState() }
 
     Column(
         modifier =
@@ -425,7 +435,10 @@ private fun AppleDropdownMenuCard(
                 .width(IntrinsicSize.Max)
                 .background(colors.elevated)
                 .verticalScroll(scrollState)
-                .padding(vertical = 6.dp),
+                .padding(vertical = 6.dp)
+                .slidesToSelect(slide, { scrollState.maxValue > 0 }) { index ->
+                    (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
+                },
     ) {
         if (!title.isNullOrBlank()) {
             AwaraText(
@@ -437,7 +450,7 @@ private fun AppleDropdownMenuCard(
             )
         }
 
-        entries.forEach { entry ->
+        entries.forEachIndexed { index, entry ->
             when (entry) {
                 MenuEntry.Divider ->
                     Spacer(
@@ -457,8 +470,13 @@ private fun AppleDropdownMenuCard(
                         }
                     Row(
                         modifier =
-                            Modifier.fillMaxWidth()
+                            Modifier.menuSlideItem(slide, index, entry.enabled)
+                                .fillMaxWidth()
                                 .heightIn(min = MENU_ITEM_MIN_HEIGHT)
+                                .background(
+                                    if (slide.pressedIndex == index) colors.pressed
+                                    else Color.Transparent
+                                )
                                 .semantics { if (entry.selected) selected = true }
                                 .clickable(
                                     interactionSource = interactionSource,

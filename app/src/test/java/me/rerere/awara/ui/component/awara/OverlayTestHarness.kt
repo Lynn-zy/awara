@@ -356,11 +356,16 @@ internal class OverlayTestScreen(
     }
 
     /** 将当前渲染树绘制到离线位图，供像素级外观断言（如 Apple 按下底色）使用。 */
-    fun captureBitmap(): Bitmap {
-        val width = composeView.width.coerceAtLeast(1)
-        val height = composeView.height.coerceAtLeast(1)
+    fun captureBitmap(): Bitmap = capture(composeView)
+
+    /** 只画最上层的窗口（菜单、弹窗、抽屉），坐标和它里面节点的 `boundsInRoot` 一致。 */
+    fun captureTopWindow(): Bitmap = capture(topTouchTarget())
+
+    private fun capture(view: View): Bitmap {
+        val width = view.width.coerceAtLeast(1)
+        val height = view.height.coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        composeView.draw(Canvas(bitmap))
+        view.draw(Canvas(bitmap))
         return bitmap
     }
 

@@ -35,8 +35,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
@@ -185,6 +187,7 @@ private fun WorkFilterSheetBody(
     tagSource: WorkFilterTagSource,
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val spacing = Awara.spacing
     val suggestionState = rememberWorkTagSuggestionState(query = tagQuery, tagSource = tagSource)
 
@@ -255,6 +258,10 @@ private fun WorkFilterSheetBody(
                 selectedTags = draft.tags,
                 onToggleTag = { tagId ->
                     alignment.resume()
+                    haptics.performHapticFeedback(
+                        if (tagId in draft.tags) HapticFeedbackType.ToggleOff
+                        else HapticFeedbackType.ToggleOn
+                    )
                     updateDraft {
                         val nextTags =
                             if (tagId in tags) tags.filterNot { it == tagId } else tags + tagId
