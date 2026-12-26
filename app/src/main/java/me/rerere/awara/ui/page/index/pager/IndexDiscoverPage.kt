@@ -41,6 +41,7 @@ import me.rerere.awara.ui.component.iwara.WorkFilterSheet
 import me.rerere.awara.ui.component.iwara.WorkSortMenu
 import me.rerere.awara.ui.component.iwara.param.workFilterCount
 import me.rerere.awara.ui.component.iwara.resolveWorkSortItem
+import me.rerere.awara.ui.component.iwara.showsWorkList
 import me.rerere.awara.ui.page.index.IndexTabsState
 import me.rerere.awara.ui.page.index.IndexVM
 import me.rerere.awara.ui.style.Awara
@@ -167,11 +168,13 @@ private fun KeepHeaderInReach(
     pager: PagerState,
     shown: DiscoverFeed,
 ) {
+    // 骨架、空状态和加载失败没有可滚的内容，算在开头
+    val hasList by rememberUpdatedState(showsWorkList(shown.feed))
     val current by rememberUpdatedState(shown)
     LaunchedEffect(header, pager) {
         launch { snapshotFlow { pager.currentPage }.drop(1).collect { header.show() } }
         launch {
-            snapshotFlow { current.distanceFromStart }
+            snapshotFlow { if (hasList) current.scroll.distanceFromStart else 0f }
                 .collect { distance -> if (distance != null) header.keepWithin(distance) }
         }
     }

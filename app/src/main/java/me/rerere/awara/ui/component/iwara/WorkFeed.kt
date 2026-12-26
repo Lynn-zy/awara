@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Image
+import me.rerere.awara.data.entity.Media
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.formattedDuration
 import me.rerere.awara.data.entity.resolveUserDisplayName
@@ -359,6 +360,20 @@ private fun Modifier.entersByBatch(feed: PagedFeedState<*>): Modifier {
     }
 }
 
+/** 作品全被过滤时，只有瀑布还能接着加载才留着列表。 */
+private fun PagedFeedState<*>.hasRowsToShow(hasVisibleWorks: Boolean): Boolean =
+    hasVisibleWorks || (mode == BrowseMode.Waterfall && tail != FeedTail.End)
+
+/** 屏幕上是不是可以滚的列表，而不是骨架、空状态或加载失败。拉黑作者后会跟着变。 */
+@Composable
+fun showsWorkList(feed: PagedFeedState<out Media>): Boolean {
+    val hasVisibleWorks = rememberUnblockedWorks(feed.items) { it.user?.id }.isNotEmpty()
+    return !feed.waitsForFirstBatch &&
+        feed.uiState !is UiState.Error &&
+        feed.items.isNotEmpty() &&
+        feed.hasRowsToShow(hasVisibleWorks)
+}
+
 /** 没有列表可显示时换成对应的状态，否则显示 [list]。 */
 @Composable
 private fun <T> FeedFrame(
@@ -372,7 +387,6 @@ private fun <T> FeedFrame(
     list: @Composable () -> Unit,
 ) {
     val state = feed.uiState
-    val hasMore = feed.mode == BrowseMode.Waterfall && feed.tail != FeedTail.End
     val betweenBars = Modifier.padding(top = topPadding, bottom = bottomPadding)
     when {
         feed.waitsForFirstBatch -> SkeletonFrame(topPadding, skeleton)
@@ -380,7 +394,7 @@ private fun <T> FeedFrame(
             AwaraErrorState(state.reason?.asString().orEmpty(), onRetry, betweenBars)
         feed.items.isEmpty() ->
             AwaraEmptyState(stringResource(R.string.feed_empty), betweenBars, emptyIcon)
-        !hasVisibleWorks && !hasMore ->
+        !feed.hasRowsToShow(hasVisibleWorks) ->
             AwaraEmptyState(
                 stringResource(R.string.blocklist_filtered_empty),
                 betweenBars,

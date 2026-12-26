@@ -525,6 +525,17 @@ class IndexDiscoverPageTest {
         assertEquals(1, screen.shownPage())
     }
 
+    /** 整页都被本地黑名单过滤，屏幕上只有说明文字，没有东西可滚 */
+    @Test
+    fun aFullyBlockedPageLeavesTheHeaderWithinReach() = onDiscover { screen ->
+        screen.dragVertically(1300f, 200f)
+        assertEquals(1f, header.toolRowCollapse, 0.01f)
+        blocklist.block(user("author"))
+        screen.settle()
+        assertNotNull(screen.findText("本页没有可显示的作品"))
+        assertHeaderComplete("整页被过滤")
+    }
+
     @Test
     fun thePageBarClearsTheCutout() = onDiscover { screen ->
         screen.showDisplayCutout(right = 100)

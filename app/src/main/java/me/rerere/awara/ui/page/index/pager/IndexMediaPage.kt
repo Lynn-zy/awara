@@ -13,6 +13,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.Deferred
+import me.rerere.awara.data.entity.Media
 import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.FeedScroll
@@ -24,7 +25,6 @@ import me.rerere.awara.ui.component.iwara.ImageFeed
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.VideoFeed
 import me.rerere.awara.ui.component.iwara.param.FilterValue
-import me.rerere.awara.ui.component.iwara.showsList
 import me.rerere.awara.ui.page.index.IndexTabsState
 import me.rerere.awara.ui.page.index.IndexVM
 
@@ -36,7 +36,7 @@ enum class IndexMediaKind {
 
 /** 发现页的一个列表：内容、条件、滚到了哪里，以及能对它做的操作。 */
 internal class DiscoverFeed(
-    val feed: PagedFeedState<*>,
+    val feed: PagedFeedState<out Media>,
     val sort: String,
     val filters: List<FilterValue>,
     val scroll: FeedScroll,
@@ -44,11 +44,7 @@ internal class DiscoverFeed(
     val onRefresh: () -> Deferred<RefreshResult>?,
     val onSortChange: (String) -> Unit,
     val onFiltersApply: (List<FilterValue>) -> Unit,
-) {
-    /** 离开头多少像素。骨架、空状态和加载失败没有可滚的内容，算在开头；列表还没排出来时为空。 */
-    val distanceFromStart: Float?
-        get() = if (feed.showsList) scroll.distanceFromStart else 0f
-}
+)
 
 internal fun IndexVM.discoverFeed(kind: IndexMediaKind, tabs: IndexTabsState): DiscoverFeed =
     when (kind) {

@@ -12,11 +12,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
+import me.rerere.awara.data.entity.Media
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.awara.AwaraPaginationBar
 import me.rerere.awara.ui.component.awara.AwaraScrollToTopButton
 import me.rerere.awara.ui.component.awara.FeedScroll
-import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.style.Awara
 
@@ -27,10 +27,6 @@ object WorkFeedFloatingBarDefaults {
     val clearance: Dp
         @Composable get() = FLOATING_BAR_HEIGHT + Awara.spacing.content * 2
 }
-
-/** 屏幕上是不是作品列表，而不是骨架、空状态或加载失败。 */
-val PagedFeedState<*>.showsList: Boolean
-    get() = !waitsForFirstBatch && uiState !is UiState.Error && items.isNotEmpty()
 
 /**
  * 作品列表右下角的悬浮控件，放在 `AwaraPage` 的 `floatingBar` 里。
@@ -43,7 +39,7 @@ val PagedFeedState<*>.showsList: Boolean
  */
 @Composable
 fun WorkFeedFloatingBar(
-    feed: PagedFeedState<*>,
+    feed: PagedFeedState<out Media>,
     scroll: FeedScroll,
     onPageChange: (Int) -> Deferred<RefreshResult>?,
     onReturnToTop: () -> Unit,
@@ -79,7 +75,7 @@ fun WorkFeedFloatingBar(
     } else {
         val isPastFirstScreen by remember(scroll) { derivedStateOf { scroll.isPastFirstScreen } }
         AwaraScrollToTopButton(
-            visible = isPastFirstScreen && feed.showsList,
+            visible = isPastFirstScreen && showsWorkList(feed),
             onClick = onReturnToTop,
             modifier = modifier,
         )
