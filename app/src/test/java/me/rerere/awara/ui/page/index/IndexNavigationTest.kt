@@ -494,6 +494,18 @@ class IndexNavigationTest {
         onIndex(loggedIn(), saved) { screen, _ -> screen.assertScrolled("应用被回收后恢复") }
     }
 
+    /** 别的标签页显示着的时候换了浏览方式，发现页的列表已经从第 1 页重新开始 */
+    @Test
+    fun changingTheBrowseModeElsewhereStartsDiscoverOver() = onIndex(loggedIn()) { screen, _ ->
+        screen.dragVertically(1300f, 200f)
+        assertFalse(screen.shows("视频作品 0"))
+        screen.open("订阅")
+        screen.open("瀑布")
+        assertEquals(BrowseMode.Waterfall, browseMode.mode.value)
+        screen.open("发现")
+        assertTrue("不能停在换之前滚到的位置", screen.shows("视频作品 0"))
+    }
+
     @Test
     fun theSelectedTabComesBackEvenBeforeTheAccountIsKnown() {
         lateinit var saved: Map<String, List<Any?>>

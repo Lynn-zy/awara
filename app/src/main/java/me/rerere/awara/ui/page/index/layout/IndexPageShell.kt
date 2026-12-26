@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,17 +115,23 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
             if (useNavigationRail) {
                 AwaraNavigationRail(navigationItems, tabs.indexOf(current), onSelect = select)
             }
+            // 切走的页会拆掉，它的列表还要记得上次显示到第几批：别处换了浏览方式，回来时要在开头
+            val pageStates = rememberSaveableStateHolder()
             val besideRail = if (useNavigationRail) Modifier.besideNavigationRail() else Modifier
             Box(Modifier.weight(1f).then(besideRail)) {
-                when (current) {
-                    IndexTab.Discover ->
-                        IndexDiscoverPage(vm, state, returnToTop) { IndexTopActions(userId, counts) }
-                    IndexTab.Subscription ->
-                        IndexSubscriptionPage(vm, index, state, returnToTop) {
-                            IndexTopActions(userId, counts)
-                        }
-                    IndexTab.Library -> LibraryPage(state.libraryScroll)
-                    IndexTab.Me -> MePage(index, state.meScroll, vm::refreshAccountCounts)
+                pageStates.SaveableStateProvider(current) {
+                    when (current) {
+                        IndexTab.Discover ->
+                            IndexDiscoverPage(vm, state, returnToTop) {
+                                IndexTopActions(userId, counts)
+                            }
+                        IndexTab.Subscription ->
+                            IndexSubscriptionPage(vm, index, state, returnToTop) {
+                                IndexTopActions(userId, counts)
+                            }
+                        IndexTab.Library -> LibraryPage(state.libraryScroll)
+                        IndexTab.Me -> MePage(index, state.meScroll, vm::refreshAccountCounts)
+                    }
                 }
             }
         }

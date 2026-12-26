@@ -266,7 +266,7 @@ class IndexDiscoverPageTest {
                     "$style 工具行按滚过的距离收",
                     6f / (48 * density),
                     header.toolRowCollapse - collapsedBefore,
-                    0.01f,
+                    0.001f,
                 )
             }
         }

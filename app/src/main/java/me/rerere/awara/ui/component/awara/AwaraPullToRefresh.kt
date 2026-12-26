@@ -49,7 +49,13 @@ import me.rerere.awara.ui.style.AwaraStyle
 private val PULL_REFRESH_MATERIAL_SIZE = 48.dp
 private val PULL_REFRESH_MATERIAL_INNER_SIZE = 38.dp
 private val PULL_REFRESH_MATERIAL_ELEVATION = 3.dp
-private val PULL_REFRESH_APPLE_ELEVATION = 2.dp
+
+/** 圆盘的下沿走多远。中心因此落在原型的位置：露出距离的 0.68 倍 */
+private val MATERIAL_INDICATOR_DISTANCE = 67.dp
+
+/** Apple 的圈在露出这一段里淡入 */
+private val APPLE_INDICATOR_FADE_START = 8.dp
+private val APPLE_INDICATOR_FADE_DISTANCE = 30.dp
 
 /** 露出这么多时松手就刷新，取自原型 `nav.js` 的 `PULL_THRESHOLD`。 */
 private val PULL_THRESHOLD = 64.dp
@@ -190,6 +196,7 @@ private fun AwaraPullRefreshIndicator(
                     containerColor = colors.accentContainer,
                     color = colors.onAccentContainer,
                     elevation = PULL_REFRESH_MATERIAL_ELEVATION,
+                    maxDistance = MATERIAL_INDICATOR_DISTANCE,
                 )
             } else {
                 // 减少动态效果时外层 IndicatorBox 承载 48dp 底板；仅下拉或刷新时渲染内部图形，避免静止态泄露进度语义
@@ -197,6 +204,7 @@ private fun AwaraPullRefreshIndicator(
                     state = state,
                     isRefreshing = isRefreshing,
                     modifier = modifier.size(PULL_REFRESH_MATERIAL_SIZE),
+                    maxDistance = MATERIAL_INDICATOR_DISTANCE,
                     containerColor = colors.accentContainer,
                     elevation = PULL_REFRESH_MATERIAL_ELEVATION,
                 ) {
@@ -215,19 +223,23 @@ private fun AwaraPullRefreshIndicator(
             }
         }
         AwaraStyle.Apple -> {
-            PullToRefreshDefaults.IndicatorBox(
-                state = state,
-                isRefreshing = isRefreshing,
-                modifier = modifier,
-                containerColor = colors.elevated,
-                elevation = PULL_REFRESH_APPLE_ELEVATION,
-            ) {
-                if (visible) {
-                    AwaraLoadingIndicator(
-                        prominent = false,
-                        progress = if (isRefreshing) null else ({ state.distanceFraction }),
-                    )
-                }
+            if (visible) {
+                // 待在列表让出来的空白正中
+                AwaraLoadingIndicator(
+                    prominent = false,
+                    progress = if (isRefreshing) null else ({ state.distanceFraction }),
+                    modifier =
+                        modifier.graphicsLayer {
+                            val gap = state.distanceFraction * PULL_THRESHOLD.toPx()
+                            translationY = (gap - size.height) / 2
+                            alpha =
+                                if (isRefreshing) 1f
+                                else
+                                    ((gap - APPLE_INDICATOR_FADE_START.toPx()) /
+                                            APPLE_INDICATOR_FADE_DISTANCE.toPx())
+                                        .coerceIn(0f, 1f)
+                        },
+                )
             }
         }
     }
