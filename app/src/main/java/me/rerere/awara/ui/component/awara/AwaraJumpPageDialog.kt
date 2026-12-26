@@ -13,11 +13,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -111,6 +113,7 @@ fun AwaraJumpPageDialog(
     var validationError by remember { mutableStateOf<JumpPageValidationResult?>(null) }
     var enterPressedInField by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val haptics = LocalHapticFeedback.current
     val currentVisible by rememberUpdatedState(visible)
 
     // 在进入可见的首帧同步清空上次残留输入与报错，避免弹窗刚打开时闪烁旧状态
@@ -137,7 +140,10 @@ fun AwaraJumpPageDialog(
                 onDismissRequest()
                 onJump(result.targetPage)
             }
-            else -> validationError = result
+            else -> {
+                haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                validationError = result
+            }
         }
     }
 

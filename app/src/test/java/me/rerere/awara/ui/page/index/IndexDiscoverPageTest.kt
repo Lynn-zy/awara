@@ -831,6 +831,32 @@ class IndexDiscoverPageTest {
         assertEquals("$style 刷新和收回时不再震", 2, vibrations.size)
     }
 
+    /** 点标签、滑过去都轻震一下；点已经选中的、滑一半退回来，什么都没变，不震。 */
+    @Test
+    fun switchingListsVibratesOnceAndOnlyWhenItSwitches() = inBothStyles { screen ->
+        val tick = listOf(HapticFeedbackType.SegmentTick)
+        fun felt(block: () -> Unit): List<HapticFeedbackType> {
+            vibrations.clear()
+            block()
+            screen.settle()
+            return vibrations.toList()
+        }
+        fun swipe(toX: Float) {
+            val finger = screen.press(400f, 900f)
+            finger.moveTo(toX, 900f)
+            finger.hold(160)
+            finger.lift()
+        }
+        fun tapTab(name: String) {
+            val tab = requireNotNull(screen.findUnmergedText(name)).boundsInRoot.center
+            screen.press(tab.x, tab.y).lift()
+        }
+        assertEquals("$style 点图片", tick, felt { tapTab("图片") })
+        assertEquals("$style 再点一次图片", emptyList<HapticFeedbackType>(), felt { tapTab("图片") })
+        assertEquals("$style 滑回视频", tick, felt { swipe(toX = 1000f) })
+        assertEquals("$style 只滑一点", emptyList<HapticFeedbackType>(), felt { swipe(toX = 300f) })
+    }
+
     // ---- 做到一半改主意 ----
 
     @Test

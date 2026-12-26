@@ -31,6 +31,7 @@ internal fun pagerLandingPage(
  *
  * @param startPage 开始拖的时候在哪一页
  * @param velocity 松手时每秒滑过多少像素，往后翻为正
+ * @param onTurn 定下来要换到另一页时调用，这时还没停稳
  * @return 停稳时还剩的速度
  */
 internal suspend fun ScrollScope.settlePager(
@@ -38,11 +39,13 @@ internal suspend fun ScrollScope.settlePager(
     startPage: Int,
     velocity: Float,
     spec: AnimationSpec<Float>,
+    onTurn: () -> Unit,
 ): Float {
     val pageWidth = with(pager.layoutInfo) { pageSize + pageSpacing }
     if (pageWidth == 0) return velocity
     val position = pager.currentPage + pager.currentPageOffsetFraction
     val target = pagerLandingPage(startPage, position, velocity / pageWidth, pager.pageCount - 1)
+    if (target != startPage) onTurn()
     with(pager) { updateTargetPage(target) }
     var travelled = 0f
     val motion = AnimationState(initialValue = 0f, initialVelocity = velocity)

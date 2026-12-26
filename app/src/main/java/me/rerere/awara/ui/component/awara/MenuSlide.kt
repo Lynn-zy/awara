@@ -43,14 +43,17 @@ internal fun Modifier.menuSlideItem(state: MenuSlideState, index: Int, enabled: 
  *
  * 手指几乎没动时是普通的点按，由那一项自己处理。挂在各项的父级上，放在内边距后面。
  *
+ * @param onStep 滑到另一项上时调用
  * @param isScrollable 菜单长得要滚动时传真，这时滑动用来滚动，不能滑选
  */
 @Composable
 internal fun Modifier.slidesToSelect(
     state: MenuSlideState,
     isScrollable: () -> Boolean,
+    onStep: () -> Unit,
     onSelect: (Int) -> Unit,
 ): Modifier {
+    val currentOnStep by rememberUpdatedState(onStep)
     val currentOnSelect by rememberUpdatedState(onSelect)
     return pointerInput(state) {
         // 两项之间有细缝，手指停在缝里也要算
@@ -77,6 +80,7 @@ internal fun Modifier.slidesToSelect(
                     // 在同一项里挪远了，那一项的点按也会取消，要由这里选中
                     if (under != start || hasMoved) isSliding = true
                     if (isSliding) finger.consume()
+                    if (under != null && under != state.pressedIndex) currentOnStep()
                     state.pressedIndex = under
                     if (!finger.pressed) {
                         if (isSliding && under != null) currentOnSelect(under)

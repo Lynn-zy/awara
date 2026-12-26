@@ -40,7 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -158,6 +160,8 @@ fun AwaraDropdownMenu(
 
     val progress = remember { Animatable(0f, OVERLAY_PROGRESS_THRESHOLD) }
     val scrollState = rememberScrollState()
+    val haptics = LocalHapticFeedback.current
+    val onSlideStep = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     val motion = Awara.motion
     val reduced = motion.reduced
     val openSpec =
@@ -259,6 +263,7 @@ fun AwaraDropdownMenu(
                     entries = entries,
                     hasSelection = hasSelection,
                     scrollState = scrollState,
+                    onSlideStep = onSlideStep,
                     onItemSelect = handleItemSelect,
                     modifier = animatedModifier,
                 )
@@ -268,6 +273,7 @@ fun AwaraDropdownMenu(
                     entries = entries,
                     hasSelection = hasSelection,
                     scrollState = scrollState,
+                    onSlideStep = onSlideStep,
                     onItemSelect = handleItemSelect,
                     modifier = animatedModifier,
                 )
@@ -281,6 +287,7 @@ private fun MaterialDropdownMenuCard(
     entries: List<MenuEntry>,
     hasSelection: Boolean,
     scrollState: ScrollState,
+    onSlideStep: () -> Unit,
     onItemSelect: (MenuEntry.Item) -> Unit,
     modifier: Modifier,
 ) {
@@ -295,7 +302,7 @@ private fun MaterialDropdownMenuCard(
                 .background(colors.floating)
                 .verticalScroll(scrollState)
                 .padding(MATERIAL_MENU_CONTAINER_PADDING)
-                .slidesOverItems(slide, scrollState, entries, onItemSelect),
+                .slidesOverItems(slide, scrollState, entries, onSlideStep, onItemSelect),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!title.isNullOrBlank()) {
@@ -420,6 +427,7 @@ private fun AppleDropdownMenuCard(
     entries: List<MenuEntry>,
     hasSelection: Boolean,
     scrollState: ScrollState,
+    onSlideStep: () -> Unit,
     onItemSelect: (MenuEntry.Item) -> Unit,
     modifier: Modifier,
 ) {
@@ -434,7 +442,7 @@ private fun AppleDropdownMenuCard(
                 .background(colors.floating)
                 .verticalScroll(scrollState)
                 .padding(vertical = 6.dp)
-                .slidesOverItems(slide, scrollState, entries, onItemSelect),
+                .slidesOverItems(slide, scrollState, entries, onSlideStep, onItemSelect),
     ) {
         if (!title.isNullOrBlank()) {
             AwaraText(
@@ -525,9 +533,10 @@ private fun Modifier.slidesOverItems(
     slide: MenuSlideState,
     scrollState: ScrollState,
     entries: List<MenuEntry>,
+    onStep: () -> Unit,
     onItemSelect: (MenuEntry.Item) -> Unit,
 ): Modifier =
-    slidesToSelect(slide, isScrollable = { scrollState.maxValue > 0 }) { index ->
+    slidesToSelect(slide, isScrollable = { scrollState.maxValue > 0 }, onStep = onStep) { index ->
         (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
     }
 

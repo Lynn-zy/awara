@@ -127,13 +127,15 @@ fun AwaraSwipeRow(
         }
     }
 
+    fun isPastSweepLine() = offset.value < -rowWidth * SWEEP_FRACTION
+
     fun release(velocity: Float?) {
         if (velocity == null) {
             rows.close()
             offset.release(velocity = 0f)
             return
         }
-        val sweepsAway = offset.value < -rowWidth * SWEEP_FRACTION
+        val sweepsAway = isPastSweepLine()
         val landing = offset.value + velocity * SWIPE_MOMENTUM_SECONDS
         when {
             sweepsAway -> rows.openRow = OpenRow(key, isSweptAway = true)
@@ -141,10 +143,7 @@ fun AwaraSwipeRow(
             else -> rows.close()
         }
         offset.release(velocity)
-        if (sweepsAway) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            currentOnAction()
-        }
+        if (sweepsAway) currentOnAction()
     }
 
     val swipe =
@@ -158,6 +157,7 @@ fun AwaraSwipeRow(
                 var finger = 0f
                 fun moveTo(target: Float) {
                     finger = target
+                    val wasPastSweepLine = isPastSweepLine()
                     val resistanceStart = -size.width * RESISTANCE_FRACTION
                     offset.dragTo(
                         when {
@@ -168,6 +168,10 @@ fun AwaraSwipeRow(
                             else -> finger
                         }
                     )
+                    // 滑过这条线松手就会执行，退回去再滑过来又震一次
+                    if (!wasPastSweepLine && isPastSweepLine()) {
+                        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    }
                 }
                 trackHorizontalDrag(
                     down = down,

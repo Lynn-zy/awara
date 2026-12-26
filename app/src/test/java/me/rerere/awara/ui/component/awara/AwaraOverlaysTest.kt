@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,6 +31,7 @@ import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.RecordingHaptics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1038,17 +1042,20 @@ class AwaraOverlaysTest {
         for (style in AwaraStyle.entries) {
             var expanded by mutableStateOf(true)
             val chosen = mutableListOf<String>()
+            val haptics = RecordingHaptics()
             runOverlayCompose(
                 content = {
                     Styled(style = style) {
-                        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                            AwaraDropdownMenu(
-                                expanded = expanded,
-                                onDismissRequest = { expanded = false },
-                            ) {
-                                item("日期", selected = true, onClick = { chosen += "日期" })
-                                item("暂不可用", enabled = false, onClick = { chosen += "暂不可用" })
-                                item("趋势", onClick = { chosen += "趋势" })
+                        CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                            Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                                AwaraDropdownMenu(
+                                    expanded = expanded,
+                                    onDismissRequest = { expanded = false },
+                                ) {
+                                    item("日期", selected = true, onClick = { chosen += "日期" })
+                                    item("暂不可用", enabled = false, onClick = { chosen += "暂不可用" })
+                                    item("趋势", onClick = { chosen += "趋势" })
+                                }
                             }
                         }
                     }
@@ -1090,6 +1097,7 @@ class AwaraOverlaysTest {
                 nudged.lift()
                 screen.settle()
                 assertEquals("$style 在同一项里挪了一下也选中", listOf("日期"), chosen)
+                haptics.vibrations.clear()
                 chosen.clear()
                 expanded = true
                 screen.settle()
@@ -1099,6 +1107,11 @@ class AwaraOverlaysTest {
                 finger.lift()
                 screen.settle()
                 assertEquals("$style 选中松手时的那一项", listOf("趋势"), chosen)
+                assertEquals(
+                    "$style 滑到另一项上震一下，松手不再震",
+                    listOf(HapticFeedbackType.SegmentTick),
+                    haptics.vibrations,
+                )
                 assertFalse("$style 选完就收起", expanded)
             }
         }

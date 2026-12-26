@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -22,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
@@ -65,10 +67,11 @@ private fun Modifier.turnsPages(
 ): Modifier {
     val scope = rememberCoroutineScope()
     val spec = Awara.motion.page.spec<Float>()
+    val haptics = LocalHapticFeedback.current
     val currentIsListMoving by rememberUpdatedState(isListMoving)
     // 手指往左是往后翻，从右往左排的语言相反
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
-    return pointerInput(pager, spec, overscroll, forward) {
+    return pointerInput(pager, spec, haptics, overscroll, forward) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // 滑动中的列表一碰就拿走手势，要抢在它前面看方向。平时让页面里的控件先挑
@@ -91,7 +94,10 @@ private fun Modifier.turnsPages(
                             ?: turn(finger)
                     }
                     val land: suspend (Velocity) -> Velocity = { finger ->
-                        val left = settlePager(pager, startPage, forward * finger.x, spec)
+                        val left =
+                            settlePager(pager, startPage, forward * finger.x, spec) {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
                         Velocity(finger.x - forward * left, 0f)
                     }
                     val lifted = Velocity(velocity, 0f)
