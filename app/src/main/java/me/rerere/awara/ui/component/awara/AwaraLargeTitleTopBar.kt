@@ -1,10 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -223,8 +219,9 @@ fun AwaraLargeTitlePage(
  *
  * 状态栏底色随滚动由页面背景平滑过渡为顶栏容器色，防止上卷内容穿过系统状态栏；
  * 下方顶栏行在展开区（`barAlpha == 0`）没有底色，也不拦截手势与无障碍焦点，
- * 进入底色显现（与读屏切到小标题同步）或顶栏拖动进行中时拦截点击避免误触背后隐藏条目，
- * 若提供 [scrollState] 则全程承接纵向拖动（拉回 0 后手指不松继续上推不断手势）。
+ * 进入底色显现（与读屏切到小标题同步）后拦截点击，避免误触背后隐藏条目。
+ * 若提供 [scrollState]，拦截时从顶栏拖动会带动列表，拉回 0 后手指不松继续上推不断手势；
+ * 列表还有惯性时按住顶栏能停住它，右侧按钮仍然一点就响应。
  * 顶栏背景通栏绘制，内部标题与操作区自动避让 [windowInsets] 的水平安全区。
  *
  * @param title 页面标题
@@ -254,31 +251,16 @@ fun AwaraLargeTitleTopBar(
                 progressProvider().collapsedTitleAlpha >= COLLAPSED_SEMANTICS_THRESHOLD
             }
         }
-    val barDragState = rememberScrollableState { delta -> scrollState?.dispatchRawDelta(delta) ?: 0f }
+    val barDrag = scrollState?.let { rememberOutsideDragState(it) }
     val blocksBackgroundTaps by
-        remember(progressProvider) {
-            // 仅在底色显现（与读屏换到小标题的位置一致）或顶栏拖动尚未松手时拦截，避免透明态提前遮挡大标题无障碍与点击
-            derivedStateOf { progressProvider().barAlpha > 0f || barDragState.isScrollInProgress }
+        remember(progressProvider, barDrag) {
+            // 底色出现以后才拦截，早了会挡住还看得见的大标题。
+            // 从顶栏开始的手势没结束时也不能撤，拉回顶部再往上推、快到顶的惯性都会断在半路
+            derivedStateOf { progressProvider().barAlpha > 0f || barDrag?.isActive == true }
         }
-    val layoutDirection = LocalLayoutDirection.current
     val touchShieldModifier =
         if (blocksBackgroundTaps) {
-            Modifier.then(
-                    if (scrollState != null) {
-                        Modifier.scrollable(
-                            state = barDragState,
-                            orientation = Orientation.Vertical,
-                            reverseDirection =
-                                ScrollableDefaults.reverseDirection(
-                                    layoutDirection = layoutDirection,
-                                    orientation = Orientation.Vertical,
-                                    reverseScrolling = false,
-                                ),
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
+            Modifier.then(if (barDrag != null) Modifier.dragsList(barDrag) else Modifier)
                 .blockBackgroundTap()
         } else {
             Modifier

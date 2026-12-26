@@ -25,6 +25,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -304,11 +305,24 @@ internal fun SaveableStateRegistry.saveCopy(): Map<String, List<Any?>> {
 }
 
 /** 显示 [content]，等界面稳定后运行 [block]。 */
-internal fun runCompose(content: @Composable () -> Unit, block: (ComposeTestScreen) -> Unit) {
+internal fun runCompose(content: @Composable () -> Unit, block: (ComposeTestScreen) -> Unit) =
+    runCompose(content, Dispatchers.Main.immediate, block)
+
+/**
+ * 同上，但可以指定界面里的协程在哪里运行。
+ *
+ * @param dispatcher 默认一启动就执行；真机上要等当前事件处理完才轮到。
+ *   测「按下时停住惯性」这类和先后有关的行为，传 [Dispatchers.Main]
+ */
+internal fun runCompose(
+    content: @Composable () -> Unit,
+    dispatcher: CoroutineDispatcher,
+    block: (ComposeTestScreen) -> Unit,
+) {
     val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     val activity = controller.get()
     val clock = BroadcastFrameClock()
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + clock)
+    val scope = CoroutineScope(SupervisorJob() + dispatcher + clock)
     val recomposer = Recomposer(scope.coroutineContext)
     val composeView = ComposeView(activity)
     composeView.setParentCompositionContext(recomposer)
