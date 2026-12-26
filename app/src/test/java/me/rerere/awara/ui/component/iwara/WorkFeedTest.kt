@@ -370,6 +370,33 @@ class WorkFeedTest {
         }
     }
 
+    /** 骨架屏要等新内容显出来再退下，中间不能露出空白的底色 */
+    @Test
+    fun theSkeletonStaysUntilTheFirstBatchAppears() {
+        forEachKind { each, screen ->
+            screen.settle()
+            fun paintedPixels(): Int {
+                val bitmap = screen.renderToBitmap()
+                val background = bitmap.getPixel(2, 2)
+                return (0 until 800 step 8).sumOf { x ->
+                    (0 until 1720 step 8).count { y -> bitmap.getPixel(x, y) != background }
+                }
+            }
+            val skeleton = paintedPixels()
+            feed = loaded(works(1..60))
+            repeat(20) { frame ->
+                screen.frames(1)
+                val painted = paintedPixels()
+                assertTrue(
+                    "$each 第 ${frame + 1} 帧只剩 $painted 个点有内容，骨架屏有 $skeleton 个",
+                    painted > skeleton / 2,
+                )
+            }
+            screen.settle()
+            assertNull("$each 骨架屏退下了", screen.findUnmergedContentDescription("正在加载…"))
+        }
+    }
+
     /** 换账号这类操作会换掉整个列表状态，批次重新从 1 数起 */
     @Test
     fun aListStartedOverReturnsToTheTop() {

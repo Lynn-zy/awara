@@ -16,11 +16,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.awara.ui.style.Awara
 
@@ -30,9 +30,6 @@ private val TITLE_SHRINK_DISTANCE = 52.dp
 /** 朝一个方向滚过这么多才收起或叫回工具行。手指抖动、重新按下去时带动的一点都不算。 */
 private val TOOL_ROW_TURN_DISTANCE = 6.dp
 
-/** 列表停下这么久以后，停在半截的工具行自己收完或放完。 */
-private const val TOOL_ROW_SETTLE_DELAY_MILLIS = 140L
-
 private const val PROGRESS_THRESHOLD = 0.002f
 
 /**
@@ -40,7 +37,8 @@ private const val PROGRESS_THRESHOLD = 0.002f
  *
  * - 往下滚时标题和工具行都跟着手指 1:1 收起，往上滚时工具行整条弹回来，标题保持紧凑；
  * - 离开头远时，工具行要等列表朝一个方向滚过一小段才动；
- * - 停在半截的工具行，往下一共滚过半行高就收完，不到就放回来，中间停顿也接着累计；
+ * - 手指松开、惯性也停了以后，停在半截的工具行才自己走完：往下一共滚过半行高就收，不到就放回来，
+ *   中间停顿也接着累计。手指还按着时不会自己动；
  * - 两段都不会超过列表离开头的距离，所以回到开头时一定完整露出。
  *
  * 用 [nestedScrollConnection] 接上列表的滚动，列表不是被手指滚走时用 [keepWithin]。
@@ -53,7 +51,6 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
 
     /** 朝同一个方向连续滚过多少像素，往下为正，换了方向就重新算。 */
     private var travel = 0f
-    private var settling: Job? = null
 
     private lateinit var spec: AnimationSpec<Float>
     private lateinit var density: Density
@@ -75,7 +72,6 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
 
     /** 恢复大标题并叫回工具行，切换列表、点回顶时调用。 */
     fun show() {
-        settling?.cancel()
         title.animateTo(0f)
         toolRow.animateTo(0f)
     }
@@ -110,6 +106,11 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
                 }
                 return Offset.Zero
             }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (isShown()) settle(distanceFromStart() ?: Float.POSITIVE_INFINITY)
+                return Velocity.Zero
+            }
         }
 
     private fun onListScrolled(delta: Float, distance: Float) {
@@ -128,16 +129,14 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
             if (hasTurned && toolRow.target != 0f) toolRow.animateTo(0f)
             else if (toolRow.value > toolRowLimit) toolRow.set(toolRowLimit)
         }
-        settling?.cancel()
-        settling =
-            scope.launch {
-                delay(TOOL_ROW_SETTLE_DELAY_MILLIS)
-                val isHalfway = toolRow.value > 0f && toolRow.value < 1f
-                if (isHalfway && !toolRow.isRunning) {
-                    val collapses = travel >= toolRowSpan / 2 && distance > toolRowSpan
-                    toolRow.animateTo(if (collapses) 1f else 0f)
-                }
-            }
+    }
+
+    /** 列表停稳了，手指也不在上面：停在半截的工具行收完或者放完。 */
+    private fun settle(distance: Float) {
+        val isHalfway = toolRow.value > 0f && toolRow.value < 1f
+        if (!isHalfway || toolRow.isRunning) return
+        val collapses = travel >= toolRowSpan / 2 && distance > toolRowSpan
+        toolRow.animateTo(if (collapses) 1f else 0f)
     }
 
     private val titleSpan

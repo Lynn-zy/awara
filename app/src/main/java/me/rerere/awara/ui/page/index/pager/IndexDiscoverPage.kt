@@ -34,6 +34,7 @@ import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.dragsList
 import me.rerere.awara.ui.component.awara.rememberAwaraPagerFling
 import me.rerere.awara.ui.component.awara.rememberOutsideDragState
+import me.rerere.awara.ui.component.awara.turnsPagesOverMovingList
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
@@ -83,10 +84,14 @@ internal fun IndexDiscoverPage(
                     innerPadding.calculateBottomPadding() + WorkFeedFloatingBarDefaults.clearance,
             )
         Box(Modifier.fillMaxSize()) {
+            val fling = rememberAwaraPagerFling(pager)
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.fillMaxSize(),
-                flingBehavior = rememberAwaraPagerFling(pager),
+                modifier =
+                    Modifier.fillMaxSize().turnsPagesOverMovingList(pager, fling) {
+                        shown.scroll.list.isScrollInProgress
+                    },
+                flingBehavior = fling,
             ) { page ->
                 IndexMediaPage(
                     page = feeds[page],

@@ -31,7 +31,8 @@ object WorkFeedFloatingBarDefaults {
 /**
  * 作品列表右下角的悬浮控件，放在 `AwaraPage` 的 `floatingBar` 里。
  *
- * 分页模式不止一页时是页码条，其他情况是滚过一屏才出现的回顶按钮。
+ * 分页模式不止一页时是页码条，其他情况是滚过一屏才出现的回顶按钮。换了排序、筛选等条件，新内容到之前不知道一共几页，
+ * 两个都不放。
  *
  * @param scroll 这个列表滚到了哪里
  * @param onPageChange 翻到某一页并返回这次请求。目标页不存在时会弹出原因，其他失败由列表自己显示
@@ -48,7 +49,8 @@ fun WorkFeedFloatingBar(
     val message = LocalMessageProvider.current
     val modifier =
         Modifier.padding(end = Awara.spacing.pageEdge, bottom = Awara.spacing.content)
-    if (feed.mode == BrowseMode.Paged && feed.maxPage > 1) {
+    val loadedPage = feed.loadedPage
+    if (feed.mode == BrowseMode.Paged && loadedPage != null && feed.maxPage > 1) {
         val turnPage: (Int) -> Unit = { page ->
             val isProbe = feed.allowProbeBeyondMaxPage && page > feed.maxPage
             val request = onPageChange(page)
@@ -69,7 +71,7 @@ fun WorkFeedFloatingBar(
                 modifier = modifier,
                 isLoading = feed.isTurningPage,
                 allowProbeBeyondMaxPage = feed.allowProbeBeyondMaxPage,
-                loadedPage = feed.loadedPage ?: feed.page,
+                loadedPage = loadedPage,
             )
         }
     } else {
