@@ -248,7 +248,7 @@ fun AwaraPaginationBar(
         modifier = modifier.height(TOUCH_TARGET_MIN_SIZE),
         contentAlignment = Alignment.Center,
     ) {
-        // 视觉胶囊固定 40dp 高，按钮外层维持 48dp 高以兼顾精致外框与完整触控区
+        // 胶囊比外层矮，按钮的触控区才能保持完整高度
         Box(
             modifier =
                 Modifier.matchParentSize()

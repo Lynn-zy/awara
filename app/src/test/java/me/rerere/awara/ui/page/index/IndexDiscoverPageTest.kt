@@ -323,21 +323,95 @@ class IndexDiscoverPageTest {
     }
 
     @Test
-    fun aHalfCollapsedToolRowFinishesByItself() = inBothStyles { screen ->
+    fun aHalfCollapsedToolRowFinishesOrComesBackByDistance() = inBothStyles { screen ->
         val finger = screen.press(400f, 1300f)
         finger.moveTo(400f, 400f)
-        finger.moveTo(400f, 420f, steps = 2)
-        finger.hold(600)
-        assertEquals("$style 先叫回来", 0f, header.toolRowCollapse, 0f)
-        finger.moveTo(400f, 370f, steps = 5)
-        val halfway = header.toolRowCollapse
-        assertTrue("$style 停在半截 $halfway", halfway in 0.3f..0.7f)
-        repeat(6) {
-            screen.frames(1)
-            assertEquals("$style 刚停下先不动", halfway, header.toolRowCollapse, 0f)
+        for ((stopAt, range, end) in
+            listOf(Triple(380f, 0.2f..0.49f, 0f), Triple(355f, 0.51f..0.75f, 1f))) {
+            finger.moveTo(400f, 420f, steps = 5)
+            finger.hold(600)
+            assertEquals("$style 先叫回来", 0f, header.toolRowCollapse, 0f)
+            finger.moveTo(400f, stopAt, steps = 5)
+            val halfway = header.toolRowCollapse
+            assertTrue("$style 停在半截 $halfway", halfway in range)
+            repeat(6) {
+                screen.frames(1)
+                assertEquals("$style 刚停下先不动", halfway, header.toolRowCollapse, 0f)
+            }
+            finger.hold(700)
+            assertEquals("$style 收了 $halfway 停住", end, header.toolRowCollapse, 0.01f)
         }
+        finger.lift()
+    }
+
+    /** 往上滚了一大段，手指重新按下去时难免带着列表往回走一点，工具行不能跟着收走。录屏里是 3dp */
+    @Test
+    fun pressingAgainAfterScrollingBackKeepsTheToolRow() = inBothStyles { screen ->
+        val density = screen.density()
+        for (draggedBack in listOf(3f, 16f)) {
+            screen.dragVertically(1500f, 100f)
+            assertEquals("$style 先收起", 1f, header.toolRowCollapse, 0.01f)
+            val scrollingBack = screen.press(400f, 600f)
+            scrollingBack.moveTo(400f, 1000f)
+            scrollingBack.hold(700)
+            scrollingBack.lift()
+            screen.settle()
+            assertEquals("$style 往上滚叫回来", 0f, header.toolRowCollapse, 0f)
+
+            val distance = requireNotNull(tabs.videos.distanceFromStart)
+            assertTrue("$style 离顶部还远：$distance", distance > 100 * density)
+            // 离开头的距离是估算的，会跳几个像素，量卡片在屏幕上的位置才准
+            val card = (0..60).map { "视频 $it" }.first { (screen.topOf(it) ?: 0f) in 600f..1300f }
+            val start = requireNotNull(screen.topOf(card))
+            fun listMoved() = start - requireNotNull(screen.topOf(card))
+            val finger = screen.press(400f, 1000f)
+            var y = 1000f
+            while (listMoved() < draggedBack * density && y > 800f) {
+                y -= 2f
+                finger.moveTo(400f, y, steps = 1)
+            }
+            assertEquals("$style 列表被带动", draggedBack * density, listMoved(), 3f)
+            if (draggedBack < 6f) {
+                assertEquals("$style 带动不到 6dp 时不动", 0f, header.toolRowCollapse, 0f)
+            }
+            finger.hold(700)
+            assertEquals("$style 带动 $draggedBack dp 再停住", 0f, header.toolRowCollapse, 0.01f)
+            finger.lift()
+            screen.settle()
+            assertEquals("$style 带动 $draggedBack dp 松手以后", 0f, header.toolRowCollapse, 0.01f)
+        }
+    }
+
+    /** 每次只往下挪一点、停一下再挪，工具行不能每次都弹回来挡着 */
+    @Test
+    fun smallScrollsDownAddUpAcrossPauses() = inBothStyles { screen ->
+        val finger = screen.press(400f, 1300f)
+        finger.moveTo(400f, 400f)
+        finger.moveTo(400f, 440f, steps = 4)
         finger.hold(700)
-        assertEquals("$style 往下滚停住的收完", 1f, header.toolRowCollapse, 0.01f)
+        assertEquals("$style 先叫回来", 0f, header.toolRowCollapse, 0f)
+        finger.moveTo(400f, 410f, steps = 5)
+        finger.hold(700)
+        assertEquals("$style 只挪 15dp", 0f, header.toolRowCollapse, 0.01f)
+        finger.moveTo(400f, 380f, steps = 5)
+        finger.hold(700)
+        assertEquals("$style 又挪 15dp", 1f, header.toolRowCollapse, 0.01f)
+        finger.lift()
+    }
+
+    @Test
+    fun aTinyReversalDoesNotStopTheToolRowComingBack() = inBothStyles { screen ->
+        val finger = screen.press(400f, 1300f)
+        finger.moveTo(400f, 400f)
+        finger.moveTo(400f, 430f, steps = 2)
+        screen.frames(3)
+        assertTrue("$style 正在弹回来 ${header.toolRowCollapse}", header.toolRowCollapse in 0.2f..0.98f)
+        val comingBack = header.toolRowCollapse
+        finger.moveTo(400f, 426f, steps = 1)
+        finger.hold(32)
+        assertTrue("$style 接着往回弹", header.toolRowCollapse < comingBack - 0.05f)
+        finger.hold(700)
+        assertEquals("$style 往回抖了 2dp", 0f, header.toolRowCollapse, 0.01f)
         finger.lift()
     }
 
