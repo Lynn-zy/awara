@@ -87,15 +87,12 @@ class AwaraMediaCardTest {
                             authorName = "白露工坊",
                             authorAvatarModel = null,
                             isPrivate = true,
-                            watchProgress = 0.65f,
                             onClick = { clicks++ },
                         )
                     }
                 }
             }
         ) { screen ->
-            val watchProgressDesc =
-                screen.activity.getString(R.string.media_watch_progress_accessibility, 65)
             val likesDesc = screen.activity.getString(R.string.media_likes_accessibility, "1.2K")
             val likesAndTimeDesc =
                 screen.activity.getString(
@@ -118,7 +115,6 @@ class AwaraMediaCardTest {
             assertFalse("$style 卡片不应重复朗读点赞时间视觉文案", "1.2K · 2 小时前" in cardTexts)
             assertNull("$style 合并语义树不应单独暴露点赞时间视觉文本", screen.findText("1.2K · 2 小时前"))
             assertTrue("$style 卡片焦点应包含点赞与时间读屏语义", likesAndTimeDesc in cardDescriptions)
-            assertTrue("$style 卡片焦点应包含观看进度读屏语义", watchProgressDesc in cardDescriptions)
 
             // 校验作者名独占一行：与点赞/时间不在同一纵坐标，且标题位于作者名上方
             val titleNode = requireNotNull(screen.findUnmergedText("【MMD 4K】夜景舞台重制版 · 完整光影测试"))
@@ -767,7 +763,6 @@ class AwaraMediaCardTest {
                         authorName = "作者甲",
                         authorAvatarModel = null,
                         watchProgress = 0.45f,
-                        showProgressUnderMeta = true,
                         metaOverride = "看到 01:48 · 昨天",
                         onClick = {},
                     )

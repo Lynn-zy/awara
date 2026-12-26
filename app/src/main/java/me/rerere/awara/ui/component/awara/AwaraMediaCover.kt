@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,8 +32,6 @@ import me.rerere.awara.ui.theme.AwaraFonts
 // 封面属于始终深色的媒体画面，按设计规范单独保留暗底、渐变遮罩与白色前景
 private val MediaCanvasBackground = Color(0xFF18181B)
 private val MediaStripGradientEnd = Color(0xA8000000) // rgba(0, 0, 0, 0.66)
-private val MediaSeenDimOverlay = Color(0x73000000) // 约等价 brightness(0.55)
-private val MediaProgressTrack = Color(0x47FFFFFF) // rgba(255, 255, 255, 0.28)
 private val MediaFallbackIconTint = Color(0x8FFFFFFF)
 
 /** 封面底部浮层形态，在类型层面隔离双列渐变信息条与单列右下时长角标。 */
@@ -89,7 +86,6 @@ private fun currentMediaCoverStyle(): MediaCoverStyleSpec =
  * @param isPrivate 是否在左上角显示私享角标
  * @param imageCount 图集张数，大于 1 时在右上角显示多图角标
  * @param bottomOverlay 封面底部浮层（双列渐变信息条或单列右下角时长角标）
- * @param watchProgress 封面观看进度（`0f..1f`）；非空时视为已看，压暗画面并在底边绘制 3dp 观看进度条
  * @param isImageMedia 是否为图片类作品（用于缺封面时区分破图与视频占位图标）
  * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
  */
@@ -101,13 +97,10 @@ internal fun AwaraMediaCover(
     isPrivate: Boolean = false,
     imageCount: Int = 1,
     bottomOverlay: CoverBottomOverlay = CoverBottomOverlay.None,
-    watchProgress: Float? = null,
     isImageMedia: Boolean = false,
     workMode: Boolean = LocalWorkMode.current,
 ) {
     val coverStyle = currentMediaCoverStyle()
-    val clampedProgress = watchProgress?.coerceIn(0f, 1f)
-    val isSeen = clampedProgress != null
 
     Box(modifier = modifier.clip(shape).background(MediaCanvasBackground)) {
         WorkModeCoverBox(modifier = Modifier.fillMaxSize(), enabled = workMode) {
@@ -117,10 +110,6 @@ internal fun AwaraMediaCover(
                 fallback = { MissingCoverPlaceholder(isImageMedia = isImageMedia) },
                 modifier = Modifier.fillMaxSize(),
             )
-        }
-
-        if (isSeen) {
-            Box(modifier = Modifier.fillMaxSize().background(MediaSeenDimOverlay))
         }
 
         if (isPrivate) {
@@ -150,9 +139,7 @@ internal fun AwaraMediaCover(
                 CoverInfoStrip(
                     overlay = bottomOverlay,
                     coverStyle = coverStyle,
-                    modifier =
-                        Modifier.align(Alignment.BottomCenter)
-                            .padding(bottom = if (isSeen) WATCH_PROGRESS_BAR_HEIGHT else 0.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
             is CoverBottomOverlay.DurationBadge -> {
@@ -162,25 +149,10 @@ internal fun AwaraMediaCover(
                         pill = false,
                         emphasized = true,
                         modifier =
-                            Modifier.align(Alignment.BottomEnd)
-                                .padding(
-                                    end = 5.dp,
-                                    bottom =
-                                        if (isSeen) 5.dp + WATCH_PROGRESS_BAR_HEIGHT else 5.dp,
-                                ),
+                            Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp),
                     )
                 }
             }
-        }
-
-        if (clampedProgress != null) {
-            AwaraWatchProgressBar(
-                progress = clampedProgress,
-                trackColor = MediaProgressTrack,
-                fillColor = Awara.colors.mediaAccent,
-                shape = RectangleShape,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
         }
     }
 }

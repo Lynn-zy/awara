@@ -2,12 +2,8 @@ package me.rerere.awara.ui.component.awara
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,16 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
@@ -38,7 +31,6 @@ import me.rerere.awara.ui.theme.AwaraFonts
 private val MediaPillBackgroundMaterial = Color(0xC7101012) // rgba(16, 16, 18, 0.78)
 private val MediaPillBackgroundApple = Color(0x8C000000) // rgba(0, 0, 0, 0.55)
 
-internal val WATCH_PROGRESS_BAR_HEIGHT = 3.dp
 internal const val TABULAR_NUMS_FEATURE = "tnum"
 
 private data class CoverBadgeStyleSpec(
@@ -196,45 +188,5 @@ internal fun LikesAndTimeMetaRow(
             color = contentColor,
             maxLines = 1,
         )
-    }
-}
-
-/**
- * 统一 3dp 观看进度条，供封面底边与单列历史行元信息下方共用，自带百分比无障碍播报。
- *
- * @param progress 观看进度（`0f..1f`）
- * @param trackColor 底槽颜色
- * @param fillColor 已播进度填充色
- * @param shape 进度条圆角形状
- */
-@Composable
-internal fun AwaraWatchProgressBar(
-    progress: Float,
-    trackColor: Color,
-    fillColor: Color,
-    shape: Shape,
-    modifier: Modifier = Modifier,
-) {
-    val clamped = progress.coerceIn(0f, 1f)
-    val percent = (clamped * 100f).roundToInt()
-    val description = stringResource(R.string.media_watch_progress_accessibility, percent)
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(WATCH_PROGRESS_BAR_HEIGHT)
-                .clip(shape)
-                .background(trackColor)
-                .semantics { contentDescription = description }
-    ) {
-        if (clamped > 0f) {
-            Box(
-                modifier =
-                    Modifier.fillMaxWidth(clamped)
-                        .fillMaxHeight()
-                        .clip(shape)
-                        .background(fillColor)
-            )
-        }
     }
 }

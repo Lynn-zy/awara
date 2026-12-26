@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.Dp
  * @property onAccentContainer [accentContainer] 上的文字和图标
  * @property accentFill 实心强调底：主按钮、勾选圈
  * @property onAccent [accentFill] 上的文字和图标
- * @property mediaAccent 封面和视频画面上的强调色：观看进度；底下总是深色画面，不能用 [accent] 代替
+ * @property mediaAccent 视频画面上的强调色：播放进度；底下总是深色画面，不能用 [accent] 代替
  * @property danger 危险操作和错误文字
  * @property dangerSoft 浅红底：已删库等标签；下面四种颜色的浅底用法相同
  * @property onDangerSoft [dangerSoft] 上的文字和图标，其余 `on…Soft` 同理

@@ -517,10 +517,6 @@
 }
 .vstrip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .vstrip b { flex: none; font-family: var(--font-brand); font-weight: 700; }
-.vcard.seen .vcover .art { filter: brightness(0.55) saturate(0.8); }
-.vprog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--media-track-bg); z-index: 2; }
-.vprog > i { display: block; height: 100%; background: var(--media-accent); }
-.vcard.seen .vstrip { bottom: 3px; }
 .private-tag {
   position: absolute;
   top: 8px;
@@ -585,7 +581,6 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.vrow.seen .thumb .art { filter: brightness(0.55); }
 .vrow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 1px 0; }
 .vrow-title { font-size: var(--t-callout); line-height: 1.4; font-weight: 500; color: var(--md-sys-color-on-surface); }
 .vrow-by { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--t-footnote); }

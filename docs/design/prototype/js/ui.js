@@ -67,12 +67,10 @@
 
   UI.vcard = (id, extra = {}) => {
     const item = video(id);
-    const seen = extra.progress !== undefined ? extra.progress : item.seen;
-    return `<article class="vcard${seen ? ' seen' : ''}" data-act="openVideo" data-id="${id}">
+    return `<article class="vcard" data-act="openVideo" data-id="${id}">
       <div class="vcover">${UI.coverArt(item.art)}
         ${item.private ? `<span class="private-tag">${icon('lock-simple', 'fill')}私享</span>` : ''}
         <div class="vstrip"><span>${videoMetaLeft(item, extra)}</span><b>${esc(item.duration)}</b></div>
-        ${seen ? `<div class="vprog"><i style="width:${Math.round(seen * 100)}%"></i></div>` : ''}
       </div>
       <div class="vtitle clamp2">${esc(item.title)}</div>
       ${extra.noAuthor ? '' : `<div class="vby">${avatar(item.author, 'xs')}<span>${esc(user(item.author).name)}</span></div>`}
@@ -82,9 +80,8 @@
   UI.vrow = (id, extra = {}) => {
     const item = video(id);
     const seen = extra.progress !== undefined ? extra.progress : item.seen;
-    return `<article class="vrow${seen && !extra.progressLine ? ' seen' : ''}" data-act="openVideo" data-id="${id}">
-      <div class="thumb">${UI.coverArt(item.art)}<span class="dur">${esc(item.duration)}</span>
-        ${seen && !extra.progressLine ? `<div class="vprog"><i style="width:${Math.round(seen * 100)}%"></i></div>` : ''}</div>
+    return `<article class="vrow" data-act="openVideo" data-id="${id}">
+      <div class="thumb">${UI.coverArt(item.art)}<span class="dur">${esc(item.duration)}</span></div>
       <div class="vrow-body">
         <div class="vrow-title clamp2">${esc(item.title)}</div>
         ${extra.noAuthor ? '' : `<div class="vrow-by">${avatar(item.author, 'xs')}<span class="ellipsis">${esc(user(item.author).name)}</span></div>`}
