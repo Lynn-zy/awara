@@ -79,7 +79,8 @@ internal fun material3Tokens(
  */
 internal fun wallpaperMaterial3Colors(palette: WallpaperPalette, darkTheme: Boolean): AwaraColors =
     if (darkTheme) {
-        val surface = lerp(palette.neutral1_900, palette.neutral1_1000, 0.55f)
+        // Material 3 规定的明度：底 6，容器依次 10、12、17、22
+        val surface = lerp(palette.neutral1_900, palette.neutral1_1000, 0.4f)
         val containerLow = palette.neutral1_900
         val container = lerp(palette.neutral1_900, palette.neutral1_800, 0.25f)
         val containerHigh = lerp(palette.neutral1_900, palette.neutral1_800, 0.6f)
@@ -89,7 +90,7 @@ internal fun wallpaperMaterial3Colors(palette: WallpaperPalette, darkTheme: Bool
         DarkColors.copy(
             background = surface,
             backgroundPlain = surface,
-            card = containerLow,
+            card = container,
             cardNested = containerHigh,
             elevated = containerHigh,
             floating = containerHighest,
@@ -229,24 +230,24 @@ private val LightColors =
 
 private val DarkColors =
     AwaraColors(
-        background = Color(0xFF000000),
-        backgroundPlain = Color(0xFF000000),
-        card = Color(0xFF141416),
-        cardNested = Color(0xFF232327),
-        elevated = Color(0xFF232327),
-        floating = Color(0xFF2D2D32),
-        lifted = Color(0xFF2D2D32),
-        bar = Color(0xFF1A1A1D),
+        background = Color(0xFF131316),
+        backgroundPlain = Color(0xFF131316),
+        card = Color(0xFF1F1F23),
+        cardNested = Color(0xFF2A2A2F),
+        elevated = Color(0xFF2A2A2F),
+        floating = Color(0xFF35353A),
+        lifted = Color(0xFF35353A),
+        bar = Color(0xFF1F1F23),
         label = Color(0xFFF2F2F5),
         labelSecondary = Color(0xFFA1A1AA),
         labelTertiary = Color(0xFF71717A),
         labelQuaternary = Color(0x1CFFFFFF),
         separator = Color(0x1CFFFFFF),
         outline = Color(0xFF71717A),
-        fill = Color(0xFF2D2D32),
-        fillSecondary = Color(0xFF232327),
-        fillTertiary = Color(0xFF1A1A1D),
-        fillQuaternary = Color(0xFF141416),
+        fill = Color(0xFF35353A),
+        fillSecondary = Color(0xFF2A2A2F),
+        fillTertiary = Color(0xFF1F1F23),
+        fillQuaternary = Color(0xFF1B1B1F),
         pressed = Color(0x17F2F2F5),
         accent = Color(0xFF7CC0FF),
         accentMuted = Color(0xFFB8C4D4),
@@ -324,24 +325,24 @@ private val WallpaperLightColors =
 
 private val WallpaperDarkColors =
     DarkColors.copy(
-        background = Color(0xFF0C100F),
-        backgroundPlain = Color(0xFF0C100F),
-        card = Color(0xFF131817),
-        cardNested = Color(0xFF212826),
-        elevated = Color(0xFF212826),
-        floating = Color(0xFF2A3330),
-        lifted = Color(0xFF2A3330),
-        bar = Color(0xFF181E1C),
+        background = Color(0xFF0E1513),
+        backgroundPlain = Color(0xFF0E1513),
+        card = Color(0xFF1A211F),
+        cardNested = Color(0xFF252B29),
+        elevated = Color(0xFF252B29),
+        floating = Color(0xFF303634),
+        lifted = Color(0xFF303634),
+        bar = Color(0xFF1A211F),
         label = Color(0xFFE6ECEA),
         labelSecondary = Color(0xFFB4C0BC),
         labelTertiary = Color(0xFF828E8A),
         labelQuaternary = Color(0x1FD2E0DB),
         separator = Color(0x1FD2E0DB),
         outline = Color(0xFF828E8A),
-        fill = Color(0xFF2A3330),
-        fillSecondary = Color(0xFF212826),
-        fillTertiary = Color(0xFF181E1C),
-        fillQuaternary = Color(0xFF131817),
+        fill = Color(0xFF303634),
+        fillSecondary = Color(0xFF252B29),
+        fillTertiary = Color(0xFF1A211F),
+        fillQuaternary = Color(0xFF161D1B),
         pressed = Color(0x17E6ECEA),
         accent = Color(0xFF7ED6C5),
         accentMuted = Color(0xFFB1CCC5),

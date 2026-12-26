@@ -62,7 +62,7 @@ docs/design/prototype/
 
 ### Awara 产品设计决策（Product Decisions, not in M3）
 
-- **色彩与动态主题（V3.5 OLED 纯黑与低色度壁纸校准）**：默认静态深色采用与 Apple 原型一致的**纯黑 OLED 媒体基底**（`surface: #000000`）与零色相 5 级纯净中性暗灰阶（`#141416` → `#2D2D32`，参照 YouTube / Google Photos 的 M3 媒体深色实践，配合纯净品牌蓝 `primary: #7CC0FF` 与紫罗兰 `tertiary: #DFB8FF`），浅色采用纯净中性浅面（`surface: #F7F8FA`、纯白卡片 `#FFFFFF`、`primary: #005FA8`、`tertiary: #6C4A94`）；开启「跟随壁纸取色」（`.wallpaper-color`）时按 M3 官方标准低色度（Neutral `Chroma = 6`）在基底上克制叠加微青色相（深色 `#0C100F` → `#2A3330`），并搭配鼠尾草青 `primary` 与暖琥珀 `tertiary`。全部文本与容器配对满足 WCAG AA（≥ 4.5:1），全站零 `backdrop-filter`。
+- **色彩与动态主题**：默认静态深色用 M3 规定明度的深灰，底色 `#131316`（tone 6），容器 `#1B1B1F` → `#35353A`（tone 10、12、17、22）；卡片用 `surface-container`（`#1F1F23`），和底色才分得开。原来是和 Apple 版一样的纯黑，12-27 改成深灰：纯黑和卡片反差大，看着偏硬，M3 本身也不用纯黑。播放器和看图的背景仍是纯黑。配合纯净品牌蓝 `primary: #7CC0FF` 与紫罗兰 `tertiary: #DFB8FF`；浅色采用纯净中性浅面（`surface: #F7F8FA`、纯白卡片 `#FFFFFF`、`primary: #005FA8`、`tertiary: #6C4A94`）；开启「跟随壁纸取色」（`.wallpaper-color`）时按 M3 官方标准低色度（Neutral `Chroma = 6`）在基底上克制叠加微青色相（深色 `#0E1513` → `#303634`），并搭配鼠尾草青 `primary` 与暖琥珀 `tertiary`。全部文本与容器配对满足 WCAG AA（≥ 4.5:1），全站零 `backdrop-filter`。
 - **颜色角色的分工（12-23 统一）**：同一种含义在所有页面只用一种颜色。
   - 选中态一律是 `secondary-container` + Bold：底栏指示器、筛选条目、分段按钮、菜单当前项、已加播单。四套配色的 `secondary-container` 都重新调过，和分段槽、底栏底色分得开；
   - `primary` 给主按钮、链接、进度、标签页指示条，`primary-container` 给下载中等进行中的状态；
@@ -104,14 +104,14 @@ docs/design/prototype/
 - 底栏拖动时，指示胶囊从标签上换成底栏上单独的一颗（`.tab-drag-pill`）跟着手指走，经过的标签随之变成选中样式，落定后换回标签自己的胶囊。
 - 分段按钮拖动时，选中底色从按钮换到容器上（`.seg.is-dragging::before`）跟着手指走；点按时仍是直接切换底色。
 - 标签页拖动时，指示条和页面一起 1:1 跟手。
-- 全屏表单往下拖开时，上沿两角从直角变成 28px 圆角；深色下底色同时从纯黑换成 `surface-container`，否则和底下的纯黑页面分不出边缘。
+- 全屏表单往下拖开时，上沿两角从直角变成 28px 圆角；深色下底色同时从 `surface` 换成 `surface-container`，否则和底下的页面分不出边缘。
 - 返回会先收键盘、关浮层、退出多选或关掉行内搜索时，边缘手势只拉出返回胶囊，不播放预测性返回的缩放预览。
 
 | 维度 | Material 3 Expressive 原型 (`docs/design/prototype/`) | Apple 原型 (`docs/design/prototype-apple/`) |
 | --- | --- | --- |
 | 业务路由与数据 | 48 个入口、`AW.D` / `AW.S` 业务契约完全一致 | 100% 同构基准 |
 | 图标与状态栏 | Material Symbols Outlined（`js/icons.js` 映射）+ Pixel 三角信号 | Phosphor Icons 2.1.2 + 柱状信号 |
-| 色彩与材质 | 默认纯黑 OLED 暗面（`#000000` + 零色相 5 级中性灰阶）与纯净浅面；开启壁纸取色按 Neutral `Chroma = 6` 克制叠加微青动态色相，零毛玻璃 | 纯黑 OLED 深色 + 毛玻璃（`.glass` / `.float-glass`）+「降低透明度」设置 |
+| 色彩与材质 | 默认深灰暗面（`#131316` 起的 5 级中性灰阶）与纯净浅面；开启壁纸取色按 Neutral `Chroma = 6` 克制叠加微青动态色相，零毛玻璃 | 纯黑 OLED 深色 + 毛玻璃（`.glass` / `.float-glass`）+「降低透明度」设置 |
 | 底部导航 | 64dp Flexible NavigationBar（另加 24dp 手势导航区）+ 56×32dp 胶囊指示器 + Emphasized 标签 | 悬浮玻璃标签栏 + 透镜滑块 |
 | 顶栏与返回 | 50px 左对齐 TopAppBar + `arrow_back` + 双边缘 Android 预测性返回 | 居中标题栏 + `caret-left` + 左边缘整页跟手右滑返回、右边缘返回气泡 |
 | 列表与菜单 | 无边框 Expressive 分段容器（外 20px / 内 4px / 2px 缝）、无 `>` 箭头、Vertical Segmented Menu（`secondary-container` 高亮） | iOS Inset Grouped 列表 + 实心彩色圆角图标块 + 披露箭头 |
