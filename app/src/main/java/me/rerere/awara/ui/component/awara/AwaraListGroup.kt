@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
@@ -412,7 +413,7 @@ private fun ListGroupRowContent(
     val isPressed by interactionSource.collectIsPressedAsState()
     val clickAction = entry.onClick
     val rowIndication = if (useRipple) ripple(bounded = true, color = contentColor) else null
-    val toggle = rememberHapticToggle { (entry as? ListGroupEntry.SwitchItem)?.onCheckedChange(it) }
+    val haptics = LocalHapticFeedback.current
     val rowModifier =
         Modifier.fillMaxWidth()
             .clip(shape)
@@ -427,7 +428,10 @@ private fun ListGroupRowContent(
                             role = Role.Switch,
                             interactionSource = interactionSource,
                             indication = rowIndication,
-                            onValueChange = toggle,
+                            onValueChange = { on ->
+                                haptics.performToggle(on)
+                                entry.onCheckedChange(on)
+                            },
                         )
                     else ->
                         Modifier.alpha(if (entry.enabled) 1f else DISABLED_CONTENT_ALPHA)

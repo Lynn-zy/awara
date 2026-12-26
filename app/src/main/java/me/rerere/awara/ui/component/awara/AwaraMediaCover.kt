@@ -77,9 +77,9 @@ private fun currentMediaCoverStyle(): MediaCoverStyleSpec =
     }
 
 /**
- * 统一作品封面容器：内置图片加载骨架、缺图占位、工作模式遮罩、已看压暗，并在外层叠放角标、底部浮层与进度条。
+ * 统一作品封面容器：内置图片加载骨架、缺图占位、工作模式遮罩，并在外层叠放角标与底部浮层。
  *
- * 角标与进度条位于 [WorkModeCoverBox] 外部，开启工作模式后画面被遮挡而元信息保持清晰可读。
+ * 角标与底部浮层位于 [WorkModeCoverBox] 外部，开启工作模式后画面被遮挡而元信息保持清晰可读。
  *
  * @param coverModel 封面数据（URL、Bitmap、Drawable 等）；为空或加载失败时展示暗底占位图标
  * @param shape 封面裁剪圆角

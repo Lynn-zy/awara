@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -30,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.DpSize
@@ -78,7 +78,11 @@ fun AwaraSwitch(
 ) {
     val interactions = interactionSource ?: remember { MutableInteractionSource() }
     val isPressed by interactions.collectIsPressedAsState()
-    val toggle = rememberHapticToggle(onCheckedChange)
+    val haptics = LocalHapticFeedback.current
+    val toggle: (Boolean) -> Unit = { on ->
+        haptics.performToggle(on)
+        onCheckedChange(on)
+    }
     val thumb = remember { DraggableValue(if (checked) 1f else 0f, SWITCH_THRESHOLD) }
     thumb.SettleEffect(Awara.motion.control.spec(SWITCH_THRESHOLD)) { if (checked) 1f else 0f }
     val press by
@@ -93,7 +97,7 @@ fun AwaraSwitch(
         if (tapsHandledByParent) modifier.size(visualSize)
         else
             modifier
-                .defaultMinSize(SWITCH_TOUCH_SIZE.height, SWITCH_TOUCH_SIZE.height)
+                .size(visualSize.width, SWITCH_TOUCH_SIZE.height)
                 .toggleable(
                     value = checked,
                     enabled = enabled,

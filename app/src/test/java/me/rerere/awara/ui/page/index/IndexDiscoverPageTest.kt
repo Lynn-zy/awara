@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -68,6 +67,7 @@ import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
 import me.rerere.awara.ui.style.MMKV_PACKAGE
+import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.theme.LocalDarkMode
 import okhttp3.OkHttpClient
@@ -195,14 +195,10 @@ class IndexDiscoverPageTest {
                 if (holdsRequests) COROUTINE_SUSPENDED else content
             } as IwaraAPI
 
-    private val vibrations = mutableListOf<HapticFeedbackType>()
 
-    private val haptics =
-        object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                vibrations += hapticFeedbackType
-            }
-        }
+    private val haptics = RecordingHaptics()
+    private val vibrations
+        get() = haptics.vibrations
 
     private fun viewModel(): IndexVM {
         val api = api()
@@ -638,6 +634,26 @@ class IndexDiscoverPageTest {
         screen.clickText("重试")
         screen.settle()
         assertTrue(screen.shows("视频 24"))
+    }
+
+    /** 断网时重试还是失败，要能翻回前一页。 */
+    @Test
+    fun retryingAFailedPageKeepsTheWayBack() = onDiscover { screen ->
+        holdsRequests = true
+        screen.clickContentDescription("下一页")
+        screen.frames(2)
+        requests.last().fails()
+        screen.settle()
+        screen.clickText("重试")
+        screen.frames(2)
+        assertEquals("重试时还能翻页", 2, screen.shownPage())
+        requests.last().fails()
+        screen.settle()
+        holdsRequests = false
+        screen.clickContentDescription("上一页")
+        screen.settle()
+        assertEquals(1, screen.shownPage())
+        assertTrue(screen.shows("视频 0"))
     }
 
     @Test

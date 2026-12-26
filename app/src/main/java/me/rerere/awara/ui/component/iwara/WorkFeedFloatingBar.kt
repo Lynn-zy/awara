@@ -49,8 +49,7 @@ fun WorkFeedFloatingBar(
     val message = LocalMessageProvider.current
     val modifier =
         Modifier.padding(end = Awara.spacing.pageEdge, bottom = Awara.spacing.content)
-    val loadedPage = feed.loadedPage
-    if (feed.mode == BrowseMode.Paged && loadedPage != null && feed.maxPage > 1) {
+    if (feed.mode == BrowseMode.Paged && feed.maxPage > 1) {
         val turnPage: (Int) -> Unit = { page ->
             val isProbe = feed.allowProbeBeyondMaxPage && page > feed.maxPage
             val request = onPageChange(page)
@@ -71,7 +70,7 @@ fun WorkFeedFloatingBar(
                 modifier = modifier,
                 isLoading = feed.isTurningPage,
                 allowProbeBeyondMaxPage = feed.allowProbeBeyondMaxPage,
-                loadedPage = loadedPage,
+                loadedPage = feed.loadedPage ?: feed.page,
             )
         }
     } else {

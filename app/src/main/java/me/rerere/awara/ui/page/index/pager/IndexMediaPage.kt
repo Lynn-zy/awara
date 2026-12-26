@@ -41,7 +41,7 @@ import me.rerere.awara.ui.page.index.IndexTabsState
 import me.rerere.awara.ui.page.index.IndexVM
 
 /** 工具行和第一排作品之间，除了列表自己的边距还要再空出这么多。 */
-private val LIST_GAP_BELOW_HEADER = 6.dp
+private val LIST_GAP_BELOW_HEADER = 9.dp
 
 /** 发现页的两个列表，按标签的顺序。 */
 enum class IndexMediaKind {

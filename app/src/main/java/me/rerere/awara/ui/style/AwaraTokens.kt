@@ -109,9 +109,9 @@ data class AwaraColors(
  *
  * @property largeTitle 一级页的大标题
  * @property title1 详情页主标题
- * @property title2 页面主角的名字：作者名、播单名
+ * @property title2 页面主角的名字：作者名、播单名；Apple 风格也用来写统计数字
  * @property title3 分节标题
- * @property barTitle 顶栏、弹窗、抽屉和全屏表单的标题
+ * @property barTitle 顶栏、弹窗、抽屉和全屏表单的标题；Material 3 风格也用来写统计数字
  * @property titleTab 一级页顶栏的标题标签（如「视频 | 图片」）
  * @property headline 列表项标题
  * @property body 正文

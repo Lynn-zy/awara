@@ -30,12 +30,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,6 +60,7 @@ import me.rerere.awara.ui.component.awara.AwaraFilterChip
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
 import me.rerere.awara.ui.component.awara.AwaraSheetSectionTitle
 import me.rerere.awara.ui.component.awara.awaraHorizontalEdgeFade
+import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.param.WORK_FILTER_MIN_YEAR
 import me.rerere.awara.ui.component.iwara.param.WorkDateFilter
@@ -74,6 +76,17 @@ private val YEAR_EDGE_FADE_WIDTH = 20.dp
 /** 小标题和说明文字比控件再往里缩这么多，左边和抽屉标题对齐。 */
 internal val SECTION_TEXT_INDENT = 4.dp
 
+/** 草稿按请求条件的写法存成一串「键、值」。 */
+private val DraftSaver =
+    listSaver<WorkFilterDraft, String>(
+        save = { draft -> draft.toFilterValues().flatMap { listOf(it.key, it.value) } },
+        restore = { saved ->
+            WorkFilterDraft.fromFilterValues(
+                saved.chunked(2) { (key, value) -> FilterValue(key, value) }
+            )
+        },
+    )
+
 /**
  * 作品筛选抽屉：发现页与作者主页共用，涵盖评级（作者页不显示）、年份（2014 至今年）、
  * 月份（选年后再展开，未来月份禁用）与多语言标签实时搜索。
@@ -85,7 +98,7 @@ internal val SECTION_TEXT_INDENT = 4.dp
  *
  * @param visible 是否显示抽屉
  * @param initialFilters 当前已生效的筛选条件列表
- * @param target 正在给哪个列表筛选。几个列表共用一个抽屉时传入，没确认的选择不会带到别的列表
+ * @param target 正在给第几个列表筛选。几个列表共用一个抽屉时传入，没确认的选择不会带到别的列表
  * @param showRating 是否显示评级一节（发现页为 true，作者主页为 false）
  * @param onApply 点击「确认」时提交归一化后的新筛选列表
  * @param onDismissRequest 关闭抽屉回调
@@ -100,7 +113,7 @@ fun WorkFilterSheet(
     onApply: (List<FilterValue>) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    target: Any? = null,
+    target: Int = 0,
     today: LocalDate = remember { LocalDate.now() },
     tagSource: WorkFilterTagSource? = null,
 ) {
@@ -109,15 +122,13 @@ fun WorkFilterSheet(
 
     var wasVisible by remember { mutableStateOf(false) }
     var openSession by remember { mutableIntStateOf(0) }
-    var draft by remember {
-        mutableStateOf(WorkFilterDraft.fromFilterValues(initialFilters, showRating))
-    }
-    var draftBasis by remember { mutableStateOf(target to initialFilters.toList()) }
+    // 打开时才从生效的条件建草稿。去了别的页面再回来，没确认的选择也还在
+    var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(WorkFilterDraft()) }
+    var draftBasis by rememberSaveable { mutableStateOf("") }
     var tagQuery by remember { mutableStateOf("") }
     // 只在打开的那一刻决定要不要重建草稿，退场动画期间内容不变
     if (visible && !wasVisible) {
-        // 传进来的列表可能原地修改，要存一份副本才比得出变化
-        val basis = target to initialFilters.toList()
+        val basis = initialFilters.joinToString(prefix = "$target ") { "${it.key}=${it.value}" }
         if (draftBasis != basis || draft == WorkFilterDraft()) {
             draft = WorkFilterDraft.fromFilterValues(initialFilters, showRating)
             draftBasis = basis
@@ -270,10 +281,7 @@ private fun WorkFilterSheetBody(
                 selectedTags = draft.tags,
                 onToggleTag = { tagId ->
                     alignment.resume()
-                    haptics.performHapticFeedback(
-                        if (tagId in draft.tags) HapticFeedbackType.ToggleOff
-                        else HapticFeedbackType.ToggleOn
-                    )
+                    haptics.performToggle(on = tagId !in draft.tags)
                     updateDraft {
                         val nextTags =
                             if (tagId in tags) tags.filterNot { it == tagId } else tags + tagId

@@ -11,14 +11,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import me.rerere.awara.ui.style.Awara
 
 /** 禁用态通用透明度（Material 3 标准 38%）。 */
@@ -65,20 +63,9 @@ internal fun Modifier.applePressOverlay(active: Boolean): Modifier {
     }
 }
 
-/** 开关和勾选切换时轻震一下，再调用 [onToggle]。 */
-@Composable
-internal fun rememberHapticToggle(onToggle: (Boolean) -> Unit): (Boolean) -> Unit {
-    val haptics = LocalHapticFeedback.current
-    val currentOnToggle by rememberUpdatedState(onToggle)
-    return remember(haptics) {
-        { on ->
-            haptics.performHapticFeedback(
-                if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
-            )
-            currentOnToggle(on)
-        }
-    }
-}
+/** 开关拨动、标签勾选时轻震一下，[on] 是切换后的状态。 */
+internal fun HapticFeedback.performToggle(on: Boolean) =
+    performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 
 /**
  * 减少动态效果时加载指示与不确定进度条共用的柔和呼吸透明度状态。

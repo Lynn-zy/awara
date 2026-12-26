@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,19 +40,15 @@ class AwaraSwitchTest {
     private var checked by mutableStateOf(false)
     private var accepts = true
     private val changes = mutableListOf<Boolean>()
-    private val vibrations = mutableListOf<HapticFeedbackType>()
 
     private fun change(on: Boolean) {
         changes += on
         if (accepts) checked = on
     }
 
-    private val haptics =
-        object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                vibrations += hapticFeedbackType
-            }
-        }
+    private val haptics = RecordingHaptics()
+    private val vibrations
+        get() = haptics.vibrations
 
     private fun inBothStyles(
         content: @Composable () -> Unit,

@@ -470,7 +470,6 @@ private fun <T> FeedFrame(
             skeleton = skeleton,
         )
     }
-    if (isLoading) return
     val entering =
         Modifier.graphicsLayer {
             val progress = enter.progress.value
@@ -480,7 +479,7 @@ private fun <T> FeedFrame(
     Box(entering) { FeedContent(feed, display, emptyIcon, betweenBars, onRetry, list) }
 }
 
-/** 骨架屏以外的几种状态。 */
+/** 骨架屏以外的几种状态，骨架屏由外面画。 */
 @Composable
 private fun <T> FeedContent(
     feed: PagedFeedState<T>,

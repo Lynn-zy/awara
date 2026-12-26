@@ -293,7 +293,7 @@ internal fun MediaCardsAndListStatesShowcase(
 
             item {
                 GallerySection(
-                    title = "双列视频卡片（含私享、已看变暗与观看进度）",
+                    title = "双列视频卡片（含私享）",
                     fullBleed = true,
                 ) {
                     VideoCardPairRows(

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -734,20 +735,26 @@ class WorkSortAndFilterTest {
     fun dismissingKeepsUnconfirmedChoicesForTheSameList() {
         var applied by mutableStateOf(listOf(FilterValue(FilterKeys.TAGS, "genshin_impact")))
         var visible by mutableStateOf(false)
-        var target by mutableStateOf("视频")
+        var target by mutableIntStateOf(0)
+        var isOnPage by mutableStateOf(true)
         runOverlayCompose(
             content = {
+                val pages = rememberSaveableStateHolder()
                 Styled {
-                    WorkFilterSheet(
-                        visible = visible,
-                        initialFilters = applied,
-                        showRating = true,
-                        onApply = { applied = it },
-                        onDismissRequest = { visible = false },
-                        target = target,
-                        today = fixedToday,
-                        tagSource = sampleTagSource(),
-                    )
+                    if (isOnPage) {
+                        pages.SaveableStateProvider("发现") {
+                            WorkFilterSheet(
+                                visible = visible,
+                                initialFilters = applied,
+                                showRating = true,
+                                onApply = { applied = it },
+                                onDismissRequest = { visible = false },
+                                target = target,
+                                today = fixedToday,
+                                tagSource = sampleTagSource(),
+                            )
+                        }
+                    }
                 }
             }
         ) { screen ->
@@ -777,7 +784,15 @@ class WorkSortAndFilterTest {
             assertTrue("新选的标签还在", isPicked("初音未来"))
             dismiss()
 
-            target = "图片"
+            isOnPage = false
+            screen.settle()
+            isOnPage = true
+            screen.settle()
+            open()
+            assertTrue("去别的页面再回来也还在", monthsShown() && isPicked("初音未来"))
+            dismiss()
+
+            target = 1
             open()
             assertFalse("视频列表没确认的选择不带到图片列表", monthsShown() || isPicked("初音未来"))
             assertTrue("显示现在生效的条件", isPicked("原神"))

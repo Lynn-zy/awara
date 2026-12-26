@@ -1082,6 +1082,16 @@ class AwaraOverlaysTest {
                 screen.settle()
                 assertEquals("$style 不可用的滑上去也不选", emptyList<String>(), chosen)
 
+                // 挪过触摸阈值，仍在同一项里
+                val nudged = press("日期")
+                nudged.moveTo(center("日期").x, center("日期").y + 44f)
+                nudged.lift()
+                screen.settle()
+                assertEquals("$style 在同一项里挪了一下也选中", listOf("日期"), chosen)
+                chosen.clear()
+                expanded = true
+                screen.settle()
+
                 val finger = press("日期")
                 finger.moveTo(center("趋势").x, center("趋势").y)
                 finger.lift()

@@ -84,6 +84,7 @@ fun calculateMaxPage(total: Int, limit: Int): Int =
  * 统一服务端分页列表状态载体：维护条目录目、当前页码、每页条数、总数量、已提交加载页及 UI 状态。
  *
  * @param page 分页模式下是用户要看的页，翻页请求还没回来时已经是目标页；瀑布模式下是已经接上的最后一页
+ * @param total 现在的条件下一共多少条，还不知道时为 0
  * @param loadedPage [items] 来自哪一页；换了排序、筛选等条件，旧内容不再对应任何一页时为 `null`
  * @param allowProbeBeyondMaxPage 服务端仅探测到“当前页 + 1”估算总数时为 true，
  *   允许对超出当前 `maxPage` 的跳转执行“先探测再切页”，返回空列表时留在原页并提示无效页码。
@@ -307,9 +308,11 @@ class PagedListLoader<T>(
         runner.cancel()
     }
 
-    /** 重置回第 1 页并强制重新加载（如切换排序、过滤条件或订阅类型时调用）。 */
-    fun reloadFromFirstPage(): Deferred<RefreshResult>? =
-        loadBatch(targetPage = 1, refresh = false, keepsLoadedPage = false)
+    /** 重置回第 1 页并强制重新加载（如切换排序、过滤条件或订阅类型时调用）。原来的总数不再对应新条件，一起清掉。 */
+    fun reloadFromFirstPage(): Deferred<RefreshResult>? {
+        updateState(getState().copy(total = 0))
+        return loadBatch(targetPage = 1, refresh = false, keepsLoadedPage = false)
+    }
 
     /**
      * 瀑布模式接上下一页，每次只加载一页。

@@ -295,9 +295,7 @@ private fun MaterialDropdownMenuCard(
                 .background(colors.floating)
                 .verticalScroll(scrollState)
                 .padding(MATERIAL_MENU_CONTAINER_PADDING)
-                .slidesToSelect(slide, { scrollState.maxValue > 0 }) { index ->
-                    (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
-                },
+                .slidesOverItems(slide, scrollState, entries, onItemSelect),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!title.isNullOrBlank()) {
@@ -436,9 +434,7 @@ private fun AppleDropdownMenuCard(
                 .background(colors.floating)
                 .verticalScroll(scrollState)
                 .padding(vertical = 6.dp)
-                .slidesToSelect(slide, { scrollState.maxValue > 0 }) { index ->
-                    (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
-                },
+                .slidesOverItems(slide, scrollState, entries, onItemSelect),
     ) {
         if (!title.isNullOrBlank()) {
             AwaraText(
@@ -522,6 +518,18 @@ private fun AppleDropdownMenuCard(
         }
     }
 }
+
+/** 菜单能一眼看全时，按住滑到哪一项就选哪一项；长到要滚动时让给滚动。 */
+@Composable
+private fun Modifier.slidesOverItems(
+    slide: MenuSlideState,
+    scrollState: ScrollState,
+    entries: List<MenuEntry>,
+    onItemSelect: (MenuEntry.Item) -> Unit,
+): Modifier =
+    slidesToSelect(slide, isScrollable = { scrollState.maxValue > 0 }) { index ->
+        (entries[index] as? MenuEntry.Item)?.let(onItemSelect)
+    }
 
 private class TransformOriginHolder {
     var origin: TransformOrigin = TransformOrigin(0.5f, 0f)

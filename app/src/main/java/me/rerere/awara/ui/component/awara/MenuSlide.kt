@@ -41,7 +41,7 @@ internal fun Modifier.menuSlideItem(state: MenuSlideState, index: Int, enabled: 
 /**
  * 按住菜单里的一项滑到另一项，松手选中手指下面的那一项；滑到菜单外面松手就不选。
  *
- * 没有离开按下的那一项时是普通的点按，由那一项自己处理。挂在各项的父级上，放在内边距后面。
+ * 手指几乎没动时是普通的点按，由那一项自己处理。挂在各项的父级上，放在内边距后面。
  *
  * @param isScrollable 菜单长得要滚动时传真，这时滑动用来滚动，不能滑选
  */
@@ -66,13 +66,16 @@ internal fun Modifier.slidesToSelect(
                         awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull {
                             it.id == down.id
                         } ?: break
+                    val hasMoved =
+                        (finger.position - down.position).getDistance() >
+                            viewConfiguration.touchSlop
                     if (isScrollable()) {
-                        val moved = (finger.position - down.position).getDistance()
-                        if (!finger.pressed || moved > viewConfiguration.touchSlop) break
+                        if (!finger.pressed || hasMoved) break
                         continue
                     }
                     val under = state.indexAt(finger.position, reach)
-                    if (under != start) isSliding = true
+                    // 在同一项里挪远了，那一项的点按也会取消，要由这里选中
+                    if (under != start || hasMoved) isSliding = true
                     if (isSliding) finger.consume()
                     state.pressedIndex = under
                     if (!finger.pressed) {
