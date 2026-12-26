@@ -71,6 +71,8 @@ import me.rerere.awara.ui.stores.UserStoreState
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.DefaultSettingsMmkv
+import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.style.saveCopy
 import me.rerere.awara.ui.theme.LocalDarkMode
@@ -99,7 +101,12 @@ import org.robolectric.shadows.ShadowDialog
 /** 首页四个一级页之间的切换、返回、回顶和登录变化。屏幕 800 × 1720 px。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
+@Config(
+    sdk = [33],
+    qualifiers = "zh-rCN-w400dp-h860dp-xhdpi",
+    shadows = [DefaultSettingsMmkv::class],
+    instrumentedPackages = [MMKV_PACKAGE],
+)
 class IndexNavigationTest {
     private lateinit var navController: NavHostController
     private var unread = NotificationCounts()

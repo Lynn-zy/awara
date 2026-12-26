@@ -377,6 +377,8 @@ fun AwaraTitleTabs(
                     pager.scrollToPage(index)
                 } else {
                     pager.animateScrollToPage(index, animationSpec = pageSpec)
+                    // 半路掉头时按像素取整，停稳后可能还差一像素，旁边会露出另一页的边
+                    if (pager.currentPageOffsetFraction != 0f) pager.scrollToPage(index)
                 }
             }
         },

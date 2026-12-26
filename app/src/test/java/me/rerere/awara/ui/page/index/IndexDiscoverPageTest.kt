@@ -34,11 +34,13 @@ import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.UpdateAPI
 import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.ui.LocalDialogProvider
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseMode
@@ -50,6 +52,8 @@ import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.DefaultSettingsMmkv
+import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.theme.LocalDarkMode
 import okhttp3.OkHttpClient
@@ -79,7 +83,12 @@ private const val FRAME_MILLIS = 1000f / 60
 /** 发现页的顶栏收放、翻页、瀑布、下拉刷新和中途打断。屏幕 800 × 1720 px（400 × 860 dp）。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
+@Config(
+    sdk = [33],
+    qualifiers = "zh-rCN-w400dp-h860dp-xhdpi",
+    shadows = [DefaultSettingsMmkv::class],
+    instrumentedPackages = [MMKV_PACKAGE],
+)
 class IndexDiscoverPageTest {
     /** 一次还没返回的列表请求 */
     private class Request(
@@ -196,6 +205,7 @@ class IndexDiscoverPageTest {
             LocalKoinScope provides GlobalContext.get().scopeRegistry.rootScope,
             LocalRouterProvider provides rememberNavController(),
             LocalMessageProvider provides messages,
+            LocalDialogProvider provides DialogHolder(),
             LocalDarkMode provides false,
         ) {
             MaterialTheme {
@@ -459,7 +469,7 @@ class IndexDiscoverPageTest {
                 while (offsets.size < 30 && frames++ < 40) {
                     screen.frames(1)
                     val card = screen.findUnmergedText(first) ?: continue
-                    offsets += card.boundsInRoot.left
+                    offsets += card.positionInRoot.x
                     assertTrue("$style 第 ${offsets.size} 帧就在开头", screen.shows(first))
                 }
                 val end = offsets.last()
@@ -688,8 +698,9 @@ class IndexDiscoverPageTest {
             val limit = requireNotNull(findUnmergedContentDescription(bottomBar)).positionInRoot.y
             return (0 until PAGE_SIZE).count { index ->
                 val title = findUnmergedText("视频 $index") ?: return@count false
-                // 标题下面还有作者那一行
-                title.boundsInRoot.bottom + 30 * density() <= maxOf(limit, 0f)
+                // 提前排好但不在屏幕上的卡片大小是 0；标题下面还有作者那一行
+                title.boundsInRoot.height > 0 &&
+                    title.boundsInRoot.bottom + 30 * density() <= limit
             }
         }
         var before = 0

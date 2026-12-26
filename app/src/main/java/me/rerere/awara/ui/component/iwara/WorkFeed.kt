@@ -350,7 +350,7 @@ private fun Modifier.entersByBatch(feed: PagedFeedState<*>): Modifier {
         }
     LaunchedEffect(enter) {
         val spring = if (enter.side == 0) motion.fade else motion.layout
-        enter.progress.animateTo(1f, spring.spec())
+        enter.progress.animateTo(1f, spring.spec(ENTER_THRESHOLD))
     }
     return graphicsLayer {
         val progress = enter.progress.value
