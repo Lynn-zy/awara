@@ -1,6 +1,8 @@
 package me.rerere.awara.ui.page.index
 
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -12,7 +14,9 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -88,6 +92,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** 首页四个一级页之间的切换、返回、回顶和登录变化。屏幕 800 × 1720 px。 */
 @RunWith(RobolectricTestRunner::class)
@@ -306,6 +311,42 @@ class IndexNavigationTest {
         settle()
     }
 
+    /** 在最顶层显示中的弹窗里点击指定按钮，等退场稳定。 */
+    private fun ComposeTestScreen.clickDialogButton(text: String) {
+        fun collectRoots(view: View): List<RootForTest> {
+            val roots = mutableListOf<RootForTest>()
+            if (view is RootForTest) roots += view
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) roots += collectRoots(view.getChildAt(i))
+            }
+            return roots
+        }
+        fun SemanticsNode.withDescendants(): List<SemanticsNode> =
+            listOf(this) + children.flatMap { it.withDescendants() }
+
+        val dialogDecor =
+            requireNotNull(
+                ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }?.window?.decorView
+            ) {
+                "当前没有显示中的弹窗"
+            }
+        val node =
+            requireNotNull(
+                collectRoots(dialogDecor)
+                    .flatMap { it.semanticsOwner.rootSemanticsNode.withDescendants() }
+                    .firstOrNull { candidate ->
+                        SemanticsActions.OnClick in candidate.config &&
+                            candidate.config.getOrNull(SemanticsProperties.Text)?.any {
+                                it.text == text
+                            } == true
+                    }
+            ) {
+                "弹窗里没有可点的「$text」"
+            }
+        node.config[SemanticsActions.OnClick].action?.invoke()
+        settle()
+    }
+
     /** 底部导航里的一项 */
     private fun ComposeTestScreen.tab(name: String): SemanticsNode? =
         clickableNodes().singleOrNull { node ->
@@ -355,12 +396,12 @@ class IndexNavigationTest {
                 "我的" to
                     mapOf(
                         "昵称 me" to "user/{id}",
-                        "关注中" to FOLLOW_ROUTE,
+                        "关注" to FOLLOW_ROUTE,
                         "粉丝" to FOLLOW_ROUTE,
                         "好友" to "friends/{id}?self={self}",
                         "私信" to "conversations/{id}",
                         "通知" to "notifications/{id}",
-                        "用户黑名单" to "user_blocklist",
+                        "黑名单" to "user_blocklist",
                         "设置" to "setting",
                     ),
             )
@@ -379,7 +420,7 @@ class IndexNavigationTest {
     @Test
     fun followingAndFollowersOpenOnTheirOwnTab() = onIndex(loggedIn()) { screen, _ ->
         screen.open("我的")
-        for ((row, tab) in mapOf("关注中" to "following", "粉丝" to "follower")) {
+        for ((row, tab) in mapOf("关注" to "following", "粉丝" to "follower")) {
             screen.open(row)
             assertEquals(row, tab, navController.currentBackStackEntry?.arguments?.getString("tab"))
             navController.popBackStack()
@@ -394,7 +435,7 @@ class IndexNavigationTest {
         for (row in listOf("播单", "最爱")) assertNull(row, screen.findText(row))
         screen.open("我的")
         assertNotNull(screen.findText("设置"))
-        for (row in listOf("关注中", "粉丝", "好友", "私信", "通知", "退出登录")) {
+        for (row in listOf("关注", "粉丝", "好友", "私信", "通知", "退出登录")) {
             assertNull(row, screen.findText(row))
         }
         screen.open("未登录")
@@ -571,6 +612,8 @@ class IndexNavigationTest {
             assertTrue("底栏多了一项", screen.hasTab("订阅"))
             assertTrue(screen.isSelected("我的"))
             screen.open("退出登录")
+            assertTrue("未确认前仍保持登录态", screen.hasTab("订阅"))
+            screen.clickDialogButton("退出登录")
             assertFalse("底栏少了一项", screen.hasTab("订阅"))
             assertTrue(screen.isSelected("我的"))
         }

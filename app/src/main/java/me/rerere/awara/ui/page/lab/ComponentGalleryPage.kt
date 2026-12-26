@@ -362,6 +362,7 @@ private fun ComponentGalleryScaffold(
                             }
                         }
                     }
+                    item { GallerySection("大标题顶栏与账号控件") { LargeTitleAndAccountShowcase() } }
                     item { GallerySection("标签页") { TabRowShowcase() } }
                     item { GallerySection("分段按钮") { SegmentedControlShowcase() } }
                     item { GallerySection("开关") { SwitchShowcase() } }

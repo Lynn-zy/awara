@@ -80,7 +80,7 @@
     <string name="notification_channel_download">下載與掃描</string>
     <string name="notification_channel_app_update">應用程式更新</string>
     <string name="follow_title">關注和追隨者</string>
-    <string name="following">關注的</string>
+    <string name="following">關注</string>
     <string name="follower">追隨者</string>
     <string name="online">在線的</string>
     <string name="offline">離線</string>
@@ -287,7 +287,7 @@
     <string name="blocklist_unblock_confirm">確認解除對 %1$s 的封鎖？線上清單將重新顯示其作品，但不會自動重新關注。</string>
     <string name="user_block">封鎖使用者</string>
     <string name="user_unblock">解除封鎖</string>
-    <string name="user_blocklist">使用者黑名單</string>
+    <string name="user_blocklist">黑名單</string>
     <string name="blocklist_confirm">將 %1$s 加入本機黑名單並取消關注？線上清單將隱藏其作品，仍可進入其主頁查看，歷史和已下載內容不受影響。</string>
     <string name="blocklist_blocked">已加入本機黑名單</string>
     <string name="blocklist_unblocked">已解除封鎖</string>
