@@ -87,9 +87,10 @@ fun calculateMaxPage(total: Int, limit: Int): Int =
  * @param loadedPage [items] 来自哪一页；换了排序、筛选等条件，旧内容不再对应任何一页时为 `null`
  * @param allowProbeBeyondMaxPage 服务端仅探测到“当前页 + 1”估算总数时为 true，
  *   允许对超出当前 `maxPage` 的跳转执行“先探测再切页”，返回空列表时留在原页并提示无效页码。
- * @param probingPage 是否正在执行超 `maxPage` 的页码探测请求（期间保持当前页与原列表不变）
+ * @param probeTarget 正在探测的超出 `maxPage` 的页码（期间保持当前页与原列表不变），没有探测时为 `null`
  * @param tail 瀑布模式下列表末尾的状态；分页模式不使用
  * @param batch 每换一批内容加一，界面据此回到列表开头；瀑布接上下一页时不变
+ * @param batchEntrance 最近一批内容是怎么换上来的，界面据此决定从哪一侧出现
  */
 data class PagedFeedState<T>(
     val items: List<T> = emptyList(),
@@ -99,14 +100,23 @@ data class PagedFeedState<T>(
     val loadedPage: Int? = null,
     val uiState: UiState = UiState.Initial,
     val allowProbeBeyondMaxPage: Boolean = false,
-    val probingPage: Boolean = false,
+    val probeTarget: Int? = null,
     val mode: BrowseMode = BrowseMode.Paged,
     val tail: FeedTail = FeedTail.Ready,
     val batch: Int = 0,
+    val batchEntrance: BatchEntrance = BatchEntrance.InPlace,
 ) {
     /** 当前依据服务端返回估算或精确计算出的最大页码。 */
     val maxPage: Int
         get() = calculateMaxPage(total = total, limit = limit)
+
+    /** 用户要去的页，包括还没确认存在的页。页码条显示它，连续点箭头时也从它往后数。 */
+    val targetPage: Int
+        get() = probeTarget ?: page
+
+    /** 是否正在换到另一页，下拉刷新当前页时为 `false`。 */
+    val isTurningPage: Boolean
+        get() = probeTarget != null || (uiState == UiState.Loading && page != loadedPage)
 
     /** 当前条件下还没有任何内容：刚打开、换了条件、失败后重试。这时 [items] 可能还是旧条件的，不能显示。 */
     val waitsForFirstBatch: Boolean
@@ -116,6 +126,18 @@ data class PagedFeedState<T>(
     val loadsNextAutomatically: Boolean
         get() =
             mode == BrowseMode.Waterfall && uiState == UiState.Success && tail == FeedTail.Ready
+}
+
+/** 一批新内容是怎么换上来的。 */
+enum class BatchEntrance {
+    /** 刷新、换条件、切换浏览方式，没有前后之分 */
+    InPlace,
+
+    /** 往后翻页 */
+    FromNextPage,
+
+    /** 往前翻页 */
+    FromPreviousPage,
 }
 
 /**
@@ -260,7 +282,7 @@ class PagedListLoader<T>(
     fun jumpPage(targetPage: Int): Deferred<RefreshResult>? {
         val current = getState()
         if (current.mode == BrowseMode.Waterfall) return null
-        if (targetPage < 1 || targetPage == current.page) return null
+        if (targetPage < 1 || targetPage == current.targetPage) return null
         if (targetPage == current.loadedPage) {
             returnToLoadedPage(targetPage)
             return null
@@ -347,7 +369,7 @@ class PagedListLoader<T>(
                 page = if (refresh) before.page else targetPage,
                 loadedPage = if (keepsLoadedPage) before.loadedPage else null,
                 uiState = UiState.Loading,
-                probingPage = false,
+                probeTarget = null,
                 tail = FeedTail.Ready,
             )
         )
@@ -382,6 +404,7 @@ class PagedListLoader<T>(
 
     private fun showBatch(pager: Pager<T>, page: Int) {
         val current = getState()
+        val shownPage = current.loadedPage
         val shown =
             current.copy(
                 items = pager.results,
@@ -391,6 +414,15 @@ class PagedListLoader<T>(
                 loadedPage = page,
                 uiState = if (pager.results.isNotEmpty()) UiState.Success else UiState.Empty,
                 batch = current.batch + 1,
+                batchEntrance =
+                    when {
+                        // 瀑布的内容不止一页，换掉它不算翻页
+                        current.mode == BrowseMode.Waterfall || shownPage == null ->
+                            BatchEntrance.InPlace
+                        page > shownPage -> BatchEntrance.FromNextPage
+                        page < shownPage -> BatchEntrance.FromPreviousPage
+                        else -> BatchEntrance.InPlace
+                    },
             )
         updateState(if (shown.mode == BrowseMode.Waterfall) startWaterfall(shown) else shown)
         onSuccess?.invoke(pager)
@@ -442,9 +474,10 @@ class PagedListLoader<T>(
                     else current.items,
                 page = 1,
                 loadedPage = 1,
-                probingPage = false,
+                probeTarget = null,
                 tail = FeedTail.Ready,
                 batch = current.batch + 1,
+                batchEntrance = BatchEntrance.InPlace,
             )
         updateState(if (mode == BrowseMode.Waterfall) startWaterfall(firstPage) else firstPage)
     }
@@ -457,7 +490,7 @@ class PagedListLoader<T>(
             current.copy(
                 page = loadedPage,
                 uiState = current.settledUiState,
-                probingPage = false,
+                probeTarget = null,
             )
         )
     }
@@ -477,7 +510,7 @@ class PagedListLoader<T>(
         val generation = ++probeGeneration
         val invalidPageText =
             UiText.Resource(R.string.pagination_invalid_page, listOf(targetPage.toString()))
-        updateState(getState().copy(probingPage = true))
+        updateState(getState().copy(probeTarget = targetPage))
         return runner.run(
             force = true,
             refresh = false,
@@ -503,8 +536,8 @@ class PagedListLoader<T>(
                 }
             },
             onFinally = {
-                if (probeGeneration == generation && getState().probingPage) {
-                    updateState(getState().copy(probingPage = false))
+                if (probeGeneration == generation && getState().probeTarget != null) {
+                    updateState(getState().copy(probeTarget = null))
                 }
             },
         )

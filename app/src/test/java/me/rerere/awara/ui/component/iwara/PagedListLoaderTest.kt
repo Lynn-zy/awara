@@ -12,6 +12,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -233,21 +234,21 @@ class PagedListLoaderTest {
                 },
             )
 
-        // 1. 极端无效页码返回空列表：不切页、原列表保留、probingPage 复原、返回 Failure
+        // 1. 极端无效页码返回空列表：不切页、原列表保留、probeTarget 复原、返回 Failure
         val emptyProbe = loader.jumpPage(99_999_999)?.await()
         assertTrue(emptyProbe is RefreshResult.Failure)
         assertEquals(1, state.page)
         assertEquals(1, state.loadedPage)
         assertEquals(listOf("p1-a", "p1-b"), state.items)
         assertEquals(UiState.Success, state.uiState)
-        assertFalse(state.probingPage)
+        assertNull(state.probeTarget)
 
         // 2. 服务端返回 400 参数越界：同样不切页并保留原列表
         val badRequestProbe = loader.jumpPage(88_888_888)?.await()
         assertTrue(badRequestProbe is RefreshResult.Failure)
         assertEquals(1, state.page)
         assertEquals(listOf("p1-a", "p1-b"), state.items)
-        assertFalse(state.probingPage)
+        assertNull(state.probeTarget)
 
         // 3. 目标第 5 页有数据：正式切换至第 5 页并更新估算总数
         val validProbe = loader.jumpPage(5)?.await()
@@ -257,7 +258,7 @@ class PagedListLoaderTest {
         assertEquals(listOf("p5-a"), state.items)
         assertEquals(144, state.total)
         assertEquals(UiState.Success, state.uiState)
-        assertFalse(state.probingPage)
+        assertNull(state.probeTarget)
         assertEquals(listOf(99_999_999, 88_888_888, 5), requestedPages)
     }
 
@@ -290,7 +291,7 @@ class PagedListLoaderTest {
         assertEquals(0, networkCalls)
         assertEquals(3, state.page)
         assertEquals(listOf("last-page-item"), state.items)
-        assertFalse(state.probingPage)
+        assertNull(state.probeTarget)
     }
 
     @Test
@@ -323,18 +324,18 @@ class PagedListLoaderTest {
 
         val firstProbe = loader.jumpPage(10)
         yield()
-        assertTrue("探测期间应开启 probingPage 并保持停留在原页", state.probingPage)
+        assertNotNull("探测期间应记下 probeTarget 并保持停留在原页", state.probeTarget)
         assertEquals(1, state.page)
 
         val secondProbe = loader.jumpPage(4)
         yield()
         assertTrue("旧探测应被取消", firstProbe!!.isCancelled)
-        assertTrue("旧探测取消的 finally 不得把新探测的 probingPage 清为 false", state.probingPage)
+        assertNotNull("旧探测取消的 finally 不得清掉新探测的 probeTarget", state.probeTarget)
 
         secondProbeGate.complete(Pager(count = 120, limit = 24, page = 3, results = listOf("p4")))
         val result = secondProbe?.await()
         assertTrue(result is RefreshResult.Success)
-        assertFalse(state.probingPage)
+        assertNull(state.probeTarget)
         assertEquals(4, state.page)
         assertEquals(listOf("p4"), state.items)
     }

@@ -117,12 +117,17 @@ object AwaraMediaCardDefaults {
     /** 单列作品行封面与正文间距。 */
     val RowContentGap: Dp = 12.dp
 
-    /** 卡片网格标准内容边距。 */
-    fun gridContentPadding(bottom: Dp = 0.dp): PaddingValues =
+    /**
+     * 卡片网格标准内容边距。
+     *
+     * @param bottom 底部导航、页码条占的高度
+     * @param top 盖在列表上面的顶栏的高度
+     */
+    fun gridContentPadding(bottom: Dp = 0.dp, top: Dp = 0.dp): PaddingValues =
         PaddingValues(
             start = GridHorizontalPadding,
             end = GridHorizontalPadding,
-            top = GridTopPadding,
+            top = top + GridTopPadding,
             bottom = bottom,
         )
 

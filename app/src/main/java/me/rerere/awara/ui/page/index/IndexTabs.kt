@@ -2,7 +2,7 @@ package me.rerere.awara.ui.page.index
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -17,11 +17,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
+import me.rerere.awara.ui.component.awara.FeedScroll
+import me.rerere.awara.ui.component.awara.GridFeedScroll
+import me.rerere.awara.ui.component.awara.MasonryFeedScroll
+import me.rerere.awara.ui.component.awara.rememberAwaraFeedHeaderState
 import me.rerere.awara.ui.page.index.pager.IndexMediaKind
+import me.rerere.awara.ui.style.AwaraSpring
 import me.rerere.awara.ui.theme.icon.AwaraIconSet
-
-/** 回顶时离得太远就先跳到这一项附近，不用把中间的内容全滚一遍 */
-private const val RETURN_TO_TOP_FROM = 12
 
 /**
  * 首页的一级页，按底部导航的顺序。
@@ -54,25 +57,41 @@ internal enum class IndexTab(
 internal class IndexTabsState(
     selected: MutableState<IndexTab>,
     val mediaPager: PagerState,
-    val videoGrid: LazyStaggeredGridState,
-    val imageGrid: LazyStaggeredGridState,
-    val subscriptionGrid: LazyStaggeredGridState,
+    val videos: GridFeedScroll,
+    val images: MasonryFeedScroll,
+    val discoverHeader: AwaraFeedHeaderState,
+    val subscriptionVideos: GridFeedScroll,
+    val subscriptionImages: MasonryFeedScroll,
     val libraryScroll: ScrollState,
     val meScroll: ScrollState,
 ) {
     var selected by selected
 
-    /** 当前页的列表回到顶部。 */
-    suspend fun returnToTop(animated: Boolean) {
+    /** 订阅页正显示着的列表。 */
+    fun subscription(type: IndexVM.SubscriptionType): FeedScroll =
+        when (type) {
+            IndexVM.SubscriptionType.VIDEO -> subscriptionVideos
+            IndexVM.SubscriptionType.IMAGE -> subscriptionImages
+        }
+
+    /**
+     * 当前页的列表滚回顶部，发现页的顶栏同时完整露出。
+     *
+     * @param spring 减少动态效果时直接到位
+     * @param subscriptionType 订阅页正在看视频还是图片
+     */
+    suspend fun returnToTop(spring: AwaraSpring, subscriptionType: IndexVM.SubscriptionType) {
         when (selected) {
-            IndexTab.Discover ->
+            IndexTab.Discover -> {
+                discoverHeader.show()
                 when (IndexMediaKind.entries[mediaPager.currentPage]) {
-                    IndexMediaKind.VIDEO -> videoGrid.returnToTop(animated)
-                    IndexMediaKind.IMAGE -> imageGrid.returnToTop(animated)
+                    IndexMediaKind.VIDEO -> videos.returnToStart(spring)
+                    IndexMediaKind.IMAGE -> images.returnToStart(spring)
                 }
-            IndexTab.Subscription -> subscriptionGrid.returnToTop(animated)
-            IndexTab.Library -> libraryScroll.returnToTop(animated)
-            IndexTab.Me -> meScroll.returnToTop(animated)
+            }
+            IndexTab.Subscription -> subscription(subscriptionType).returnToStart(spring)
+            IndexTab.Library -> libraryScroll.animateScrollTo(0, spring.spec())
+            IndexTab.Me -> meScroll.animateScrollTo(0, spring.spec())
         }
     }
 }
@@ -81,32 +100,24 @@ internal class IndexTabsState(
 internal fun rememberIndexTabsState(): IndexTabsState {
     val selected = rememberSaveable { mutableStateOf(IndexTab.Discover) }
     val mediaPager = rememberPagerState { IndexMediaKind.entries.size }
-    val videoGrid = rememberLazyStaggeredGridState()
+    val videoGrid = rememberLazyGridState()
     val imageGrid = rememberLazyStaggeredGridState()
-    val subscriptionGrid = rememberLazyStaggeredGridState()
+    val discoverHeader = rememberAwaraFeedHeaderState()
+    val subscriptionVideoGrid = rememberLazyGridState()
+    val subscriptionImageGrid = rememberLazyStaggeredGridState()
     val libraryScroll = rememberScrollState()
     val meScroll = rememberScrollState()
     return remember {
         IndexTabsState(
             selected,
             mediaPager,
-            videoGrid,
-            imageGrid,
-            subscriptionGrid,
+            GridFeedScroll(videoGrid),
+            MasonryFeedScroll(imageGrid),
+            discoverHeader,
+            GridFeedScroll(subscriptionVideoGrid),
+            MasonryFeedScroll(subscriptionImageGrid),
             libraryScroll,
             meScroll,
         )
     }
-}
-
-private suspend fun LazyStaggeredGridState.returnToTop(animated: Boolean) {
-    // 列表还没显示时不用滚，否则会一直等到它出现
-    if (layoutInfo.totalItemsCount == 0) return
-    if (!animated) return scrollToItem(0)
-    if (firstVisibleItemIndex > RETURN_TO_TOP_FROM) scrollToItem(RETURN_TO_TOP_FROM)
-    animateScrollToItem(0)
-}
-
-private suspend fun ScrollState.returnToTop(animated: Boolean) {
-    if (animated) animateScrollTo(0) else scrollTo(0)
 }

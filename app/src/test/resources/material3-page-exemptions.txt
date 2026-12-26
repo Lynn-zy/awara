@@ -18,9 +18,6 @@ follow/FollowPage.kt
 friends/FriendsPage.kt
 history/HistoryPage.kt
 image/ImagePage.kt
-index/IndexPage.kt
-index/layout/IndexPageShell.kt
-index/pager/IndexSubscriptionPage.kt
 lab/LabItem.kt
 lab/LabPage.kt
 login/LoginPage.kt

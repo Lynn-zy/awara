@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.hooks
 
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -13,3 +14,8 @@ fun rememberWindowSizeClass(): WindowSizeClass {
         context.findActivity()
     )
 }
+
+/** 是不是手机竖屏那么窄。更宽时用侧边导航代替底部导航。 */
+@Composable
+fun isCompactWidth(): Boolean =
+    rememberWindowSizeClass().widthSizeClass == WindowWidthSizeClass.Compact

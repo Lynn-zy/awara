@@ -46,19 +46,21 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
-import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.data.source.AppUpdateCheckResult
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.UpdateAPI
 import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.LocalDialogProvider
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.PageNavHost
 import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page
 import me.rerere.awara.ui.page.index.layout.IndexPageShell
 import me.rerere.awara.ui.stores.LocalUserStore
@@ -69,6 +71,8 @@ import me.rerere.awara.ui.stores.UserStoreState
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.DefaultSettingsMmkv
+import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.style.saveCopy
 import me.rerere.awara.ui.theme.LocalDarkMode
@@ -97,7 +101,12 @@ import org.robolectric.shadows.ShadowDialog
 /** 首页四个一级页之间的切换、返回、回顶和登录变化。屏幕 800 × 1720 px。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
+@Config(
+    sdk = [33],
+    qualifiers = "zh-rCN-w400dp-h860dp-xhdpi",
+    shadows = [DefaultSettingsMmkv::class],
+    instrumentedPackages = [MMKV_PACKAGE],
+)
 class IndexNavigationTest {
     private lateinit var navController: NavHostController
     private var unread = NotificationCounts()
@@ -118,6 +127,8 @@ class IndexNavigationTest {
             ) = AppUpdateCheckResult.UpToDate
         }
     private val updatePreferences = AppUpdatePreferences({ false }, { "" }, {})
+    private val browseMode = BrowseModeStore({ BrowseMode.Paged.value }, {})
+    private val blocklist = UserBlocklist(readText = { "" }, writeText = {})
 
     private lateinit var database: AppDatabase
 
@@ -132,7 +143,7 @@ class IndexNavigationTest {
             modules(
                 module {
                     single<Context> { app }
-                    single { UserBlocklist(readText = { "" }, writeText = {}) }
+                    single { blocklist }
                     single<UpdateAPI> { updateApi }
                     single { updatePreferences }
                     // 版本信息里检查到新版本后要用它下载，这里只要能创建
@@ -211,7 +222,14 @@ class IndexNavigationTest {
 
     private fun viewModel(): IndexVM {
         val api = api()
-        return IndexVM(UserRepo(api), MediaRepo(OkHttpClient(), api), updateApi, updatePreferences)
+        return IndexVM(
+            UserRepo(api),
+            MediaRepo(OkHttpClient(), api),
+            updateApi,
+            updatePreferences,
+            browseMode,
+            blocklist,
+        )
     }
 
     private fun api(): IwaraAPI =
@@ -418,6 +436,41 @@ class IndexNavigationTest {
     }
 
     @Test
+    fun messagesAndNotificationsNeedAnAccount() {
+        fun ComposeTestScreen.actions() =
+            listOf("搜索", "私信", "通知").filter { findContentDescription(it) != null }
+        onIndex(loggedOut()) { screen, _ -> assertEquals(listOf("搜索"), screen.actions()) }
+        onIndex(loggedIn()) { screen, _ ->
+            for (tab in listOf("发现", "订阅")) {
+                screen.open(tab)
+                assertEquals(tab, listOf("搜索", "私信", "通知"), screen.actions())
+            }
+        }
+    }
+
+    /** 刘海在侧边导航那一侧时由导航避开，内容不能再空一次；在另一侧时由内容自己避开 */
+    @Test
+    fun contentBesideTheRailClearsTheCutoutOnce() {
+        usesRail = true
+        onIndex(loggedIn()) { screen, _ ->
+            fun left(text: String) = screen.findUnmergedText(text)!!.positionInRoot.x
+            fun right(description: String) =
+                screen.findContentDescription(description)!!.boundsInRoot.right
+            for ((tab, title) in listOf("发现" to "图片", "我的" to "昵称 me")) {
+                screen.showDisplayCutout()
+                screen.open(tab)
+                val plain = left(title)
+                screen.showDisplayCutout(left = 100)
+                assertEquals("$tab：左边有刘海，整体右移一个刘海宽", plain + 100, left(title), 1f)
+                screen.showDisplayCutout(right = 100)
+                assertEquals("$tab：右边有刘海，左边不动", plain, left(title), 1f)
+            }
+            screen.open("发现")
+            assertTrue("右上角的按钮避开刘海", right("通知") <= 700)
+        }
+    }
+
+    @Test
     fun followingAndFollowersOpenOnTheirOwnTab() = onIndex(loggedIn()) { screen, _ ->
         screen.open("我的")
         for ((row, tab) in mapOf("关注" to "following", "粉丝" to "follower")) {
@@ -474,6 +527,18 @@ class IndexNavigationTest {
             saved = registry.saveCopy()
         }
         onIndex(loggedIn(), saved) { screen, _ -> screen.assertScrolled("应用被回收后恢复") }
+    }
+
+    /** 别的标签页显示着的时候换了浏览方式，发现页的列表已经从第 1 页重新开始 */
+    @Test
+    fun changingTheBrowseModeElsewhereStartsDiscoverOver() = onIndex(loggedIn()) { screen, _ ->
+        screen.dragVertically(1300f, 200f)
+        assertFalse(screen.shows("视频作品 0"))
+        screen.open("订阅")
+        screen.open("瀑布")
+        assertEquals(BrowseMode.Waterfall, browseMode.mode.value)
+        screen.open("发现")
+        assertTrue("不能停在换之前滚到的位置", screen.shows("视频作品 0"))
     }
 
     @Test
