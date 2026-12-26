@@ -14,6 +14,9 @@ import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.UpdateAPI
+import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.param.addNormalizedFilter
@@ -201,6 +204,8 @@ class IndexFilterTest {
             mediaRepo = MediaRepo(OkHttpClient(), fakeIwaraApi),
             updateChecker = fakeUpdateApi,
             updatePreferences = preferences,
+            browseMode = BrowseModeStore(readValue = { BrowseMode.Paged.value }, writeValue = {}),
+            blocklist = UserBlocklist(readText = { "" }, writeText = {}),
         )
     }
 

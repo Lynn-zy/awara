@@ -109,7 +109,7 @@ fun <Item> PagedStaggeredGridPage(
                 limit = feed.limit,
                 total = feed.total,
                 allowProbeBeyondMaxPage = feed.allowProbeBeyondMaxPage,
-                probing = feed.probingPage,
+                probing = feed.probeTarget != null,
                 onPageChange = { targetPage ->
                     val isProbeJump = feed.allowProbeBeyondMaxPage && targetPage > feed.maxPage
                     val deferred = onPageChange(targetPage)

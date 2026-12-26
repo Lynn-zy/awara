@@ -20,7 +20,9 @@ import kotlinx.coroutines.launch
 import me.rerere.awara.BuildConfig
 import me.rerere.awara.R
 import me.rerere.awara.data.dto.NotificationCounts
+import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Media
+import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.APIResult
@@ -29,11 +31,15 @@ import me.rerere.awara.data.source.AppUpdateInfo
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.UpdateAPI
 import me.rerere.awara.data.source.runAPICatching
+import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.DefaultWorkSortItems
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.PagedListLoader
+import me.rerere.awara.ui.component.iwara.WaterfallOptions
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.param.normalizedFilters
 import me.rerere.awara.ui.component.iwara.param.toParams
@@ -47,11 +53,20 @@ class IndexVM(
     private val mediaRepo: MediaRepo,
     private val updateChecker: UpdateAPI,
     private val updatePreferences: AppUpdatePreferences,
+    private val browseMode: BrowseModeStore,
+    blocklist: UserBlocklist,
 ) : ViewModel() {
     var state by mutableStateOf(IndexState())
         private set
 
     private var countsJob: Job? = null
+
+    private val waterfall =
+        WaterfallOptions<Media>(
+            mode = browseMode.mode,
+            keyOf = { it.id },
+            isVisible = { !blocklist.isBlocked(it.user?.id) },
+        )
 
     var videoSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)
     val videoFilters: MutableList<FilterValue> = mutableStateListOf()
@@ -77,6 +92,7 @@ class IndexVM(
                     SubscriptionType.IMAGE -> mediaRepo.getImageList(param)
                 }
             },
+            waterfall = waterfall,
         )
 
     private val videoLoader =
@@ -94,6 +110,7 @@ class IndexVM(
                     ) + videoFilters.toParams()
                 )
             },
+            waterfall = waterfall,
         )
 
     private val imageLoader =
@@ -111,6 +128,7 @@ class IndexVM(
                     ) + imageFilters.toParams()
                 )
             },
+            waterfall = waterfall,
         )
 
     init {
@@ -158,6 +176,9 @@ class IndexVM(
         state = state.copy(availableUpdate = null)
         return version
     }
+
+    /** 切换「瀑布 | 分页」。这是全站共用的设置，别的列表也会跟着变。 */
+    fun selectBrowseMode(mode: BrowseMode) = browseMode.select(mode)
 
     /** 加载当前页订阅流。 */
     fun loadSubscriptions(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
@@ -236,19 +257,33 @@ class IndexVM(
     /** 跳转订阅分页页码。 */
     fun jumpToSubscriptionPage(page: Int) = subscriptionLoader.jumpPage(page)
 
-    /** 切换订阅流媒体类型并强制刷新当前分页。 */
+    /** 瀑布模式下接上订阅的下一页。 */
+    fun loadNextSubscriptions() = subscriptionLoader.loadNext()
+
+    /** 切换订阅流媒体类型，清掉另一种作品并从第 1 页重新加载。 */
     fun changeSubscriptionType(type: SubscriptionType) {
-        state = state.copy(subscriptionType = type)
-        loadSubscriptions(force = true)
+        if (type == state.subscriptionType) return
+        state =
+            state.copy(
+                subscriptionType = type,
+                subscriptions = state.subscriptions.copy(items = emptyList()),
+            )
+        subscriptionLoader.reloadFromFirstPage()
     }
 
     /** 加载首页视频列表。 */
     fun loadVideoList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
         videoLoader.load(force = force, refresh = refresh)
 
+    /** 瀑布模式下接上视频的下一页。 */
+    fun loadNextVideos() = videoLoader.loadNext()
+
     /** 加载首页图片列表。 */
     fun loadImageList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
         imageLoader.load(force = force, refresh = refresh)
+
+    /** 瀑布模式下接上图片的下一页。 */
+    fun loadNextImages() = imageLoader.loadNext()
 
     /** 更新视频排序方式并回到第 1 页重新加载。 */
     fun updateVideoSort(sort: String) {
@@ -297,12 +332,11 @@ class IndexVM(
     /** @property accountId 订阅和计数属于哪个账号，没登录时为空 */
     data class IndexState(
         val accountId: String? = null,
-        val subscriptions: PagedFeedState<Media> =
-            PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
+        val subscriptions: PagedFeedState<Media> = emptySubscriptions(BrowseMode.Paged),
         val subscriptionType: SubscriptionType = SubscriptionType.VIDEO,
-        val videos: PagedFeedState<Media> =
+        val videos: PagedFeedState<Video> =
             PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
-        val images: PagedFeedState<Media> =
+        val images: PagedFeedState<Image> =
             PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
         val followingCount: Int? = null,
         val followerCount: Int? = null,
@@ -317,11 +351,21 @@ class IndexVM(
             } else {
                 IndexState(
                     accountId = userId,
+                    subscriptions = emptySubscriptions(subscriptions.mode),
                     videos = videos,
                     images = images,
                     availableUpdate = availableUpdate,
                 )
             }
+
+        private companion object {
+            fun emptySubscriptions(mode: BrowseMode) =
+                PagedFeedState<Media>(
+                    limit = INDEX_PAGE_LIMIT,
+                    allowProbeBeyondMaxPage = true,
+                    mode = mode,
+                )
+        }
     }
 
     enum class SubscriptionType(val id: Int) {

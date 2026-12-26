@@ -49,6 +49,7 @@ import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.UpdateAPI
+import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.LocalDialogProvider
 import me.rerere.awara.ui.LocalMessageProvider
@@ -62,6 +63,8 @@ import me.rerere.awara.ui.component.awara.runOverlayCompose
 import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page
 import me.rerere.awara.ui.page.index.IndexVM
 import me.rerere.awara.ui.page.library.LibraryPage
@@ -776,6 +779,8 @@ class LibraryAndMePageTest {
                 mediaRepo = MediaRepo(OkHttpClient(), api),
                 updateChecker = updateApi,
                 updatePreferences = AppUpdatePreferences({ false }, { "" }, {}),
+                browseMode = BrowseModeStore({ BrowseMode.Paged.value }, {}),
+                blocklist = UserBlocklist({ "" }, {}),
             )
 
         // 监测主线程未捕获异常，锁死 syncAccount 同步完成时不抛 lateinit 等异常

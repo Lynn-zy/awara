@@ -5,7 +5,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import kotlin.math.abs
 
-/** 垂直拖动惯性投射时长（秒），等价于原型 `M.project(vy, 0.998)` 的 `0.998 / (1 - 0.998) / 1000`。 */
+/** 拖动惯性投射时长（秒），等价于原型 `M.project(vy, 0.998)` 的 `0.998 / (1 - 0.998) / 1000`。 */
 internal const val DRAG_MOMENTUM_SECONDS = 0.499f
 
 /** 松手前静止超过该时长（毫秒）视为已停稳，不沿用停顿前的旧速度。 */

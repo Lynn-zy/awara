@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.awara
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
 
@@ -82,7 +84,10 @@ fun AwaraPage(
             Box(
                 modifier =
                     Modifier.align(Alignment.BottomEnd)
-                        .padding(bottom = innerPadding.calculateBottomPadding())
+                        .padding(
+                            end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
+                            bottom = innerPadding.calculateBottomPadding(),
+                        )
                         .onSizeChanged { floatingHeightPx = it.height }
             ) {
                 CompositionLocalProvider(

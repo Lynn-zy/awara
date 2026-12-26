@@ -11,6 +11,7 @@ import me.rerere.awara.data.source.Pager
 import me.rerere.awara.ui.component.common.UiState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -154,6 +155,48 @@ class BrowseModeLoadingTest {
 
         assertEquals(5, feed.page)
         assertEquals((17..20).toList(), shownIds)
+    }
+
+    /** 超出估算的页还没确认存在，但页码条要显示它，也要能从它点回来 */
+    @Test
+    fun aProbeShowsItsTargetAndCanBeTurnedBack() {
+        feed = feed.copy(allowProbeBeyondMaxPage = true)
+        val loader = createLoader(BrowseMode.Paged)
+        loader.load()
+        requests[0].returns(works(1..4), total = 8)
+
+        loader.jumpPage(5)
+        assertEquals(5, feed.targetPage)
+        assertTrue(feed.isTurningPage)
+        assertEquals("确认之前还算在原来那一页", 1, feed.page)
+        assertNull(loader.jumpPage(1))
+        assertFalse(feed.isTurningPage)
+        requests[1].returns(works(17..20), total = 24)
+        assertEquals(1, feed.targetPage)
+        assertEquals((1..4).toList(), shownIds)
+    }
+
+    @Test
+    fun aNewBatchKnowsWhichSideItComesFrom() {
+        val loader = createLoader(BrowseMode.Paged)
+        fun Request.entrance(): BatchEntrance {
+            returns(works(1..4))
+            return feed.batchEntrance
+        }
+        loader.load()
+        assertEquals("第一批", BatchEntrance.InPlace, requests.last().entrance())
+        loader.jumpPage(3)
+        assertEquals(BatchEntrance.FromNextPage, requests.last().entrance())
+        loader.load(refresh = true)
+        assertEquals("刷新当前页", BatchEntrance.InPlace, requests.last().entrance())
+        loader.jumpPage(2)
+        assertEquals(BatchEntrance.FromPreviousPage, requests.last().entrance())
+        loader.reloadFromFirstPage()
+        assertEquals("换条件回到第 1 页不算往前翻", BatchEntrance.InPlace, requests.last().entrance())
+        loader.jumpPage(3)
+        requests.last().returns(works(1..4))
+        store.select(BrowseMode.Waterfall)
+        assertEquals("换浏览方式", BatchEntrance.InPlace, requests.last().entrance())
     }
 
     @Test
