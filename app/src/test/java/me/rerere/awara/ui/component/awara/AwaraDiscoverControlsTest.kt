@@ -164,6 +164,43 @@ class AwaraDiscoverControlsTest {
     }
 
     @Test
+    fun titleTabGapFollowsThePrototypeWhileShrinking() = inBothStyles { style ->
+        var shrink by mutableFloatStateOf(0f)
+        runCompose(
+            content = {
+                Styled(style) {
+                    AwaraFeedTopBar(
+                        tabs = listOf("视频", "图片"),
+                        tabProgress = { 0f },
+                        onSelectTab = {},
+                        shrinkProgress = { shrink },
+                        windowInsets = WindowInsets(0),
+                    )
+                }
+            }
+        ) { screen ->
+            fun assertGap(expected: Float) {
+                screen.frames(2)
+                val video = requireNotNull(screen.findUnmergedText("视频")).boundsInRoot
+                val image = requireNotNull(screen.findUnmergedText("图片")).boundsInRoot
+                val density = screen.density()
+                assertEquals("$style 收起 $shrink 时文字间距", expected, (image.left - video.right) / density, 1f)
+                assertEquals("$style 收起 $shrink 时文字离屏幕左边", 16f, video.left / density, 0.6f)
+                val (first, second) = screen.clickableNodes().map { it.boundsInRoot }
+                assertEquals("$style 两个标签之间没有点不到的空隙", first.right, second.left, 1f)
+                assertTrue(
+                    "$style 收起 $shrink 时触控区 ${first.width} 和 ${second.width} 不能小于 48dp",
+                    minOf(first.width, second.width) >= 48f * density - 1f,
+                )
+            }
+
+            assertGap(if (style == AwaraStyle.Material3) 22f else 16f)
+            shrink = 1f
+            assertGap(if (style == AwaraStyle.Material3) 22f else 10f)
+        }
+    }
+
+    @Test
     fun materialFeedTopBarStillTransitionsBackgroundColorOnShrink() {
         var shrink by mutableFloatStateOf(0f)
         runCompose(
@@ -500,6 +537,82 @@ class AwaraDiscoverControlsTest {
             screen.clickContentDescription("上一页")
             screen.frames(2)
             assertEquals(11, currentPage)
+        }
+    }
+
+    @Test
+    fun pageNumberAndButtonsStayPutWhileTurningPages() = inBothStyles { style ->
+        var currentPage by mutableIntStateOf(9)
+        var totalPages by mutableIntStateOf(48)
+        var isLoading by mutableStateOf(false)
+        var barWidthPx by mutableIntStateOf(0)
+        runCompose(
+            content = {
+                Styled(style) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                        AwaraPaginationBar(
+                            currentPage = currentPage,
+                            totalPages = totalPages,
+                            isLoading = isLoading,
+                            onPageChange = {},
+                            onScrollToTop = {},
+                            modifier = Modifier.onSizeChanged { barWidthPx = it.width },
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            fun buttons() =
+                listOf("回到顶部", "上一页", "下一页").map {
+                    requireNotNull(screen.findContentDescription(it)).boundsInRoot.left
+                }
+
+            /** 页码第一笔画在哪几列 */
+            fun numberColumns(description: String): IntRange {
+                val area = requireNotNull(screen.findContentDescription(description)).boundsInRoot
+                val bitmap = screen.renderToBitmap()
+                val rows = (area.center.y - 8f * screen.density()).toInt()..area.center.y.toInt()
+                val blank = bitmap.getPixel(area.left.toInt() + 1, rows.first)
+                fun isInked(x: Int) = rows.any { bitmap.getPixel(x, it) != blank }
+                val start = (area.left.toInt() + 1 until area.right.toInt()).first(::isInked)
+                val end = (start until area.right.toInt()).first { !isInked(it) }
+                return start until end
+            }
+
+            val idleButtons = buttons()
+            val barWidth = barWidthPx / screen.density()
+            assertTrue("$style 页码条应占 360dp 屏幕的一半，实际 $barWidth", barWidth in 175f..185f)
+            val idleNumber = numberColumns("第 9 页，共 48 页，点按跳页")
+
+            isLoading = true
+            screen.frames(1)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PAGINATION_SPINNER_DELAY_MS))
+            repeat(20) {
+                screen.frames(1)
+                assertEquals(
+                    "$style 转圈出现时页码不能动",
+                    idleNumber,
+                    numberColumns("正在加载第 9 页，共 48 页"),
+                )
+            }
+            assertNotNull(screen.findTestTag(PAGINATION_SPINNER_TEST_TAG))
+            assertEquals("$style 转圈时按钮不能动", idleButtons, buttons())
+
+            isLoading = false
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PAGINATION_SPINNER_MIN_DISPLAY_MS))
+            screen.settle()
+            currentPage = 10
+            screen.frames(2)
+            assertEquals("$style 翻到两位数时按钮不能动", idleButtons, buttons())
+
+            // 首页的总页数是估算的，翻到第 9 页，加载完才知道后面还有第 10 页
+            currentPage = 9
+            totalPages = 9
+            screen.frames(2)
+            val beforeGrowing = buttons()
+            totalPages = 10
+            screen.frames(2)
+            assertEquals("$style 总页数变成两位数时按钮不能动", beforeGrowing, buttons())
         }
     }
 
@@ -1023,7 +1136,7 @@ class AwaraDiscoverControlsTest {
     }
 
     @Test
-    fun allDiscoverControlsHaveAccessibleNames48dpTouchTargetsAndNoOverlap() = inBothStyles { style ->
+    fun discoverControlsHaveAccessibleNamesAndLargeEnoughTouchTargetsWithoutOverlap() = inBothStyles { style ->
         runCompose(
             content = {
                 Styled(style) {
@@ -1083,6 +1196,7 @@ class AwaraDiscoverControlsTest {
             val minTouchPx = 48f * screen.density() - 1f
             val buttons = screen.clickableNodes()
             assertTrue("$style 应检测到全部可点击按钮（实际 ${buttons.size}）", buttons.size >= 14)
+            val barScrollToTop = buttons.first { describeNode(it) == "回到顶部" }.id
 
             buttons.forEach { node ->
                 val hasName =
@@ -1090,9 +1204,16 @@ class AwaraDiscoverControlsTest {
                         !node.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty()
                 assertTrue("$style 按钮缺少读屏名称：${node.config}", hasName)
                 val rect = node.boundsInRoot
+                // 页码条里的按钮挨在一起，宽度按原型是 38dp
+                val minWidthPx =
+                    if (describeNode(node) in listOf("上一页", "下一页") || node.id == barScrollToTop) {
+                        38f * screen.density() - 1f
+                    } else {
+                        minTouchPx
+                    }
                 assertTrue(
-                    "$style 按钮宽 ${rect.width}px 小于 48dp（$minTouchPx）：${describeNode(node)}",
-                    rect.width >= minTouchPx,
+                    "$style 按钮宽 ${rect.width}px 小于 $minWidthPx：${describeNode(node)}",
+                    rect.width >= minWidthPx,
                 )
                 assertTrue(
                     "$style 按钮高 ${rect.height}px 小于 48dp（$minTouchPx）：${describeNode(node)}",

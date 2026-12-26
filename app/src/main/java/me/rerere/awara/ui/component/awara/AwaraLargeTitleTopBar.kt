@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.onSizeChanged
@@ -65,6 +66,10 @@ private val COLLAPSED_TITLE_RISE = 12.dp
 private const val COLLAPSED_TITLE_START_RATIO = 0.44f
 private const val COLLAPSED_TITLE_END_RATIO = 0.54f
 private const val BAR_SURFACE_END_RATIO = 0.58f
+
+/** Apple 风格下拉时大标题跟着放大，取自原型 `nav.js`：拉到 120dp 为止，每 700dp 放大一倍。 */
+private val APPLE_TITLE_STRETCH_MAX_PULL = 120.dp
+private val APPLE_TITLE_STRETCH_BASE = 700.dp
 
 /** 大小标题各半、读屏换到小标题的位置。底色从这里开始出现，早了会挡住还在朗读的大标题。 */
 internal const val LARGE_TITLE_HANDOVER_RATIO =
@@ -296,6 +301,7 @@ fun AwaraLargeTitleTopBar(
  * 置于滚动内容最顶部的大标题区块，与 [AwaraLargeTitleTopBar] 共用 [state] 完成滚动收拢过渡。
  *
  * 仅在未收拢过半时暴露读屏标题语义，收拢后交由顶栏小标题承担，避免读屏重复朗读同一标题。
+ * Apple 风格下放在 [AwaraPullToRefresh] 里时，标题随下拉距离放大，松手后一起收回。
  *
  * @param title 页面大标题
  * @param scrollOffsetPx 外部滚动容器当前的纵向滚动像素
@@ -316,11 +322,23 @@ fun AwaraLargeTitle(
             }
         }
 
+    val pullOffset = LocalPullOffset.current
+    val stretchesWithPull = Awara.style == AwaraStyle.Apple
+
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(LARGE_TITLE_ROOT_TOP_GAP))
         Box(
             modifier =
                 Modifier.fillMaxWidth()
+                    .graphicsLayer {
+                        if (stretchesWithPull) {
+                            val pulled =
+                                pullOffset().coerceIn(0f, APPLE_TITLE_STRETCH_MAX_PULL.toPx())
+                            scaleX = 1f + pulled / APPLE_TITLE_STRETCH_BASE.toPx()
+                            scaleY = scaleX
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                    }
                     .testTag(LARGE_TITLE_MEASURE_CONTAINER_TEST_TAG)
                     .onSizeChanged { state.measuredHeightPx = it.height }
                     .padding(

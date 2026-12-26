@@ -489,7 +489,7 @@
         <span class="chev">${icon('caret-right', 'bold')}</span></div>`;
     }
     const subs = {
-      ok: `@${esc(me.handle)} · 查看我的主页`,
+      ok: `@${esc(me.handle)}`,
       recovering: '<span class="inline-spinner"><span class="spinner"></span>正在恢复登录…</span>',
       failed: '<span style="color:var(--orange)">登录状态暂未恢复 · 点按重试</span>',
       expired: '<span class="danger">登录已过期 · 点击重新登录</span>',

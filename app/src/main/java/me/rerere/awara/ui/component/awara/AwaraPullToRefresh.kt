@@ -16,6 +16,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -23,9 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -57,6 +60,9 @@ private const val MATERIAL_CONTENT_SHIFT = 0.32f
 private const val APPLE_CONTENT_SHIFT = 1f
 
 private const val PULL_FRACTION_THRESHOLD = 0.002f
+
+/** 外层 [AwaraPullToRefresh] 正把内容往下带了多少像素，给要跟着变化的内容在绘制时读。 */
+internal val LocalPullOffset = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 /**
  * 可以下拉刷新的列表区域。拖动和刷新时只有 [content] 往下走，[header] 不动。
@@ -99,6 +105,12 @@ fun AwaraPullToRefresh(
         }
     }
 
+    val density = LocalDensity.current
+    val pullOffset =
+        remember(pullState, contentShift, density) {
+            { with(density) { pullState.distanceFraction * PULL_THRESHOLD.toPx() * contentShift } }
+        }
+
     Column(
         modifier.pullToRefresh(
             isRefreshing = refreshing,
@@ -110,13 +122,8 @@ fun AwaraPullToRefresh(
     ) {
         Box(Modifier.fillMaxWidth().dragsList(rememberOutsideDragState(listState))) { header() }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    translationY =
-                        pullState.distanceFraction * PULL_THRESHOLD.toPx() * contentShift
-                }
-            ) {
-                content()
+            Box(Modifier.fillMaxSize().graphicsLayer { translationY = pullOffset() }) {
+                CompositionLocalProvider(LocalPullOffset provides pullOffset, content = content)
             }
             AwaraPullRefreshIndicator(
                 state = pullState,

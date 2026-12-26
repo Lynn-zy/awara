@@ -17,6 +17,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,8 +27,8 @@ import me.rerere.awara.ui.style.Awara
 /** 标题从大收到紧凑要滚过的距离，取自原型的标签行高度。 */
 private val TITLE_SHRINK_DISTANCE = 52.dp
 
-/** 往上滚过这么多才叫回工具行，手指轻微抖动不算。 */
-private val TOOL_ROW_RETURN_DISTANCE = 6.dp
+/** 朝一个方向滚过这么多才收起或叫回工具行。手指抖动、重新按下去时带动的一点都不算。 */
+private val TOOL_ROW_TURN_DISTANCE = 6.dp
 
 /** 列表停下这么久以后，停在半截的工具行自己收完或放完。 */
 private const val TOOL_ROW_SETTLE_DELAY_MILLIS = 140L
@@ -37,8 +38,9 @@ private const val PROGRESS_THRESHOLD = 0.002f
 /**
  * [AwaraFeedTopBar] 两段收起的进度，规则和原型 `nav.js` 的 `bindCollapsingHeader` 一致。
  *
- * - 往下滚时标题和工具行都跟着手指 1:1 收起；
- * - 往上滚一点，工具行就整条弹回来，标题保持紧凑；
+ * - 往下滚时标题和工具行都跟着手指 1:1 收起，往上滚时工具行整条弹回来，标题保持紧凑；
+ * - 离开头远时，工具行要等列表朝一个方向滚过一小段才动；
+ * - 停在半截的工具行，往下一共滚过半行高就收完，不到就放回来，中间停顿也接着累计；
  * - 两段都不会超过列表离开头的距离，所以回到开头时一定完整露出。
  *
  * 用 [nestedScrollConnection] 接上列表的滚动，列表不是被手指滚走时用 [keepWithin]。
@@ -48,7 +50,9 @@ class AwaraFeedHeaderState
 internal constructor(private val scope: CoroutineScope, titleShrink: Float, toolRowCollapse: Float) {
     private val title = Progress(titleShrink)
     private val toolRow = Progress(toolRowCollapse)
-    private var scrolledBack = 0f
+
+    /** 朝同一个方向连续滚过多少像素，往下为正，换了方向就重新算。 */
+    private var travel = 0f
     private var settling: Job? = null
 
     private lateinit var spec: AnimationSpec<Float>
@@ -111,23 +115,28 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
     private fun onListScrolled(delta: Float, distance: Float) {
         val titleLimit = titleLimit(distance)
         val toolRowLimit = toolRowLimit(distance)
+        travel = if (travel * delta > 0f) travel + delta else delta
+        val hasTurned = abs(travel) >= turnSpan
         if (delta > 0f) {
-            scrolledBack = 0f
             title.set(minOf(titleLimit, title.value + delta / titleSpan))
-            toolRow.set(minOf(toolRowLimit, toolRow.value + delta / toolRowSpan))
+            // 离开头不远时贴着内容收，从顶部往下滚才没有停顿；正在弹回来的不打断
+            if (hasTurned || distance <= toolRowSpan && !toolRow.isRunning) {
+                toolRow.set(minOf(toolRowLimit, toolRow.value + delta / toolRowSpan))
+            }
         } else {
-            scrolledBack -= delta
             if (title.value > titleLimit) title.set(titleLimit)
-            if (scrolledBack >= returnSpan && toolRow.target != 0f) toolRow.animateTo(0f)
+            if (hasTurned && toolRow.target != 0f) toolRow.animateTo(0f)
             else if (toolRow.value > toolRowLimit) toolRow.set(toolRowLimit)
         }
-        val collapses = delta > 0f && distance > toolRowSpan
         settling?.cancel()
         settling =
             scope.launch {
                 delay(TOOL_ROW_SETTLE_DELAY_MILLIS)
                 val isHalfway = toolRow.value > 0f && toolRow.value < 1f
-                if (isHalfway && !toolRow.isRunning) toolRow.animateTo(if (collapses) 1f else 0f)
+                if (isHalfway && !toolRow.isRunning) {
+                    val collapses = travel >= toolRowSpan / 2 && distance > toolRowSpan
+                    toolRow.animateTo(if (collapses) 1f else 0f)
+                }
             }
     }
 
@@ -137,8 +146,8 @@ internal constructor(private val scope: CoroutineScope, titleShrink: Float, tool
     private val toolRowSpan
         get() = with(density) { TOOL_ROW_HEIGHT.toPx() }
 
-    private val returnSpan
-        get() = with(density) { TOOL_ROW_RETURN_DISTANCE.toPx() }
+    private val turnSpan
+        get() = with(density) { TOOL_ROW_TURN_DISTANCE.toPx() }
 
     private fun titleLimit(distance: Float) = (distance / titleSpan).coerceIn(0f, 1f)
 

@@ -524,7 +524,7 @@
         <div class="cell-body"><div class="t-title3">未登录</div><div class="cell-sub">点按登录</div></div></div>`;
     }
     const subs = {
-      ok: `@${esc(me.handle)} · 查看我的主页`,
+      ok: `@${esc(me.handle)}`,
       recovering: '<span class="inline-spinner"><span class="spinner"></span>正在恢复登录…</span>',
       failed: '<span style="color:var(--orange)">登录状态暂未恢复 · 点按重试</span>',
       expired: '<span class="danger">登录已过期 · 点击重新登录</span>',

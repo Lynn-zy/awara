@@ -170,7 +170,7 @@ internal fun LargeTitleAndAccountShowcase() {
                     title = "KuroStudio_Official",
                     avatarModel = null,
                     avatarDisplayName = "KuroStudio_Official",
-                    subtitle = "@kurostudio · 查看我的主页",
+                    subtitle = "@kurostudio",
                     onClick = {},
                 )
             DemoAccountMode.Recovering ->

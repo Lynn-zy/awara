@@ -69,8 +69,9 @@ private val MATERIAL_TITLE_ROW_HEIGHT = 50.dp
 private val APPLE_TITLE_ROW_EXPANDED_HEIGHT = 52.dp
 private val APPLE_TITLE_ROW_COMPACT_HEIGHT = 48.dp
 private val TITLE_TAB_MIN_TOUCH_WIDTH = 48.dp
-private val TITLE_TAB_GAP = 8.dp
-private val TITLE_TAB_TEXT_HORIZONTAL_PADDING = 4.dp
+private val MATERIAL_TITLE_TAB_TEXT_GAP = 22.dp
+private val APPLE_TITLE_TAB_TEXT_GAP = 16.dp
+private val APPLE_TITLE_TAB_COMPACT_TEXT_GAP = 10.dp
 private val TITLE_TAB_INDICATOR_HEIGHT = 3.dp
 private val TITLE_TAB_INDICATOR_BOTTOM_MARGIN = 4.dp
 private val TITLE_TAB_INDICATOR_MIN_WIDTH = 24.dp
@@ -150,8 +151,10 @@ fun AwaraTitleTabs(
  * 发现页与订阅页顶栏的「视频 | 图片」标题标签（连续进度驱动版本）。
  *
  * 指示条位置、宽度与标签着色跟随外部传入的 [tabProgress] 连续变化；Apple 风格下字号与行高跟随
- * [shrinkProgress] 在命名字阶之间从大收到小，Material 3 固定使用 `titleTab`（20sp）与 50dp 行高，
- * 触控区全程保持不小于 48dp 且相邻标签互不覆盖。
+ * [shrinkProgress] 在命名字阶之间从大收到小，Material 3 固定使用 `titleTab`（20sp）与 50dp 行高。
+ *
+ * 首末两项的触控区各往外伸出页边距，相邻两项平分文字之间的空隙，因此文字离得近时触控区也不小于 48dp。
+ * 第一项的文字离组件左边正好一个页边距，外面不用再留。
  *
  * @param tabs 标签标题列表（如「视频」「图片」）
  * @param tabProgress 左右滑动进度（浮点索引，0f..tabs.lastIndex），由外部分页器或交互状态驱动
@@ -204,6 +207,15 @@ fun AwaraTitleTabs(
             AwaraStyle.Material3 -> true
             AwaraStyle.Apple -> false
         }
+    val textGap =
+        when (style) {
+            AwaraStyle.Material3 -> MATERIAL_TITLE_TAB_TEXT_GAP
+            AwaraStyle.Apple ->
+                lerp(APPLE_TITLE_TAB_TEXT_GAP, APPLE_TITLE_TAB_COMPACT_TEXT_GAP, shrink)
+        }
+    val pageEdge = Awara.spacing.pageEdge
+    val startPadding = { index: Int -> if (index == 0) pageEdge else textGap / 2 }
+    val endPadding = { index: Int -> if (index == tabs.lastIndex) pageEdge else textGap / 2 }
 
     Layout(
         modifier =
@@ -242,8 +254,8 @@ fun AwaraTitleTabs(
                                 role = Role.Tab,
                                 onClick = { onSelect(index) },
                             )
-                            .padding(horizontal = TITLE_TAB_TEXT_HORIZONTAL_PADDING),
-                    contentAlignment = Alignment.Center,
+                            .padding(start = startPadding(index), end = endPadding(index)),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     AwaraText(
                         text = label,
@@ -272,9 +284,7 @@ fun AwaraTitleTabs(
         },
     ) { measurables, constraints ->
         val tabCount = tabs.size
-        val gapPx = TITLE_TAB_GAP.roundToPx()
         val minTouchPx = TITLE_TAB_MIN_TOUCH_WIDTH.roundToPx()
-        val horizontalPadPx = TITLE_TAB_TEXT_HORIZONTAL_PADDING.roundToPx()
         val minIndicatorWidthPx = TITLE_TAB_INDICATOR_MIN_WIDTH.roundToPx()
         val indicatorHeightPx = TITLE_TAB_INDICATOR_HEIGHT.roundToPx()
         val indicatorBottomPx = TITLE_TAB_INDICATOR_BOTTOM_MARGIN.roundToPx()
@@ -294,7 +304,7 @@ fun AwaraTitleTabs(
         var cursorX = 0
         tabPlaceables.forEachIndexed { index, placeable ->
             tabLefts[index] = cursorX
-            cursorX += placeable.width + if (index < tabCount - 1) gapPx else 0
+            cursorX += placeable.width
         }
 
         val indicatorPlacement =
@@ -304,10 +314,10 @@ fun AwaraTitleTabs(
                 val fraction = progress - fromIndex
 
                 fun indicatorBounds(index: Int): Pair<Float, Float> {
-                    val slotWidth = tabPlaceables[index].width
-                    val textWidth = (naturalWidths[index] - horizontalPadPx * 2).coerceAtLeast(minIndicatorWidthPx)
-                    val width = textWidth.coerceAtMost(slotWidth).toFloat()
-                    val left = tabLefts[index] + (slotWidth - width) / 2f
+                    val startPx = startPadding(index).roundToPx()
+                    val textWidth = naturalWidths[index] - startPx - endPadding(index).roundToPx()
+                    val width = textWidth.coerceAtLeast(minIndicatorWidthPx).toFloat()
+                    val left = tabLefts[index] + startPx + (textWidth - width) / 2f
                     return left to width
                 }
 
@@ -662,10 +672,7 @@ private fun FeedTopBarFrame(
             modifier =
                 Modifier.fillMaxWidth()
                     .zIndex(1f)
-                    .padding(
-                        start = Awara.spacing.pageEdge - TITLE_TAB_TEXT_HORIZONTAL_PADDING,
-                        end = 4.dp,
-                    ),
+                    .padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {

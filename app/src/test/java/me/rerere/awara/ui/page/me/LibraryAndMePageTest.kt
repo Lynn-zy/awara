@@ -39,6 +39,7 @@ import me.rerere.awara.R
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.NotificationCounts
+import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
@@ -150,7 +151,10 @@ class LibraryAndMePageTest {
         Coil.setImageLoader(
             ImageLoader.Builder(app)
                 .components {
-                    add { chain -> ErrorResult(null, chain.request, IllegalStateException("测试不联网")) }
+                    add { chain ->
+                        requestedImages += chain.request.data
+                        ErrorResult(null, chain.request, IllegalStateException("测试不联网"))
+                    }
                 }
                 .build()
         )
@@ -162,6 +166,8 @@ class LibraryAndMePageTest {
         stopKoin()
         database.close()
     }
+
+    private val requestedImages = mutableListOf<Any>()
 
     private class FakeTokens(var token: String = "refresh") : SessionTokenStorage {
         override fun readRefreshToken(): String = token
@@ -177,6 +183,7 @@ class LibraryAndMePageTest {
         id: String = "me",
         name: String = "雪乃 KuroStudio",
         username: String = "kuro_studio",
+        avatar: File? = null,
     ) =
         User(
             id = id,
@@ -191,7 +198,7 @@ class LibraryAndMePageTest {
             role = "user",
             seenAt = null,
             updatedAt = Instant.EPOCH,
-            avatar = null,
+            avatar = avatar,
         )
 
     private fun storeWith(state: UserStoreState, token: String = "refresh") =
@@ -489,6 +496,38 @@ class LibraryAndMePageTest {
     }
 
     @Test
+    fun profileRowShowsOwnAvatarOrTheSiteDefault() {
+        fun imagesFor(avatar: File?): List<Any> {
+            requestedImages.clear()
+            val user = sampleUser(avatar = avatar)
+            runOverlayCompose(
+                content = {
+                    PageHost(
+                        userStore = storeWith(UserStoreState(false, UserSessionStatus.Authenticated, user))
+                    ) {
+                        MePage(
+                            index = IndexVM.IndexState(accountId = "me"),
+                            scroll = rememberScrollState(),
+                            onRefresh = { RefreshResult.Ignored },
+                        )
+                    }
+                },
+            ) { screen ->
+                screen.settle()
+            }
+            return requestedImages.distinct()
+        }
+
+        val own = File(id = "a1", mime = "image/jpeg", name = "me.jpg", path = "", type = "image")
+        assertEquals(listOf("https://i.iwara.tv/image/avatar/a1/me.jpg"), imagesFor(own))
+        assertEquals(
+            "没设置头像时和作者主页一样用网站的默认头像",
+            listOf("https://iwara.tv/images/default-avatar.jpg"),
+            imagesFor(null),
+        )
+    }
+
+    @Test
     fun profileRowHandlesAllFiveAccountStatesAndActions() {
         // 1. 已登录：进入个人主页
         val authenticated =
@@ -504,7 +543,7 @@ class LibraryAndMePageTest {
                 }
             },
         ) { screen ->
-            assertNotNull(screen.findText("@kuro_studio · 查看我的主页"))
+            assertNotNull(screen.findText("@kuro_studio"))
             screen.clickText("雪乃 KuroStudio")
             screen.settle()
             assertEquals("user/{id}", navController.currentDestination?.route)

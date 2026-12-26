@@ -284,8 +284,9 @@
   /**
    * 一级列表页的顶栏（发现、订阅）有两段收起，进度都写进顶栏，样式据此缩放标签、移动和裁切工具行：
    * - --shrink 标签行从大标题收成紧凑标题（0 大，1 紧凑）：往下滚 1:1 收，往上滚不放大，只有靠近顶部或切换页面时放大；
-   * - --hide 工具行收进标签行下面（0 露出，1 收起）：往下滚 1:1 收，一往上滚（超过 6px）就整条弹回来，
-   *   停在半截时按最后的方向收完或放完。
+   * - --hide 工具行收进标签行下面（0 露出，1 收起）：朝一个方向滚过 6px 才算数，往下 1:1 收
+   *   （离顶部不远时不用等这 6px），往上整条弹回来；停在半截时，往下一共滚过半行高
+   *   就收完，不到就放回来，中间停顿也接着累计。
    * 两段都不超过已经滚过的距离，回到顶部一定完整露出。
    * @param {HTMLElement[]} scrollers 共享这条顶栏的滚动容器（分页器的每一页各一个）
    * @param {HTMLElement} header 顶栏
@@ -296,8 +297,8 @@
    */
   Scroll.bindCollapsingHeader = (scrollers, header, ranges, memory, isActive = () => true) => {
     const lastTops = new Map();
-    let upTravel = 0;
-    let lastDirection = 0;
+    // 朝同一个方向连续滚过多少，往下为正，换了方向就重新算
+    let travel = 0;
     let idleTimer = 0;
     const progress = (key) => new M.Spring({ value: memory[key], ...M.SPRINGS.layout, precision: 0.002, onUpdate: (value) => {
       memory[key] = value;
@@ -321,22 +322,22 @@
       const toolsSpan = ranges.tools();
       const shrinkCeiling = Math.min(1, top / shrinkSpan);
       const hideCeiling = Math.min(1, top / toolsSpan);
+      travel = travel * delta > 0 ? travel + delta : delta;
+      // 手指抖动、重新按下去时带动的一点都不算换方向
+      const turned = Math.abs(travel) >= 6;
       if (delta > 0) {
-        upTravel = 0;
-        lastDirection = 1;
         shrink.set(Math.min(shrinkCeiling, shrink.value + delta / shrinkSpan));
-        hide.set(Math.min(hideCeiling, hide.value + delta / toolsSpan));
+        // 离开头不远时贴着内容收，从顶部往下滚才没有停顿；正在弹回来的不打断
+        if (turned || (top <= toolsSpan && !hide.running)) hide.set(Math.min(hideCeiling, hide.value + delta / toolsSpan));
       } else {
-        lastDirection = -1;
-        upTravel -= delta;
         if (shrink.value > shrinkCeiling) shrink.set(shrinkCeiling);
-        if (upTravel >= 6 && hide.target !== 0) hide.to(0);
+        if (turned && hide.target !== 0) hide.to(0);
         else if (hide.value > hideCeiling) hide.set(hideCeiling);
       }
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
         if (hide.running || hide.value <= 0 || hide.value >= 1) return;
-        hide.to(lastDirection > 0 && top > toolsSpan ? 1 : 0);
+        hide.to(travel >= toolsSpan / 2 && top > toolsSpan ? 1 : 0);
       }, 140);
     };
     scrollers.forEach((scroller) => scroller.addEventListener('scroll', onScroll, { passive: true }));

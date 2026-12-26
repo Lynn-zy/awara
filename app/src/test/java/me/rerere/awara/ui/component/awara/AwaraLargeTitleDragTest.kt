@@ -158,6 +158,33 @@ class AwaraLargeTitleDragTest {
         finger.lift()
     }
 
+    /** Apple 原型里内容往下拉出 x，标题放大到 1 + x / 700，x 最多算到 120；Material 3 原型不放大 */
+    @Test
+    fun largeTitleGrowsWithThePullInAppleStyleOnly() = inBothStyles { style, screen ->
+        fun title() = screen.findTestTag(LARGE_TITLE_HEADER_TEST_TAG)!!.boundsInRoot
+        fun contentTop() = screen.findUnmergedText("第 0 行")!!.boundsInRoot.top
+
+        val restingTitle = title()
+        val restingTop = contentTop()
+        val finger = screen.press(300f, 600f)
+        for (y in listOf(760f, 1000f, 1600f)) {
+            finger.moveTo(300f, y)
+            val pulledDp = (contentTop() - restingTop) / screen.density()
+            assertTrue("$style 内容应跟着手指往下走", pulledDp > 4f)
+            val expected = if (style == AwaraStyle.Apple) 1f + minOf(pulledDp, 120f) / 700f else 1f
+            assertEquals(
+                "$style 拉出 $pulledDp dp 时标题的放大倍数",
+                expected,
+                title().width / restingTitle.width,
+                0.005f,
+            )
+        }
+        finger.lift()
+        screen.settle()
+        screen.settle()
+        assertEquals("$style 松手刷新完标题恢复原样", restingTitle, title())
+    }
+
     @Test
     fun pullingFromTheClearBarStillRefreshes() = inBothStyles { style, screen ->
         screen.dragVertically(fromY = 50f, toY = 800f)

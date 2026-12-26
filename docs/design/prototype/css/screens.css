@@ -180,7 +180,7 @@
   position: relative;
   min-width: 60px;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 7px; /* 两位数的页码也放得下，翻到第 10 页时按钮不挪 */
   text-align: center;
   font-family: var(--font-brand);
   font-size: var(--md-sys-typescale-label-large-size);
@@ -189,15 +189,12 @@
   border-radius: var(--md-sys-shape-corner-full);
 }
 .pf-num b { color: var(--md-sys-color-primary); font-weight: 700; }
-.pf-num .spinner {
-  display: inline-block;
-  width: 15px;
-  height: 15px;
-  margin-right: 6px;
-  vertical-align: -3px;
-  transition: opacity var(--dur-fade) ease;
-}
-@starting-style { .pf-num .spinner { opacity: 0; } }
+/* 翻页请求中：转圈淡入，只换掉「/ 总页数」，页码和两边的按钮都不动 */
+.pf-total { position: relative; display: inline-block; min-width: 21px; white-space: pre; text-align: left; }
+.pf-total > span, .pf-num .spinner { transition: opacity var(--dur-fade) ease; }
+.pf-num .spinner { position: absolute; left: 6px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; opacity: 0; }
+.pf-num.is-loading .pf-total > span { opacity: 0; }
+.pf-num.is-loading .spinner { opacity: 1; }
 
 /* M3 Expressive 回顶 FAB（44×44px、16px 圆角、primary-container + 按压 10px 压方） */
 .top-float {
