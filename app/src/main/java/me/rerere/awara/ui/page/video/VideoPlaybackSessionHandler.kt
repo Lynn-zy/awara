@@ -2,12 +2,14 @@ package me.rerere.awara.ui.page.video
 
 import android.net.Uri
 import android.util.Log
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.awara.R
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.DownloadItem
@@ -25,6 +27,8 @@ import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.di.AppDatabase
+import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 
@@ -236,6 +240,57 @@ internal class VideoPlaybackSessionHandler(
         }
         return true
     }
+
+    /** 本地文件照常播放，重新去拿站上的信息；拿到以后调用 [onReady]。 */
+    fun reloadOnlineMetadata(scope: CoroutineScope, onReady: () -> Unit) {
+        val local = readDetails() as? VideoDetailsState.Local ?: return
+        if (local.isLoading) return
+        updateDetails { current ->
+            (current as? VideoDetailsState.Local)
+                ?.copy(metadata = VideoDetailsState.Local.Metadata.Loading) ?: current
+        }
+        scope.launch {
+            val result = coordinator.loadDetails(videoId, PlaybackDecision.Local(local.item))
+            applyLocalResult(result)
+            if (result is PlaybackDetailsResult.LocalOnlineSuccess) onReady()
+        }
+    }
+
+    /** 重新拿一次视频信息，播放地址和本地文件都不动。失败时保留原来的内容。 */
+    suspend fun refreshDetails(): RefreshResult {
+        val details = readDetails()
+        if (details.isLoading) return RefreshResult.Ignored
+        if (details is VideoDetailsState.Local) {
+            val result = coordinator.loadDetails(videoId, PlaybackDecision.Local(details.item))
+            val status = (result as? PlaybackDetailsResult.LocalFallback)?.offlineStatus
+            if (status is LocalOfflineStatus.LoadFailed) return refreshFailure(status.reason)
+            applyLocalResult(result)
+            return RefreshResult.Success
+        }
+        var outcome: RefreshResult = RefreshResult.Success
+        runAPICatching { mediaRepo.getVideo(videoId) }
+            .onSuccess { video -> updateDetails { it.withUpdatedVideo { video } } }
+            .onError { outcome = refreshFailure(it.message) }
+            .onException {
+                if (it.exception is CancellationException) throw it.exception
+                outcome = refreshFailure(VideoPlaybackCoordinator.sanitizeReason(it.exception))
+            }
+        return outcome
+    }
+
+    private fun applyLocalResult(result: PlaybackDetailsResult) = updateDetails { current ->
+        // 已经有站上信息时只换信息，正在用的在线清晰度要留着
+        if (result is PlaybackDetailsResult.LocalOnlineSuccess && current.interactiveVideo != null) {
+            current.withUpdatedVideo { result.video }
+        } else {
+            mapPlaybackDetailsResultToState(result, current, current.localFileUnavailable) ?: current
+        }
+    }
+
+    private fun refreshFailure(reason: String?) =
+        RefreshResult.Failure {
+            AwaraText(reason?.takeIf { it.isNotBlank() } ?: stringResource(R.string.load_failed))
+        }
 
     /** 传输层鉴权失败时只刷新相同文件和画质，不更新 urls 以免重建媒体、丢失已有缓冲。 */
     suspend fun refreshPlaybackSource(oldUrl: String): String? =

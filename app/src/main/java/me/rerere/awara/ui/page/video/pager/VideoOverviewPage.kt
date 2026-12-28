@@ -1,8 +1,6 @@
 package me.rerere.awara.ui.page.video.pager
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,14 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Video
-import me.rerere.awara.ui.component.common.Spin
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.component.iwara.MediaCard
@@ -42,7 +36,7 @@ import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 
 @Composable
-fun VideoOverviewPage(vm: VideoVM) {
+internal fun VideoOverviewPage(vm: VideoVM, gridState: LazyStaggeredGridState) {
     val state = vm.state
     val details = state.details
     val displayVideo = details.displayVideo
@@ -56,87 +50,70 @@ fun VideoOverviewPage(vm: VideoVM) {
     val relatedVideos =
         rememberUnblockedWorks(state.relatedVideos) { it.user?.id }.filter { it.id != vm.id }
 
-    if (details is VideoDetailsState.Online.Private) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            VideoOverviewAuthorCard(user = details.privateUser, onClickSub = null)
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(text = stringResource(R.string.errors_private_video))
+    LazyVerticalStaggeredGrid(
+        state = gridState,
+        modifier = Modifier.fillMaxSize(),
+        columns = DynamicStaggeredGridCells(),
+        verticalItemSpacing = 8.dp,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(8.dp) + WindowInsets.navigationBars.asPaddingValues(),
+    ) {
+        offlineFallbackSection(
+            details = details,
+            videoId = vm.id,
+            onRetry = vm::retryDetails,
+        )
+
+        displayVideo?.let { video ->
+            item(span = StaggeredGridItemSpan.FullLine) {
+                VideoInfoCard(
+                    video = video,
+                    videoId = vm.id,
+                    details = details,
+                    likeLoading = state.likeLoading,
+                    addedPlaylistCount = state.playlist.count { it.added == true },
+                    onRequestOnlineUrls = { onSuccess -> vm.requestOnlineUrls(onSuccess) },
+                    onLikeClick = vm::likeOrUnlike,
+                    playlistSheet = { onDismiss ->
+                        PlaylistSheet(vm = vm, onDismissRequest = onDismiss)
+                    },
+                    likesSheet = { onDismiss ->
+                        VideoLikesSheet(
+                            vm = vm,
+                            fallbackTotalCount = video.numLikes,
+                            onDismissRequest = onDismiss,
+                        )
+                    },
+                )
             }
-        }
-        return
-    }
 
-    Spin(show = details.isLoading, modifier = Modifier.fillMaxSize()) {
-        LazyVerticalStaggeredGrid(
-            modifier = Modifier.fillMaxSize(),
-            columns = DynamicStaggeredGridCells(),
-            verticalItemSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(8.dp) + WindowInsets.navigationBars.asPaddingValues(),
-        ) {
-            offlineFallbackSection(
-                details = details,
-                videoId = vm.id,
-                followLoading = state.followLoading,
-                onFollowClick = vm::followOrUnfollow,
-            )
-
-            onlineFailureSection(
-                details = details,
-                onRetry = vm::getVideo,
-            )
-
-            displayVideo?.let { video ->
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    VideoInfoCard(
-                        video = video,
-                        videoId = vm.id,
-                        details = details,
-                        likeLoading = state.likeLoading,
-                        addedPlaylistCount = state.playlist.count { it.added == true },
-                        onRequestOnlineUrls = { onSuccess -> vm.requestOnlineUrls(onSuccess) },
-                        onLikeClick = vm::likeOrUnlike,
-                        playlistSheet = { onDismiss ->
-                            PlaylistSheet(vm = vm, onDismissRequest = onDismiss)
-                        },
-                        likesSheet = { onDismiss ->
-                            VideoLikesSheet(
-                                vm = vm,
-                                fallbackTotalCount = video.numLikes,
-                                onDismissRequest = onDismiss,
-                            )
-                        },
+            item(span = StaggeredGridItemSpan.FullLine) {
+                if (video.user == null || video.user.deletedAt != null) {
+                    VideoAuthorUnavailableCard()
+                } else {
+                    VideoOverviewAuthorCard(
+                        user = video.user,
+                        onClickSub = vm::followOrUnfollow,
+                        followLoading = state.followLoading,
                     )
                 }
-
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    if (video.user == null || video.user.deletedAt != null) {
-                        VideoAuthorUnavailableCard()
-                    } else {
-                        VideoOverviewAuthorCard(
-                            user = video.user,
-                            onClickSub = vm::followOrUnfollow,
-                            followLoading = state.followLoading,
-                        )
-                    }
-                }
-
-                if (video.tags.isNotEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        VideoOverviewTagRow(tags = video.tags)
-                    }
-                }
-
-                authorMoreVideosSection(
-                    video = video,
-                    authorVideos = authorVideos,
-                    loading = state.userMoreVideosLoading,
-                    error = state.userMoreVideosError,
-                    onRetry = vm::loadUserMoreVideos,
-                )
-
-                relatedVideosSection(relatedVideos = relatedVideos)
             }
+
+            if (video.tags.isNotEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    VideoOverviewTagRow(tags = video.tags)
+                }
+            }
+
+            authorMoreVideosSection(
+                video = video,
+                authorVideos = authorVideos,
+                loading = state.userMoreVideosLoading,
+                error = state.userMoreVideosError,
+                onRetry = vm::loadUserMoreVideos,
+            )
+
+            relatedVideosSection(relatedVideos = relatedVideos)
         }
     }
 }
@@ -144,79 +121,14 @@ fun VideoOverviewPage(vm: VideoVM) {
 private fun LazyStaggeredGridScope.offlineFallbackSection(
     details: VideoDetailsState,
     videoId: String,
-    followLoading: Boolean,
-    onFollowClick: () -> Unit,
-) {
-    val offlineMetadata =
-        (details as? VideoDetailsState.Local)?.metadata as? VideoDetailsState.Local.Metadata.OfflineFallback
-            ?: return
-    val offlineStatus = offlineMetadata.status
-    item(span = StaggeredGridItemSpan.FullLine) {
-        LocalDownloadSummary(item = details.item, status = offlineStatus, videoId = videoId)
-    }
-    if (offlineStatus is LocalOfflineStatus.VideoDeleted) {
-        item(span = StaggeredGridItemSpan.FullLine) {
-            VideoOverviewAuthorCard(
-                user = offlineStatus.author,
-                onClickSub = onFollowClick,
-                followLoading = followLoading,
-            )
-        }
-    }
-}
-
-private fun LazyStaggeredGridScope.onlineFailureSection(
-    details: VideoDetailsState,
     onRetry: () -> Unit,
 ) {
-    if (details is VideoDetailsState.Online.PartialSourceError) {
-        item(span = StaggeredGridItemSpan.FullLine) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.video_source_load_failed,
-                            details.errorReason.orEmpty(),
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-            }
-        }
-    }
-
-    if (details is VideoDetailsState.Online.Failed) {
-        when {
-            details.isOnlineRemoved ->
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    VideoStatusNotice(
-                        icon = Icons.Outlined.DeleteOutline,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = stringResource(R.string.video_online_removed),
-                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            details.errorReason != null ->
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    VideoStatusNotice(
-                        icon = Icons.Outlined.ErrorOutline,
-                        iconTint = MaterialTheme.colorScheme.error,
-                        text =
-                            stringResource(
-                                R.string.video_details_load_failed,
-                                details.errorReason,
-                            ),
-                        textColor = MaterialTheme.colorScheme.error,
-                        actionText = stringResource(R.string.retry),
-                        onActionClick = onRetry,
-                    )
-                }
-        }
+    val fallback =
+        (details as? VideoDetailsState.Local)?.metadata
+            as? VideoDetailsState.Local.Metadata.OfflineFallback ?: return
+    val reason = (fallback.status as? LocalOfflineStatus.LoadFailed)?.reason
+    item(span = StaggeredGridItemSpan.FullLine) {
+        LocalDownloadSummary(details.item, reason, videoId, onRetry)
     }
 }
 
@@ -240,11 +152,11 @@ private fun LazyStaggeredGridScope.authorMoreVideosSection(
         )
     }
     when {
-        loading ->
+        loading && authorVideos.isEmpty() ->
             item(span = StaggeredGridItemSpan.FullLine) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-        error != null ->
+        error != null && authorVideos.isEmpty() ->
             item(span = StaggeredGridItemSpan.FullLine) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -9,13 +9,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.comment.CommentList
+import me.rerere.awara.ui.component.iwara.comment.CommentScrollState
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 
 @Composable
-fun VideoCommentPage(
+internal fun VideoCommentPage(
     vm: VideoVM,
-    canExpandPlayer: Boolean = false,
+    scroll: CommentScrollState,
+    listModifier: Modifier = Modifier,
 ) {
     val details = vm.state.details
     val canInteractOnline = details.interactiveVideo != null
@@ -42,7 +44,8 @@ fun VideoCommentPage(
         onDeleteComment = vm::deleteComment,
         isLocalFallback = isLocalFallback,
         videoAuthorId = videoAuthorId,
-        canExpandPlayer = canExpandPlayer,
+        listModifier = listModifier,
+        scroll = scroll,
         onRefresh =
             if (canInteractOnline) {
                 { vm.loadComments(refresh = true)?.await() ?: RefreshResult.Ignored }

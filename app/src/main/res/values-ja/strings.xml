@@ -107,8 +107,6 @@
     <string name="setting_look_darkmode_dark_mode">ダークモード</string>
     <string name="setting_look_darkmode_title">ダークモード</string>
     <string name="setting_look_darkmode_text">システムに合わせる</string>
-    <string name="setting_look_dynamic_color_title">ダイナミックカラー</string>
-    <string name="setting_look_dynamic_color_text">サムネイルに合わせて色を動的に調整する</string>
     <string name="setting_look_work_mode_title">動作モード</string>
     <string name="setting_look_work_mode_text">サムネイルがぼやけます</string>
     <string name="work_mode_player_mask_hint">動作モードで非表示中・タップで再生</string>
@@ -269,6 +267,10 @@
     <string name="video_author_unavailable">投稿者のアカウントは利用できません</string>
     <string name="video_details_load_failed">動画の詳細を読み込めませんでした：%1$s</string>
     <string name="video_local_file_unavailable">ローカルファイルを利用できません。オンライン再生を試みています。</string>
+    <string name="video_local_file">ファイル</string>
+    <string name="video_local_file_quality">画質</string>
+    <string name="video_local_file_size">サイズ</string>
+    <string name="video_local_file_date">ダウンロード日</string>
     <string name="video_local_details_hint">ダウンロード済み動画は再生できます。オンラインの詳細は利用できません。</string>
     <string name="video_local_cast_unsupported">ローカル動画のキャストには対応していません</string>
     <string name="time_just_now">たった今</string>

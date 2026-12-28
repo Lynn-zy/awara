@@ -42,14 +42,12 @@ class CommentListInteractionStateTest {
                 replySubmitting = false,
                 editSubmitting = false,
                 deleteSubmitting = false,
-                canExpandPlayer = false,
             )
         )
-        assertFalse(isCommentSwipeRefreshEnabled(true, false, false, false, false))
-        assertFalse(isCommentSwipeRefreshEnabled(false, true, false, false, false))
-        assertFalse(isCommentSwipeRefreshEnabled(false, false, true, false, false))
-        assertFalse(isCommentSwipeRefreshEnabled(false, false, false, true, false))
-        assertFalse(isCommentSwipeRefreshEnabled(false, false, false, false, true))
+        assertFalse(isCommentSwipeRefreshEnabled(true, false, false, false))
+        assertFalse(isCommentSwipeRefreshEnabled(false, true, false, false))
+        assertFalse(isCommentSwipeRefreshEnabled(false, false, true, false))
+        assertFalse(isCommentSwipeRefreshEnabled(false, false, false, true))
     }
 
     @Test

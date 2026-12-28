@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AutoMode
-import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
@@ -491,8 +490,6 @@ private fun AppearanceSection() {
                 default = DarkModeOption.FOLLOW_SYSTEM.value,
             )
         val workMode = rememberBooleanPreference(key = SettingKeys.WORK_MODE, default = false)
-        val dynamicColor =
-            rememberBooleanPreference(key = SettingKeys.DYNAMIC_COLOR, default = true)
         val reduceMotion =
             rememberBooleanPreference(key = SettingKeys.REDUCE_MOTION, default = false)
 
@@ -517,13 +514,6 @@ private fun AppearanceSection() {
             title = { Text(stringResource(R.string.setting_look_darkmode_title)) },
             icon = { Icon(Icons.Outlined.LightMode, "Light/Dark Mode") },
             text = { Text(stringResource(R.string.setting_look_darkmode_text)) },
-        )
-
-        SettingBooleanItem(
-            state = dynamicColor,
-            title = { Text(stringResource(R.string.setting_look_dynamic_color_title)) },
-            text = { Text(stringResource(R.string.setting_look_dynamic_color_text)) },
-            icon = { Icon(Icons.Outlined.ColorLens, null) },
         )
 
         SettingBooleanItem(

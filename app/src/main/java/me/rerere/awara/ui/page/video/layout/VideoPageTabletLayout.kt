@@ -6,56 +6,53 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.pager.VideoCommentPage
-import me.rerere.awara.ui.page.video.pager.VideoOverviewPage
+import me.rerere.awara.ui.page.video.pager.VideoIntroPage
+import me.rerere.awara.ui.style.Awara
 
-private const val TAG = "VideoPageTabletLayout"
+private val COMMENTS_WIDTH = 300.dp
 
 /**
- * 平板端视频详情页自适应布局：
- * 左侧主区域支持竖屏播放器随简介网格滑动平滑收起与到顶惯性拉高，右侧固定展示评论区。
+ * 宽屏的详情页：左边是播放器和简介，右边一直显示评论。
+ *
+ * 竖屏视频的播放器随简介滚动收起和展开。
  */
 @Composable
-fun VideoPageTabletLayout(
+internal fun VideoPageTabletLayout(
     vm: VideoVM,
-    isPortraitVideo: Boolean,
+    page: VideoPageState,
+    videoSize: PlayerState.VideoSize,
     player: @Composable () -> Unit,
 ) {
-    Box(modifier = Modifier.background(Color.Black).fillMaxSize()) {
-        Surface(modifier = Modifier.statusBarsPadding().fillMaxSize()) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                VideoAdaptivePlayerLayoutBox(
-                    isPortraitVideo = isPortraitVideo,
-                    includeTabBar = false,
-                    deductStatusBar = false,
-                    mediaKey = vm.id,
-                    modifier = Modifier.fillMaxHeight().weight(1f),
-                ) { collapseState ->
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier =
-                                Modifier.background(Color.Black)
-                                    .fillMaxWidth()
-                                    .videoAdaptivePlayerHeight(collapseState)
-                                    .testTag("video_page_player_container")
-                        ) {
-                            player()
-                        }
-                        VideoOverviewPage(vm)
-                    }
-                }
-                Box(modifier = Modifier.width(300.dp).fillMaxHeight()) { VideoCommentPage(vm) }
+    Row(
+        Modifier.fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .background(Awara.colors.background)
+    ) {
+        VideoPlayerSizeBox(
+            videoSize = videoSize,
+            collapse = page.collapse,
+            modifier = Modifier.fillMaxHeight().weight(1f),
+        ) { playerHeight ->
+            Column(Modifier.fillMaxSize()) {
+                VideoPlayerSlot(playerHeight, Modifier.background(Color.Black), player)
+                VideoIntroPage(
+                    vm = vm,
+                    gridState = page.intro,
+                    modifier = Modifier.weight(1f),
+                    listModifier = Modifier.collapsesPlayer(page.collapse),
+                )
             }
         }
+        Box(Modifier.width(COMMENTS_WIDTH).fillMaxHeight()) { VideoCommentPage(vm, page.comments) }
     }
 }

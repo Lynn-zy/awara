@@ -49,9 +49,13 @@ import me.rerere.awara.ui.component.common.DialogProvider
 import me.rerere.awara.ui.component.common.MessageProvider
 import me.rerere.awara.ui.component.iwara.comment.CommentState
 import me.rerere.awara.ui.component.iwara.comment.CommentStateItem
+import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
+import me.rerere.awara.ui.page.video.layout.rememberVideoPageState
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserStore
+import me.rerere.awara.ui.style.AwaraStyle
+import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.theme.LocalDarkMode
 import me.rerere.awara.util.SerializationConverterFactory
 import okhttp3.OkHttpClient
@@ -61,7 +65,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -219,25 +223,16 @@ class VideoCommentCountTest {
         return """{"count":$count,"limit":32,"page":$page,"results":[$results]}"""
     }
 
-    private fun collectTabTextGroups(composeView: ComposeView): List<List<String>> {
-        val root = (composeView.getChildAt(0) as? RootForTest)?.semanticsOwner?.rootSemanticsNode
-            ?: return emptyList()
-        val groups = mutableListOf<List<String>>()
-        fun visit(node: SemanticsNode) {
-            if (node.config.getOrNull(SemanticsProperties.Role) == Role.Tab) {
-                val texts =
-                    node.config
-                        .getOrNull(SemanticsProperties.Text)
-                        ?.map { it.text }
-                        .orEmpty()
-                if (texts.isNotEmpty()) {
-                    groups += texts
-                }
-            }
-            node.children.forEach(::visit)
+    /** 「评论」标签上写的字 */
+    private fun commentTab(composeView: ComposeView): String? {
+        val root = (composeView.getChildAt(0) as RootForTest).semanticsOwner.rootSemanticsNode
+        fun labels(node: SemanticsNode): List<String> {
+            val own =
+                if (node.config.getOrNull(SemanticsProperties.Role) != Role.Tab) emptyList()
+                else node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            return own + node.children.flatMap(::labels)
         }
-        visit(root)
-        return groups
+        return labels(root).firstOrNull { it.startsWith("评论") }
     }
 
     private fun waitUntil(message: String, predicate: () -> Boolean) {
@@ -368,11 +363,18 @@ class VideoCommentCountTest {
             ) {
                 DialogProvider {
                     MessageProvider {
-                        VideoPagePhoneLayout(
-                            vm = vm,
-                            isPortraitVideo = false,
-                            player = {},
-                        )
+                        AwaraStyleProvider(
+                            AwaraStyle.Material3,
+                            darkTheme = false,
+                            reducedMotion = true,
+                        ) {
+                            VideoPagePhoneLayout(
+                                vm = vm,
+                                page = rememberVideoPageState(),
+                                videoSize = PlayerState.VideoSize.UNKNOWN,
+                                player = {},
+                            )
+                        }
                     }
                 }
             }
@@ -409,16 +411,7 @@ class VideoCommentCountTest {
             }
             pumpUi()
 
-            val commentTabGroup =
-                collectTabTextGroups(composeView).firstOrNull { texts ->
-                    texts.contains("评论")
-                }
-            assertTrue(
-                "应在评论选项卡节点中找到实际评论计数 5（非陈旧的 6），实际节点文本=$commentTabGroup",
-                commentTabGroup != null &&
-                    commentTabGroup.contains("5") &&
-                    !commentTabGroup.contains("6"),
-            )
+            assertEquals("用评论接口的总数 5，不用视频信息里过时的 6", "评论 5", commentTab(composeView))
 
             // 进入二级回复层时，主选项卡计数应保持根评论数量 5 而非切为回复数 1
             vm.pushComment("c1")
@@ -427,12 +420,7 @@ class VideoCommentCountTest {
                     vm.state.commentState.stack.last().loadedPage == 1
             }
             pumpUi()
-            val groupInReply =
-                collectTabTextGroups(composeView).firstOrNull { it.contains("评论") }
-            assertTrue(
-                "查看回复时评论选项卡应保持根计数 5，实际=$groupInReply",
-                groupInReply != null && groupInReply.contains("5"),
-            )
+            assertEquals("看回复时还是全部评论的数量", "评论 5", commentTab(composeView))
             vm.popComment()
             pumpUi()
 
@@ -442,22 +430,14 @@ class VideoCommentCountTest {
                 vm.state.commentState.stack.first().total == 6
             }
             pumpUi()
-            val groupAfterPost =
-                collectTabTextGroups(composeView).firstOrNull { it.contains("评论") }
-            assertTrue(
-                "发表评论后选项卡计数应更新为 6，实际=$groupAfterPost",
-                groupAfterPost != null && groupAfterPost.contains("6"),
-            )
+            assertEquals("发表后加一", "评论 6", commentTab(composeView))
 
             runBlocking { assertTrue(vm.deleteComment("c6")) }
             waitUntil("删除后应刷新回 5") {
                 vm.state.commentState.stack.first().total == 5
             }
             pumpUi()
-            val groupAfterDelete =
-                collectTabTextGroups(composeView).firstOrNull { it.contains("评论") }
-            assertEquals(true, groupAfterDelete?.contains("5"))
-            assertFalse(groupAfterDelete?.contains("6") == true)
+            assertEquals("删除后减一", "评论 5", commentTab(composeView))
         } finally {
             recomposer.cancel()
             recomposerJob.cancel()
@@ -511,7 +491,7 @@ class VideoCommentCountTest {
                 .displayCommentCount,
         )
 
-        // 离线回退模式且无远端评论时返回 0
+        // 拿不到站上的信息时不知道有多少评论，标签上不写数字
         val offlineDetails =
             VideoVM.VideoDetailsState.Local(
                 item =
@@ -528,6 +508,6 @@ class VideoCommentCountTest {
                         status = LocalOfflineStatus.LoadFailed("offline")
                     ),
             )
-        assertEquals(0, VideoVM.VideoState(details = offlineDetails).displayCommentCount)
+        assertNull(VideoVM.VideoState(details = offlineDetails).displayCommentCount)
     }
 }

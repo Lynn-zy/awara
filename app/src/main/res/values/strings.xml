@@ -152,8 +152,6 @@
     <string name="setting_look_darkmode_dark_mode">Dark</string>
     <string name="setting_look_darkmode_title">Dark Mode</string>
     <string name="setting_look_darkmode_text">Control whether the APP is in dark mode</string>
-    <string name="setting_look_dynamic_color_title">Dynamic Color</string>
-    <string name="setting_look_dynamic_color_text">Whether to dynamically adjust the color according to the video cover</string>
     <string name="setting_look_work_mode_title">Work Mode</string>
     <string name="setting_look_work_mode_text">The video cover will be blurred</string>
     <string name="work_mode_player_mask_hint">Video hidden in work mode, tap to play</string>
@@ -358,6 +356,10 @@
     <string name="video_author_unavailable">Author account unavailable</string>
     <string name="video_details_load_failed">Could not load video details: %1$s</string>
     <string name="video_local_file_unavailable">The local file is unavailable. Trying online playback.</string>
+    <string name="video_local_file">File</string>
+    <string name="video_local_file_quality">Quality</string>
+    <string name="video_local_file_size">Size</string>
+    <string name="video_local_file_date">Downloaded on</string>
     <string name="video_local_details_hint">The downloaded video can still be played. Online details are unavailable.</string>
     <string name="video_local_cast_unsupported">Casting local videos is not supported</string>
     <string name="time_just_now">Just now</string>
