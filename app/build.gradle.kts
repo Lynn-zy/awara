@@ -167,6 +167,17 @@ android {
                 "robolectric-deps.properties",
                 robolectricDepsPropertiesFile.get().asFile.absolutePath,
             )
+            // Windows 上测试进程退出时删不掉自己加载着的 DLL，完整跑一轮会留下近 2 GB。放在构建目录里，下一轮开始前清掉。
+            // 不放在 temporaryDir 里，路径要尽量短：Robolectric 用测试名当目录名，超过 260 个字符 SQLite 就打不开数据库
+            val variant = it.name.removePrefix("test").removeSuffix("UnitTest")
+            val jvmTempDir = layout.buildDirectory.dir("tmp/$variant").get().asFile
+            it.systemProperty("java.io.tmpdir", jvmTempDir.absolutePath)
+            it.doFirst {
+                if (!jvmTempDir.deleteRecursively()) {
+                    logger.warn("上一轮的测试临时文件没有清干净，可能还有测试进程没退出：$jvmTempDir")
+                }
+                jvmTempDir.mkdirs()
+            }
             it.testLogging {
                 events("failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
