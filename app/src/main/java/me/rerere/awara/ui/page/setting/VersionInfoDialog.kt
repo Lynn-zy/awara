@@ -152,7 +152,7 @@ internal fun VersionInfoCard(
                     MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             )
             Spacer(modifier = Modifier.height(8.dp))

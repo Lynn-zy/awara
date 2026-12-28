@@ -149,7 +149,7 @@ fun DownloadNameTemplateDialog(
                             text = stringResource(R.string.download_naming_presets_title),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (!isDefaultTemplate) {
                             Text(
@@ -257,7 +257,7 @@ fun DownloadNameTemplateDialog(
                             Text(
                                 text = stringResource(R.string.download_naming_preview_title),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = previewFileName,

@@ -48,6 +48,7 @@ import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraProgressBar
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
+import me.rerere.awara.ui.component.awara.AwaraSheetSectionTitle
 import me.rerere.awara.ui.component.awara.AwaraSwitch
 import me.rerere.awara.ui.component.awara.AwaraTabRow
 import me.rerere.awara.ui.component.awara.AwaraText
@@ -468,6 +469,29 @@ class AwaraComponentsTest {
             assertTrue("$style 长路径行尾应被省略", screen.textLayout(longPath).isLineEllipsized(0))
             assertFalse("$style 短行尾不应被省略", screen.textLayout("最近 90 天").isLineEllipsized(0))
         }
+    }
+
+    /** 强调色只给能点的和选中的，分组名用了就像能点 */
+    @Test
+    fun groupTitlesDoNotLookTappable() = inBothStyles { style ->
+        var secondary = Color.Unspecified
+        runCompose(
+            content = {
+                Styled(style) {
+                    secondary = Awara.colors.labelSecondary
+                    Column {
+                        AwaraListGroup(title = "播放进度") { item(title = "记住上次播放位置") }
+                        AwaraSheetSectionTitle("年份")
+                    }
+                }
+            },
+            block = { screen ->
+                listOf("播放进度", "年份").forEach { title ->
+                    val color = screen.textLayout(title).layoutInput.style.color
+                    assertEquals("$style：$title", secondary, color)
+                }
+            },
+        )
     }
 
     @Test

@@ -421,7 +421,7 @@ private fun ConfiguredRulesSection(
                 text = stringResource(R.string.download_import_configured_rules_title),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(
                 onClick = onAddRuleClick,
@@ -552,7 +552,7 @@ private fun FilenameMatcherSection(
             text = stringResource(R.string.download_import_tester_title),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = testFileName,
