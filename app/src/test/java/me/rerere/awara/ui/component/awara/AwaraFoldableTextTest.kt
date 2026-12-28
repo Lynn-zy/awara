@@ -15,11 +15,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.TextToolbar
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -305,6 +309,7 @@ class AwaraFoldableTextTest {
         var capturedCopyAction: (() -> Unit)? = null
         var menuCalls = 0
         var legacyCalls = 0
+        val haptics = RecordingHaptics()
         val recordingMenuProvider =
             object : TextContextMenuProvider {
                 override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
@@ -350,10 +355,14 @@ class AwaraFoldableTextTest {
             content = {
                 MaterialTheme {
                     AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = true) {
+                        val platformConfig = LocalViewConfiguration.current
                         val fastLongPress =
-                            FastLongPressViewConfiguration(LocalViewConfiguration.current)
+                            remember(platformConfig) {
+                                FastLongPressViewConfiguration(platformConfig)
+                            }
                         CompositionLocalProvider(
                             LocalViewConfiguration provides fastLongPress,
+                            LocalHapticFeedback provides haptics,
                             LocalTextContextMenuToolbarProvider provides recordingMenuProvider,
                             LocalTextToolbar provides recordingLegacyToolbar,
                         ) {
@@ -387,18 +396,25 @@ class AwaraFoldableTextTest {
             assertEquals(listOf(lastLineUrl), clickedUrls)
             assertTrue("点末行网址不应误触发收起", expanded)
 
-            // 长按正文弹出选字菜单并触发「复制」：等待墙钟与主线程时钟均越过长按阈值，避免热 JVM 竞态
+            // 长按正文并等待 SelectionContainer 发出 TextHandleMove 震动确认进入选字态，再抬手弹出复制菜单
             val line1Center = layout.getBoundingBox(2)
-            val pressStartNanos = System.nanoTime()
             val finger =
                 screen.press(
                     textNode.boundsInRoot.left + line1Center.center.x,
                     textNode.boundsInRoot.top + line1Center.center.y,
                 )
-            while (System.nanoTime() - pressStartNanos < 80_000_000L) {
+            val deadlineNanos = System.nanoTime() + 5_000_000_000L
+            while (
+                HapticFeedbackType.TextHandleMove !in haptics.vibrations &&
+                    System.nanoTime() < deadlineNanos
+            ) {
+                Thread.sleep(10)
                 finger.hold(32)
             }
-            finger.hold(64)
+            assertTrue(
+                "长按正文应触发选字震动（haptics=${haptics.vibrations}）",
+                HapticFeedbackType.TextHandleMove in haptics.vibrations,
+            )
             finger.lift()
             screen.settle()
             val copyAction =
