@@ -1,6 +1,7 @@
 package me.rerere.awara.di
 
 import me.rerere.awara.data.SettingKeys
+import me.rerere.awara.data.image.ImageGallery
 import me.rerere.awara.data.lastseen.LastSeenStore
 import me.rerere.awara.data.playback.PlaybackPositionRepository
 import me.rerere.awara.data.playback.PlaybackPositionStore
@@ -13,6 +14,7 @@ import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.util.TrustedExternalLinkStore
 import me.rerere.compose_setting.preference.mmkvPreference
+import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 val repoModule = module {
@@ -71,4 +73,6 @@ val repoModule = module {
     single { MediaRepo(get(), get()) }
 
     single { CommentRepo(get()) }
+
+    single { ImageGallery(androidContext(), get()) }
 }

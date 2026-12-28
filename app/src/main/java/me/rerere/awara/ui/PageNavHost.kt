@@ -39,6 +39,7 @@ import androidx.navigation.get
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import me.rerere.awara.ui.component.awara.LocalIsCurrentPage
+import me.rerere.awara.ui.component.image.ImagePreviewHost
 import me.rerere.awara.ui.style.Awara
 
 /** 推入时下面那一页错开屏宽的多少 */
@@ -111,7 +112,9 @@ internal fun PageNavHost(
                 Box(Modifier.fillMaxSize().drawnBy(stage, page).ignoreTouches(page.isLeaving)) {
                     page.entry.LocalOwnersProvider(savedStates) {
                         CompositionLocalProvider(LocalIsCurrentPage provides stage.isCurrent(page)) {
-                            (page.entry.destination as PageNavigator.Page).content(page.entry)
+                            ImagePreviewHost {
+                                (page.entry.destination as PageNavigator.Page).content(page.entry)
+                            }
                         }
                     }
                 }

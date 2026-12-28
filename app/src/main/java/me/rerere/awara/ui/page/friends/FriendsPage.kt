@@ -47,7 +47,7 @@ import me.rerere.awara.ui.component.ext.onlyBottom
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.PagedStaggeredGridPage
 import me.rerere.awara.ui.component.iwara.UserCard
-import me.rerere.awara.ui.component.iwara.UserStatus
+import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
 import me.rerere.awara.util.toLocalDateTimeString
@@ -191,7 +191,7 @@ private fun FriendUserHeader(user: User, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f, fill = false),
                 )
 
-                UserStatus(user = user)
+                AwaraUserRoleBadges(user = user)
             }
 
             if (!user.username.isNullOrBlank()) {

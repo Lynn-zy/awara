@@ -1,17 +1,11 @@
-package me.rerere.awara.ui.component.iwara.comment
+package me.rerere.awara.data.image
 
-import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
-import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.net.URI
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -57,49 +51,20 @@ internal fun isImageContentType(contentType: String?, url: String): Boolean {
 }
 
 /**
- * 根据图片 URL 提取建议的文件名
+ * 从图片地址里取一个能当文件名的名字，不带扩展名。
  *
- * @param url 图片 URL
- * @param defaultName 无法提取时的默认文件名前缀
- * @return 建议的文件名（含合法扩展名）
+ * @return 地址里没有像样的名字时用 `awara_` 加当前时间
  */
-fun getSuggestedImageFileName(url: String, defaultName: String = "awara_comment_image"): String {
+internal fun imageBaseName(url: String): String {
     val path =
         try {
             URI(url).path.orEmpty()
         } catch (_: Exception) {
             url.substringBefore('?').substringBefore('#')
         }
-    val rawName = path.substringAfterLast('/')
-    val nameWithoutExt = rawName.substringBeforeLast('.', "")
-    val ext = rawName.substringAfterLast('.', "")
-    val validExtensions = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg")
-    return if (ext.lowercase() in validExtensions && nameWithoutExt.isNotBlank()) {
-        val safeName = nameWithoutExt.replace(Regex("[\\p{Cntrl}\\\\/:*?\"<>|]"), "_").take(120)
-        "${safeName}.${ext.lowercase()}"
-    } else {
-        "${defaultName}_${System.currentTimeMillis()}.png"
-    }
-}
-
-/**
- * 根据文件名或 URL 推断对应的 MIME 类型
- *
- * @param fileNameOrUrl 文件名或 URL
- * @return MIME 类型字符串
- */
-fun getImageMimeType(fileNameOrUrl: String): String {
-    val clean = fileNameOrUrl.substringBefore('?').substringBefore('#')
-    val ext = clean.substringAfterLast('.', "").lowercase()
-    return when (ext) {
-        "png" -> "image/png"
-        "jpg",
-        "jpeg" -> "image/jpeg"
-        "gif" -> "image/gif"
-        "webp" -> "image/webp"
-        "bmp" -> "image/x-ms-bmp"
-        "svg" -> "image/svg+xml"
-        else -> "image/png"
+    val name = path.substringAfterLast('/').substringBeforeLast('.')
+    return name.replace(Regex("[\\p{Cntrl}\\\\/:*?\"<>|]"), "_").take(120).ifBlank {
+        "awara_${System.currentTimeMillis()}"
     }
 }
 
@@ -157,58 +122,3 @@ suspend fun downloadImageStream(
             }
         }
     }
-
-/**
- * 将图片安全保存至系统 SAF 文档选择器返回的 Uri 严格遵循“失败不留残缺文件”原则： 先下载至应用私有缓存目录的临时文件并校验，确认完整无误后再写入目标 Uri；
- * 若发生任何网络中断、大小超限、类型不符或取消异常，立即清理临时文件并删除目标 Uri，不留半截损坏文件。
- *
- * @param context Android 上下文
- * @param client OkHttpClient 实例
- * @param url 图片网络地址
- * @param targetUri 用户通过 CreateDocument 选定的目标 Uri
- * @param maxSizeBytes 最大允许下载字节数
- */
-suspend fun saveImageToUri(
-    context: Context,
-    client: OkHttpClient,
-    url: String,
-    targetUri: Uri,
-    maxSizeBytes: Long = DEFAULT_MAX_IMAGE_SIZE,
-) {
-    try {
-        withContext(Dispatchers.IO) {
-            val tempFile = File.createTempFile("awara_img_download_", ".tmp", context.cacheDir)
-            try {
-                tempFile.outputStream().use { fileOut ->
-                    downloadImageStream(client, url, fileOut, maxSizeBytes)
-                }
-                val output =
-                    context.contentResolver.openOutputStream(targetUri, "wt")
-                        ?: throw IOException("Cannot open image destination")
-                output.use { destination ->
-                    tempFile.inputStream().use { source ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            destination.write(buffer, 0, count)
-                        }
-                    }
-                    destination.flush()
-                }
-            } finally {
-                tempFile.delete()
-            }
-        }
-    } catch (exception: Exception) {
-        withContext(NonCancellable + Dispatchers.IO) {
-            val resolver = context.contentResolver
-            val deleted =
-                runCatching { DocumentsContract.deleteDocument(resolver, targetUri) }
-                    .getOrDefault(false)
-            if (!deleted) runCatching { resolver.delete(targetUri, null, null) }
-        }
-        throw exception
-    }
-}

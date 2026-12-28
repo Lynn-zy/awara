@@ -55,8 +55,9 @@ private val DefaultMasonrySkeletonColumns =
         listOf(1.25f, 0.72f, 1.0f),
     )
 
+/** 为同一组骨架屏提供共享呼吸透明度状态；开启减少动态效果时返回 `null` 保持静止。 */
 @Composable
-private fun rememberSkeletonPulseAlphaState(): State<Float>? {
+internal fun rememberSkeletonPulseAlphaState(): State<Float>? {
     if (Awara.motion.reduced) return null
     val transition = rememberInfiniteTransition(label = "awara_skeleton_pulse")
     return transition.animateFloat(
@@ -120,8 +121,15 @@ fun AwaraSkeletonTextLine(
     )
 }
 
+/**
+ * 与指定 [style] 真实多行文本排版高度逐像素一致的多行骨架条，供视频简介与列表卡片骨架复用。
+ *
+ * @param widthFractions 每一行骨架条占父容器宽度的比例列表（`0f..1f`）
+ * @param style 对应真实文本使用的 [TextStyle]
+ * @param pulseAlpha 可选共享呼吸透明度状态
+ */
 @Composable
-private fun AwaraSkeletonTextLines(
+internal fun AwaraSkeletonTextLines(
     widthFractions: List<Float>,
     style: TextStyle,
     modifier: Modifier = Modifier,

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_action_like_a11y">喜欢，%1$s</string>
+    <string name="video_action_liked_state">已喜欢</string>
+    <string name="video_action_not_liked_state">未喜欢</string>
+    <string name="video_action_playlist">播单</string>
+    <string name="video_action_playlist_added_state">已加入播单</string>
+    <string name="video_action_playlist_not_added_state">未加入播单</string>
+    <string name="video_action_download">下载</string>
+    <string name="video_action_downloading">下载中</string>
+    <string name="video_action_downloaded">已下载</string>
+    <string name="video_action_not_downloaded_state">未下载</string>
+    <string name="video_action_share">分享</string>
+    <string name="video_author_stats">%1$s 粉丝 · %2$s 个作品</string>
+    <string name="video_tag_translated_short">译</string>
+    <string name="video_tag_original_short">原</string>
+    <string name="video_tag_mode_a11y">标签显示语言</string>
+    <string name="video_tag_mode_translated_state">当前显示译名</string>
+    <string name="video_tag_mode_original_state">当前显示原始标签</string>
+    <string name="video_tag_long_press_action">查看标签信息</string>
+    <string name="video_shelf_view_all">查看全部</string>
+</resources>

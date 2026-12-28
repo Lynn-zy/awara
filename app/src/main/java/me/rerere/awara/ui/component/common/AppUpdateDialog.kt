@@ -330,7 +330,7 @@ fun AppUpdateInstallHost(
                             }
                     }
                 ) {
-                    Text(stringResource(R.string.update_install_permission_action))
+                    Text(stringResource(R.string.go_to_settings))
                 }
             },
             dismissButton = {

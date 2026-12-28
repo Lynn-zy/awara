@@ -49,6 +49,7 @@ import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.index.IndexPage
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.page.lab.GestureLabPage
+import me.rerere.awara.ui.page.lab.ImageLabPage
 import me.rerere.awara.ui.page.lab.LabPage
 import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
@@ -465,6 +466,10 @@ class RouterActivity : FixedTextSizeActivity() {
                         val scene = VideoLabScene.valueOf(entry.arguments?.getString("scene").orEmpty())
                         val context = LocalContext.current.applicationContext
                         VideoPage(viewModel { videoLabViewModel(context, scene) })
+                    }
+
+                    page("lab/images") {
+                        ImageLabPage(onLeave = { navController.popBackStack() })
                     }
 
                     page(

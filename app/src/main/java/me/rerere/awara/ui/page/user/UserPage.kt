@@ -35,7 +35,6 @@ import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.common.ErrorStatus
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.iwara.comment.CommentImagePreviewDialog
 import me.rerere.awara.ui.page.follow.FollowTab
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
@@ -63,8 +62,6 @@ fun UserPage(vm: UserVM = koinViewModel()) {
     // 不跨详情页返回/屏幕旋转持久化，确保仅在用户主动点开搜索时聚焦一次
     var pendingFocusSearch by remember { mutableStateOf(false) }
     var collapseHeaderTrigger by rememberSaveable { mutableIntStateOf(0) }
-    var previewImageUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var previewImageTitle by rememberSaveable { mutableStateOf("") }
     val conversationDialogState = rememberUserConversationDialogState()
 
     val currentUser = userStoreState.user
@@ -152,14 +149,6 @@ fun UserPage(vm: UserVM = koinViewModel()) {
                 },
             )
         }
-    }
-
-    previewImageUrl?.let { url ->
-        CommentImagePreviewDialog(
-            imageUrl = url,
-            alt = previewImageTitle,
-            onDismiss = { previewImageUrl = null },
-        )
     }
 
     val profileDisplayName =
@@ -254,10 +243,6 @@ fun UserPage(vm: UserVM = koinViewModel()) {
                             targetUser?.id?.let { userId ->
                                 router.navigate(FollowTab.FOLLOWING.route(userId))
                             }
-                        },
-                        onPreviewImage = { url, title ->
-                            previewImageUrl = url
-                            previewImageTitle = title
                         },
                     )
                 },

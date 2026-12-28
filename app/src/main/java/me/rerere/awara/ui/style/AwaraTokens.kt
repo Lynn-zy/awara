@@ -42,6 +42,12 @@ import androidx.compose.ui.unit.Dp
  * @property success 已完成、已下载
  * @property highlight 第二强调色：匹配标签等需要和 [accent] 区分的内容
  * @property like 喜欢和最爱
+ * @property roleAdminSoft 管理员身份徽标浅底（固定语义色，不随壁纸色板偏移）
+ * @property onRoleAdminSoft [roleAdminSoft] 上的文字
+ * @property roleModeratorSoft 高级版主、版主与社区助理身份徽标浅底（固定语义色）
+ * @property onRoleModeratorSoft [roleModeratorSoft] 上的文字
+ * @property rolePremiumSoft 会员身份徽标浅底（固定语义色）
+ * @property onRolePremiumSoft [rolePremiumSoft] 上的文字
  * @property teal 设置分组图标等需要更多颜色时使用
  * @property neutral 中性灰图标底
  * @property snackbar 提示条的底色
@@ -96,6 +102,12 @@ data class AwaraColors(
     val like: Color,
     val likeSoft: Color,
     val onLikeSoft: Color,
+    val roleAdminSoft: Color,
+    val onRoleAdminSoft: Color,
+    val roleModeratorSoft: Color,
+    val onRoleModeratorSoft: Color,
+    val rolePremiumSoft: Color,
+    val onRolePremiumSoft: Color,
     val teal: Color,
     val neutral: Color,
     val snackbar: Color,
