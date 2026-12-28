@@ -4,4 +4,13 @@
     <string name="clear_input">入力をクリア</string>
     <string name="unread_indicator">未読あり</string>
     <string name="close_sheet">シートを閉じる</string>
+    <string name="text_expand">展開</string>
+    <string name="text_collapse">折りたたむ</string>
+    <string name="text_expand_state_collapsed">折りたたみ中</string>
+    <string name="text_expand_state_expanded">展開中</string>
+    <string name="follow_action">フォロー</string>
+    <string name="follow_state_following">フォロー中</string>
+    <string name="follow_state_not_following">未フォロー</string>
+    <string name="follow_state_loading">処理中</string>
+    <string name="follow_loading_accessibility">フォロー状態を更新中</string>
 </resources>

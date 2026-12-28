@@ -50,7 +50,7 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.TwoStageBottomSheet
 import me.rerere.awara.ui.component.iwara.Avatar
-import me.rerere.awara.ui.component.iwara.UserStatus
+import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 import me.rerere.awara.ui.page.video.VideoVM
 
 /**
@@ -276,7 +276,7 @@ private fun VideoLikedUserRow(
                 )
             }
         }
-        UserStatus(user = user)
+        AwaraUserRoleBadges(user = user)
     }
 }
 

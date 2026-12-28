@@ -437,10 +437,10 @@
     <string name="user_followers_label">Followers</string>
     <string name="user_role_admin">Admin</string>
     <string name="user_role_moderator">Moderator</string>
-    <string name="user_role_officer">Officer</string>
+    <string name="user_role_officer">Senior Moderator</string>
     <string name="user_role_janitor">Community Assistant</string>
     <string name="user_role_limited">Limited</string>
-    <string name="user_role_restricted">Restricted</string>
+    <string name="user_role_restricted">Banned</string>
     <string name="logout">Log out</string>
     <string name="load_failed">Failed to load</string>
     <string name="unknown_error">Unknown error</string>

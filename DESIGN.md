@@ -91,6 +91,9 @@
 | `highlightSoft` / `onHighlightSoft` | `#EFE0FF` / `#260A49` | `#4E2D70` / `#F3E0FF` | 浅紫底与前景 |
 | `like` | `#B61C58` | `#FF9DBB` | 喜欢与最爱 |
 | `likeSoft` / `onLikeSoft` | `#FFE0EA` / `#9E1A48` | `#3D1826` / `#FF9DBB` | 浅粉底与前景 |
+| `roleAdminSoft` / `onRoleAdminSoft` | `#FDE5D2` / `#7A3B10` | `#4E2C15` / `#F9C692` | 管理员身份徽标浅底与前景（固定色，不随壁纸色板偏移） |
+| `roleModeratorSoft` / `onRoleModeratorSoft` | `#EFE0FF` / `#4B2578` | `#3D2463` / `#E6D0FF` | 高级版主、版主与社区助理身份徽标浅底与前景（固定色） |
+| `rolePremiumSoft` / `onRolePremiumSoft` | `#FCE0F2` / `#94156B` | `#541D44` / `#FFA8E4` | 会员身份徽标浅底与前景（固定色） |
 | `teal` | `#006879` | `#7FD4E8` | 扩展图标分类色 |
 | `neutral` | `#737780` | `#71717A` | 中性灰图标底 |
 
@@ -224,7 +227,7 @@
 | `AwaraFeedTopBar`、`AwaraTitleTabs`、`AwaraFeedToolRow`、`AwaraBrowseModeControl`、`AwaraFeedHeaderState` | 发现页、订阅页两段顶栏与工具行 | `component/awara/AwaraFeedHeader.kt`、`AwaraFeedHeaderState.kt` | 列表顶部按 `AwaraFeedTopBarDefaults.expandedHeight` 留白且收起时不要改，避免列表跳动 |
 | `AwaraBottomBar`、`AwaraBottomBarItem` | 手机竖屏底部主导航 | `component/awara/AwaraBottomBar.kt` | 点已选中的项仍触发 `onSelect`（用于回顶），拖回原处不触发 |
 | `AwaraNavigationRail`、`Modifier.besideNavigationRail` | 宽屏代替底栏的侧边导航 | `component/awara/AwaraNavigationRail.kt` | 复用 `AwaraBottomBarItem`；侧栏旁内容必须加 `besideNavigationRail()`，避免刘海双重留白 |
-| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹 |
+| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹；页内 `AwaraWorkShelfRow` 横滑时优先滚货架，滚到尽头继续拖才翻页 |
 | `AwaraTabRow` | 内容分区标签栏（简介\|评论、关注\|粉丝、扫描结果等） | `component/awara/AwaraTabRow.kt` | 内容在分页器里时用接 `PagerState` 的重载；标签多时传 `scrollable = true` |
 | `HandlePageBack`、`rememberPageBack` | 页面级返回拦截与顶栏返回按钮 | `component/awara/PageBack.kt` | 固定顺序：收键盘 → 关页内浮层 → 退全屏 → 退多选 → 关行内搜索 → 离开页面；弹窗、菜单和抽屉自带窗口不需传入 |
 | `PageNavHost` | 应用根导航容器（页面只注册 `page()`） | `PageNavHost.kt` | 提供转场、预测性返回预览与 `LocalIsCurrentPage` |
@@ -244,6 +247,15 @@
 | `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 缺图按 `displayName` 首字或中性图标占位，已屏蔽读屏避免与昵称重复 |
 | `AwaraCountBadge` | 未读私信/通知数、待处理好友请求数 | `component/awara/AwaraCountBadge.kt` | `count <= 0` 不渲染，大于 99 显示 `99+`；按钮或格子角标传 `compact = true` |
 | `AwaraCoverBadge` | 封面角标（私享、图集张数、单列时长） | `component/awara/AwaraCoverBadge.kt` | `pill = true` 为胶囊（私享、多图），`pill = false` 为小圆角矩形（单列时长） |
+| `AwaraLabelTag`、`AwaraLabelTagTone`、`AwaraLabelBadge`、`AwaraUserNameLine` | 用户名旁小标签（身份徽标、评论「作者」「我」、作者页「已拉黑」）与不挤掉徽标的名字行 | `component/awara/AwaraLabelTag.kt` | 名字超长时优先省略名字保住徽标；360dp 窄屏配合英/日文多枚长徽标放不下时自动折行显示徽标 |
+| `AwaraUserRoleBadges`、`rememberUserRoleLabelBadges`、`resolveUserRoleBadges` | 全站统一的 Iwara 身份与账号状态徽标（取代已删除的 `UserStatus`） | `component/iwara/UserRoleBadge.kt` | `limited`（受限）仅作者主页传 `showLimited = true`，列表、评论与作者卡片隐藏；`officer` 为「高级版主」，`restricted` 为「封禁」 |
+| `AwaraFollowButton`、`AwaraFollowState` | 全站共用的关注按钮（作者卡片、点赞列表、关注/粉丝列表、用户搜索） | `component/awara/AwaraFollowButton.kt` | 三态（`NotFollowing` / `Following` / `Loading`）按当前语言锁定等宽，切态宽度不跳，触控高 48dp |
+| `AwaraFoldableText`、`formatFoldableUrlLabel` | 视频简介、作者简介共用的可折叠长文本 | `component/awara/AwaraFoldableText.kt` | 默认两行末尾渐隐并显示「展开」，高度用 `layout` 弹簧连续变化且中途可反向；网址去协议超 28 字截短可点；正文支持长按选字复制 |
+| `AwaraVideoActionRow`、`AwaraVideoDownloadState` | 视频简介区一行四个等宽操作按钮（喜欢、播单、下载、分享） | `component/awara/AwaraVideoActionRow.kt` | 圆角 16dp，点喜欢时心形用 `pop` 弹簧轻弹且按钮等宽不跳；覆盖已喜欢、已加播单、下载中、已下载语义底色与读屏状态 |
+| `AwaraAuthorCard` | 视频简介区作者卡片 | `component/awara/AwaraAuthorCard.kt` | 44dp 头像、名字与 `badges`、粉丝与作品数、关注按钮；数字未到达时用等高骨架占位，到达后高度不跳 |
+| `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |
+| `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraShelfWorkCard`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页 |
+| `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
 
 ### 列表分组与一级页模块
 

@@ -53,7 +53,7 @@ fun AuthorCard(
                                     ?: user.username?.takeIf { it.isNotBlank() }
                                     ?: stringResource(R.string.video_author_unavailable)
                             Text(text = displayName, style = MaterialTheme.typography.titleMedium)
-                            UserStatus(user = user, modifier = Modifier.padding(top = 4.dp))
+                            AwaraUserRoleBadges(user = user, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }

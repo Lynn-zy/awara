@@ -4,4 +4,13 @@
     <string name="clear_input">清除輸入</string>
     <string name="unread_indicator">有未讀</string>
     <string name="close_sheet">關閉抽屜</string>
+    <string name="text_expand">展開</string>
+    <string name="text_collapse">收起</string>
+    <string name="text_expand_state_collapsed">已摺疊</string>
+    <string name="text_expand_state_expanded">已展開</string>
+    <string name="follow_action">關注</string>
+    <string name="follow_state_following">已關注</string>
+    <string name="follow_state_not_following">未關注</string>
+    <string name="follow_state_loading">請求中</string>
+    <string name="follow_loading_accessibility">關注狀態更新中</string>
 </resources>

@@ -84,7 +84,7 @@ import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.iwara.Avatar
-import me.rerere.awara.ui.component.iwara.UserStatus
+import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
 import me.rerere.awara.ui.page.video.LocalOfflineStatus
@@ -147,7 +147,8 @@ internal fun VideoOverviewAuthorCard(
         user.name?.takeIf { it.isNotBlank() }
             ?: user.username?.takeIf { it.isNotBlank() }
             ?: stringResource(R.string.video_author_unavailable)
-    val hasRoleBadges = remember(user.role, user.premium) { resolveUserRoleBadges(user).isNotEmpty() }
+    val hasRoleBadges =
+        remember(user.role, user.premium) { resolveUserRoleBadges(user).isNotEmpty() }
     VideoOverviewAuthorCardSlot(
         displayName = displayName,
         enabled = profileId != null,
@@ -155,7 +156,7 @@ internal fun VideoOverviewAuthorCard(
         avatar = { avatarModifier ->
             Avatar(modifier = avatarModifier, user = user, onClick = onProfileClick)
         },
-        badge = if (hasRoleBadges) ({ UserStatus(user = user) }) else null,
+        badge = if (hasRoleBadges) ({ AwaraUserRoleBadges(user = user) }) else null,
         action =
             onClickSub?.let {
                 {

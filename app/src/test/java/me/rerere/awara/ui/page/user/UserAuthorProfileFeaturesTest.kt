@@ -1,7 +1,5 @@
 package me.rerere.awara.ui.page.user
 
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -10,16 +8,14 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.search.composeIwaraSearchQuery
 import me.rerere.awara.data.search.parseYearMonthToSearchDateRange
-import me.rerere.awara.ui.component.iwara.IwaraAdminBadgeColor
-import me.rerere.awara.ui.component.iwara.IwaraModeratorBadgeColor
-import me.rerere.awara.ui.component.iwara.IwaraPremiumBadgeColor
-import me.rerere.awara.ui.component.iwara.UserRoleBadge
-import me.rerere.awara.ui.component.iwara.UserRoleBadgeKind
+import me.rerere.awara.ui.component.awara.AwaraLabelTagTone
+import me.rerere.awara.ui.component.iwara.UserRoleBadgeSpec
+import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
-import me.rerere.awara.ui.component.iwara.resolveUserRoleBadgeColors
-import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.page.follow.FollowTab
+import me.rerere.awara.ui.style.appleTokens
+import me.rerere.awara.ui.style.material3Tokens
 import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.formatShortDateTime
 import org.junit.Assert.assertEquals
@@ -176,61 +172,54 @@ class UserAuthorProfileFeaturesTest {
             )
 
         assertTrue(resolveUserRoleBadges(sampleUser("user")).isEmpty())
+        assertTrue(resolveUserRoleBadges(sampleUser("limited"), showLimited = false).isEmpty())
         assertEquals(
-            listOf(UserRoleBadge(UserRoleBadgeKind.LIMITED, labelResId = R.string.user_role_limited)),
-            resolveUserRoleBadges(sampleUser("limited")),
+            listOf(UserRoleBadgeSpec(AwaraLabelTagTone.Neutral, labelResId = R.string.user_role_limited)),
+            resolveUserRoleBadges(sampleUser("limited"), showLimited = true),
         )
         assertEquals(
             listOf(
-                UserRoleBadge(UserRoleBadgeKind.MODERATOR, labelResId = R.string.user_role_officer),
-                UserRoleBadge(UserRoleBadgeKind.PREMIUM, labelResId = R.string.premium),
+                UserRoleBadgeSpec(AwaraLabelTagTone.Moderator, labelResId = R.string.user_role_officer),
+                UserRoleBadgeSpec(AwaraLabelTagTone.Premium, labelResId = R.string.premium),
             ),
             resolveUserRoleBadges(sampleUser("officer", premium = true)),
         )
         assertEquals(
-            listOf(UserRoleBadge(UserRoleBadgeKind.MODERATOR, labelResId = R.string.user_role_moderator)),
+            listOf(UserRoleBadgeSpec(AwaraLabelTagTone.Moderator, labelResId = R.string.user_role_moderator)),
             resolveUserRoleBadges(sampleUser("moderator")),
         )
         assertEquals(
-            listOf(UserRoleBadge(UserRoleBadgeKind.MODERATOR, labelResId = R.string.user_role_janitor)),
+            listOf(UserRoleBadgeSpec(AwaraLabelTagTone.Moderator, labelResId = R.string.user_role_janitor)),
             resolveUserRoleBadges(sampleUser("janitor")),
         )
         assertEquals(
-            listOf(UserRoleBadge(UserRoleBadgeKind.RESTRICTED, labelResId = R.string.user_role_restricted)),
+            listOf(UserRoleBadgeSpec(AwaraLabelTagTone.Restricted, labelResId = R.string.user_role_restricted)),
             resolveUserRoleBadges(sampleUser("restricted")),
         )
         assertEquals(
-            listOf(UserRoleBadge(UserRoleBadgeKind.ADMIN, labelResId = R.string.user_role_admin)),
+            listOf(UserRoleBadgeSpec(AwaraLabelTagTone.Admin, labelResId = R.string.user_role_admin)),
             resolveUserRoleBadges(sampleUser("admin")),
         )
         assertEquals(
-            listOf(UserRoleBadge(UserRoleBadgeKind.CUSTOM, rawLabel = "creator")),
+            listOf(UserRoleBadgeSpec(AwaraLabelTagTone.Neutral, rawLabel = "creator")),
             resolveUserRoleBadges(sampleUser("creator")),
         )
     }
 
     @Test
-    fun resolveUserRoleBadgeColorsFollowsOfficialIwaraPalette() {
-        val darkScheme = darkColorScheme()
-        val lightScheme = lightColorScheme()
+    fun resolveUserRoleBadgeColorsFollowsDesignPaletteAndWallpaperDoesNotShiftThem() {
+        val m3Dark = material3Tokens(darkTheme = true).colors
+        val m3Light = material3Tokens(darkTheme = false).colors
+        val m3Wallpaper = material3Tokens(darkTheme = false, wallpaper = true).colors
+        val appleLight = appleTokens(darkTheme = false).colors
 
-        val adminDark = resolveUserRoleBadgeColors(UserRoleBadgeKind.ADMIN, true, darkScheme)
-        assertEquals(IwaraAdminBadgeColor.red, adminDark.containerColor.red, 0.001f)
-        assertEquals(IwaraAdminBadgeColor.green, adminDark.containerColor.green, 0.001f)
-        assertEquals(IwaraAdminBadgeColor.blue, adminDark.containerColor.blue, 0.001f)
-
-        val modDark = resolveUserRoleBadgeColors(UserRoleBadgeKind.MODERATOR, true, darkScheme)
-        assertEquals(IwaraModeratorBadgeColor.red, modDark.containerColor.red, 0.001f)
-        assertEquals(IwaraModeratorBadgeColor.green, modDark.containerColor.green, 0.001f)
-        assertEquals(IwaraModeratorBadgeColor.blue, modDark.containerColor.blue, 0.001f)
-
-        val premiumLight = resolveUserRoleBadgeColors(UserRoleBadgeKind.PREMIUM, false, lightScheme)
-        assertEquals(IwaraPremiumBadgeColor.red, premiumLight.containerColor.red, 0.001f)
-        assertEquals(IwaraPremiumBadgeColor.green, premiumLight.containerColor.green, 0.001f)
-        assertEquals(IwaraPremiumBadgeColor.blue, premiumLight.containerColor.blue, 0.001f)
-
-        val restricted = resolveUserRoleBadgeColors(UserRoleBadgeKind.RESTRICTED, true, darkScheme)
-        assertEquals(darkScheme.errorContainer, restricted.containerColor)
-        assertEquals(darkScheme.onErrorContainer, restricted.contentColor)
+        assertEquals(0xFF4E2C15.toInt(), m3Dark.roleAdminSoft.value.shr(32).toInt())
+        assertEquals(0xFFF9C692.toInt(), m3Dark.onRoleAdminSoft.value.shr(32).toInt())
+        assertEquals(0xFFEFE0FF.toInt(), m3Light.roleModeratorSoft.value.shr(32).toInt())
+        assertEquals(0xFF4B2578.toInt(), m3Light.onRoleModeratorSoft.value.shr(32).toInt())
+        assertEquals(m3Light.roleAdminSoft, m3Wallpaper.roleAdminSoft)
+        assertEquals(m3Light.roleModeratorSoft, m3Wallpaper.roleModeratorSoft)
+        assertEquals(m3Light.rolePremiumSoft, m3Wallpaper.rolePremiumSoft)
+        assertEquals(0xFF8F4918.toInt(), appleLight.onRoleAdminSoft.value.shr(32).toInt())
     }
 }

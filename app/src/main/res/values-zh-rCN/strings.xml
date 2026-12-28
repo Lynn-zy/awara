@@ -431,10 +431,10 @@
     <string name="user_followers_label">粉丝</string>
     <string name="user_role_admin">管理员</string>
     <string name="user_role_moderator">版主</string>
-    <string name="user_role_officer">协管</string>
+    <string name="user_role_officer">高级版主</string>
     <string name="user_role_janitor">社区助理</string>
     <string name="user_role_limited">受限</string>
-    <string name="user_role_restricted">限制</string>
+    <string name="user_role_restricted">封禁</string>
     <string name="logout">退出登录</string>
     <string name="load_failed">加载失败</string>
     <string name="unknown_error">未知错误</string>

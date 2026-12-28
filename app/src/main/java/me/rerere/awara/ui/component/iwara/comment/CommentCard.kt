@@ -42,7 +42,7 @@ import me.rerere.awara.R
 import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.iwara.Avatar
-import me.rerere.awara.ui.component.iwara.UserStatus
+import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
 import me.rerere.awara.util.openUrl
@@ -111,7 +111,7 @@ fun CommentCard(
                     }
                 }
 
-                comment.user?.let { UserStatus(user = it) }
+                comment.user?.let { AwaraUserRoleBadges(user = it) }
 
                 // 视频作者 Tag：仅在有效视频作者 ID 与评论作者 ID 匹配时展示
                 if (
