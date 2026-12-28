@@ -2,7 +2,10 @@ package me.rerere.awara.ui.component.image
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.style.AwaraStyle
@@ -24,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** 用真实的触摸操作看图容器。屏幕 800 × 1720 px，图片是正方形，放进去是 800 × 800。 */
 @RunWith(RobolectricTestRunner::class)
@@ -313,6 +318,29 @@ class ZoomableTest {
     }
 
     /** 捏合时手指往旁边挪，页面不能跟着翻 */
+    /** 放大后的图片只能待在自己的区域里，不能盖住上面的顶栏 */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aZoomedImageStaysInsideItsOwnArea() =
+        runCompose({
+            Styled {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().height(100.dp).background(Color.Red))
+                    AwaraPager(rememberPagerState { 1 }, { false }, Modifier.weight(1f)) {
+                        zoom = rememberZoomableState(Size(100f, 100f))
+                        Box(Modifier.fillMaxSize().zoomable(zoom).background(Color.Blue))
+                    }
+                }
+            }
+        }) { screen ->
+            screen.doubleTap(center)
+            screen.settle()
+            assertTrue(zoom.isZoomed)
+            val picture = screen.renderToBitmap()
+            assertEquals("顶栏的下沿", Color.Red, Color(picture.getPixel(400, 195)))
+            assertEquals("顶栏下面就是图片", Color.Blue, Color(picture.getPixel(400, 205)))
+        }
+
     @Test
     fun pinchingNeverTurnsThePage() = onPager { screen ->
         val fingers = screen.TwoFingers(center - Offset(50f, 0f), center + Offset(50f, 0f))

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -43,6 +44,7 @@ import me.rerere.awara.ui.page
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.material3Tokens
 import me.rerere.awara.ui.style.runCompose
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -375,6 +377,61 @@ class ImagePreviewTest {
             assertNull(screen.findText("图片加载失败"))
             assertTrue(preview.isOpen)
         }
+    }
+
+    /** [text] 所在的那块底板现在的颜色 */
+    private fun ComposeTestScreen.colorBehind(text: String): Color {
+        val bounds = findUnmergedText(text)!!.boundsInRoot
+        return Color(renderToBitmap().getPixel(bounds.left.toInt() - 12, bounds.center.y.toInt()))
+    }
+
+    /** 失败的说明和顶上的按钮一样，起飞到后半程才出现，往下拖时先消失 */
+    @Test
+    fun theFailureNoteFadesWithTheImage() {
+        failsToLoad = true
+        onPage { screen ->
+            screen.openPreview()
+            assertTrue("刚起飞时还看不到", screen.colorBehind("图片加载失败").luminance() > 0.5f)
+
+            screen.settle()
+            val finger = screen.press(400f, 1200f)
+            finger.moveTo(400f, 1650f)
+            val at = screen.findUnmergedText("图片加载失败")!!.boundsInRoot
+            val picture = screen.renderToBitmap()
+            assertEquals(
+                "拖到一半已经看不到了",
+                picture.getPixel(40, at.center.y.toInt()),
+                picture.getPixel(at.left.toInt() - 12, at.center.y.toInt()),
+            )
+            finger.cancel()
+        }
+    }
+
+    @Test
+    fun tappingTheFailureNoteDoesNotCloseTheImage() {
+        failsToLoad = true
+        onPage { screen ->
+            screen.openPreview()
+            screen.settle()
+            val note = screen.findUnmergedText("图片加载失败")!!.boundsInRoot.center
+            screen.press(note.x, note.y).lift()
+            screen.waitFor(400)
+            assertTrue(preview.isOpen)
+        }
+    }
+
+    /** 大图开着时提示条压在黑底上，用深色主题的浅底；关掉以后回到浅色的页面上，换回深底 */
+    @Test
+    fun theSnackbarMatchesWhatIsBehindIt() = onPage { screen ->
+        screen.openPreview()
+        screen.settle()
+        screen.clickContentDescription("复制图片链接")
+        screen.settle()
+        assertEquals(material3Tokens(darkTheme = true).colors.snackbar, screen.colorBehind("已复制到剪贴板"))
+        screen.clickContentDescription("蓝色的图")
+        screen.settle()
+        assertNull(preview.shown)
+        assertEquals(material3Tokens(darkTheme = false).colors.snackbar, screen.colorBehind("已复制到剪贴板"))
     }
 
     @Test

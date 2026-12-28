@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,24 +83,21 @@ private const val LOADING_HINT_DELAY_MS = 300L
 /** 加载圈和失败说明压在图片上，垫一层深色才看得清 */
 private val StatusBackground = Color.Black.copy(alpha = 0.7f)
 
-/** 往下拖时，按钮比黑底先消失 */
-private const val BAR_FADE_SPEED = 3f
+/** 往下拖时，按钮和说明比黑底先消失 */
+private const val CONTROLS_FADE_SPEED = 3f
 
-/**
- * 盖在页面上的大图。画在哪里见 [drawFlyingImage]。
- *
- * 按钮一直用深色主题的颜色，不随应用的浅色主题变。
- */
+/** 盖在页面上的大图。画在哪里见 [drawFlyingImage]。 */
 @Composable
 internal fun ImagePreviewOverlay(preview: ImagePreviewState) {
-    AwaraStyleProvider(Awara.style, darkTheme = true, reducedMotion = Awara.motion.reduced) {
-        val snackbar = rememberAwaraSnackbarState()
-        val saver = rememberImageSaver(snackbar)
-        val context = LocalContext.current
-        val copied = stringResource(R.string.copied_to_clipboard)
-        Box(Modifier.fillMaxSize()) {
-            preview.shown?.let { shown ->
-                key(shown) {
+    val snackbar = rememberAwaraSnackbarState()
+    val snackbarHost = remember(snackbar) { movableContentOf { AwaraSnackbarHost(snackbar) } }
+    val saver = rememberImageSaver(snackbar)
+    val context = LocalContext.current
+    val copied = stringResource(R.string.copied_to_clipboard)
+    Box(Modifier.fillMaxSize()) {
+        preview.shown?.let { shown ->
+            key(shown) {
+                OnBlackBackdrop {
                     FlyingImage(
                         preview = preview,
                         shown = shown,
@@ -113,10 +110,23 @@ internal fun ImagePreviewOverlay(preview: ImagePreviewState) {
                     )
                 }
             }
-            AwaraSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+        // 保存到一半就关掉大图，结果的提示条会出现在页面上，那时要用页面自己的颜色
+        Box(Modifier.align(Alignment.BottomCenter)) {
+            if (preview.shown == null) snackbarHost() else OnBlackBackdrop(snackbarHost)
         }
     }
 }
+
+/** 压在黑底上的东西一直用深色主题的颜色，不随应用的浅色主题变。 */
+@Composable
+private fun OnBlackBackdrop(content: @Composable () -> Unit) =
+    AwaraStyleProvider(
+        style = Awara.style,
+        darkTheme = true,
+        reducedMotion = Awara.motion.reduced,
+        content = content,
+    )
 
 @Composable
 private fun FlyingImage(
@@ -158,20 +168,22 @@ private fun FlyingImage(
             .drawBehind { drawFlyingImage(preview, shown, fullImage) }
     ) {
         if (!preview.isOpen) return@Box
-        LoadingStatus(state, onRetry = { attempt++ })
+        val fading = Modifier.graphicsLayer { alpha = shown.controlsAlpha() }
+        LoadingStatus(state, onRetry = { attempt++ }, fading.align(Alignment.Center))
         PreviewBar(
             isSaving = isSaving,
             onClose = preview::close,
             onCopyLink = onCopyLink,
             onSave = onSave,
-            modifier = Modifier.graphicsLayer { alpha = shown.barAlpha() },
+            modifier = fading,
         )
     }
 }
 
-private fun ShownPreview.barAlpha(): Float {
+/** 图片以外的按钮和说明此刻有多清楚：起飞到后半程才出现，往下拖时先消失。 */
+private fun ShownPreview.controlsAlpha(): Float {
     val opened = if (fades) 1f else (progress.value * 2 - 1).coerceIn(0f, 1f)
-    val dragged = drag.fraction(zoom.viewport.height) * BAR_FADE_SPEED
+    val dragged = drag.fraction(zoom.viewport.height) * CONTROLS_FADE_SPEED
     return opened * (1f - dragged).coerceIn(0f, 1f)
 }
 
@@ -191,7 +203,11 @@ private fun rememberFullImagePainter(shown: ShownPreview): AsyncImagePainter {
 
 /** 大图没有加载出来时，图片中间显示加载圈，或者失败的说明和重试。 */
 @Composable
-private fun BoxScope.LoadingStatus(state: AsyncImagePainter.State, onRetry: () -> Unit) {
+private fun LoadingStatus(
+    state: AsyncImagePainter.State,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     when (state) {
         is AsyncImagePainter.State.Loading -> {
             var isSlow by remember { mutableStateOf(false) }
@@ -201,9 +217,7 @@ private fun BoxScope.LoadingStatus(state: AsyncImagePainter.State, onRetry: () -
             }
             if (isSlow) {
                 Box(
-                    Modifier.align(Alignment.Center)
-                        .size(56.dp)
-                        .background(StatusBackground, CircleShape),
+                    modifier.size(56.dp).background(StatusBackground, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     AwaraLoadingIndicator(prominent = false, color = Color.White)
@@ -213,8 +227,10 @@ private fun BoxScope.LoadingStatus(state: AsyncImagePainter.State, onRetry: () -
         is AsyncImagePainter.State.Error ->
             Column(
                 modifier =
-                    Modifier.align(Alignment.Center)
+                    modifier
                         .background(StatusBackground, RoundedCornerShape(Awara.shapes.medium))
+                        // 没点准「重试」，不能算成点图片关闭
+                        .pointerInput(Unit) { detectTapGestures {} }
                         .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
