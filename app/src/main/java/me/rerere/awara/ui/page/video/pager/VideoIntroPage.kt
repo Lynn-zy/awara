@@ -15,7 +15,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,9 +52,11 @@ internal fun VideoIntroPage(
     val state = vm.state
     val details = state.details
     // 应用被系统回收后回来，要等下面几段都到齐再放列表，否则滚动位置会被截短
-    val waitsForAll = remember { gridState.firstVisibleItemIndex > 0 }
+    var waitsForAll by remember { mutableStateOf(gridState.firstVisibleItemIndex > 0) }
     val hasContent = details.displayVideo != null || details is VideoDetailsState.Local
     val isReady = hasContent && !details.isLoading && (!waitsForAll || state.introSettled)
+    // 只等第一次。之后刷新时也会重新加载这几段，不能再换回占位
+    LaunchedEffect(isReady) { if (isReady) waitsForAll = false }
     AwaraPullToRefresh(
         onRefresh = vm::refreshDetails,
         listState = gridState,

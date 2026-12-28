@@ -1,6 +1,12 @@
 package me.rerere.awara.ui.page.video.layout
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.MotionEvent.PointerCoords
+import android.view.MotionEvent.PointerProperties
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -290,6 +296,37 @@ class VideoPlayerCollapseTest {
         stop.hold(200)
         assertNear("按住就停", stopped, screen.playerHeight())
         stop.lift()
+    }
+
+    /** 左手推着内容，右手按下接着推，左手先抬起 */
+    @Test
+    fun speedFollowsTheFingerStillDown() {
+        val speed = FingerSpeed()
+        runCompose(content = { Box(Modifier.fillMaxSize().measures(speed)) }) { screen ->
+            val root = screen.activity.findViewById<ViewGroup>(android.R.id.content)
+            val downTime = SystemClock.uptimeMillis()
+            var time = downTime
+            fun touch(action: Int, vararg fingers: Pair<Int, Float>) {
+                val ids = fingers.map { (id, _) -> PointerProperties().apply { this.id = id } }
+                val at = fingers.map { (id, y) -> PointerCoords().apply { x = 200f + id * 300; this.y = y } }
+                val event =
+                    MotionEvent.obtain(
+                        downTime, time, action, fingers.size, ids.toTypedArray(), at.toTypedArray(),
+                        0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+                    )
+                root.dispatchTouchEvent(event)
+                event.recycle()
+                time += 16
+            }
+            val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            touch(MotionEvent.ACTION_DOWN, 0 to 1200f)
+            repeat(5) { touch(MotionEvent.ACTION_MOVE, 0 to 1180f - it * 20) }
+            touch(MotionEvent.ACTION_POINTER_DOWN or second, 0 to 1100f, 1 to 800f)
+            touch(MotionEvent.ACTION_POINTER_UP, 0 to 1100f, 1 to 800f)
+            repeat(6) { touch(MotionEvent.ACTION_MOVE, 1 to 820f + it * 20) }
+            touch(MotionEvent.ACTION_UP, 1 to 920f)
+            assertTrue("右手是往下的，实际 ${speed.liftedAt(8000f)}", speed.liftedAt(8000f) > 100f)
+        }
     }
 
     /** 手机横过来时播放器没有可收起的余地，转回来要还是原来的样子 */

@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.page.video
 
 import android.os.Looper
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.SavedStateHandle
@@ -39,6 +40,7 @@ import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.layout.VideoPageLocalLayout
 import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
 import me.rerere.awara.ui.page.video.layout.rememberVideoPageState
+import me.rerere.awara.ui.page.video.pager.VideoIntroPage
 import me.rerere.awara.ui.page.video.pager.isRemovedOnline
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserStore
@@ -94,6 +96,9 @@ class VideoDetailStatesTest {
     /** 站上的视频信息：返回视频，或者抛出请求失败的原因 */
     private var video: () -> Any = { onlineVideo() }
 
+    /** 作者的其他视频一直不返回 */
+    private var holdsAuthorVideos = false
+
     /** 播放地址接口的状态码 */
     private var sourceStatus = 200
 
@@ -120,6 +125,9 @@ class VideoDetailStatesTest {
             try {
                 when (method.name) {
                     "getVideo" -> video()
+                    "getVideoList" ->
+                        if (holdsAuthorVideos) COROUTINE_SUSPENDED
+                        else Pager<Any>(0, 32, 0, emptyList())
                     "getProfile" -> ProfileDto(onlineVideo().user, header = null, updatedAt = Instant.EPOCH, body = "")
                     "getLightPlaylists" -> emptyList<Any>()
                     else -> Pager<Any>(0, 32, 0, emptyList())
@@ -215,9 +223,25 @@ class VideoDetailStatesTest {
         return item
     }
 
+    @Composable
+    private fun Page(vm: VideoVM) = Themed {
+        val page = rememberVideoPageState()
+        val size = PlayerState.VideoSize.UNKNOWN
+        val details = vm.state.details
+        val status =
+            ((details as? VideoDetailsState.Local)?.metadata
+                    as? VideoDetailsState.Local.Metadata.OfflineFallback)
+                ?.status
+        if (status?.isRemovedOnline == true) {
+            VideoPageLocalLayout(vm, details.localDownload!!, status, page, size) {}
+        } else {
+            VideoPagePhoneLayout(vm, page, size) {}
+        }
+    }
+
     @OptIn(KoinInternalApi::class)
     @Composable
-    private fun Page(vm: VideoVM) {
+    private fun Themed(content: @Composable () -> Unit) {
         CompositionLocalProvider(
             // Compose 会记住第一条测试的依赖容器，后面的测试要自己传现在这个
             LocalKoinScope provides GlobalContext.get().scopeRegistry.rootScope,
@@ -227,20 +251,7 @@ class VideoDetailStatesTest {
         ) {
             AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = true) {
                 DialogProvider {
-                    MessageProvider {
-                        val page = rememberVideoPageState()
-                        val size = PlayerState.VideoSize.UNKNOWN
-                        val details = vm.state.details
-                        val status =
-                            ((details as? VideoDetailsState.Local)?.metadata
-                                    as? VideoDetailsState.Local.Metadata.OfflineFallback)
-                                ?.status
-                        if (status?.isRemovedOnline == true) {
-                            VideoPageLocalLayout(vm, details.localDownload!!, status, page, size) {}
-                        } else {
-                            VideoPagePhoneLayout(vm, page, size) {}
-                        }
-                    }
+                    MessageProvider { content() }
                 }
             }
         }
@@ -297,7 +308,38 @@ class VideoDetailStatesTest {
         vm.requestOnlineUrls()
         val loaded = vm.settled()
         assertNull("可以播放了", playerCoverOf(loaded))
-        assertEquals("只重新拿播放地址", listOf("source"), calls)
+        assertTrue("不重新拿视频信息", "getVideo" !in calls)
+        assertTrue("补上作者的其他视频", "getVideoList" in calls)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (historyIds().isEmpty() && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals("能播放了就要进历史", listOf(VIDEO_ID), historyIds())
+    }
+
+    private fun historyIds() = buildList {
+        db.query("SELECT resourceId FROM history_items", null).use { while (it.moveToNext()) add(it.getString(0)) }
+    }
+
+    @Test
+    fun refreshingAfterComingBackFromCommentsKeepsTheIntroOnScreen() {
+        val vm = viewModel()
+        vm.settled()
+        runCompose(
+            content = {
+                val grid = rememberLazyStaggeredGridState(initialFirstVisibleItemIndex = 1)
+                Themed { VideoIntroPage(vm, grid) }
+            }
+        ) { screen ->
+            screen.settle()
+            assertNotNull(screen.findText("在线作者名"))
+            holdsAuthorVideos = true
+            vm.loadUserMoreVideos()
+            screen.settle()
+            assertTrue(vm.state.userMoreVideosLoading)
+            assertNotNull("刷新时不能换回占位", screen.findText("在线作者名"))
+        }
     }
 
     @Test

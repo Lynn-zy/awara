@@ -124,12 +124,17 @@ internal class FingerSpeed {
     internal suspend fun AwaitPointerEventScope.follow(down: PointerInputChange) {
         tracker.resetTracking()
         tracker.addPointerInputChange(down)
-        do {
-            val finger =
-                awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                    ?: return
+        var tracked = down.id
+        while (true) {
+            val fingers = awaitPointerEvent(PointerEventPass.Initial).changes
+            val finger = fingers.firstOrNull { it.id == tracked } ?: return
             tracker.addPointerInputChange(finger)
-        } while (finger.pressed)
+            if (finger.pressed) continue
+            // 换手接着滑时，列表会改跟还按着的那根，这里也跟着换
+            val next = fingers.firstOrNull { it.pressed } ?: return
+            tracked = next.id
+            tracker.resetTracking()
+        }
     }
 }
 

@@ -186,8 +186,17 @@ class VideoVM(
         playbackSession.refreshPlaybackSource(oldUrl)
 
     /** 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。 */
-    fun requestOnlineUrls(onSuccess: (() -> Unit)? = null) =
-        playbackSession.requestOnlineUrls(viewModelScope, onSuccess)
+    fun requestOnlineUrls(onSuccess: (() -> Unit)? = null) {
+        // 第一次没拿到播放地址时，历史和作者的其他视频都还没处理，补拿到以后要接上
+        val isFirstSource = state.details is VideoDetailsState.Online.PartialSourceError
+        playbackSession.requestOnlineUrls(viewModelScope) {
+            if (isFirstSource) {
+                socialActions.loadUserMoreVideos()
+                historyRecorder.recordAsync(viewModelScope, id) { state.details }
+            }
+            onSuccess?.invoke()
+        }
+    }
 
     /** 在存在本地下载记录时切换到在线播放模式。 */
     fun selectOnlinePlayback() = playbackSession.selectPlaybackMode(useLocal = false)
