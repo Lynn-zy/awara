@@ -52,7 +52,7 @@ data class AwaraSheetChoiceItem(
 /**
  * 底部抽屉内的分区标题。
  *
- * Material 3 采用 `subhead` 加粗强调色（与分组列表标题一致），Apple 采用 `footnote` 次级标签色。
+ * Material 3 采用 `subhead` 加粗（与分组列表标题一致），Apple 采用 `footnote`；都用次级标签色，强调色留给能点的和选中的。
  *
  * @param text 分区标题文案
  * @param modifier 外部布局修饰符
@@ -62,21 +62,15 @@ fun AwaraSheetSectionTitle(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Awara.colors
     val style =
         when (Awara.style) {
             AwaraStyle.Material3 -> Awara.typography.subhead.copy(fontWeight = FontWeight.Bold)
             AwaraStyle.Apple -> Awara.typography.footnote
         }
-    val color =
-        when (Awara.style) {
-            AwaraStyle.Material3 -> colors.accent
-            AwaraStyle.Apple -> colors.labelSecondary
-        }
     AwaraText(
         text = text,
         style = style,
-        color = color,
+        color = Awara.colors.labelSecondary,
         maxLines = 1,
         modifier = modifier,
     )

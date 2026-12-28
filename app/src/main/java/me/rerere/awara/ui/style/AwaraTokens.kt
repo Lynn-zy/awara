@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
  * @property lifted 拖动排序时抬起的行
  * @property bar 悬在内容上方的栏
  * @property label 正文和标题
- * @property labelSecondary 说明、时间等次要文字，以及可点的小图标
+ * @property labelSecondary 说明、时间等次要文字，分组名，以及可点的小图标
  * @property labelTertiary 禁用状态、占位文字和纯装饰
  * @property labelQuaternary 最弱的装饰
  * @property separator 分隔线

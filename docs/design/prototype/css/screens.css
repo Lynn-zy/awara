@@ -746,7 +746,7 @@
 .sug-row strong { font-weight: 700; }
 .sug-cond { color: var(--md-sys-color-on-surface-variant); }
 .sug-row.is-default .sug-icon { color: var(--md-sys-color-primary); }
-.sug-section { padding: 14px 16px 4px calc(16px + 24px + 14px); color: var(--md-sys-color-primary); font-weight: 700; }
+.sug-section { padding: 14px 16px 4px calc(16px + 24px + 14px); color: var(--md-sys-color-on-surface-variant); font-weight: 700; }
 .search-tools { padding: 0 16px 12px; }
 
 /* ---------- M3 DateRangePicker（无重框双栏头 + 通透日历网格 + 连续 primary-container 色带） ---------- */
@@ -911,7 +911,7 @@
 .wheel-item { position: absolute; top: 50%; left: 0; right: 0; height: 36px; margin-top: -18px; display: grid; place-items: center; font-family: var(--font-brand); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--md-sys-color-on-surface); }
 
 /* ---------- 库、已下载与下载任务（含 Wavy 全局进度条） ---------- */
-.list-section { display: flex; align-items: center; gap: 6px; padding: 14px 16px 6px; color: var(--md-sys-color-primary); font-weight: 700; }
+.list-section { display: flex; align-items: center; gap: 6px; padding: 14px 16px 6px; color: var(--md-sys-color-on-surface-variant); font-weight: 700; }
 .list-section.t-headline { padding: 16px 16px 8px; color: var(--md-sys-color-on-surface); font-family: var(--font-brand); }
 .inline-search { padding: 0 16px 12px; }
 

@@ -262,7 +262,7 @@
 /* ---------- M3 Expressive 无边框分段容器（2px 微缝 + 首尾 20px / 内角 4px） ---------- */
 .section-title {
   padding: 6px 20px 8px;
-  color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-surface-variant);
   font-size: var(--md-sys-typescale-label-large-size);
   line-height: var(--md-sys-typescale-label-large-line-height);
   font-weight: var(--md-sys-typescale-emphasized-label-weight);
