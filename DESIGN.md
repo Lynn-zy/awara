@@ -20,7 +20,7 @@
 ## 编写页面的底线与自动检查
 
 1. **所有取值经 `Awara` 读取**（`app/src/main/java/me/rerere/awara/ui/style/Awara.kt`）：`Awara.colors`、`Awara.typography`、`Awara.shapes`、`Awara.spacing`、`Awara.motion`、`Awara.press`、`Awara.icons`。不在页面硬编码十六进制颜色、字号、圆角、间距或动画参数。封面暗底遮罩与白色前景是例外，收在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`。
-2. **页面不判断风格、不直引 Material 3**：`Awara.style` 仅限 `ui/component/awara/` 内部切换画法。`PageMaterial3UsageTest` 扫描 `ui/page/`，未在 `material3-page-exemptions.txt` 豁免的页面直接引用 `androidx.compose.material3` 会失败；`ExperimentalMaterial3ExpressiveApi` 注解及实验性接口（`ContainedLoadingIndicator`、`LoadingIndicator`、`MaterialShapes`）只允许在 `ui/component/awara/` 内部使用。
+2. **页面不判断风格、不直引 Material 3、不复用旧公共组件**：`Awara.style` 仅限 `ui/component/awara/` 内部切换画法。`PageMaterial3UsageTest` 扫描 `ui/page/`，未在 `material3-page-exemptions.txt` 豁免的页面直接引用 `androidx.compose.material3` 会失败；`ExperimentalMaterial3ExpressiveApi` 注解及实验性接口（`ContainedLoadingIndicator`、`LoadingIndicator`、`MaterialShapes`）只允许在 `ui/component/awara/` 内部使用。旧公共组件不会触发这项测试，重做页面时按「旧公共组件对照与沿用组件」一节替换。
 3. **返回与分页走共享入口**：页面拦截返回必须用 `HandlePageBack` 或 `rememberPageBack`（`PageBackTest` 禁止其他文件直接引用 `BackHandler` 与 `PredictiveBackHandler`）；左右滑动页面必须用 `AwaraPager`，不直接用 `HorizontalPager`。
 4. **状态留在风格外面**：滚动位置、当前标签、输入草稿、浮层开关由页面或 ViewModel 持有并传给共享组件，切换风格时不重建页面也不丢状态。
 5. **震动查表**：新增震动对照 [docs/design/haptics.md](docs/design/haptics.md)，用 `RecordingHaptics` 写测试。
@@ -121,13 +121,13 @@
 | 档位 | 字号 | 行高倍数 | 字重 | 字距 | 字体槽 | 用途 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `largeTitle` | `30.sp` | `1.2` | Bold (700) | `-0.02.em` | Brand | 一级页大标题（「库」「我的」） |
-| `title1` | `26.sp` | `1.24` | Bold (700) | `-0.02.em` | Brand | 详情页主标题 |
-| `title2` | `22.sp` | `1.28` | SemiBold (600) | `-0.015.em` | Brand | 页面主角名（作者名、播单名） |
-| `title3` | `18.sp` | `1.32` | SemiBold (600) | `-0.01.em` | Brand | 分节标题 |
+| `title1` | `26.sp` | `1.24` | Bold (700) | `-0.02.em` | Brand | 用户协议页、登录页的页首标题（阶段 4 启用） |
+| `title2` | `22.sp` | `1.28` | SemiBold (600) | `-0.015.em` | Brand | 页面主角名（作者名、播单名）、下载摘要总速度、关于页应用名 |
+| `title3` | `18.sp` | `1.32` | SemiBold (600) | `-0.01.em` | Brand | 视频标题、「我的」资料行昵称 |
 | `barTitle` | `20.sp` | `1.3` | SemiBold (600) | `-0.015.em` | Brand | 顶栏、弹窗、抽屉、全屏表单标题，以及 M3 统计数字 |
 | `titleTab` | `20.sp` | `1.2` | Bold (700) | `-0.02.em` | Brand | 一级页顶栏标题标签（「视频 \| 图片」） |
-| `headline` | `16.sp` | `1.4` | SemiBold (600) | `0.sp` | Plain | 列表项标题 |
-| `body` | `16.sp` | `1.48` | Normal (400) | `0.sp` | Plain | 正文与输入框文字 |
+| `headline` | `16.sp` | `1.4` | SemiBold (600) | `0.sp` | Plain | 分节标题（「作者的其他视频」「类似视频」、历史日期分组）、作者卡片名、图片详情标题、空状态与加载失败标题 |
+| `body` | `16.sp` | `1.48` | Normal (400) | `0.sp` | Plain | 正文与输入框文字；加字重 `Medium` 用于列表项标题（`AwaraListGroup`） |
 | `callout` | `15.sp` | `1.44` | Normal (400) | `0.sp` | Plain | 比正文小一档的内容、单列作品标题 |
 | `subhead` | `14.sp` | `1.42` | Normal (400) | `0.sp` | Plain | 列表项说明、按钮/筛选条目/标签文案、双列作品标题 |
 | `footnote` | `13.sp` | `1.38` | Normal (400) | `0.sp` | Plain | 脚注、单列作者与元信息、提示说明 |
@@ -199,18 +199,18 @@
 | 场景 | 选这个 | 不要混成 | 区分依据 |
 | --- | --- | --- | --- |
 | 普通二级页顶栏 | `AwaraTopBar` | `AwaraLargeTitleTopBar` / `AwaraFeedTopBar` | 有返回键与单行标题，无大标题收拢和工具行 |
-| 一级页大标题（「库」「我的」） | `AwaraLargeTitlePage` | `AwaraTopBar` | 30sp 大标题随滚动平滑收拢为 20sp 顶栏标题 |
+| 一级页大标题（「库」「我的」） | `AwaraLargeTitlePage` | `AwaraTopBar` | 30sp 大标题随滚动收拢为 20sp 顶栏标题 |
 | 发现 / 订阅两段顶栏 | `AwaraFeedTopBar` | `AwaraTopBar` + `AwaraTabRow` | 标题行本身是「视频 \| 图片」标签，下方工具行随滚动收起 |
 | 切换内容分区（可左右滑） | `AwaraTabRow`（接 `PagerState`） | `AwaraSegmentedControl` | 内容切换用标签，指示条跟手；发现/订阅顶栏特例用 `AwaraTitleTabs` |
-| 切换显示方式或选项 | `AwaraSegmentedControl` | `AwaraTabRow` / `AwaraFilterChip` | 互斥短选项（瀑布\|分页、评级、设置项），支持按住滑块拖动切换 |
+| 切换显示方式或选项 | `AwaraSegmentedControl` | `AwaraTabRow` / `AwaraFilterChip` | 互斥短选项（瀑布\|分页、评级、设置项），支持拖动切换 |
 | 找东西的搜索输入 | `AwaraSearchField` | `AwaraTextField` | 灰底胶囊、放大镜、仅占位提示与清除键，无悬浮标签与报错区 |
 | 表单填写字段 | `AwaraTextField` | `AwaraSearchField` | 描边方框，带悬浮标签、辅助与报错说明，弹窗内单行自动接键盘「完成」 |
-| 通用操作按钮与筛选条目 | `AwaraButton` / `AwaraIconButton` 与 `AwaraFilterChip` | 互换 | 动作按钮用 `AwaraButton`（纯图标用 `AwaraIconButton`）；工具行排序筛选、抽屉年份与已选作品 Tag 用 `AwaraFilterChip`，固定列宽网格（6 列月份）用 `AwaraCompactChoiceChip` |
-| 浮层容器四选一 | 短操作用 `AwaraDropdownMenu`，确认用 `AwaraAlertDialog`，多选/筛选/面板用 `AwaraBottomSheet`，多字段输入用 `AwaraFullScreenSheet` | 拿弹窗做长列表或拿抽屉做多字段表单 | 按交互密度与输入复杂度分层 |
-| 作品列表展示 | 整页列表用 `VideoFeed` / `ImageFeed` + `WorkFeedFloatingBar` | 页面自己写 `LazyVerticalGrid` + `AwaraPaginationBar` | `VideoFeed` / `ImageFeed` 内置黑名单过滤、骨架屏、空/错态、换批入场、瀑布续加载与「上次看到这里」插槽；仅做单张预览或非标准容器时直接用 `AwaraVideoCard` / `AwaraImageCard` / `AwaraVideoRow` |
+| 通用操作按钮与筛选条目 | `AwaraButton` / `AwaraIconButton` 与 `AwaraFilterChip` | 互换 | 动作按钮用 `AwaraButton`（纯图标用 `AwaraIconButton`）；排序筛选、年份与已选作品 Tag 用 `AwaraFilterChip`，固定列宽网格（6 列月份）用 `AwaraCompactChoiceChip` |
+| 浮层容器四选一 | 短操作与播放清晰度用 `AwaraDropdownMenu`，确认用 `AwaraAlertDialog`，多选/筛选/下载画质用 `AwaraBottomSheet`，多字段输入用 `AwaraFullScreenSheet` | 拿弹窗做长列表或拿抽屉做多字段表单 | 按交互密度与输入复杂度分层 |
+| 作品列表展示 | 整页列表用 `VideoFeed` / `ImageFeed` + `WorkFeedFloatingBar` | 页面自己写 `LazyVerticalGrid` + `AwaraPaginationBar` | 内置黑名单过滤、骨架屏、空/错态、翻页入场、瀑布续加载与「上次看到这里」插槽；仅非标准容器时直接用 `AwaraVideoCard` / `AwaraImageCard` / `AwaraVideoRow` |
 | 加载与进度表达 | 列表首屏用 `AwaraSkeleton*`，独立等待/下拉用 `AwaraLoadingIndicator(prominent=true)`，局部等待用 `prominent=false`，下载总进度用 `AwaraProgressBar(prominent=true)` | 混用圆圈与骨架，或在普通进度条上开波浪 | 波浪进度条只用于下载总进度等需要突出活跃态的位置，播放器仍用直线进度条 |
-| 左右滑页面与系统返回 | `AwaraPager`、`HandlePageBack` / `rememberPageBack` | `HorizontalPager`、`BackHandler` | `AwaraPager` 先判方向避免与惯性列表互吞手势；`HandlePageBack` 防止底层页面抢走返回 |
-| 带阴影且淡入淡出的浮层卡片 | `Modifier.overlayCard`（仅共享组件内部） | 自己叠 `graphicsLayer { alpha }` + `shadow()` | 半透明图层直接裁阴影会出直角灰框，`overlayCard` 扩出缓冲区避开裁切 |
+| 左右滑页面与系统返回 | `AwaraPager`、`HandlePageBack` / `rememberPageBack` | `HorizontalPager`、`BackHandler` | `AwaraPager` 防止横向翻页与惯性列表互吞手势；`HandlePageBack` 防止底层页面抢走返回 |
+| 带阴影且淡入淡出的浮层卡片 | `Modifier.overlayCard`（仅共享组件内部） | 自己叠 `graphicsLayer { alpha }` + `shadow()` | 半透明图层直接裁阴影会出直角灰框 |
 
 ### 页面骨架、导航与返回
 
@@ -218,83 +218,103 @@
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraPage` | 所有重做页面的根骨架 | `component/awara/AwaraPage.kt` | 承载 `topBar`、`bottomBar`、`floatingBar`、`snackbarHost`；自动让 Snackbar 避开底栏、常驻页码条与键盘，忽略临时性回顶按钮显隐 |
-| `AwaraTopBar` | 普通二级页顶栏 | `component/awara/AwaraTopBar.kt` | M3 高 `50.dp`、`barTitle` 20sp；`elevated = true` 时背景切到 `bar` 色 |
-| `AwaraLargeTitlePage`、`AwaraLargeTitleTopBar`、`AwaraLargeTitle`、`rememberAwaraLargeTitleState` | 带滚动收拢大标题的一级页（「库」「我的」） | `component/awara/AwaraLargeTitleTopBar.kt` | 统一避让状态栏与横屏刘海，收拢后顶栏拦截误触同时保留从顶栏向下回滚列表 |
-| `AwaraFeedTopBar`、`AwaraTitleTabs`、`AwaraFeedToolRow`、`AwaraBrowseModeControl`、`AwaraFeedHeaderState` | 发现页、订阅页两段顶栏与工具行 | `component/awara/AwaraFeedHeader.kt`、`AwaraFeedHeaderState.kt` | 工具行在窄屏自动横向滚动并渐隐；`AwaraFeedHeaderState` 在松手且惯性停下后收放工具行 |
-| `AwaraBottomBar`、`AwaraBottomBarItem` | 手机竖屏底部主导航 | `component/awara/AwaraBottomBar.kt` | M3 内容区 `64.dp`、胶囊 `56×32.dp`，支持按住选中项拖动切换与未读红点 |
-| `AwaraNavigationRail`、`Modifier.besideNavigationRail` | 宽屏代替底栏的侧边导航 | `component/awara/AwaraNavigationRail.kt` | 复用 `AwaraBottomBarItem`；侧栏旁内容必须加 `besideNavigationRail()` 避免刘海双重留白 |
-| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 传 `isListMoving` 协调横向翻页与纵向惯性滚动；落页按位置与速度投射并触发 `SegmentTick` |
-| `AwaraTabRow` | 内容分区标签栏（简介\|评论、关注\|粉丝、扫描结果等） | `component/awara/AwaraTabRow.kt` | 优先用接 `PagerState` 的重载；标签多时传 `scrollable = true` |
-| `HandlePageBack`、`rememberPageBack` | 页面级返回拦截与顶栏返回按钮 | `component/awara/PageBack.kt` | 固定顺序一步一步退：收键盘 → 关页内浮层 → 退全屏 → 退多选 → 关行内搜索 → 离开页面；弹窗、菜单和抽屉自带窗口不需传入 |
-| `PageNavHost` | 应用根导航容器（路由已接好，页面只注册 `page()`） | `PageNavHost.kt` | 统一提供转场动画、预测性返回预览与 `LocalIsCurrentPage` |
+| `AwaraPage` | 所有重做页面的根骨架 | `component/awara/AwaraPage.kt` | 传 `topBar`、`bottomBar`、`floatingBar`、`snackbarHost`；列表需消费传入的 `PaddingValues` |
+| `AwaraTopBar` | 普通二级页顶栏 | `component/awara/AwaraTopBar.kt` | 内容滚到顶栏下时传 `elevated = true`；无返回键时 `onBack = null` |
+| `AwaraLargeTitlePage`、`AwaraLargeTitleTopBar`、`AwaraLargeTitle`、`rememberAwaraLargeTitleState` | 带滚动收拢大标题的一级页（「库」「我的」） | `component/awara/AwaraLargeTitleTopBar.kt` | 优先直接用 `AwaraLargeTitlePage`；使用 `LazyListState` 且 `firstVisibleItemIndex > 0` 时需传不小于 `state.effectiveHeightPx` 的收拢值 |
+| `AwaraFeedTopBar`、`AwaraTitleTabs`、`AwaraFeedToolRow`、`AwaraBrowseModeControl`、`AwaraFeedHeaderState` | 发现页、订阅页两段顶栏与工具行 | `component/awara/AwaraFeedHeader.kt`、`AwaraFeedHeaderState.kt` | 列表顶部按 `AwaraFeedTopBarDefaults.expandedHeight` 留白且收起时不要改，避免列表跳动 |
+| `AwaraBottomBar`、`AwaraBottomBarItem` | 手机竖屏底部主导航 | `component/awara/AwaraBottomBar.kt` | 点已选中的项仍触发 `onSelect`（用于回顶），拖回原处不触发 |
+| `AwaraNavigationRail`、`Modifier.besideNavigationRail` | 宽屏代替底栏的侧边导航 | `component/awara/AwaraNavigationRail.kt` | 复用 `AwaraBottomBarItem`；侧栏旁内容必须加 `besideNavigationRail()`，避免刘海双重留白 |
+| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹 |
+| `AwaraTabRow` | 内容分区标签栏（简介\|评论、关注\|粉丝、扫描结果等） | `component/awara/AwaraTabRow.kt` | 内容在分页器里时用接 `PagerState` 的重载；标签多时传 `scrollable = true` |
+| `HandlePageBack`、`rememberPageBack` | 页面级返回拦截与顶栏返回按钮 | `component/awara/PageBack.kt` | 固定顺序：收键盘 → 关页内浮层 → 退全屏 → 退多选 → 关行内搜索 → 离开页面；弹窗、菜单和抽屉自带窗口不需传入 |
+| `PageNavHost` | 应用根导航容器（页面只注册 `page()`） | `PageNavHost.kt` | 提供转场、预测性返回预览与 `LocalIsCurrentPage` |
 
 ### 基础控件与输入
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraText` | 页面内所有文本 | `component/awara/AwaraText.kt` | 配合 `Awara.typography` 与 `Awara.colors`，支持 `onTextLayout` |
-| `AwaraButton`、`AwaraButtonVariant`、`AwaraButtonSize` | 常规操作按钮 | `component/awara/AwaraButton.kt` | 五变体（`Primary` / `Secondary` / `Subtle` / `Text` / `Destructive`）三尺寸（`32` / `36` / `48.dp`），触控区不小于 `48.dp`，M3 按压圆角压方 |
-| `AwaraIconButton` | 顶栏与工具区纯图标按钮 | `component/awara/AwaraIconButton.kt` | 触控区固定 `48.dp`，视觉圆 `40.dp`，图标 `24.dp`，支持 `selected` 容器态 |
-| `AwaraSegmentedControl` | 互斥显示方式或短选项切换 | `component/awara/AwaraSegmentedControl.kt` | 支持按住滑块拖动切换，工具行等紧凑场景传 `compact = true` |
-| `AwaraFilterChip`、`AwaraCompactChoiceChip` | 排序与筛选触发按钮、年份/月份/作品 Tag 筛选条目 | `component/awara/AwaraFilterChip.kt` | 视觉高 `32.dp`、触控 `48.dp`；动作触发传 `role = Role.Button`，筛选开关用默认 `Role.Checkbox`；固定等宽网格用 `AwaraCompactChoiceChip` |
-| `AwaraSwitch` | 布尔设置开关 | `component/awara/AwaraSwitch.kt` | 支持点按与按住滑块拖动；在可点整行内优先用 `AwaraListGroupScope.switchItem`，或传 `tapsHandledByParent = true` |
-| `AwaraSearchField` | 搜索页、行内搜索、抽屉内搜索（标签、播单、关联作者） | `component/awara/AwaraSearchField.kt` | M3 高 `48.dp` 全圆角灰底胶囊（底色 `fill`），内含聚焦自动滚入可见区与清除按钮 |
-| `AwaraTextField` | 需要填写与校验的字段（跳页、命名格式、登录、发私信、扫描规则） | `component/awara/AwaraTextField.kt` | M3 为 `OutlinedTextField`，支持悬浮标签、辅助/错误文案、清除按钮、聚焦防遮挡；位于 `AwaraAlertDialog` 内且单行时自动绑定键盘「完成」确认 |
-| `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 统一裁切加载、缺图按昵称首字占位、无账号显示中性图标，屏蔽读屏避免与昵称重复 |
-| `AwaraCountBadge` | 未读私信/通知数、待处理好友请求数 | `component/awara/AwaraCountBadge.kt` | `dangerFill` 实心红底，大于 99 显示 `99+`，`compact = true` 用于按钮或格子角标 |
+| `AwaraText` | 页面内所有文本 | `component/awara/AwaraText.kt` | 配合 `Awara.typography` 与 `Awara.colors` |
+| `AwaraButton`、`AwaraButtonVariant`、`AwaraButtonSize` | 常规操作按钮 | `component/awara/AwaraButton.kt` | 五变体（`Primary` / `Secondary` / `Subtle` / `Text` / `Destructive`）三尺寸，触控不小于 `48.dp` |
+| `AwaraIconButton` | 顶栏与工具区纯图标按钮 | `component/awara/AwaraIconButton.kt` | 触控 `48.dp`，必须提供 `contentDescription`，支持 `selected` 态 |
+| `AwaraSegmentedControl` | 互斥显示方式或短选项切换 | `component/awara/AwaraSegmentedControl.kt` | 默认包裹文字，占满一行传 `Modifier.fillMaxWidth()`；工具行传 `compact = true` |
+| `AwaraFilterChip`、`AwaraCompactChoiceChip` | 排序与筛选触发按钮、年份/月份/作品 Tag 筛选条目 | `component/awara/AwaraFilterChip.kt` | 打开菜单或删标签等动作项传 `role = Role.Button`，筛选开关用默认 `Role.Checkbox`；等宽网格用 `AwaraCompactChoiceChip` |
+| `AwaraSwitch` | 布尔设置开关 | `component/awara/AwaraSwitch.kt` | 整行可点时优先用 `AwaraListGroupScope.switchItem`，或传 `tapsHandledByParent = true` |
+| `AwaraSearchField` | 搜索页、行内搜索、抽屉内搜索（标签、播单、关联作者） | `component/awara/AwaraSearchField.kt` | 高 `48.dp` 胶囊，自带聚焦防遮挡与清除按钮 |
+| `AwaraTextField` | 需要填写与校验的字段（跳页、命名格式、登录、发私信、扫描规则） | `component/awara/AwaraTextField.kt` | 悬浮标签与错误说明；在 `AwaraAlertDialog` 内且单行时自动绑定键盘「完成」确认 |
+| `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 缺图按 `displayName` 首字或中性图标占位，已屏蔽读屏避免与昵称重复 |
+| `AwaraCountBadge` | 未读私信/通知数、待处理好友请求数 | `component/awara/AwaraCountBadge.kt` | `count <= 0` 不渲染，大于 99 显示 `99+`；按钮或格子角标传 `compact = true` |
 | `AwaraCoverBadge` | 封面角标（私享、图集张数、单列时长） | `component/awara/AwaraCoverBadge.kt` | `pill = true` 为胶囊（私享、多图），`pill = false` 为小圆角矩形（单列时长） |
 
 ### 列表分组与一级页模块
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraListGroup`、`AwaraItemTone` | 分组单列入口、设置页分组、「库」「我的」列表 | `component/awara/AwaraListGroup.kt` | 提供 `item`、`switchItem`（整行合并开关无障碍语义）、`customItem`；行尾文字限宽 `156.dp` 省略防挤没标题；M3 外角 `20.dp`、内角 `4.dp`、行缝 `2.dp`、无披露箭头 |
-| `AwaraProfileRow`、`AwaraProfileSubtitleTone` | 「我的」页顶部账号资料与会话状态卡 | `component/awara/AwaraProfileRow.kt` | 支持已登录、恢复中、恢复失败（`Warning`）、会话过期（`Danger`）、未登录态 |
-| `AwaraStatTiles`、`AwaraStatTileItem` | 水平等宽数字统计块（关注、粉丝、好友） | `component/awara/AwaraStatTiles.kt` | 未加载或失败传 `count = null` 显示占位横线不跳高；支持跟随数字排布的角标 |
+| `AwaraListGroup`、`AwaraItemTone` | 分组单列入口、设置页分组、「库」「我的」列表 | `component/awara/AwaraListGroup.kt` | 提供 `item`、`switchItem`（整行合并开关语义）、`customItem`；行尾文字自动限宽省略 |
+| `AwaraProfileRow`、`AwaraProfileSubtitleTone` | 「我的」页顶部账号资料与会话状态卡 | `component/awara/AwaraProfileRow.kt` | 不可点状态（如恢复中）传 `onClick = null`；警示与过期态用 `Warning` / `Danger` |
+| `AwaraStatTiles`、`AwaraStatTileItem` | 水平等宽数字统计块（关注、粉丝、好友） | `component/awara/AwaraStatTiles.kt` | 未加载或失败传 `count = null` 显示占位横线，不传 `0` |
 
 ### 作品卡片、列表容器与分页/瀑布体系
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 内置 `AwaraMediaCover` 与工作模式遮罩；双列卡不展示已看变暗或观看进度条，`AwaraVideoRow` 已内置 `watchProgress` 与 `metaOverride`，仅限阶段 3 历史页传入 |
-| `VideoFeed`、`ImageFeed`、`FeedInsertion` | 视频/图片作品列表页（发现、订阅、搜索、最爱、播单、作者作品） | `component/iwara/WorkFeed.kt` | 接 `PagedFeedState`，按 `VideoListLayout` 切双列或单列（图片固定瀑布流），内置黑名单过滤、骨架屏与新内容交叉淡变、翻页滑入、自动续加载与 `FeedInsertion` |
-| `AwaraLastSeenDivider`、`rememberLastSeenInsertion` | 订阅页及发现页按日期排序时的「上次看到这里」分隔线 | `component/awara/AwaraLastSeenDivider.kt`、`component/iwara/LastSeenInsertion.kt` | 单列列表传 `inRows = true`；`rememberLastSeenInsertion` 负责本机记录屏幕已见作品并计算插入位置 |
-| `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 分页模式不止一页显示 `AwaraPaginationBar`，否则滚过一屏后显示 `AwaraScrollToTopButton`；换条件等待首屏时不显示 |
-| `AwaraPaginationBar` | 分页模式悬浮页码条（一般经 `WorkFeedFloatingBar` 使用） | `component/awara/AwaraPaginationBar.kt` | 高 `40.dp` 胶囊，请求超过 `300ms` 才出转圈且至少停 `400ms`，点页码打开跳页弹窗 |
-| `AwaraJumpPageDialog`、`validateJumpPageInput` | 点击页码条后输入目标页码 | `component/awara/AwaraJumpPageDialog.kt` | 数字键盘、回车确认、内联报错、支持估算总页数超页探测 |
-| `AwaraScrollToTopButton` | 滚过一屏后出现的回顶按钮 | `component/awara/AwaraScrollToTopButton.kt` | 单弹簧可打断显隐，登记为临时性悬浮按钮，不触发 Snackbar 上下跳位 |
-| `WorkSortMenu`、`WorkSortAndFilterControls` | 作品排序下拉菜单与排序/筛选组合条 | `component/iwara/WorkSortMenu.kt` | 封装默认 5 项排序及搜索排序映射，基于 `AwaraDropdownMenu` |
-| `WorkFilterSheet` | 发现页与作者主页筛选抽屉 | `component/iwara/WorkFilterSheet.kt` | 评级（作者页 `showRating = false`）、年份/月份联动、四语言标签检索、未确认草稿保留、键盘弹出时标签区等高稳定防跳动 |
+| `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入 |
+| `VideoFeed`、`ImageFeed`、`FeedInsertion` | 视频/图片作品列表页（发现、订阅、搜索、最爱、播单、作者作品） | `component/iwara/WorkFeed.kt` | 接 `PagedFeedState`，列表状态、黑名单过滤、骨架屏与瀑布续加载均已内置；顶栏高度传给 `topPadding` 且收起时不要改 |
+| `AwaraLastSeenDivider`、`rememberLastSeenInsertion` | 订阅页及发现页按日期排序时的「上次看到这里」分隔线 | `component/awara/AwaraLastSeenDivider.kt`、`component/iwara/LastSeenInsertion.kt` | 单列传 `inRows = true`；无法区分新旧的排序或筛选把 `list` 传 `null` |
+| `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 自动在页码条与回顶按钮间切换；列表底部按 `WorkFeedFloatingBarDefaults.clearance` 留白 |
+| `AwaraPaginationBar` | 分页模式悬浮页码条 | `component/awara/AwaraPaginationBar.kt` | 一般经 `WorkFeedFloatingBar` 使用，点击页码打开跳页弹窗 |
+| `AwaraJumpPageDialog`、`validateJumpPageInput` | 点击页码条后输入目标页码 | `component/awara/AwaraJumpPageDialog.kt` | 服务端总页数仅为估算时传 `allowProbeBeyondMaxPage = true` |
+| `AwaraScrollToTopButton` | 滚过一屏后出现的回顶按钮 | `component/awara/AwaraScrollToTopButton.kt` | 放在 `AwaraPage.floatingBar` 内，不触发 Snackbar 上下跳位 |
+| `WorkSortMenu`、`WorkSortAndFilterControls` | 作品排序下拉菜单与排序/筛选组合条 | `component/iwara/WorkSortMenu.kt` | 放在触发按钮同一 `Box` 内自动锚定；搜索排序用 `SearchSort.toWorkSortItem` |
+| `WorkFilterSheet` | 发现页与作者主页筛选抽屉 | `component/iwara/WorkFilterSheet.kt` | 作者主页传 `showRating = false`；多个列表共用一个抽屉时传不同 `target` 隔离草稿 |
 | `PagedListLoader`、`PagedFeedState`、`RefreshRunner`、`BrowseMode`、`BrowseModeStore`、`VideoListLayout` | 列表分页/瀑布状态机、下拉刷新执行器与全站共享浏览设置 | `component/iwara/PagedListLoader.kt`、`BrowseMode.kt`、`VideoListLayout.kt` | 全站「瀑布 \| 分页」与「双列 \| 单列」共用设置，一处修改其余列表即时同步 |
-| `AwaraPullToRefresh` | 所有有网络请求的列表与页面下拉刷新 | `component/awara/AwaraPullToRefresh.kt` | `header` 固定不动、仅 `content` 下移，从 `header` 起手下拉同样有效；空态和错态需可滚动以支持下拉重试 |
-| `AwaraFeedTail`、`LoadNextPageEffect` | 瀑布列表末尾状态与接近末尾自动续加载 | `component/awara/AwaraFeedTail.kt` | 处理加载中、失败重试、连续过滤暂停继续、到底提示 |
-| `AwaraSkeleton*`、`AwaraEmptyState`、`AwaraErrorState` | 列表加载骨架屏、空状态、错误重试 | `component/awara/AwaraListStates.kt` | 提供 `AwaraVideoGridSkeleton`、`AwaraVideoListSkeleton`、`AwaraImageMasonrySkeleton` 及单卡/单行骨架；空态和错态默认可垂直滚动 |
+| `AwaraPullToRefresh` | 所有有网络请求的列表与页面下拉刷新 | `component/awara/AwaraPullToRefresh.kt` | 首屏未返回时传 `enabled = false`；空态和错态需保持可滚动以支持下拉重试 |
+| `AwaraFeedTail`、`LoadNextPageEffect` | 瀑布列表末尾状态与接近末尾自动续加载 | `component/awara/AwaraFeedTail.kt` | 失败与暂停态需用户点击 `onLoadNext` 触发 |
+| `AwaraSkeleton*`、`AwaraEmptyState`、`AwaraErrorState` | 列表加载骨架屏、空状态、错误重试 | `component/awara/AwaraListStates.kt` | 骨架屏 `columns` 需与真实列表一致；空态和错态嵌入已有滚动容器时传 `scrollable = false` |
 
 ### 浮层与反馈
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraAlertDialog`、`AwaraDialogAction`、`AwaraDialogMediaPreview` | 确认弹窗、带单行输入或作品小封面的弹窗 | `component/awara/AwaraAlertDialog.kt` | 超过 2 个按钮或 `stackedActions = true` 自动纵向排列；危险操作只用红字；弹出键盘且剩余高度不足时按先底栏再顶栏顺序让位，单行输入框由键盘「完成」提交 |
-| `AwaraDropdownMenu`、`AwaraMenuScope` | 排序、倍速、更多操作等锚点菜单 | `component/awara/AwaraDropdownMenu.kt` | 放在触发按钮同一 `Box` 内自动计算展开方向；内部由 `MenuSlide.kt`（`MenuSlideState`、`slidesToSelect`）实现短菜单按住滑选与 `SegmentTick` 震动，需滚动时自动让给滚动 |
-| `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList` | 筛选、保存到播单、点赞列表、画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt` | 1:1 跟手下拉关闭、顶栏和底栏固定、贴键盘上沿；内置 `LazyColumn` 时传 `scrollable = false`；提供 `snackbarHost` 槽避免 Snackbar 被抽屉窗口盖住 |
-| `AwaraFullScreenSheet` | 多字段表单（发起私信、命名格式、扫描规则） | `component/awara/AwaraFullScreenSheet.kt` | 支持标题栏或滚顶后下拉关闭；下拉离开顶边时上沿圆角平滑变为 `28.dp`、底色切到 `bar` |
-| `AwaraSnackbarHost`、`rememberAwaraSnackbarState` | 短暂提示反馈（取代 Toast） | `component/awara/AwaraSnackbar.kt` | 最多 1 个操作按钮；按内容自动选停留时间（一行 3 秒、两行 3.8 秒、带按钮 4.4 秒，按住暂停计时，并按系统无障碍时长延长），常驻传 `persistent = true`；支持下滑关闭 |
-| `AwaraLoadingIndicator` | 独立居中/下拉刷新（`prominent = true`）或轻量局部加载（`prominent = false`） | `component/awara/AwaraLoadingIndicator.kt` | M3 为 `48.dp` 7 形状变形指示器（`prominent` 带 `accentContainer` 圆形底板），支持手势 `progress`；减少动态效果时降级为柔和呼吸 |
-| `AwaraProgressBar`、`AwaraIndeterminateProgressBar` | 确定/不确定进度条 | `component/awara/AwaraProgressBar.kt` | M3 仅在 `prominent = true` 且未暂停、未开启减少动态效果时画波浪进度条（高 `10.dp`、波长 `40.dp`），其余画 `4.dp` 直线 |
+| `AwaraAlertDialog`、`AwaraDialogAction`、`AwaraDialogMediaPreview` | 确认弹窗、带单行输入或作品小封面的弹窗 | `component/awara/AwaraAlertDialog.kt` | 超过 2 个按钮或 `stackedActions = true` 自动纵向排列；危险操作只用红字；按钮点击不自动改外部 `visible` |
+| `AwaraDropdownMenu`、`AwaraMenuScope` | 排序、倍速、播放清晰度、更多操作等锚点菜单 | `component/awara/AwaraDropdownMenu.kt` | 放在触发按钮同一 `Box` 内自动锚定；内部由 `MenuSlide.kt`（`MenuSlideState`、`slidesToSelect`）提供短菜单按住滑选，需滚动时自动让给滚动 |
+| `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList` | 筛选、保存到播单、点赞列表、下载画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；抽屉内弹提示用自带的 `snackbarHost` 槽，避免被抽屉窗口遮挡 |
+| `AwaraFullScreenSheet` | 多字段表单（发起私信、命名格式、扫描规则） | `component/awara/AwaraFullScreenSheet.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；表单内弹提示用自带的 `snackbarHost` 槽 |
+| `AwaraSnackbarHost`、`rememberAwaraSnackbarState` | 短暂提示反馈（取代 Toast） | `component/awara/AwaraSnackbar.kt` | 最多 1 个操作按钮；停留时间按内容自动选（一行 3 秒、两行 3.8 秒、带按钮 4.4 秒），常驻传 `persistent = true` |
+| `AwaraLoadingIndicator` | 独立居中/下拉刷新（`prominent = true`）或轻量局部加载（`prominent = false`） | `component/awara/AwaraLoadingIndicator.kt` | 随下拉手势驱动时传 `progress`，减少动态效果自动降级为柔和呼吸 |
+| `AwaraProgressBar`、`AwaraIndeterminateProgressBar` | 确定/不确定进度条 | `component/awara/AwaraProgressBar.kt` | `prominent = true` 仅用于下载总进度，暂停或减少动态效果自动展平为直线 |
 
 ### 共用手势、动效与排版辅助
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraSwipeRow`、`SwipeRowsState`、`closesSwipeOnTouchOutside` | 已下载等列表行左滑删除 | `component/awara/AwaraSwipeRow.kt` | 滑过大半直接触发动作并过线轻震；往右滑透传给分页器；读屏自动转无障碍操作 |
-| `rememberReorderState`、`reordersOnLongPress`、`reorderableItem` | 下载任务、扫描规则长按拖动排序 | `component/awara/ReorderState.kt` | 靠近边缘自动滚动、换位 `SegmentFrequentTick` 轻震，读屏提供上下移操作 |
-| `SelectionState`、`selectsOnLongPress` | 已下载、作者文件夹等长按进入多选 | `component/awara/SelectionState.kt` | 需在页面同时提供显式「选择」按钮，不只靠长按进入 |
-| `rememberOutsideDragState`、`dragsList`、`takesOverDrags` | 列表外区域（顶栏、标签栏）纵向拖动联动列表与下拉刷新 | `component/awara/OutsideDrag.kt` | 按住可停住列表惯性而不吃掉区域内的按钮与标签点击 |
-| `AnimatedFlow` | 换行流式条目增减过渡（筛选已选标签等） | `component/awara/AnimatedFlow.kt` | `internal`，供模块内共享组件复用；增删原地淡入淡出、其余滑位补齐、高度同步平滑变化，换行项从下层穿过防叠字 |
-| `Modifier.awaraHorizontalEdgeFade` | 横向滚动行溢出边缘渐隐（工具行、年份行） | `component/awara/AwaraEdgeFade.kt` | 支持 `ScrollState` 与 `LazyListState`，自适应任意底色与 RTL |
-| `Modifier.overlayCard` | 浮层组件内部淡入淡出带阴影卡片 | `component/awara/OverlayCard.kt` | `internal`，供 `ui/component/awara/` 内部复用，用于菜单、弹窗、Snackbar 与回顶按钮避免半透明裁阴影 |
-| `FeedScroll`、`GridFeedScroll`、`MasonryFeedScroll` | 统一追踪网格/瀑布流的滚动位移、首屏判定、惯性状态与弹簧回顶 | `component/awara/FeedScroll.kt` | 供 `AwaraPager`、`AwaraFeedHeaderState`、`WorkFeedFloatingBar` 共享 |
+| `AwaraSwipeRow`、`SwipeRowsState`、`closesSwipeOnTouchOutside` | 已下载等列表行左滑删除 | `component/awara/AwaraSwipeRow.kt` | 操作完成或取消后必须调 `SwipeRowsState.close()`；多选时传 `enabled = false` |
+| `rememberReorderState`、`reordersOnLongPress`、`reorderableItem` | 下载任务、扫描规则长按拖动排序 | `component/awara/ReorderState.kt` | `onReorder` 回调里需立即更新 `items` 再持久化，否则松手先跳回原处 |
+| `SelectionState`、`selectsOnLongPress` | 已下载、作者文件夹等长按进入多选 | `component/awara/SelectionState.kt` | 页面需同时提供显式「选择」按钮，不能只靠长按进入 |
+| `rememberOutsideDragState`、`dragsList`、`takesOverDrags` | 列表外区域（顶栏、标签栏）纵向拖动联动列表与下拉刷新 | `component/awara/OutsideDrag.kt` | 区域不在 `AwaraPullToRefresh` 内时传 `handOverTo`，并在列表外挂 `takesOverDrags` |
+| `AnimatedFlow` | 换行流式条目增减过渡（筛选已选标签等） | `component/awara/AnimatedFlow.kt` | `internal`，供模块内共享组件复用；`items` 不能有重复 |
+| `Modifier.awaraHorizontalEdgeFade` | 横向滚动行溢出边缘渐隐（工具行、年份行） | `component/awara/AwaraEdgeFade.kt` | 支持 `ScrollState` 与 `LazyListState`，放在 `horizontalScroll` 前面 |
+| `Modifier.overlayCard` | 浮层组件内部淡入淡出带阴影卡片 | `component/awara/OverlayCard.kt` | `internal`，供 `ui/component/awara/` 内部复用（菜单、弹窗、Snackbar、回顶按钮） |
+| `FeedScroll`、`GridFeedScroll`、`MasonryFeedScroll` | 统一追踪网格/瀑布流的滚动位移、首屏判定、惯性状态与回顶 | `component/awara/FeedScroll.kt` | 供 `AwaraPager`、`AwaraFeedHeaderState`、`WorkFeedFloatingBar` 共享 |
+
+### 旧公共组件对照与沿用组件
+
+`ui/component/common/` 与 `ui/component/iwara/` 里仍保留一批待清理的旧组件。`PageMaterial3UsageTest` 只拦截页面直接引用 `androidx.compose.material3`，不会拦截这些旧组件；重做页面时按表替换：
+
+| 旧组件 | 换成 |
+| --- | --- |
+| `Button`、`BackButton`、`BetterTabBar` | `AwaraButton`、`AwaraTopBar` 的返回键、`AwaraTabRow` |
+| `DialogProvider`（`LocalDialogProvider`）、`TwoStageBottomSheet`、`SelectButton` | `AwaraAlertDialog`、`AwaraBottomSheet`、`AwaraDropdownMenu` |
+| `MessageProvider`（`LocalMessageProvider`）、Toast | `AwaraSnackbarHost` |
+| `Spin`、`Skeleton`、`EmptyStatus`、`ErrorStatus` | `AwaraLoadingIndicator`、`AwaraSkeleton*`、`AwaraEmptyState`、`AwaraErrorState` |
+| `SearchInput` / `LocalSearchInput`、`SwipeRefresh` | `AwaraSearchField`、`AwaraPullToRefresh` |
+| `Avatar`（`common` 与 `iwara`）、`Tag`、`TagChip`、`MediaBadge` | `AwaraAvatar`、`AwaraFilterChip`、`AwaraCoverBadge` |
+| `MediaCard`、`PagedMediaGrid`（`PagedStaggeredGridPage` / `OnlineMediaPagedGrid`）、`PaginationBar` | `VideoFeed` / `ImageFeed`、`WorkFeedFloatingBar` |
+
+以下公共组件与工具没有新替代品，重做页面时继续沿用：
+- `RichText`（`ui/component/iwara/RichText.kt`）：简介、评论、私信的 Markdown 渲染。
+- `WorkModeCoverBox`（`ui/component/common/WorkModeMask.kt`）：工作模式封面遮罩（不经 `AwaraVideoCard`/`AwaraImageCard`/`AwaraVideoRow` 画封面时直接包裹）。
+- `rememberUnblockedWorks`（`ui/hooks/OnlineBlocklist.kt`）：不走 `VideoFeed` / `ImageFeed` 的在线列表过滤本地黑名单。
+- `Context.openUrl`（`util/ContextUtil.kt`）：打开链接，非 Iwara 外部网页自动先弹外链确认。
 
 ## 和原型不一致的地方及原因
 
