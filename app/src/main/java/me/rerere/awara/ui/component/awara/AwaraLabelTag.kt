@@ -128,7 +128,6 @@ fun AwaraLabelTag(
  * @param badges 展示在名字后的标签列表
  * @param nameStyle 名字字阶样式
  * @param nameColor 名字颜色
- * @param extraTag 可选追加标签槽位（如评论「作者」「我」或「已拉黑」）
  */
 @Composable
 fun AwaraUserNameLine(
@@ -137,10 +136,9 @@ fun AwaraUserNameLine(
     badges: List<AwaraLabelBadge> = emptyList(),
     nameStyle: TextStyle = Awara.typography.headline,
     nameColor: Color = Awara.colors.label,
-    extraTag: (@Composable () -> Unit)? = null,
 ) {
     val visibleBadges = badges.filter { it.label.isNotEmpty() }
-    if (visibleBadges.isEmpty() && extraTag == null) {
+    if (visibleBadges.isEmpty()) {
         AwaraText(
             text = name,
             style = nameStyle,
@@ -162,9 +160,6 @@ fun AwaraUserNameLine(
             )
             visibleBadges.forEach { badge ->
                 AwaraLabelTag(text = badge.label, tone = badge.tone)
-            }
-            if (extraTag != null) {
-                extraTag()
             }
         },
     ) { measurables, constraints ->

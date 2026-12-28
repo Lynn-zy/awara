@@ -9,10 +9,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -175,7 +178,7 @@ fun AwaraVideoActionRow(
     val shareLabel = stringResource(R.string.video_action_share)
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(VIDEO_ACTION_ROW_SPACING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -324,7 +327,8 @@ private fun VideoActionButton(
         modifier =
             modifier
                 .defaultMinSize(minWidth = 48.dp)
-                .height(VIDEO_ACTION_BUTTON_MIN_HEIGHT)
+                .heightIn(min = VIDEO_ACTION_BUTTON_MIN_HEIGHT)
+                .fillMaxHeight()
                 .alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA)
                 .semantics(mergeDescendants = true) {
                     this.contentDescription = a11y.contentDescription

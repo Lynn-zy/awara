@@ -14,13 +14,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.RecordingHaptics
@@ -58,6 +61,7 @@ class AwaraWorkShelfTest {
     private lateinit var pager: PagerState
     private lateinit var shelfState: LazyListState
     private lateinit var haptics: RecordingHaptics
+    private lateinit var jumpToPage: (Int) -> Unit
 
     @Composable
     private fun ShelfInsidePager(
@@ -66,12 +70,18 @@ class AwaraWorkShelfTest {
         items: List<AwaraWorkShelfItem> = sampleItems,
         isListMoving: () -> Boolean = { false },
         wrapInVerticalList: Boolean = false,
+        pageCount: Int = 2,
+        initialPage: Int = 0,
+        shelfOnAllPages: Boolean = false,
+        onShelfHeightChanged: (Int) -> Unit = {},
     ) {
         MaterialTheme {
             AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
-                pager = rememberPagerState(pageCount = { 2 })
+                pager = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
                 shelfState = rememberLazyListState()
                 haptics = remember { RecordingHaptics() }
+                val scope = rememberCoroutineScope()
+                jumpToPage = { target -> scope.launch { pager.animateScrollToPage(target) } }
                 val platform = LocalViewConfiguration.current
                 val phone = remember { PhoneViewConfiguration(platform) }
                 CompositionLocalProvider(
@@ -103,7 +113,10 @@ class AwaraWorkShelfTest {
                                             onItemClick = onItemClick,
                                             onActionClick = onViewAllClick,
                                             listState = shelfState,
-                                            modifier = Modifier.fillMaxWidth().testTag("work_shelf"),
+                                            modifier =
+                                                Modifier.fillMaxWidth()
+                                                    .testTag("work_shelf")
+                                                    .onSizeChanged { onShelfHeightChanged(it.height) },
                                         )
                                     }
                                 }
@@ -115,13 +128,26 @@ class AwaraWorkShelfTest {
                                         onItemClick = onItemClick,
                                         onActionClick = onViewAllClick,
                                         listState = shelfState,
-                                        modifier = Modifier.fillMaxWidth().testTag("work_shelf"),
+                                        modifier =
+                                            Modifier.fillMaxWidth()
+                                                .testTag("work_shelf")
+                                                .onSizeChanged { onShelfHeightChanged(it.height) },
                                     )
                                 }
                             }
+                        } else if (shelfOnAllPages) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                AwaraWorkShelf(
+                                    title = "第 $page 页货架",
+                                    items = items,
+                                    onItemClick = onItemClick,
+                                    onActionClick = onViewAllClick,
+                                    modifier = Modifier.fillMaxWidth().testTag("work_shelf_page_$page"),
+                                )
+                            }
                         } else {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                AwaraText("评论页")
+                                AwaraText("第 $page 页")
                             }
                         }
                     }
@@ -292,6 +318,232 @@ class AwaraWorkShelfTest {
             screen.settle()
 
             assertEquals("货架外普通区域横拖应直接翻到下一页", 1, pager.currentPage)
+        }
+    }
+
+    @Test
+    fun swipingLeftOnShelfShortlyAfterReturningToIntroInterruptsSettleAndTurnsToComments() {
+        runCompose(content = { ShelfInsidePager(items = sampleItems.take(2), initialPage = 1) }) {
+            screen ->
+            // 从「评论」(第 1 页) 滑回「简介」(第 0 页)
+            val backFinger = screen.press(150f, 300f)
+            backFinger.moveTo(520f, 300f, steps = 4)
+            backFinger.liftAt(620f, 300f)
+            // 约 0.13s 后（8 帧 @ 16ms），页面尚未完全停稳在整数页 0
+            screen.frames(8)
+            assertTrue(
+                "滑回简介后约 0.13s 仍处于未停稳收尾阶段（pos=${pager.position}, inProgress=${pager.isScrollInProgress}）",
+                pager.currentPageOffsetFraction != 0f || pager.isScrollInProgress,
+            )
+
+            val shelfBounds = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            val shelfDragY = shelfBounds.bottom - 40f
+            val leftFinger = screen.press(680f, shelfDragY)
+            leftFinger.moveTo(260f, shelfDragY, steps = 8)
+            leftFinger.liftAt(160f, shelfDragY)
+            screen.settle()
+
+            assertEquals("落指货架立即往左滑应打断旧弹簧并停在评论页", 1, pager.currentPage)
+            assertEquals(0f, pager.currentPageOffsetFraction, 0f)
+        }
+    }
+
+    @Test
+    fun catchingMovingPagerOnShelfMidTurnPullsBackToIntroAndRespectsSinglePageStep() {
+        runCompose(
+            content = {
+                ShelfInsidePager(
+                    items = sampleItems.take(2),
+                    pageCount = 3,
+                    shelfOnAllPages = true,
+                )
+            }
+        ) { screen ->
+            val shelfBounds = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            val shelfDragY = shelfBounds.bottom - 40f
+
+            // 1. 从货架上往左甩出，走到约 0.40 页尚未停稳时立刻按在货架上往回拉，应跟手退回第 0 页
+            val flingOut = screen.press(700f, shelfDragY)
+            flingOut.moveTo(420f, shelfDragY, steps = 4)
+            flingOut.liftAt(340f, shelfDragY)
+            var frames = 0
+            while (pager.position < 0.35f && frames++ < 10) screen.frames(1)
+            assertTrue(
+                "翻走途中页面应尚未停稳（pos=${pager.position}）",
+                pager.position in 0.25f..0.75f && pager.isScrollInProgress,
+            )
+
+            // 留在屏幕内的货架区域往右拉回（校验按点确实落在第 0 页货架上）
+            val currentShelf0 = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            val pullStartX = (currentShelf0.right - 80f).coerceAtLeast(currentShelf0.left + 20f)
+            assertTrue("回拉起点应命中第 0 页货架", pullStartX in currentShelf0.left..currentShelf0.right)
+            val pullBack = screen.press(pullStartX, shelfDragY)
+            pullBack.moveTo(pullStartX + 380f, shelfDragY, steps = 8)
+            pullBack.liftAt(pullStartX + 460f, shelfDragY)
+            screen.settle()
+
+            assertEquals("翻走途中在货架上往回拉应跟手退回第 0 页", 0, pager.currentPage)
+            assertEquals(0f, pager.currentPageOffsetFraction, 0f)
+
+            // 2. 参考 PagerFlingTest.grabbingAMovingPagerCountsFromWhereItWasCaught：
+            // 在货架上甩过半屏（currentPage 切到 1 但未停稳）立刻落在第 1 页货架上再往左甩，落到第 2 页
+            val firstSwipe = screen.press(700f, shelfDragY)
+            firstSwipe.moveTo(360f, shelfDragY, steps = 4)
+            firstSwipe.liftAt(260f, shelfDragY)
+            var step = 0
+            while (pager.currentPage < 1 && step++ < 15) screen.frames(1)
+            assertEquals("第一下应已过半屏进入第 1 页", 1, pager.currentPage)
+            assertTrue("第一下此时仍未停稳", pager.currentPageOffsetFraction != 0f)
+
+            val page1ShelfBounds = requireNotNull(screen.findTestTag("work_shelf_page_1")).boundsInRoot
+            val secondStartX = (page1ShelfBounds.right - 80f).coerceAtMost(720f)
+            assertTrue(
+                "第二下按点必须命中第 1 页货架（x=$secondStartX, bounds=$page1ShelfBounds）",
+                secondStartX in page1ShelfBounds.left..page1ShelfBounds.right,
+            )
+            val secondSwipe = screen.press(secondStartX, shelfDragY)
+            secondSwipe.moveTo(secondStartX - 340f, shelfDragY, steps = 4)
+            secondSwipe.liftAt(secondStartX - 440f, shelfDragY)
+            screen.settle()
+            assertEquals("未停稳时在货架上再甩应从接手页继续翻到第 2 页", 2, pager.currentPage)
+            assertEquals(0f, pager.currentPageOffsetFraction, 0f)
+        }
+    }
+
+    @Test
+    fun catchingTabJumpAndScrollableShelfMidSettleInterruptsPagerInsteadOfScrollingShelf() {
+        runCompose(content = { ShelfInsidePager(items = sampleItems, pageCount = 3) }) { screen ->
+            // 1. 通过切标签（animateScrollToPage）从第 0 页跳往第 2 页途中，在可滚长货架上往回拉，立即打断并退回第 0 页
+            jumpToPage(2)
+            var step = 0
+            while (pager.position < 0.25f && step++ < 15) screen.frames(1)
+            assertTrue("切标签途中分页器应正在移动（pos=${pager.position}）", pager.position > 0.1f && pager.isScrollInProgress)
+
+            val shelfBounds = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            val dragY = shelfBounds.bottom - 40f
+            val pullStartX = (shelfBounds.right - 80f).coerceAtLeast(shelfBounds.left + 20f)
+            val interrupt = screen.press(pullStartX, dragY)
+            interrupt.moveTo(pullStartX + 360f, dragY, steps = 6)
+            interrupt.liftAt(pullStartX + 440f, dragY)
+            screen.settle()
+            assertEquals("切标签途中落指货架往回拉应打断跳转退回第 0 页", 0, pager.currentPage)
+            assertEquals(0f, pager.currentPageOffsetFraction, 0f)
+
+            // 2. 先到第 1 页再滑回第 0 页，未停稳时在可滚长货架（canScrollForward == true）上直接左滑，应打断翻页而非滚走货架
+            pager.requestScrollToPage(1)
+            screen.settle()
+            val swipeBack = screen.press(150f, 300f)
+            swipeBack.moveTo(520f, 300f, steps = 4)
+            swipeBack.liftAt(620f, 300f)
+            screen.frames(8)
+            assertTrue("滑回第 0 页后约 0.13s 尚未停稳", pager.currentPageOffsetFraction != 0f || pager.isScrollInProgress)
+            assertTrue("长货架本身可继续往后滚", shelfState.canScrollForward)
+            val shelfOffsetBefore = shelfState.firstVisibleItemScrollOffset
+
+            val leftOnScrollableShelf = screen.press(680f, dragY)
+            leftOnScrollableShelf.moveTo(260f, dragY, steps = 8)
+            leftOnScrollableShelf.liftAt(160f, dragY)
+            screen.settle()
+            assertEquals("未停稳时落指可滚货架左滑应直接翻回第 1 页", 1, pager.currentPage)
+            assertEquals("未停稳接手期间不应把位移误交给货架滚动", shelfOffsetBefore, shelfState.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "en-w400dp-h860dp-xhdpi")
+    fun shelfHeightRemainsConstantInEnglishLocaleWithMixedChineseTwoLineTitles() {
+        val mixedLocaleItems =
+            listOf(
+                AwaraWorkShelfItem(id = "en-1", title = "Short One", coverModel = null, duration = "01:00"),
+                AwaraWorkShelfItem(id = "en-2", title = "Short Two", coverModel = null, duration = "01:10"),
+                AwaraWorkShelfItem(id = "en-3", title = "Short Three", coverModel = null, duration = "01:20"),
+                AwaraWorkShelfItem(
+                    id = "zh-4",
+                    title = "这是一条一定会折成两行的中文超长标题用来验证英文界面下高度也不跳",
+                    coverModel = null,
+                    duration = "04:55",
+                ),
+            )
+        var latestHeightPx = 0
+
+        runCompose(
+            content = {
+                ShelfInsidePager(
+                    items = mixedLocaleItems,
+                    onShelfHeightChanged = { latestHeightPx = it },
+                )
+            }
+        ) { screen ->
+            val initialHeightPx = latestHeightPx
+            val shelfBounds = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            val dragY = shelfBounds.bottom - 40f
+
+            val forward = screen.press(720f, dragY)
+            forward.moveTo(120f, dragY, steps = 10)
+            forward.hold(64)
+            forward.lift()
+            screen.settle()
+            assertTrue(
+                "应已滚出中文两行标题卡片",
+                shelfState.layoutInfo.visibleItemsInfo.any { it.key == "zh-4" },
+            )
+            assertEquals("英文界面从单行英文卡滑到两行中文卡高度不得跳动", initialHeightPx, latestHeightPx)
+        }
+    }
+
+    @Test
+    fun shelfHeightRemainsConstantWhenScrollingBetweenOneLineAndTwoLineTitles() {
+        val mixedItems =
+            listOf(
+                AwaraWorkShelfItem(id = "short-1", title = "短标题一", coverModel = null, duration = "01:00"),
+                AwaraWorkShelfItem(id = "short-2", title = "短标题二", coverModel = null, duration = "01:10"),
+                AwaraWorkShelfItem(id = "short-3", title = "短标题三", coverModel = null, duration = "01:20"),
+                AwaraWorkShelfItem(
+                    id = "long-4",
+                    title = "这是一条一定会折成两行的超长作品标题用来验证货架高度绝不跳动",
+                    coverModel = null,
+                    duration = "04:55",
+                ),
+                AwaraWorkShelfItem(
+                    id = "long-5",
+                    title = "另一条必然占满两行高度的测试长标题，确认回滑也不会缩小",
+                    coverModel = null,
+                    duration = "05:12",
+                ),
+            )
+        var latestHeightPx = 0
+
+        runCompose(
+            content = {
+                ShelfInsidePager(
+                    items = mixedItems,
+                    onShelfHeightChanged = { latestHeightPx = it },
+                )
+            }
+        ) { screen ->
+            val initialHeightPx = latestHeightPx
+            assertTrue("初始货架高度应 > 0", initialHeightPx > 0)
+            val shelfBounds = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            val dragY = shelfBounds.bottom - 40f
+
+            // 滚到后面的两行长标题卡片，再滚回开头的单行短标题卡片，高度必须全程保持不变
+            val forward = screen.press(720f, dragY)
+            forward.moveTo(120f, dragY, steps = 10)
+            forward.hold(64)
+            forward.lift()
+            screen.settle()
+            assertTrue(
+                "应已滚到长标题卡片区域（index=${shelfState.firstVisibleItemIndex}, offset=${shelfState.firstVisibleItemScrollOffset}, visible=${shelfState.layoutInfo.visibleItemsInfo.map { it.key }}, pager=${pager.position}, bounds=$shelfBounds）",
+                shelfState.layoutInfo.visibleItemsInfo.any { it.key == "long-4" },
+            )
+            assertEquals("滑到两行长标题时货架高度不能变高", initialHeightPx, latestHeightPx)
+
+            val backward = screen.press(120f, dragY)
+            backward.moveTo(720f, dragY, steps = 10)
+            backward.hold(64)
+            backward.lift()
+            screen.settle()
+            assertEquals("滑回单行短标题时货架高度不能缩小", initialHeightPx, latestHeightPx)
         }
     }
 }

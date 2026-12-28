@@ -3,7 +3,10 @@ package me.rerere.awara.ui.component.awara
 import android.content.ClipboardManager
 import android.widget.Magnifier
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
@@ -31,8 +34,12 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.iwara.RichTextTheme
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.RecordingHaptics
@@ -55,6 +62,14 @@ import org.robolectric.annotation.Implements
 @Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
 class AwaraFoldableTextTest {
 
+    private val testRichTextTheme =
+        RichTextTheme(
+            title1 = SpanStyle(fontWeight = FontWeight.SemiBold),
+            title2 = SpanStyle(fontWeight = FontWeight.SemiBold),
+            title3 = SpanStyle(fontWeight = FontWeight.SemiBold),
+            link = SpanStyle(color = Color(0xFF005FA8), fontWeight = FontWeight.SemiBold),
+        )
+
     @Test
     fun formatFoldableUrlLabelStripsProtocolAndAbbreviatesOver28Chars() {
         assertEquals("iwara.tv/video/k3J9xQ", formatFoldableUrlLabel("https://www.iwara.tv/video/k3J9xQ"))
@@ -71,17 +86,49 @@ class AwaraFoldableTextTest {
     }
 
     @Test
-    fun findFoldableUrlsStripsTrailingPunctuationAndKeepsBalancedParens() {
-        val text =
-            "参考 https://example.com/path_(v2)。另外见 (https://www.iwara.tv/video/abc123)，以及 http://foo.bar/test."
-        val urls = findFoldableUrls(text).map { it.url }
+    fun buildFoldableAnnotatedTextParsesMarkdownLinksBoldAndRejectsUnsafeSchemes() {
+        val raw =
+            "# 说明\n" +
+                "赞助 [Patreon](https://www.patreon.com/snow)，**禁止二次搬运**，" +
+                "同址 [https://www.iwara.tv/video/k3J9xQ](https://www.iwara.tv/video/k3J9xQ)，" +
+                "尖括号 <https://example.org/short>，邮箱 mailto:creator@example.com，" +
+                "裸链 https://www.patreon.com/posts/snow-clocktower-mmd-motion-2026，[危险](javascript:alert(1))。"
+        val annotated = buildFoldableAnnotatedText(raw, testRichTextTheme) {}
+        assertEquals(
+            " 说明\n赞助 Patreon，禁止二次搬运，同址 iwara.tv/video/k3J9xQ，尖括号 example.org/short，邮箱 mailto:creator@example.com，裸链 patreon.com/posts/snow-cloc…，危险。",
+            annotated.text,
+        )
+
+        val boldStart = annotated.text.indexOf("禁止二次搬运")
+        val boldEnd = boldStart + "禁止二次搬运".length
+        assertTrue(
+            "Markdown 粗体应应用 Bold 样式",
+            annotated.spanStyles.any {
+                it.start <= boldStart && it.end >= boldEnd && it.item.fontWeight == FontWeight.Bold
+            },
+        )
+        val headingStart = annotated.text.indexOf("说明")
+        val headingEnd = headingStart + "说明".length
+        assertTrue(
+            "Markdown 标题应应用 title1 样式",
+            annotated.spanStyles.any {
+                it.start <= headingStart && it.end >= headingEnd && it.item == testRichTextTheme.title1
+            },
+        )
+
+        val links = annotated.getLinkAnnotations(0, annotated.length)
+        assertEquals(5, links.size)
         assertEquals(
             listOf(
-                "https://example.com/path_(v2)",
-                "https://www.iwara.tv/video/abc123",
-                "http://foo.bar/test",
+                "Patreon" to "https://www.patreon.com/snow",
+                "iwara.tv/video/k3J9xQ" to "https://www.iwara.tv/video/k3J9xQ",
+                "example.org/short" to "https://example.org/short",
+                "mailto:creator@example.com" to "mailto:creator@example.com",
+                "patreon.com/posts/snow-cloc…" to "https://www.patreon.com/posts/snow-clocktower-mmd-motion-2026",
             ),
-            urls,
+            links.map {
+                annotated.text.substring(it.start, it.end) to (it.item as LinkAnnotation.Clickable).tag
+            },
         )
     }
 
@@ -168,9 +215,8 @@ class AwaraFoldableTextTest {
                 1.5f,
             )
             assertTrue(
-                "折叠态「展开」触控区不应探出组件边界（button=${expandButton.boundsInRoot}, container=$containerBounds）",
-                expandButton.boundsInRoot.top >= containerBounds.top - 1f &&
-                    expandButton.boundsInRoot.bottom <= containerBounds.bottom + 1f,
+                "折叠态「展开」触控区顶部不应侵入上方（button=${expandButton.boundsInRoot}, container=$containerBounds）",
+                expandButton.boundsInRoot.top >= containerBounds.top - 1f,
             )
             assertNull(
                 "「展开」按钮外层已播报 contentDescription，不应重复叠加内层 Text 语义",
@@ -224,9 +270,8 @@ class AwaraFoldableTextTest {
                 1.5f,
             )
             assertTrue(
-                "展开态「收起」触控区应完全位于末行正文下方且不探出组件底部（textBottom=${bodyNode.boundsInRoot.bottom}, button=${collapseButton.boundsInRoot}, container=$expandedContainerBounds）",
-                collapseButton.boundsInRoot.top >= bodyNode.boundsInRoot.bottom - 1f &&
-                    collapseButton.boundsInRoot.bottom <= expandedContainerBounds.bottom + 1f,
+                "展开态「收起」触控区应完全位于末行正文下方（textBottom=${bodyNode.boundsInRoot.bottom}, button=${collapseButton.boundsInRoot}）",
+                collapseButton.boundsInRoot.top >= bodyNode.boundsInRoot.bottom - 1f,
             )
 
             // 完整展开后点收起，中途点展开再次测试反方向中途逆转
@@ -244,8 +289,9 @@ class AwaraFoldableTextTest {
     }
 
     @Test
-    fun clickingUrlInFoldableTextInvokesCallbackWithOriginalFullUrl() {
+    fun clickingUrlAndMarkdownLinkInFoldableTextInvokesCallbackWithOriginalFullUrl() {
         val originalUrl = "https://www.patreon.com/posts/snow-clocktower-mmd-motion-camera-v2-20261228"
+        val mdUrl = "https://www.patreon.com/snow"
         val shortLabel = formatFoldableUrlLabel(originalUrl)
         val clickedUrls = mutableListOf<String>()
 
@@ -255,7 +301,7 @@ class AwaraFoldableTextTest {
                     AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
                         Box(modifier = Modifier.width(328.dp)) {
                             AwaraFoldableText(
-                                text = "配布地址 $originalUrl",
+                                text = "主页 [Patreon]($mdUrl) 配布 $originalUrl",
                                 expanded = false,
                                 onExpandedChange = {},
                                 onLinkClick = { clickedUrls += it },
@@ -265,16 +311,141 @@ class AwaraFoldableTextTest {
                 }
             }
         ) { screen ->
-            val shown = "配布地址 $shortLabel"
+            val shown = "主页 Patreon 配布 $shortLabel"
             val layout = screen.textLayout(shown)
+            val textNode = requireNotNull(screen.findUnmergedText(shown))
+
+            val mdStart = shown.indexOf("Patreon")
+            val mdBox = layout.getBoundingBox(mdStart + 2)
+            screen.tap(textNode.boundsInRoot.left + mdBox.center.x, textNode.boundsInRoot.top + mdBox.center.y)
+
             val linkStart = shown.indexOf(shortLabel)
             assertTrue("文本应展示缩略后的网址", linkStart > 0)
             val charBox = layout.getBoundingBox(linkStart + 3)
-            val textNode = requireNotNull(screen.findUnmergedText(shown))
-            val tapX = textNode.boundsInRoot.left + charBox.center.x
-            val tapY = textNode.boundsInRoot.top + charBox.center.y
-            screen.tap(tapX, tapY)
-            assertEquals(listOf(originalUrl), clickedUrls)
+            screen.tap(
+                textNode.boundsInRoot.left + charBox.center.x,
+                textNode.boundsInRoot.top + charBox.center.y,
+            )
+            assertEquals(listOf(mdUrl, originalUrl), clickedUrls)
+        }
+    }
+
+    @Test
+    fun visualSpacingToActionRowIsConsistentAcrossShortCollapsedAndExpandedStatesAndExtendedTouchWorks() {
+        val shortOneLine = "单行短简介"
+        val shortTwoLines = "第一行短简介说明文字\n第二行刚好放得下"
+        val longText = "第一行简介\n第二行简介\n第三行超出折叠\n第四行展开后可见"
+        var currentText by mutableStateOf(shortOneLine)
+        var expanded by mutableStateOf(false)
+        var actionClicks = 0
+
+        runCompose(
+            content = {
+                MaterialTheme {
+                    AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = true) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(modifier = Modifier.width(328.dp)) {
+                                AwaraFoldableText(
+                                    text = currentText,
+                                    expanded = expanded,
+                                    onExpandedChange = { expanded = it },
+                                    onLinkClick = {},
+                                    modifier = Modifier.testTag("fold_desc"),
+                                )
+                                Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
+                                AwaraVideoActionRow(
+                                    likeCountText = "942",
+                                    liked = false,
+                                    inPlaylist = false,
+                                    downloadState = AwaraVideoDownloadState.NotDownloaded,
+                                    onLikeClick = { actionClicks++ },
+                                    onPlaylistClick = {},
+                                    onDownloadClick = {},
+                                    onShareClick = {},
+                                    modifier = Modifier.testTag("action_row"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            val d = screen.density()
+            val expandLabel = screen.activity.getString(R.string.text_expand)
+            val collapseLabel = screen.activity.getString(R.string.text_collapse)
+
+            // 1. 单行短文：正文底到操作按钮顶为 16dp
+            val oneLineText = requireNotNull(screen.findUnmergedText(shortOneLine))
+            val actionRow1 = requireNotNull(screen.findTestTag("action_row"))
+            assertEquals(
+                "单行短文到按钮间距应为 16dp",
+                16f,
+                (actionRow1.boundsInRoot.top - oneLineText.boundsInRoot.bottom) / d,
+                1f,
+            )
+
+            // 2. 两行短文：正文底到操作按钮顶为 16dp
+            currentText = shortTwoLines
+            screen.settle()
+            val twoLineText = requireNotNull(screen.findUnmergedText(shortTwoLines))
+            val actionRow2 = requireNotNull(screen.findTestTag("action_row"))
+            assertEquals(
+                "两行短文到按钮间距应为 16dp",
+                16f,
+                (actionRow2.boundsInRoot.top - twoLineText.boundsInRoot.bottom) / d,
+                1f,
+            )
+
+            // 3. 长文折叠：第二行底到操作按钮顶为 16dp，且伸出底部的热区可真实点中、不碰操作按钮
+            currentText = longText
+            expanded = false
+            screen.settle()
+            val descBoxCollapsed = requireNotNull(screen.findTestTag("fold_desc"))
+            val expandBtn = requireNotNull(screen.findContentDescription(expandLabel))
+            val actionRow3 = requireNotNull(screen.findTestTag("action_row"))
+            assertEquals(
+                "长文折叠态到按钮视觉间距应为 16dp",
+                16f,
+                (actionRow3.boundsInRoot.top - descBoxCollapsed.boundsInRoot.bottom) / d,
+                1f,
+            )
+            assertTrue(
+                "折叠态 48dp 可点区底边不应碰到操作按钮",
+                expandBtn.boundsInRoot.bottom <= actionRow3.boundsInRoot.top + 0.5f,
+            )
+            // 点伸出组件底边的热区部分（位于容器底下方 4dp），应真实触发「展开」而非误触操作按钮
+            screen.tap(expandBtn.boundsInRoot.center.x, descBoxCollapsed.boundsInRoot.bottom + 4f * d)
+            screen.settle()
+            assertTrue("点击伸出组件底部的折叠态热区应能真实触发「展开」", expanded)
+            assertEquals("不应误触下方操作按钮", 0, actionClicks)
+
+            // 4. 长文展开：全文底到按钮恰好留出 48dp 可点区（「收起」行盒底到按钮 24dp），不压按钮且伸出部分可点中
+            val descBoxExpanded = requireNotNull(screen.findTestTag("fold_desc"))
+            val bodyExpanded = requireNotNull(screen.findUnmergedText(longText))
+            val collapseBtn = requireNotNull(screen.findContentDescription(collapseLabel))
+            val actionRow4 = requireNotNull(screen.findTestTag("action_row"))
+            assertEquals(
+                "展开态组件底到操作按钮间距应保持 16dp",
+                16f,
+                (actionRow4.boundsInRoot.top - descBoxExpanded.boundsInRoot.bottom) / d,
+                1f,
+            )
+            assertEquals(
+                "展开态正文底到操作按钮总距应为 48dp（4dp 间隙 + 20dp 收起行高 + 24dp 视觉留白）",
+                48f,
+                (actionRow4.boundsInRoot.top - bodyExpanded.boundsInRoot.bottom) / d,
+                1.5f,
+            )
+            assertTrue(
+                "展开态 48dp 可点区应位于末行正文下方且不压住操作按钮（bodyBottom=${bodyExpanded.boundsInRoot.bottom}, btn=${collapseBtn.boundsInRoot}, actionTop=${actionRow4.boundsInRoot.top}）",
+                collapseBtn.boundsInRoot.top >= bodyExpanded.boundsInRoot.bottom - 1f &&
+                    collapseBtn.boundsInRoot.bottom <= actionRow4.boundsInRoot.top + 1f,
+            )
+            // 点伸出组件底部的「收起」热区（位于容器底下方 6dp），应真实触发「收起」
+            screen.tap(collapseBtn.boundsInRoot.center.x, descBoxExpanded.boundsInRoot.bottom + 6f * d)
+            screen.settle()
+            assertTrue("点击伸出组件底部的展开态热区应能真实触发「收起」", !expanded)
+            assertEquals("不应误触下方操作按钮", 0, actionClicks)
         }
     }
 
@@ -435,7 +606,7 @@ class AwaraFoldableTextTest {
         val annotated =
             buildFoldableAnnotatedText(
                 text = "查看 $url 详情",
-                linkColor = Color(0xFF005FA8),
+                richTextTheme = testRichTextTheme,
                 onLinkClick = {},
             )
         assertEquals("查看 iwara.tv/video/k3J9xQ 详情", annotated.text)

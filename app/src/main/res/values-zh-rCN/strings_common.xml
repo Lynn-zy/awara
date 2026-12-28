@@ -12,5 +12,4 @@
     <string name="follow_state_following">已关注</string>
     <string name="follow_state_not_following">未关注</string>
     <string name="follow_state_loading">请求中</string>
-    <string name="follow_loading_accessibility">关注状态更新中</string>
 </resources>

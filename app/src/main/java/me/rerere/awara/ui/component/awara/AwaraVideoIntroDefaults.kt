@@ -26,12 +26,6 @@ object AwaraVideoIntroDefaults {
     val TagRowBottomPadding: Dp = 20.dp
 
     /**
-     * [AwaraFoldableText] 与 [AwaraVideoActionRow] 之间的布局间距：
-     * 折叠态两行简介为承接 48dp 触控热区在底部自带 8dp 透明补白，扣除后视觉间距恰为 [ActionRowTopSpacing]（16dp）。
-     */
-    val DescriptionToActionSpacing: Dp = ActionRowTopSpacing - 8.dp
-
-    /**
      * [AwaraAuthorCard] 与 [AwaraTagFlow] 之间的布局间距：
      * 标签芯片自带上下各 8dp 透明触控补白，因此布局间距取 `AuthorCardBottomSpacing - 8dp` 令视觉间距恰为 16dp。
      */

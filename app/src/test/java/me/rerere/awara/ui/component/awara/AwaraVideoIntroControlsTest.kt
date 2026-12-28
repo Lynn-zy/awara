@@ -10,25 +10,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
 import me.rerere.awara.ui.style.Awara
@@ -217,8 +223,7 @@ class AwaraVideoIntroControlsTest {
             assertTrue("关注按钮宽度应 >= 76dp", widthNotFollowing >= (76f * screen.density()).roundToInt() - 1)
 
             val followDesc = screen.activity.getString(R.string.follow_action)
-            val followingDesc = screen.activity.getString(R.string.follow_state_following)
-            val loadingDesc = screen.activity.getString(R.string.follow_loading_accessibility)
+            val followingState = screen.activity.getString(R.string.follow_state_following)
 
             val followNode = requireNotNull(screen.findContentDescription(followDesc))
             assertEquals(
@@ -235,17 +240,17 @@ class AwaraVideoIntroControlsTest {
             state = AwaraFollowState.Following
             screen.settle()
             assertEquals("切到已关注宽度不能跳变", widthNotFollowing, measuredWidth)
+            val followingNode = requireNotNull(screen.findContentDescription(followDesc))
             assertEquals(
-                followingDesc,
-                screen.findContentDescription(followingDesc)
-                    ?.config
-                    ?.getOrNull(SemanticsProperties.StateDescription),
+                "已关注态 contentDescription 应固定为关注，避免与 stateDescription 重复念两遍",
+                followingState,
+                followingNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             state = AwaraFollowState.Loading
             screen.settle()
             assertEquals("切到请求中宽度不能跳变", widthNotFollowing, measuredWidth)
-            val loadingNode = requireNotNull(screen.findContentDescription(loadingDesc))
+            val loadingNode = requireNotNull(screen.findContentDescription(followDesc))
             assertEquals(
                 screen.activity.getString(R.string.follow_state_loading),
                 loadingNode.config.getOrNull(SemanticsProperties.StateDescription),
@@ -270,7 +275,7 @@ class AwaraVideoIntroControlsTest {
                             AwaraAuthorCard(
                                 name = "ExtremelyLongCreatorStudioNicknameThatMustEllipsizeBeforeBadges",
                                 avatarModel = null,
-                                badges = rememberUserRoleLabelBadges(role = "officer", premium = true),
+                                badges = rememberUserRoleLabelBadges(user = remember { sampleUser(role = "officer", premium = true) }),
                                 followerCount = followers,
                                 worksCount = works,
                                 followState = AwaraFollowState.NotFollowing,
@@ -344,8 +349,8 @@ class AwaraVideoIntroControlsTest {
         runCompose(
             content = {
                 Styled(AwaraStyle.Material3) {
-                    AwaraUserRoleBadges(role = "officer", premium = false)
-                    AwaraUserRoleBadges(role = "restricted", premium = false)
+                    AwaraUserRoleBadges(user = remember { sampleUser(role = "officer") })
+                    AwaraUserRoleBadges(user = remember { sampleUser(role = "restricted") })
                 }
             }
         ) { screen ->
@@ -500,7 +505,7 @@ class AwaraVideoIntroControlsTest {
                                 onExpandedChange = {},
                                 onLinkClick = {},
                             )
-                            Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.DescriptionToActionSpacing))
+                            Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
                             AwaraVideoActionRow(
                                 likeCountText = "942",
                                 liked = false,
@@ -656,7 +661,7 @@ class AwaraVideoIntroControlsTest {
                                     onLinkClick = {},
                                     modifier = Modifier.testTag("foldable_desc"),
                                 )
-                                Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.DescriptionToActionSpacing))
+                                Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
                                 AwaraVideoActionRow(
                                     likeCountText = "12.4K",
                                     liked = liked,
@@ -672,7 +677,7 @@ class AwaraVideoIntroControlsTest {
                                 AwaraAuthorCard(
                                     name = authorName,
                                     avatarModel = null,
-                                    badges = rememberUserRoleLabelBadges(role = "officer", premium = true),
+                                    badges = rememberUserRoleLabelBadges(user = remember { sampleUser(role = "officer", premium = true) }),
                                     followerCount = 54_321,
                                     worksCount = 128,
                                     followState = AwaraFollowState.Following,
@@ -862,6 +867,107 @@ class AwaraVideoIntroControlsTest {
             layout.getLineRight(0) <= layout.size.width + 1f,
         )
     }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "en-w360dp-h780dp-xhdpi")
+    fun actionRowExpandsHeightAtLargeFontScaleWithoutClippingLabels() {
+        runCompose(
+            content = {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f)
+                ) {
+                    Styled(AwaraStyle.Material3) {
+                        Box(modifier = Modifier.width(328.dp)) {
+                            AwaraVideoActionRow(
+                                likeCountText = "942",
+                                liked = false,
+                                inPlaylist = false,
+                                downloadState = AwaraVideoDownloadState.Downloading,
+                                onLikeClick = {},
+                                onPlaylistClick = {},
+                                onDownloadClick = {},
+                                onShareClick = {},
+                            )
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            val d = screen.density()
+            val likeButton =
+                requireNotNull(
+                    screen.findContentDescription(
+                        screen.activity.getString(R.string.video_action_like_a11y, "942")
+                    )
+                )
+            val downloadButton =
+                requireNotNull(
+                    screen.findContentDescription(
+                        screen.activity.getString(R.string.video_action_download)
+                    )
+                )
+            val shareLabel = screen.activity.getString(R.string.video_action_share)
+            val shareButton = requireNotNull(screen.findContentDescription(shareLabel))
+            val bounds = shareButton.boundsInRoot
+            assertTrue(
+                "1.5x 系统字号下操作按钮高度应随文字自然撑高（height=${bounds.height / d}dp）",
+                bounds.height > 50f * d,
+            )
+            assertEquals(
+                "1.5x 字号下即使长短文案自动缩字不同，四个按钮仍应保持等高",
+                likeButton.boundsInRoot.height,
+                downloadButton.boundsInRoot.height,
+                1f,
+            )
+            assertEquals(
+                "1.5x 字号下四个按钮仍应保持等高",
+                likeButton.boundsInRoot.height,
+                bounds.height,
+                1f,
+            )
+            // 位图扫描避开左右 16dp 圆角区域，确认下半区绘制了完整文字且按钮底边距不被切字
+            val bitmap = screen.renderToBitmap()
+            val left = bounds.left.roundToInt().coerceIn(0, bitmap.width - 1)
+            val right = bounds.right.roundToInt().coerceIn(left + 1, bitmap.width)
+            val top = bounds.top.roundToInt().coerceIn(0, bitmap.height - 1)
+            val bottom = bounds.bottom.roundToInt().coerceIn(top + 1, bitmap.height)
+            val cornerInset = (18f * d).roundToInt()
+            val bgPixel = bitmap.getPixel((left + 10).coerceAtMost(right - 1), (top + bottom) / 2)
+            val textScanLeft = (left + cornerInset).coerceAtMost(right - 1)
+            val textScanRight = (right - cornerInset).coerceAtLeast(textScanLeft + 1)
+            var lowestInkY = -1
+            for (y in (top + (bottom - top) / 2) until bottom) {
+                for (x in textScanLeft until textScanRight) {
+                    if (colorDistance(bitmap.getPixel(x, y), bgPixel) > 35) {
+                        lowestInkY = y
+                    }
+                }
+            }
+            assertTrue("1.5x 字号下按钮下半区应实际绘制出文字像素", lowestInkY > top + (bottom - top) / 2)
+            assertTrue(
+                "1.5x 字号下文字最低像素($lowestInkY)距离按钮底边($bottom)应保留完整底边距不被切字",
+                bottom - lowestInkY >= (4f * d).roundToInt(),
+            )
+        }
+    }
+
+    private fun sampleUser(role: String, premium: Boolean = false): User =
+        User(
+            id = "test-$role-$premium",
+            username = "test_$role",
+            name = "Tester",
+            createdAt = Instant.EPOCH,
+            updatedAt = Instant.EPOCH,
+            deletedAt = null,
+            followedBy = false,
+            following = false,
+            friend = false,
+            premium = premium,
+            role = role,
+            seenAt = null,
+            avatar = null,
+        )
 
     @Composable
     private fun Styled(

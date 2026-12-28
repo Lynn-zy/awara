@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,9 +35,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -46,25 +45,21 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.iwara.RichTextTheme
+import me.rerere.awara.ui.component.iwara.buildRichTextRenderModel
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 
+private const val FOLD_COLLAPSED_MAX_LINES = 2
 private const val MAX_DISPLAY_URL_CODE_POINTS = 28
-internal val FOLD_TOGGLE_TOUCH_MIN_SIZE = 48.dp
+private val FOLD_TOGGLE_TOUCH_MIN_SIZE = 48.dp
 private val FOLD_FADE_WIDTH = 36.dp
 private val FOLD_SOLID_CUSHION = 4.dp
 private val FOLD_EXPANDED_TOGGLE_GAP = 4.dp
+// 允许展开态 48dp 可点区向下伸出最多 16dp，贴合默认 16dp 区块间距，避免碰到下方操作按钮
+private val FOLD_EXPANDED_OUTSIDE_TOUCH_REACH = 16.dp
 
-private val FOLDABLE_URL_REGEX =
-    Regex("""(?i)\bhttps?://[^\s<>"'`，。；！？、（）【】]+""")
 private val PROTOCOL_AND_WWW_PREFIX_REGEX = Regex("""(?i)^https?://(?:www\.)?""")
-
-internal data class FoldableUrlMatch(
-    val start: Int,
-    val end: Int,
-    val url: String,
-    val displayLabel: String,
-)
 
 /**
  * 将网页 URL 格式化为折叠文字内展示的简短标签：去掉 `http(s)://` 与可选 `www.` 前缀，
@@ -81,79 +76,46 @@ fun formatFoldableUrlLabel(url: String): String {
     return "${bare.substring(0, endIndex)}…"
 }
 
-/** 从纯文本中扫描安全 `http`/`https` 网址并剥离非成对尾部标点。 */
-internal fun findFoldableUrls(text: String): List<FoldableUrlMatch> {
-    if (text.isEmpty()) return emptyList()
-    val matches = mutableListOf<FoldableUrlMatch>()
-    for (match in FOLDABLE_URL_REGEX.findAll(text)) {
-        val start = match.range.first
-        var url = match.value
-        while (
-            url.isNotEmpty() &&
-                (url.endsWith('.') ||
-                    url.endsWith(',') ||
-                    url.endsWith(';') ||
-                    (url.endsWith(')') && url.count { it == ')' } > url.count { it == '(' }) ||
-                    (url.endsWith(']') && url.count { it == ']' } > url.count { it == '[' }) ||
-                    url.endsWith('"') ||
-                    url.endsWith('\''))
-        ) {
-            url = url.dropLast(1)
-        }
-        val bare = url.replace(PROTOCOL_AND_WWW_PREFIX_REGEX, "")
-        if (bare.isNotEmpty()) {
-            matches.add(
-                FoldableUrlMatch(
-                    start = start,
-                    end = start + url.length,
-                    url = url,
-                    displayLabel = formatFoldableUrlLabel(url),
-                )
-            )
-        }
-    }
-    return matches
-}
-
 /**
- * 将纯文本构造成带可点击网页链接注解的 [AnnotatedString]。
+ * 复用 [buildRichTextRenderModel] 解析 Markdown 与安全裸网址，并为全部安全链接挂载点击交互。
  *
- * @param text 原始正文
- * @param linkColor 链接文字强调色
- * @param onLinkClick 点击网址时的回调，传入完整原始 URL
+ * 裸网址与同址 Markdown 链接按 [formatFoldableUrlLabel] 展示，具名 Markdown 链接保留其自有文字。
+ *
+ * @param text 原始 Markdown 或纯文本正文
+ * @param richTextTheme 标题与链接样式
+ * @param onLinkClick 点击链接时的回调，传入完整原始 URL
  */
 internal fun buildFoldableAnnotatedText(
     text: String,
-    linkColor: Color,
+    richTextTheme: RichTextTheme,
     onLinkClick: (String) -> Unit,
 ): AnnotatedString {
-    val matches = findFoldableUrls(text)
-    if (matches.isEmpty()) return AnnotatedString(text)
-    val linkStyles =
-        TextLinkStyles(
-            style = SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold),
-        )
-    return buildAnnotatedString {
-        var cursor = 0
-        for (match in matches) {
-            if (match.start > cursor) {
-                append(text.substring(cursor, match.start))
-            }
-            pushLink(
-                LinkAnnotation.Clickable(
-                    tag = match.url,
-                    styles = linkStyles,
-                    linkInteractionListener = { onLinkClick(match.url) },
-                )
+    val rendered =
+        buildRichTextRenderModel(
+                text = text,
+                theme = richTextTheme,
+                formatBareWebUrl = ::formatFoldableUrlLabel,
+                includeLinkIcons = false,
             )
-            append(match.displayLabel)
-            pop()
-            cursor = match.end
+            .text
+    val links = rendered.getStringAnnotations("link", 0, rendered.length)
+    if (links.isEmpty()) return rendered
+    return AnnotatedString.Builder(rendered)
+        .apply {
+            for (link in links) {
+                addLink(
+                    clickable =
+                        LinkAnnotation.Clickable(
+                            tag = link.item,
+                            styles = null,
+                            linkInteractionListener = { onLinkClick(link.item) },
+                        ),
+                    start = link.start,
+                    end = link.end,
+                )
+            }
         }
-        if (cursor < text.length) {
-            append(text.substring(cursor))
-        }
-    }
+        .toAnnotatedString()
 }
 
 private enum class FoldableSlot {
@@ -164,20 +126,20 @@ private enum class FoldableSlot {
 
 /**
  * 可折叠长文本（视频简介、作者简介共用）：
- * - 默认最多展示 [collapsedMaxLines] 行（默认 2 行），放得下时不显示「展开」按钮；
+ * - 复用 [me.rerere.awara.ui.component.iwara.RichText] 的 Markdown 与安全链接解析，
+ *   具名链接展示自有文字，裸网址去掉协议前缀且超过 28 字截短；
+ * - 默认最多展示 2 行，放得下时不显示「展开」按钮；
  * - 放不下时第二行末尾渐隐并显示「展开」，展开和收起时高度用布局弹簧连续变化，中途可随时反向；
- * - 文本中的 `http`/`https` 网址可点，展示时去掉协议前缀且超过 28 字截短；
- * - 正文支持长按选中复制；「展开 / 收起」按钮触控热区不小于 48dp 且严格收在组件边界内，
- *   展开态位于末行正文下方，不遮挡末行网址点按与文本选择。
+ * - 组件布局高度仅计看得见的文字与展开态防撞预留，48dp 触控热区允许向下伸入标准 16dp 区块间距，
+ *   确保短文与折叠态到下方操作按钮的视觉间距恒定；正文支持长按选中复制。
  *
- * @param text 原始正文文本；为空白时不渲染
+ * @param text 原始 Markdown 或纯文本正文；为空白时不渲染
  * @param expanded 当前是否处于展开态，由页面或 ViewModel 持有
  * @param onExpandedChange 点击「展开 / 收起」时回调目标状态
- * @param onLinkClick 点击正文中网址时回调，参数为完整原始 URL
- * @param collapsedMaxLines 折叠态最多显示行数，默认 2
+ * @param onLinkClick 点击正文中安全链接时回调，参数为完整原始 URL
  * @param style 正文字阶，默认 [Awara.typography.subhead]
  * @param color 正文字色，默认 [Awara.colors.label]
- * @param fadeColor 第二行末尾渐隐遮罩的目标背景色；在卡片内使用时传入卡片底色
+ * @param fadeColor 第二行末尾渐隐遮罩的目标背景色；在卡片或灰底容器内使用时传入实际底色
  */
 @Composable
 fun AwaraFoldableText(
@@ -186,26 +148,35 @@ fun AwaraFoldableText(
     onExpandedChange: (Boolean) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
-    collapsedMaxLines: Int = 2,
     style: TextStyle = Awara.typography.subhead,
     color: Color = Awara.colors.label,
     fadeColor: Color =
         if (Awara.style == AwaraStyle.Material3) Awara.colors.background
         else Awara.colors.backgroundPlain,
 ) {
-    require(collapsedMaxLines >= 1) { "collapsedMaxLines 必须至少为 1" }
     val normalizedText = remember(text) { text.trimEnd() }
     if (normalizedText.isBlank()) return
 
     val colors = Awara.colors
+    val typography = Awara.typography
     val layoutSpec = Awara.motion.layout.spec(0.001f)
     val resolvedStyle = remember(style, color) { style.copy(color = color) }
+    val richTextTheme =
+        remember(colors.accent, typography) {
+            RichTextTheme(
+                title1 = typography.title3.toSpanStyle(),
+                title2 = typography.headline.toSpanStyle(),
+                title3 = typography.callout.copy(fontWeight = FontWeight.SemiBold).toSpanStyle(),
+                link = SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold),
+            )
+        }
+    val currentOnLinkClick by rememberUpdatedState(onLinkClick)
     val annotatedText =
-        remember(normalizedText, colors.accent, onLinkClick) {
+        remember(normalizedText, richTextTheme) {
             buildFoldableAnnotatedText(
                 text = normalizedText,
-                linkColor = colors.accent,
-                onLinkClick = onLinkClick,
+                richTextTheme = richTextTheme,
+                onLinkClick = { url -> currentOnLinkClick(url) },
             )
         }
     val expandLabel = stringResource(R.string.text_expand)
@@ -228,6 +199,7 @@ fun AwaraFoldableText(
     val fadeWidthPx = with(density) { FOLD_FADE_WIDTH.roundToPx() }
     val solidCushionPx = with(density) { FOLD_SOLID_CUSHION.roundToPx() }
     val expandedToggleGapPx = with(density) { FOLD_EXPANDED_TOGGLE_GAP.roundToPx() }
+    val expandedOutsideReachPx = with(density) { FOLD_EXPANDED_OUTSIDE_TOUCH_REACH.roundToPx() }
     val activeLabel = if (expanded) collapseLabel else expandLabel
     val activeLabelWidthPx =
         remember(textMeasurer, toggleStyle, activeLabel) {
@@ -247,10 +219,10 @@ fun AwaraFoldableText(
                 style = resolvedStyle,
                 constraints = Constraints(maxWidth = maxWidth),
             )
-        val canExpand = fullMeasure.lineCount > collapsedMaxLines
+        val canExpand = fullMeasure.lineCount > FOLD_COLLAPSED_MAX_LINES
         val collapsedTextHeightPx =
             if (canExpand) {
-                ceil(fullMeasure.getLineBottom(collapsedMaxLines - 1)).toInt()
+                ceil(fullMeasure.getLineBottom(FOLD_COLLAPSED_MAX_LINES - 1)).toInt()
             } else {
                 fullMeasure.size.height
             }
@@ -284,7 +256,7 @@ fun AwaraFoldableText(
                             BasicText(
                                 text = annotatedText,
                                 style = resolvedStyle,
-                                maxLines = if (showFullText) Int.MAX_VALUE else collapsedMaxLines,
+                                maxLines = if (showFullText) Int.MAX_VALUE else FOLD_COLLAPSED_MAX_LINES,
                             )
                         }
                     }
@@ -298,9 +270,15 @@ fun AwaraFoldableText(
             }
         }
 
-        // 折叠态高度至少保底 48dp（底部自带透明触控补白），展开态按钮完全落于正文下方，永不探出边界
-        val collapsedTotalHeightPx = maxOf(collapsedTextHeightPx, minTouchPx)
-        val expandedTotalHeightPx = fullMeasure.size.height + minTouchPx
+        // 折叠态高度等于可见两行正文；展开态保留至多伸出 16dp 间距区的 48dp 可点区，不压下方按钮
+        val collapsedTotalHeightPx = collapsedTextHeightPx
+        val expandedVisualHeightPx =
+            fullMeasure.size.height + expandedToggleGapPx + toggleVisualHeightPx
+        val expandedTotalHeightPx =
+            maxOf(
+                expandedVisualHeightPx,
+                fullMeasure.size.height + (minTouchPx - expandedOutsideReachPx).coerceAtLeast(0),
+            )
         val totalHeightPx =
             lerp(
                     collapsedTotalHeightPx.toFloat(),
@@ -310,16 +288,13 @@ fun AwaraFoldableText(
                 .roundToInt()
                 .coerceAtLeast(collapsedTotalHeightPx)
 
+        val collapsedVisualTopPx = (collapsedTextHeightPx - toggleVisualHeightPx).coerceAtLeast(0)
+        val collapsedTouchTopPx = (collapsedTextHeightPx - minTouchPx).coerceAtLeast(0)
+        val expandedVisualTopPx = fullMeasure.size.height + expandedToggleGapPx
+        val expandedTouchTopPx = fullMeasure.size.height
         val toggleVisualTopPx =
-            lerp(
-                    (collapsedTextHeightPx - toggleVisualHeightPx).coerceAtLeast(0),
-                    fullMeasure.size.height + expandedToggleGapPx,
-                    clampedProgress,
-                )
-                .coerceAtLeast(0)
-        val touchTopPx =
-            lerp(0, fullMeasure.size.height, clampedProgress)
-                .coerceIn(0, (totalHeightPx - minTouchPx).coerceAtLeast(0))
+            lerp(collapsedVisualTopPx, expandedVisualTopPx, clampedProgress).coerceAtLeast(0)
+        val touchTopPx = lerp(collapsedTouchTopPx, expandedTouchTopPx, clampedProgress).coerceAtLeast(0)
         val labelTopInBoxPx =
             (toggleVisualTopPx - touchTopPx).coerceIn(0, (minTouchPx - toggleVisualHeightPx).coerceAtLeast(0))
         val toggleHorizontalBias = lerp(1f, -1f, clampedProgress)

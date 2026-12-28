@@ -12,5 +12,4 @@
     <string name="follow_state_following">Following</string>
     <string name="follow_state_not_following">Not following</string>
     <string name="follow_state_loading">Updating</string>
-    <string name="follow_loading_accessibility">Updating follow status</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerScope
 import androidx.compose.foundation.pager.PagerState
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -79,13 +81,16 @@ internal fun Modifier.registerNestedHorizontalScrollRegion(): Modifier = compose
 }
 
 /**
- * 可以左右滑动切页的容器，发现页、搜索页、作者主页等左右滑动的页面都用它。
+ * 左右滑动的分页器。重做的页面都用它，不直接用 `HorizontalPager`。
  *
- * 列表自己还在减速时，手指横着划会直接抢过来翻页，不会被列表先吞掉；但落指在页内已登记的横向滚动控件
- * （如 [AwaraWorkShelfRow]）上时仍优先交由该控件滚动，滚到尽头继续拖动再转交分页器翻页。
+ * 每次手势先看方向：横着走归分页器，竖着走归页面里的列表，换页没停稳、列表还在滑时也一样。平台的分页器和列表在自己没停稳时
+ * 一碰就把整个手势拿走，不看方向，另一个方向的第一下就没有反应，所以横向的手势由这里接。
+ * 页内已登记的横向滚动控件（如 [AwaraWorkShelfRow]）在分页器停稳时优先自己滚动，滚到尽头继续拖动再转交分页器翻页；
+ * 若分页器尚未停稳，落在货架上的横滑也会先接手打断当前翻页。
+ * 松手后落在哪一页见 [pagerLandingPage]。
  *
  * @param state 记录当前在哪一页，可以和 [AwaraTabRow] 共用
- * @param isListMoving 当前页的列表是不是还在自己滑动或越界回弹
+ * @param isListMoving 当前这一页里的列表此刻是不是还在滑或越界回弹
  * @param pageContent 每一页的内容
  */
 @Composable
@@ -139,6 +144,16 @@ private suspend fun ScrollScope.settlePagerFling(
     overscroll?.applyToFling(lifted, land) ?: land(lifted)
 }
 
+private sealed interface NestedPagerDrag {
+    data object Idle : NestedPagerDrag
+
+    /** 由页内货架滚到尽头后继续拖出分页器，反方向拉回 [startPage] 时交还给货架。 */
+    data class FromChildEnd(val startPage: Int) : NestedPagerDrag
+
+    /** 分页器尚未停稳时直接接手打断旧翻页，全程由分页器控制直至松手落定。 */
+    data class InterruptedSettle(val startPage: Int) : NestedPagerDrag
+}
+
 /**
  * 接收页内横向滚动控件滚到头后剩余的手指横向拖动，转交分页器翻页。
  *
@@ -156,35 +171,60 @@ private fun rememberNestedHorizontalPagerConnection(
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
     return remember(pager, spec, haptics, overscroll, forward) {
         object : NestedScrollConnection {
-            private var draggingPager = false
-            private var startPage = 0
+            private var drag: NestedPagerDrag = NestedPagerDrag.Idle
             private var settleJob: Job? = null
 
+            private fun stopRunningPagerScroll() {
+                settleJob?.cancel()
+                // 同步抢占同优先级的 MutatorMutex，立即取消 turnsPages、onPreFling 或切标签的未完动画
+                settleJob =
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        pager.stopScroll(MutatePriority.UserInput)
+                    }
+            }
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!draggingPager || source != NestedScrollSource.UserInput || available.x == 0f) {
+                if (source != NestedScrollSource.UserInput || available.x == 0f) {
                     return Offset.Zero
                 }
-                val offsetPx = (pager.position - startPage) * pager.pageStride
-                val requestPagePx = forward * available.x
-                // 反方向拉回起点整数页时先释放边缘拉伸，最多回退到 startPage，再把多余拖动交还子列表
-                if (offsetPx != 0f && sign(requestPagePx) != sign(offsetPx)) {
-                    val pullBack = { finger: Offset ->
-                        val currentOffsetPx = (pager.position - startPage) * pager.pageStride
-                        val reqPx = forward * finger.x
-                        val backPagePx =
-                            if (currentOffsetPx > 0f) reqPx.coerceAtLeast(-currentOffsetPx)
-                            else reqPx.coerceAtMost(-currentOffsetPx)
-                        val consumedPagePx = pager.dispatchRawDelta(backPagePx)
-                        Offset(forward * consumedPagePx, 0f)
+                if (drag is NestedPagerDrag.Idle) {
+                    // 分页器尚未停稳在整数页时直接接手，防止旧弹簧和手指对抗或把回拉位移交给货架
+                    val pagerUnsettled =
+                        pager.currentPageOffsetFraction != 0f || pager.isScrollInProgress
+                    if (!pagerUnsettled) return Offset.Zero
+                    stopRunningPagerScroll()
+                    drag = NestedPagerDrag.InterruptedSettle(pager.currentPage)
+                }
+                val fromChildEnd = drag as? NestedPagerDrag.FromChildEnd
+                if (fromChildEnd != null) {
+                    val startPage = fromChildEnd.startPage
+                    val offsetPx = (pager.position - startPage) * pager.pageStride
+                    val requestPagePx = forward * available.x
+                    // 反方向拉回起点整数页时裁剪至回退距离内，避免把本应交还货架的多余位移喂给边缘拉伸
+                    if (offsetPx != 0f && sign(requestPagePx) != sign(offsetPx)) {
+                        val maxBackFingerX = -offsetPx * forward
+                        val clampedFingerX =
+                            if (maxBackFingerX > 0f) available.x.coerceAtMost(maxBackFingerX)
+                            else available.x.coerceAtLeast(maxBackFingerX)
+                        val pullBack = { finger: Offset ->
+                            val currentOffsetPx = (pager.position - startPage) * pager.pageStride
+                            val reqPx = forward * finger.x
+                            val backPagePx =
+                                if (currentOffsetPx > 0f) reqPx.coerceAtLeast(-currentOffsetPx)
+                                else reqPx.coerceAtMost(-currentOffsetPx)
+                            val consumedPagePx = pager.dispatchRawDelta(backPagePx)
+                            Offset(forward * consumedPagePx, 0f)
+                        }
+                        val finger = Offset(clampedFingerX, 0f)
+                        val consumed =
+                            overscroll?.applyToScroll(finger, source, pullBack) ?: pullBack(finger)
+                        val residualPx = (startPage - pager.position) * pager.pageStride
+                        if (abs(residualPx) < 0.5f) {
+                            if (residualPx != 0f) pager.dispatchRawDelta(residualPx)
+                            drag = NestedPagerDrag.Idle
+                        }
+                        return consumed
                     }
-                    val finger = Offset(available.x, 0f)
-                    val consumed = overscroll?.applyToScroll(finger, source, pullBack) ?: pullBack(finger)
-                    val residualPx = (startPage - pager.position) * pager.pageStride
-                    if (abs(residualPx) < 0.5f) {
-                        if (residualPx != 0f) pager.dispatchRawDelta(residualPx)
-                        draggingPager = false
-                    }
-                    return consumed
                 }
                 return Offset(dragPager(available.x, source), 0f)
             }
@@ -201,15 +241,20 @@ private fun rememberNestedHorizontalPagerConnection(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (!draggingPager) return Velocity.Zero
-                draggingPager = false
+                val activeStartPage =
+                    when (val current = drag) {
+                        NestedPagerDrag.Idle -> return Velocity.Zero
+                        is NestedPagerDrag.FromChildEnd -> current.startPage
+                        is NestedPagerDrag.InterruptedSettle -> current.startPage
+                    }
+                drag = NestedPagerDrag.Idle
                 settleJob?.cancel()
                 settleJob =
-                    scope.launch {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         pager.scroll(MutatePriority.UserInput) {
                             settlePagerFling(
                                 pager = pager,
-                                startPage = startPage,
+                                startPage = activeStartPage,
                                 velocityX = available.x,
                                 forward = forward,
                                 spec = spec,
@@ -223,15 +268,13 @@ private fun rememberNestedHorizontalPagerConnection(
 
             private fun dragPager(deltaX: Float, source: NestedScrollSource): Float {
                 val pageDelta = forward * deltaX
-                if (!draggingPager) {
+                if (drag is NestedPagerDrag.Idle) {
                     val canMove =
                         (pageDelta > 0f && pager.position < pager.pageCount - 1f) ||
                             (pageDelta < 0f && pager.position > 0f)
                     if (!canMove) return 0f
-                    settleJob?.cancel()
-                    settleJob = null
-                    draggingPager = true
-                    startPage = pager.currentPage
+                    stopRunningPagerScroll()
+                    drag = NestedPagerDrag.FromChildEnd(pager.currentPage)
                 }
                 val turn = { finger: Offset ->
                     Offset(forward * pager.dispatchRawDelta(forward * finger.x), 0f)

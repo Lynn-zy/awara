@@ -75,18 +75,13 @@ fun AwaraVideoIntroSkeleton(
         )
 
         Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.DescriptionTopSpacing))
-        Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = FOLD_TOGGLE_TOUCH_MIN_SIZE),
-            contentAlignment = Alignment.TopStart,
-        ) {
-            AwaraSkeletonTextLines(
-                widthFractions = listOf(0.96f, 0.68f),
-                style = AwaraVideoIntroDefaults.DescriptionStyle,
-                pulseAlpha = pulseAlpha,
-            )
-        }
+        AwaraSkeletonTextLines(
+            widthFractions = listOf(0.96f, 0.68f),
+            style = AwaraVideoIntroDefaults.DescriptionStyle,
+            pulseAlpha = pulseAlpha,
+        )
 
-        Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.DescriptionToActionSpacing))
+        Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(VIDEO_ACTION_ROW_SPACING),

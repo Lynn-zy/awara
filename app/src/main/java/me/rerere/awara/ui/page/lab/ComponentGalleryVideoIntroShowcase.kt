@@ -38,8 +38,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.time.Instant
 import kotlinx.coroutines.delay
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.ui.component.awara.AwaraAuthorCard
 import me.rerere.awara.ui.component.awara.AwaraAvatar
 import me.rerere.awara.ui.component.awara.AwaraFoldableText
@@ -88,9 +90,26 @@ private val SampleShelfPalettes =
 
 private const val SAMPLE_LONG_DESCRIPTION =
     "雪夜钟楼下的 60fps 灯光重制版，重新调整了头发物理、衣摆权重和雪花粒子密度，欢迎在评论区反馈观感与建议。\n" +
-        "动作与镜头配布：https://www.patreon.com/posts/snow-clocktower-mmd-motion-camera-v2-20261228\n" +
+        "赞助与配布见 [Patreon](https://www.patreon.com/snow)，原帖：https://www.patreon.com/posts/snow-clocktower-mmd-motion-camera-v2-20261228\n" +
         "合集页：https://www.iwara.tv/video/k3J9xQ\n" +
-        "模型与场景素材清单已附在作者主页置顶动态中，禁止二次搬运或商用。"
+        "模型与场景素材清单已附在作者主页置顶动态中，**禁止二次搬运或商用**。"
+
+private fun sampleShowcaseUser(role: String, premium: Boolean = false): User =
+    User(
+        id = "showcase-$role-$premium",
+        username = "showcase_$role",
+        name = "Showcase",
+        createdAt = Instant.EPOCH,
+        updatedAt = Instant.EPOCH,
+        deletedAt = null,
+        followedBy = false,
+        following = false,
+        friend = false,
+        premium = premium,
+        role = role,
+        seenAt = null,
+        avatar = null,
+    )
 
 private const val SAMPLE_SHORT_DESCRIPTION =
     "单行简短简介，放得下时不显示「展开」按钮。主站：https://iwara.tv"
@@ -276,8 +295,9 @@ internal fun VideoIntroControlsShowcase(
                             expanded = introExpanded,
                             onExpandedChange = { introExpanded = it },
                             onLinkClick = { url -> snackbarState.show("打开链接：$url") },
+                            fadeColor = Awara.colors.background,
                         )
-                        Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.DescriptionToActionSpacing))
+                        Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
                         AwaraVideoActionRow(
                             likeCountText = likeCount.toString(),
                             liked = liked,
@@ -308,7 +328,9 @@ internal fun VideoIntroControlsShowcase(
                         )
                         Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowBottomSpacing))
                         val introAuthorBadges =
-                            rememberUserRoleLabelBadges(role = "officer", premium = true)
+                            rememberUserRoleLabelBadges(
+                                user = remember { sampleShowcaseUser(role = "officer", premium = true) }
+                            )
                         AwaraAuthorCard(
                             name = "KuroStudio_Official",
                             avatarModel = null,
@@ -354,6 +376,7 @@ internal fun VideoIntroControlsShowcase(
                     expanded = false,
                     onExpandedChange = {},
                     onLinkClick = { url -> snackbarState.show("打开链接：$url") },
+                    fadeColor = Awara.colors.background,
                 )
             }
         }
@@ -394,7 +417,9 @@ internal fun VideoIntroControlsShowcase(
             ) {
                 AwaraText("作者卡片极端名称与关注按钮三态", style = Awara.typography.headline)
                 val extremeAuthorBadges =
-                    rememberUserRoleLabelBadges(role = "admin", premium = true)
+                    rememberUserRoleLabelBadges(
+                        user = remember { sampleShowcaseUser(role = "admin", premium = true) }
+                    )
                 AwaraAuthorCard(
                     name = "SuperLongCreatorNickname_WithVeryLongStudioSuffix_2026_Official",
                     avatarModel = null,
@@ -436,14 +461,19 @@ internal fun VideoIntroControlsShowcase(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AwaraUserRoleBadges(role = "admin", premium = false)
-                    AwaraUserRoleBadges(role = "officer", premium = false)
-                    AwaraUserRoleBadges(role = "moderator", premium = false)
-                    AwaraUserRoleBadges(role = "janitor", premium = false)
-                    AwaraUserRoleBadges(role = "limited", premium = false, showLimited = true)
-                    AwaraUserRoleBadges(role = "restricted", premium = false)
-                    AwaraUserRoleBadges(role = "user", premium = true)
-                    AwaraUserRoleBadges(role = "partner", premium = false)
+                    AwaraUserRoleBadges(user = remember { sampleShowcaseUser(role = "admin") })
+                    AwaraUserRoleBadges(user = remember { sampleShowcaseUser(role = "officer") })
+                    AwaraUserRoleBadges(user = remember { sampleShowcaseUser(role = "moderator") })
+                    AwaraUserRoleBadges(user = remember { sampleShowcaseUser(role = "janitor") })
+                    AwaraUserRoleBadges(
+                        user = remember { sampleShowcaseUser(role = "limited") },
+                        showLimited = true,
+                    )
+                    AwaraUserRoleBadges(user = remember { sampleShowcaseUser(role = "restricted") })
+                    AwaraUserRoleBadges(
+                        user = remember { sampleShowcaseUser(role = "user", premium = true) }
+                    )
+                    AwaraUserRoleBadges(user = remember { sampleShowcaseUser(role = "partner") })
                     AwaraLabelTag(
                         text = stringResource(R.string.comment_tag_author),
                         tone = AwaraLabelTagTone.Accent,

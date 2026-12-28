@@ -125,7 +125,6 @@ fun AwaraFollowButton(
     val followingLabel = stringResource(R.string.follow_state_following)
     val notFollowingStateDesc = stringResource(R.string.follow_state_not_following)
     val loadingStateDesc = stringResource(R.string.follow_state_loading)
-    val loadingContentDesc = stringResource(R.string.follow_loading_accessibility)
 
     val spec =
         when (state) {
@@ -143,7 +142,7 @@ fun AwaraFollowButton(
                     containerColor = colors.fillSecondary,
                     contentColor = colors.label,
                     visibleLabel = followingLabel,
-                    accessibilityLabel = followingLabel,
+                    accessibilityLabel = followLabel,
                     accessibilityState = followingLabel,
                     selected = true,
                 )
@@ -152,7 +151,7 @@ fun AwaraFollowButton(
                     containerColor = colors.fillSecondary,
                     contentColor = colors.label,
                     visibleLabel = null,
-                    accessibilityLabel = loadingContentDesc,
+                    accessibilityLabel = followLabel,
                     accessibilityState = loadingStateDesc,
                     selected = null,
                 )

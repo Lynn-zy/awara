@@ -37,18 +37,16 @@ data class UserRoleBadgeSpec(
  * - `limited`（受限）仅在 [showLimited] 为 `true`（作者主页）时显示，列表、评论与作者卡片隐藏；
  * - `officer` 映射为「高级版主」，`restricted` 映射为「封禁」；
  * - 未知角色按中性灰原样显示；
- * - [premium] 为 `true` 时额外附加「会员」徽标。
+ * - `user.premium` 为 `true` 时额外附加「会员」徽标。
  *
- * @param role 接口返回的角色字段
- * @param premium 是否为会员
+ * @param user Iwara 用户实体
  * @param showLimited 是否展示「受限」状态徽标
  */
 fun resolveUserRoleBadges(
-    role: String?,
-    premium: Boolean,
+    user: User,
     showLimited: Boolean = false,
 ): List<UserRoleBadgeSpec> = buildList {
-    val rawRole = role?.trim().orEmpty()
+    val rawRole = user.role.trim()
     val normalizedRole = rawRole.lowercase(Locale.ROOT)
     if (normalizedRole.isNotEmpty() && normalizedRole != "user") {
         when (normalizedRole) {
@@ -70,35 +68,27 @@ fun resolveUserRoleBadges(
                 add(UserRoleBadgeSpec(AwaraLabelTagTone.Neutral, rawLabel = rawRole))
         }
     }
-    if (premium) {
+    if (user.premium) {
         add(UserRoleBadgeSpec(AwaraLabelTagTone.Premium, labelResId = R.string.premium))
     }
 }
 
-/** 根据 [User] 实体解析身份与账号状态徽标规格列表。 */
-fun resolveUserRoleBadges(
-    user: User,
-    showLimited: Boolean = false,
-): List<UserRoleBadgeSpec> =
-    resolveUserRoleBadges(role = user.role, premium = user.premium, showLimited = showLimited)
-
 /**
- * 在 Composable 中将 Iwara 角色与会员标志转换为可直接传给 [me.rerere.awara.ui.component.awara.AwaraAuthorCard]
- * 或 [me.rerere.awara.ui.component.awara.AwaraUserNameLine] 的本地化标签列表。
+ * 在 Composable 中将 Iwara 用户身份与会员标志转换为可直接传给
+ * [me.rerere.awara.ui.component.awara.AwaraAuthorCard] 或
+ * [me.rerere.awara.ui.component.awara.AwaraUserNameLine] 的本地化标签列表。
  *
- * @param role 接口返回的角色字段
- * @param premium 是否为会员
+ * @param user Iwara 用户实体
  * @param showLimited 是否展示「受限」徽标，仅作者主页传 `true`
  */
 @Composable
 fun rememberUserRoleLabelBadges(
-    role: String?,
-    premium: Boolean,
+    user: User,
     showLimited: Boolean = false,
 ): List<AwaraLabelBadge> {
     val specs =
-        remember(role, premium, showLimited) {
-            resolveUserRoleBadges(role = role, premium = premium, showLimited = showLimited)
+        remember(user.role, user.premium, showLimited) {
+            resolveUserRoleBadges(user = user, showLimited = showLimited)
         }
     return specs.mapNotNull { spec ->
         val label = spec.labelResId?.let { stringResource(it) } ?: spec.rawLabel.orEmpty()
@@ -106,29 +96,19 @@ fun rememberUserRoleLabelBadges(
     }
 }
 
-/** 基于 [User] 实体生成本地化标签列表的重载。 */
-@Composable
-fun rememberUserRoleLabelBadges(
-    user: User,
-    showLimited: Boolean = false,
-): List<AwaraLabelBadge> =
-    rememberUserRoleLabelBadges(role = user.role, premium = user.premium, showLimited = showLimited)
-
 /**
  * 全站统一的用户身份与账号状态徽标行；无特殊身份时直接返回不占布局空间。
  *
- * @param role 用户角色字段
- * @param premium 是否为会员
+ * @param user Iwara 用户实体
  * @param showLimited 是否展示「受限」徽标，仅作者主页传 `true`
  */
 @Composable
 fun AwaraUserRoleBadges(
-    role: String?,
-    premium: Boolean,
+    user: User,
     modifier: Modifier = Modifier,
     showLimited: Boolean = false,
 ) {
-    val badges = rememberUserRoleLabelBadges(role = role, premium = premium, showLimited = showLimited)
+    val badges = rememberUserRoleLabelBadges(user = user, showLimited = showLimited)
     if (badges.isEmpty()) return
 
     Row(
@@ -140,19 +120,4 @@ fun AwaraUserRoleBadges(
             AwaraLabelTag(text = badge.label, tone = badge.tone)
         }
     }
-}
-
-/** 基于 [User] 实体的身份与账号状态徽标行重载。 */
-@Composable
-fun AwaraUserRoleBadges(
-    user: User,
-    modifier: Modifier = Modifier,
-    showLimited: Boolean = false,
-) {
-    AwaraUserRoleBadges(
-        role = user.role,
-        premium = user.premium,
-        modifier = modifier,
-        showLimited = showLimited,
-    )
 }

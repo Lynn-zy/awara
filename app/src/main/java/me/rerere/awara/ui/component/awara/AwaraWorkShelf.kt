@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,9 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.common.LocalWorkMode
@@ -138,8 +142,29 @@ fun AwaraWorkShelfHeader(
     }
 }
 
+private const val TWO_LINE_HEIGHT_SAMPLE = "国Ag\n国Ag"
+
+@Composable
+private fun shelfTitleTextStyle() = Awara.typography.footnote.copy(fontWeight = FontWeight.Medium)
+
 /**
- * 横排作品货架单张作品卡片：150×84dp 封面（带右下时长角标与工作模式遮罩）及两行标题。
+ * 使用含中文字形与拉丁升降部的固定两行样本测量货架标题高度，
+ * 确保任意界面语言下混排单行/两行、中/日/英标题时货架高度严格恒定。
+ */
+@Composable
+private fun rememberShelfTwoLineTitleHeight(): Dp {
+    val style = shelfTitleTextStyle()
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(style, textMeasurer, density) {
+        val heightPx =
+            textMeasurer.measure(TWO_LINE_HEIGHT_SAMPLE, style = style, maxLines = 2).size.height
+        with(density) { heightPx.toDp() }
+    }
+}
+
+/**
+ * 横排作品货架单张作品卡片：150×84dp 封面（带右下时长角标与工作模式遮罩）及固定两行高度标题。
  *
  * @param item 作品数据
  * @param onClick 点击卡片回调
@@ -149,6 +174,23 @@ fun AwaraWorkShelfHeader(
 fun AwaraShelfWorkCard(
     item: AwaraWorkShelfItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    workMode: Boolean = LocalWorkMode.current,
+) {
+    AwaraShelfWorkCardContent(
+        item = item,
+        onClick = onClick,
+        titleMinHeight = rememberShelfTwoLineTitleHeight(),
+        modifier = modifier,
+        workMode = workMode,
+    )
+}
+
+@Composable
+private fun AwaraShelfWorkCardContent(
+    item: AwaraWorkShelfItem,
+    onClick: () -> Unit,
+    titleMinHeight: Dp,
     modifier: Modifier = Modifier,
     workMode: Boolean = LocalWorkMode.current,
 ) {
@@ -201,10 +243,10 @@ fun AwaraShelfWorkCard(
         Spacer(modifier = Modifier.height(6.dp))
         AwaraText(
             text = item.title.trim(),
-            style = Awara.typography.footnote.copy(fontWeight = FontWeight.Medium),
+            style = shelfTitleTextStyle(),
             color = Awara.colors.label,
             maxLines = 2,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = titleMinHeight),
         )
     }
 }
@@ -233,6 +275,7 @@ fun AwaraWorkShelfRow(
         ),
     workMode: Boolean = LocalWorkMode.current,
 ) {
+    val titleMinHeight = rememberShelfTwoLineTitleHeight()
     LazyRow(
         modifier = modifier.fillMaxWidth().registerNestedHorizontalScrollRegion(),
         state = state,
@@ -240,9 +283,10 @@ fun AwaraWorkShelfRow(
         horizontalArrangement = Arrangement.spacedBy(WORK_SHELF_ITEM_GAP),
     ) {
         items(items = items, key = { it.id }) { item ->
-            AwaraShelfWorkCard(
+            AwaraShelfWorkCardContent(
                 item = item,
                 onClick = { onItemClick(item) },
+                titleMinHeight = titleMinHeight,
                 workMode = workMode,
             )
         }
