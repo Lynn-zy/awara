@@ -108,18 +108,18 @@ data class AwaraColors(
  * 文字样式，从大到小。
  *
  * @property largeTitle 一级页的大标题
- * @property title1 详情页主标题
+ * @property title1 用户协议页、登录页的页首标题
  * @property title2 页面主角的名字：作者名、播单名；Apple 风格也用来写统计数字
- * @property title3 分节标题
+ * @property title3 视频标题、「我的」资料行昵称
  * @property barTitle 顶栏、弹窗、抽屉和全屏表单的标题；Material 3 风格也用来写统计数字
  * @property titleTab 一级页顶栏的标题标签（如「视频 | 图片」）
- * @property headline 列表项标题
- * @property body 正文
- * @property callout 比正文小一档的内容
- * @property subhead 列表项说明
+ * @property headline 分节标题（如「作者的其他视频」「类似视频」、历史日期分组）、作者卡片名、空状态与加载失败标题
+ * @property body 正文与输入框文字；加字重 Medium 用于列表项标题
+ * @property callout 比正文小一档的内容、单列作品标题
+ * @property subhead 列表项说明、按钮与筛选条目文案、双列作品标题
  * @property footnote 脚注
- * @property caption 时间、计数
- * @property caption2 角标和底栏文字
+ * @property caption 时间、计数、Material 3 底栏文字与常规数字徽标
+ * @property caption2 封面角标、紧凑红点角标；Apple 风格也用于底栏文字
  */
 @Immutable
 data class AwaraTypography(
