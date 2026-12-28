@@ -2,6 +2,7 @@ package me.rerere.awara.ui.page.notification
 
 import java.net.URLEncoder
 import me.rerere.awara.data.entity.Notification
+import me.rerere.awara.ui.videoRoute
 
 /** 通知业务类型枚举，收敛已知服务端通知事件并安全兜底未知类型。 */
 enum class NotificationType(val wireValue: String) {
@@ -46,9 +47,9 @@ internal fun safeUrlEncode(value: String): String =
  * @return 目标路由字符串，若无合法目标则返回 null
  */
 fun notificationDestination(notification: Notification): String? {
-    val videoId = notification.video?.id?.takeIf { it.isNotBlank() }
-    if (videoId != null) {
-        return "video/${safeUrlEncode(videoId)}"
+    val video = notification.video?.takeIf { it.id.isNotBlank() }
+    if (video != null) {
+        return videoRoute(safeUrlEncode(video.id), video.file?.width, video.file?.height)
     }
     return when (NotificationType.fromWireValue(notification.type)) {
         NotificationType.NEW_COMMENT ->

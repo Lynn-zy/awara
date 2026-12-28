@@ -306,12 +306,7 @@ class RouterActivity : FixedTextSizeActivity() {
 
                 page("login") { LoginPage() }
 
-                page(
-                    route = "video/{id}",
-                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
-                ) {
-                    VideoPage()
-                }
+                page(route = VIDEO_ROUTE, arguments = videoRouteArguments) { VideoPage() }
 
                 page("image/{id}") { ImagePage() }
 

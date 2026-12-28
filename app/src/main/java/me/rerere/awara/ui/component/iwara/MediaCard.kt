@@ -49,6 +49,7 @@ import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.SkeletonBox
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
+import me.rerere.awara.ui.detailRoute
 import me.rerere.awara.util.formatRelativeTimeText
 
 /**
@@ -85,7 +86,7 @@ fun MediaCard(modifier: Modifier = Modifier, media: Media) {
         modifier = modifier,
         onClick = {
             when (media) {
-                is Video -> router.navigate("video/${media.id}")
+                is Video -> router.navigate(media.detailRoute())
                 is Image -> router.navigate("image/${media.id}")
             }
         },

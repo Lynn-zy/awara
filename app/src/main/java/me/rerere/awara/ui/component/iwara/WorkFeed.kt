@@ -66,6 +66,7 @@ import me.rerere.awara.ui.component.awara.AwaraVideoRow
 import me.rerere.awara.ui.component.awara.LoadNextPageEffect
 import me.rerere.awara.ui.component.awara.isNearEnd
 import me.rerere.awara.ui.component.common.UiState
+import me.rerere.awara.ui.detailRoute
 import me.rerere.awara.ui.hooks.rememberUnblockedWorks
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
@@ -124,7 +125,7 @@ fun <T> VideoFeed(
     layout: VideoListLayout = rememberVideoListLayout(),
     blocklist: UserBlocklist = koinInject(),
     coverOf: (Video) -> Any? = Video::listCover,
-    onOpen: (Video) -> Unit = openWork { "video/${it.id}" },
+    onOpen: (Video) -> Unit = openWork(Video::detailRoute),
 ) {
     val videos = rememberUnblockedWorks(feed.items, blocklist) { videoOf(it).user?.id }
     val entries =
