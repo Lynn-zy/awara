@@ -117,10 +117,10 @@ fun ImageLabPage(onLeave: () -> Unit) {
                     .padding(16.dp)
                     .staysAboveImagePreview()
                     .shadow(4.dp, CircleShape)
-                    .background(Awara.colors.accentSoft, CircleShape)
+                    .background(Awara.colors.accent, CircleShape)
                     .padding(horizontal = 24.dp, vertical = 14.dp)
             ) {
-                AwaraText("悬浮条：图从它下面飞出来", color = Awara.colors.onAccentSoft)
+                AwaraText("悬浮条：图从它下面飞出来", color = Awara.colors.onAccent)
             }
         }
     }

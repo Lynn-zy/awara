@@ -65,7 +65,8 @@ internal constructor(
                 hint.cancel()
                 snackbar.show(
                     message = context.getString(result.message),
-                    icon = if (result == ImageSaveResult.Saved) icons.checkCircle else icons.warning,
+                    icon =
+                        if (result == ImageSaveResult.Saved) icons.checkCircle else icons.warning,
                 )
             } finally {
                 isSaving = false

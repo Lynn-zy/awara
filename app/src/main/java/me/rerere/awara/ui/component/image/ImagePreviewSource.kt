@@ -73,7 +73,10 @@ private data object CoverElement : ModifierNodeElement<ImagePreviewCover>() {
 
 /** 预览打开期间把自己的样子录下来，由预览在图片上方再画一遍。 */
 internal class ImagePreviewCover :
-    Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode {
+    Modifier.Node(),
+    DrawModifierNode,
+    LayoutAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
     private var preview: ImagePreviewState? = null
     private var coordinates: LayoutCoordinates? = null
 
@@ -99,7 +102,9 @@ internal class ImagePreviewCover :
 
     /** 现在在 [host] 里的位置。 */
     fun boundsIn(host: LayoutCoordinates): Rect? =
-        coordinates?.takeIf { it.isAttached }?.let { host.localBoundingBoxOf(it, clipBounds = false) }
+        coordinates
+            ?.takeIf { it.isAttached }
+            ?.let { host.localBoundingBoxOf(it, clipBounds = false) }
 
     override fun ContentDrawScope.draw() {
         val layer = picture

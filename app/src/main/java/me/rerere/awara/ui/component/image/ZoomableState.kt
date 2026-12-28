@@ -40,11 +40,10 @@ class ZoomableState internal constructor(private val scope: CoroutineScope) {
     internal lateinit var decay: DecayAnimationSpec<Float>
 
     /** 图片的大小，只用来算宽高比。不知道时当作和可视区一样 */
-    var contentSize: Size by mutableStateOf(Size.Zero)
-        private set
+    private var contentSize: Size by mutableStateOf(Size.Zero)
 
     /** 可视区的大小 */
-    var viewport: Size by mutableStateOf(Size.Zero)
+    internal var viewport: Size by mutableStateOf(Size.Zero)
         private set
 
     internal var transform by mutableStateOf(ZoomTransform.Rest)

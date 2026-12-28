@@ -38,7 +38,7 @@ import me.rerere.awara.ui.style.AwaraMotion
 private const val PROGRESS_THRESHOLD = 0.002f
 
 /** 往下拖，加上惯性能到可视区高度的这么多，松手就关闭 */
-private const val DISMISS_FRACTION = 0.2f
+private const val DISMISS_FRACTION = 0.15f
 
 /** 往下拖到可视区高度的这么多时，黑底完全变淡、图片缩得最小 */
 private const val DRAG_FADE_FRACTION = 0.6f
@@ -70,7 +70,10 @@ val LocalImagePreview =
 /** 一个页面的大图预览：从小图放大到全屏，关闭时缩回去。同一时间只有一张。 */
 @Stable
 class ImagePreviewState
-internal constructor(private val scope: CoroutineScope, private val imageLoader: () -> ImageLoader) {
+internal constructor(
+    private val scope: CoroutineScope,
+    private val imageLoader: () -> ImageLoader,
+) {
     internal lateinit var motion: AwaraMotion
     internal var density = 1f
     internal var host: LayoutCoordinates? = null
@@ -100,7 +103,8 @@ internal constructor(private val scope: CoroutineScope, private val imageLoader:
         }
         current?.source?.isAway = false
         val thumbnail = imageLoader().memoryCache?.get(image.thumbnail)?.bitmap?.asImageBitmap()
-        val opened = ShownPreview(image, source, thumbnail, ZoomableState(scope), PreviewDrag(scope))
+        val opened =
+            ShownPreview(image, source, thumbnail, ZoomableState(scope), PreviewDrag(scope))
         opened.fades = motion.reduced || slotOf(source) == null
         source.isAway = !opened.fades
         shown = opened
@@ -116,12 +120,12 @@ internal constructor(private val scope: CoroutineScope, private val imageLoader:
         isOpen = false
         val slot = slotOf(closing.source)
         if (slot == null) closing.fades = true
-        val start = if (slot == null || closing.fades) null else progressVelocity(closing, slot, velocity)
+        val thrown = slot?.takeIf { !closing.fades }?.let { closing.progressVelocity(it, velocity) }
         scope.launch {
             closing.progress.animateTo(
                 0f,
                 progressSpec(),
-                initialVelocity = start ?: closing.progress.velocity,
+                initialVelocity = thrown ?: closing.progress.velocity,
             )
             // 中途又打开的话，上面那段动画已经被取消，走不到这里；换成看另一张图了就不用收尾
             if (shown === closing) {
@@ -148,20 +152,6 @@ internal constructor(private val scope: CoroutineScope, private val imageLoader:
     private fun progressSpec() =
         if (motion.reduced) motion.fade.spec(PROGRESS_THRESHOLD)
         else motion.page.spec(PROGRESS_THRESHOLD)
-
-    /** 手指的速度换算成放大进度的速度，图片离手那一刻不会突然变快或变慢。慢慢松手时返回空。 */
-    private fun progressVelocity(
-        closing: ShownPreview,
-        slot: PreviewSlot,
-        velocity: Offset,
-    ): Float? {
-        if (velocity == Offset.Zero) return null
-        val path = closing.openRect().center - slot.rect.center
-        val length = path.getDistanceSquared()
-        if (length < 1f) return null
-        return ((velocity.x * path.x + velocity.y * path.y) / length)
-            .coerceIn(-MAX_PROGRESS_VELOCITY, MAX_PROGRESS_VELOCITY)
-    }
 }
 
 /** 正在显示的那张大图。 */
@@ -190,9 +180,25 @@ internal class ShownPreview(
     fun rect(slot: PreviewSlot?): Rect =
         if (slot == null) openRect() else lerp(slot.rect, openRect(), progress.value)
 
-    /** 除了图片以外的东西有多不透明，往下拖时跟着变淡 */
-    fun backdropAlpha(): Float =
-        (if (fades) 1f else progress.value.coerceIn(0f, 1f)) * (1f - drag.fraction(zoom.viewport.height))
+    /** 此刻的圆角，从小图的圆角连续变成直角 */
+    fun cornerRadius(slot: PreviewSlot?): Float =
+        if (slot == null) 0f else lerp(slot.cornerRadius, 0f, progress.value).coerceAtLeast(0f)
+
+    /** 手指的速度换算成放大进度的速度，图片离手那一刻不会突然变快或变慢。慢慢松手时返回空 */
+    fun progressVelocity(slot: PreviewSlot, velocity: Offset): Float? {
+        if (velocity == Offset.Zero) return null
+        val path = openRect().center - slot.rect.center
+        val length = path.getDistanceSquared()
+        if (length < 1f) return null
+        return ((velocity.x * path.x + velocity.y * path.y) / length)
+            .coerceIn(-MAX_PROGRESS_VELOCITY, MAX_PROGRESS_VELOCITY)
+    }
+
+    /** 黑底有多不透明，往下拖时跟着变淡 */
+    fun backdropAlpha(): Float {
+        val opened = if (fades) 1f else progress.value.coerceIn(0f, 1f)
+        return opened * (1f - drag.fraction(zoom.viewport.height))
+    }
 }
 
 /** 没放大时往下拖：图片跟着手指，越往下越小。 */
@@ -247,10 +253,6 @@ internal class PreviewDrag(private val scope: CoroutineScope) {
         return Rect(topLeft, Size(rect.width * scale, rect.height * scale))
     }
 }
-
-/** 从 [slot] 的圆角连续变成直角。 */
-internal fun ShownPreview.cornerRadius(slot: PreviewSlot?): Float =
-    if (slot == null) 0f else lerp(slot.cornerRadius, 0f, progress.value).coerceAtLeast(0f)
 
 @Composable
 internal fun rememberImagePreviewState(): ImagePreviewState {

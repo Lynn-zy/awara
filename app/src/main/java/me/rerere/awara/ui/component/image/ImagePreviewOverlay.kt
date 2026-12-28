@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +78,9 @@ private const val MAX_DECODED_PX = 4096
 
 /** 加载超过这么久（毫秒）才显示加载圈，很快加载完的不闪一下 */
 private const val LOADING_HINT_DELAY_MS = 300L
+
+/** 加载圈和失败说明压在图片上，垫一层深色才看得清 */
+private val StatusBackground = Color.Black.copy(alpha = 0.7f)
 
 /** 往下拖时，按钮比黑底先消失 */
 private const val BAR_FADE_SPEED = 3f
@@ -194,21 +199,21 @@ private fun BoxScope.LoadingStatus(state: AsyncImagePainter.State, onRetry: () -
                 isSlow = true
             }
             if (isSlow) {
-                AwaraLoadingIndicator(
-                    Modifier.align(Alignment.Center),
-                    prominent = false,
-                    color = Color.White,
-                )
+                Box(
+                    Modifier.align(Alignment.Center)
+                        .size(56.dp)
+                        .background(StatusBackground, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AwaraLoadingIndicator(prominent = false, color = Color.White)
+                }
             }
         }
         is AsyncImagePainter.State.Error ->
             Column(
                 modifier =
                     Modifier.align(Alignment.Center)
-                        .background(
-                            Color.Black.copy(alpha = 0.6f),
-                            RoundedCornerShape(Awara.shapes.medium),
-                        )
+                        .background(StatusBackground, RoundedCornerShape(Awara.shapes.medium))
                         .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,7 +222,7 @@ private fun BoxScope.LoadingStatus(state: AsyncImagePainter.State, onRetry: () -
                 AwaraButton(
                     text = stringResource(R.string.retry),
                     onClick = onRetry,
-                    variant = AwaraButtonVariant.Subtle,
+                    variant = AwaraButtonVariant.Secondary,
                     icon = Awara.icons.refresh,
                 )
             }

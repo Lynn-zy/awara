@@ -89,7 +89,8 @@ private fun DrawScope.drawCovers(preview: ImagePreviewState, slot: PreviewSlot, 
 private fun DrawScope.drawFaded(alpha: Float, area: Size, draw: DrawScope.() -> Unit) {
     if (alpha <= 0f) return
     val canvas = drawContext.canvas
-    canvas.saveLayer(Rect(0f, 0f, area.width, area.height), Paint().also { it.alpha = alpha.coerceAtMost(1f) })
+    val paint = Paint().also { it.alpha = alpha.coerceAtMost(1f) }
+    canvas.saveLayer(Rect(0f, 0f, area.width, area.height), paint)
     draw()
     canvas.restore()
 }
