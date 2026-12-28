@@ -295,6 +295,15 @@
 | `AwaraLoadingIndicator` | 独立居中/下拉刷新（`prominent = true`）或轻量局部加载（`prominent = false`） | `component/awara/AwaraLoadingIndicator.kt` | 随下拉手势驱动时传 `progress`，减少动态效果自动降级为柔和呼吸 |
 | `AwaraProgressBar`、`AwaraIndeterminateProgressBar` | 确定/不确定进度条 | `component/awara/AwaraProgressBar.kt` | `prominent = true` 仅用于下载总进度，暂停或减少动态效果自动展平为直线 |
 
+### 看图
+
+| 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
+| --- | --- | --- | --- |
+| `LocalImagePreview`、`rememberImagePreviewSource`、`Modifier.imagePreviewSource` | 点小图放大到全屏（评论图片、头像、头图） | `component/image/ImagePreviewState.kt`、`ImagePreviewSource.kt` | 每个页面由 `PageNavHost` 包好了 `ImagePreviewHost`；`imagePreviewSource` 标在图片本身上，不要标在带边框的容器上；抽屉和弹窗里要自己再包一层 |
+| `Modifier.staysAboveImagePreview` | 压在小图上面的悬浮条、输入栏 | `component/image/ImagePreviewSource.kt` | 图从它下面飞出、飞回它下面 |
+| `Modifier.zoomable`、`rememberZoomableState` | 页面里直接看大图，可以放进 `AwaraPager` | `component/image/ZoomGestures.kt`、`ZoomableState.kt` | 图片加载出来后把它的大小传给 `rememberZoomableState`，否则按铺满算边界 |
+| `rememberImageSaver` | 把图片存进相册 | `component/image/ImageSaver.kt` | 自带旧系统的权限申请和结果提示，保存中 `isSaving` 为真 |
+
 ### 共用手势、动效与排版辅助
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |

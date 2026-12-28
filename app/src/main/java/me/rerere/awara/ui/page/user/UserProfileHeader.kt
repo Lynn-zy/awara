@@ -90,6 +90,10 @@ import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.entity.toHeaderUrl
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
+import me.rerere.awara.ui.component.image.LocalImagePreview
+import me.rerere.awara.ui.component.image.PreviewImage
+import me.rerere.awara.ui.component.image.imagePreviewSource
+import me.rerere.awara.ui.component.image.rememberImagePreviewSource
 import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
@@ -412,7 +416,6 @@ private fun ImmersiveTopBarIconButton(
  * @param onBlockedPillClick 点击「已拉黑」徽章打开解除确认回调
  * @param onFollowersClick 点击粉丝数跳转粉丝列表回调
  * @param onFollowingClick 点击关注数跳转关注列表回调
- * @param onPreviewImage 点击头图或头像打开大图预览弹窗回调（参数为图片 URL 与标题）
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -432,9 +435,9 @@ internal fun UserHeaderContent(
     onBlockedPillClick: () -> Unit,
     onFollowersClick: () -> Unit,
     onFollowingClick: () -> Unit,
-    onPreviewImage: (imageUrl: String, title: String) -> Unit,
 ) {
     val context = LocalContext.current
+    val preview = LocalImagePreview.current
     val user = profileState.user
     val headerTitle = stringResource(R.string.user_header_image)
     val copyableName = resolveUserDisplayName(user)
@@ -454,7 +457,6 @@ internal fun UserHeaderContent(
                 profileState = profileState,
                 bannerHeight = bannerHeight,
                 headerTitle = headerTitle,
-                onPreviewHeader = { url -> onPreviewImage(url, headerTitle) },
             )
 
             Row(
@@ -476,10 +478,17 @@ internal fun UserHeaderContent(
                             .padding(AVATAR_BORDER_WIDTH),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val avatarSource = rememberImagePreviewSource()
                     Avatar(
                         user = user,
-                        modifier = Modifier.fillMaxSize(),
-                        onClick = { onPreviewImage(user?.avatar.toAvatarUrl(), displayName) },
+                        modifier =
+                            Modifier.fillMaxSize().imagePreviewSource(avatarSource, Dp.Infinity),
+                        onClick = {
+                            preview.open(
+                                PreviewImage(user?.avatar.toAvatarUrl(), displayName),
+                                avatarSource,
+                            )
+                        },
                     )
                 }
 
@@ -575,8 +584,9 @@ private fun UserImmersiveBanner(
     profileState: ProfileDto,
     bannerHeight: Dp,
     headerTitle: String,
-    onPreviewHeader: (String) -> Unit,
 ) {
+    val preview = LocalImagePreview.current
+    val headerSource = rememberImagePreviewSource()
     val backgroundColor = MaterialTheme.colorScheme.background
     val hasCustomHeader = profileState.header != null
     val hasCustomAvatar = profileState.user?.avatar != null
@@ -585,7 +595,12 @@ private fun UserImmersiveBanner(
             .height(bannerHeight)
             .then(
                 if (hasCustomHeader) {
-                    Modifier.clickable { onPreviewHeader(profileState.header.toHeaderUrl()) }
+                    Modifier.clickable {
+                        preview.open(
+                            PreviewImage(profileState.header.toHeaderUrl(), headerTitle),
+                            headerSource,
+                        )
+                    }
                 } else {
                     Modifier
                 }
@@ -593,7 +608,9 @@ private fun UserImmersiveBanner(
 
     Box(modifier = bannerModifier) {
         if (hasCustomHeader) {
-            WorkModeCoverBox(modifier = Modifier.fillMaxSize()) {
+            WorkModeCoverBox(
+                modifier = Modifier.fillMaxSize().imagePreviewSource(headerSource)
+            ) {
                 AsyncImage(
                     model = profileState.header.toHeaderUrl(),
                     contentDescription = headerTitle,

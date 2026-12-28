@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -13,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -34,6 +37,11 @@ import kotlinx.coroutines.launch
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 
+private const val ACTION_SECOND_DOWN =
+    MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+private const val ACTION_SECOND_UP =
+    MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+
 /** 一块 800 × 1720 px 的测试屏幕，按文字和语义查找界面上的内容。 */
 internal class ComposeTestScreen(
     val activity: ComponentActivity,
@@ -44,6 +52,14 @@ internal class ComposeTestScreen(
 
     /** 推进到动画结束 */
     fun settle() = frames(60)
+
+    /** 真的过去 [millis] 毫秒，等双击、延时这类按时间走的事情。[frames] 只推进动画 */
+    fun waitFor(millis: Int) {
+        repeat(millis / 16) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            frames(1)
+        }
+    }
 
     /** 推进 [count] 帧 */
     fun frames(count: Int) {
@@ -231,6 +247,79 @@ internal class ComposeTestScreen(
 
     /** 按下手指 */
     fun press(x: Float, y: Float) = Finger(x, y)
+
+    /** 先后按下的两根手指，每动一步推进一帧；坐标以像素为单位。 */
+    inner class TwoFingers(private var first: Offset, private var second: Offset) {
+        private val downTime = SystemClock.uptimeMillis()
+        private var eventTime = downTime
+
+        init {
+            touch(MotionEvent.ACTION_DOWN, listOf(first))
+            touch(ACTION_SECOND_DOWN, listOf(first, second))
+        }
+
+        /** 分 [steps] 步匀速移过去，每一步之后运行 [onStep] */
+        fun moveTo(toFirst: Offset, toSecond: Offset, steps: Int = 10, onStep: () -> Unit = {}) {
+            val fromFirst = first
+            val fromSecond = second
+            for (step in 1..steps) {
+                first = lerp(fromFirst, toFirst, step.toFloat() / steps)
+                second = lerp(fromSecond, toSecond, step.toFloat() / steps)
+                touch(MotionEvent.ACTION_MOVE, listOf(first, second))
+                onStep()
+            }
+        }
+
+        /** 抬起后按下的那根，返回后第一根还按着 */
+        fun liftSecond() = touch(ACTION_SECOND_UP, listOf(first, second))
+
+        /** 第二根抬起以后，剩下的那根移过去 */
+        fun moveFirstTo(to: Offset, steps: Int = 10, onStep: () -> Unit = {}) {
+            val from = first
+            for (step in 1..steps) {
+                first = lerp(from, to, step.toFloat() / steps)
+                touch(MotionEvent.ACTION_MOVE, listOf(first))
+                onStep()
+            }
+        }
+
+        fun liftFirst() = touch(MotionEvent.ACTION_UP, listOf(first))
+
+        /** 两根都抬起 */
+        fun lift() {
+            liftSecond()
+            liftFirst()
+        }
+
+        private fun touch(action: Int, fingers: List<Offset>) {
+            val ids =
+                Array(fingers.size) { index ->
+                    MotionEvent.PointerProperties().apply {
+                        id = index
+                        toolType = MotionEvent.TOOL_TYPE_FINGER
+                    }
+                }
+            val places =
+                Array(fingers.size) { index ->
+                    MotionEvent.PointerCoords().apply {
+                        x = fingers[index].x
+                        y = fingers[index].y
+                        pressure = 1f
+                        size = 1f
+                    }
+                }
+            val event =
+                MotionEvent.obtain(
+                    downTime, eventTime, action, fingers.size, ids, places,
+                    0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+                )
+            eventTime += 16
+            composeView.dispatchTouchEvent(event)
+            event.recycle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            frames(1)
+        }
+    }
 
     /** 点一下 */
     fun tap(x: Float, y: Float) {

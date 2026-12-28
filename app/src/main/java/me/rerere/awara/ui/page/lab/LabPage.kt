@@ -64,6 +64,7 @@ fun LabPage() {
                         Button(onClick = { router.navigate("lab/components") }) { Text("组件展示") }
                         Button(onClick = { router.navigate("lab/list") }) { Text("列表加载") }
                         Button(onClick = { router.navigate("lab/gestures") }) { Text("手势与返回") }
+                        Button(onClick = { router.navigate("lab/images") }) { Text("看图与大图预览") }
                     }
                 }
             }
