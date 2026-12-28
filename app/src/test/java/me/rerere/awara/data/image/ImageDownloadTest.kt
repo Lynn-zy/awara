@@ -1,4 +1,4 @@
-package me.rerere.awara.ui.component.iwara.comment
+package me.rerere.awara.data.image
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -22,7 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CommentImageDownloaderTest {
+class ImageDownloadTest {
     private val client =
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -186,23 +186,17 @@ class CommentImageDownloaderTest {
     }
 
     @Test
-    fun testSuggestedFileNameAndMimeType() {
-        val pngUrl = "https://example.com/path/to/my_sticker.PNG?v=123#hash"
-        assertEquals("my_sticker.png", getSuggestedImageFileName(pngUrl))
-        assertEquals("image/png", getImageMimeType("my_sticker.png"))
+    fun baseNameComesFromTheUrlWithoutQueryOrExtension() {
+        assertEquals("my_sticker", imageBaseName("https://example.com/path/my_sticker.PNG?v=1#h"))
+        assertEquals("a.b", imageBaseName("https://example.com/a.b.webp"))
+        assertEquals("plain", imageBaseName("https://example.com/plain"))
+        assertTrue(imageBaseName("https://example.com/folder/").startsWith("awara_"))
+    }
 
-        val webpUrl = "https://example.com/image.webp"
-        assertEquals("image.webp", getSuggestedImageFileName(webpUrl))
-        assertEquals("image/webp", getImageMimeType("image.webp"))
-
-        val gifUrl = "https://example.com/animated.gif"
-        assertEquals("animated.gif", getSuggestedImageFileName(gifUrl))
-        assertEquals("image/gif", getImageMimeType("animated.gif"))
-
-        val unknownUrl = "https://example.com/no_extension_path/"
-        val fallbackName = getSuggestedImageFileName(unknownUrl, "custom_prefix")
-        assertTrue(fallbackName.startsWith("custom_prefix_"))
-        assertTrue(fallbackName.endsWith(".png"))
+    /** 地址里编码过的斜杠和引号还原出来，不能当成目录 */
+    @Test
+    fun baseNameNeverContainsPathCharacters() {
+        assertEquals("a_b_c", imageBaseName("https://example.com/a%3Ab%22c.png"))
     }
 
     @Test

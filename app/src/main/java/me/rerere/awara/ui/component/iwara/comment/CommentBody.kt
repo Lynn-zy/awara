@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,14 +31,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.image.LocalImagePreview
+import me.rerere.awara.ui.component.image.PreviewImage
+import me.rerere.awara.ui.component.image.imagePreviewSource
+import me.rerere.awara.ui.component.image.rememberImagePreviewSource
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.isSafeImageUrl
 import me.rerere.awara.ui.component.iwara.parseCommonMarkTree
@@ -47,6 +54,8 @@ import org.intellij.markdown.ast.getTextInNode
 
 /** 评论图片自动加载偏好；默认关闭，与设置页共用同一个存储键。 */
 const val PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD = "setting.comment_image_auto_load"
+
+private val IMAGE_CORNER = 8.dp
 
 /** 评论内容切分段落模型 */
 sealed interface CommentBodySegment {
@@ -146,7 +155,7 @@ fun splitCommentBody(body: String): List<CommentBodySegment> {
  * - 替换原先单一的 RichText 调用
  * - 文本部分继续复用 RichText，完整保留超链接跳转与父级 SelectionContainer 文本长按选择能力
  * - 内嵌图片渲染为受限尺寸图，带有 loading、error 与点击重试
- * - 点击图片弹出无装饰全屏预览与保存 Dialog
+ * - 点击图片从原处放大成大图预览
  *
  * @param body 评论 Markdown 文本
  * @param modifier 修饰符
@@ -157,8 +166,6 @@ fun CommentBody(body: String, modifier: Modifier = Modifier, onLinkClick: (Strin
     val segments = remember(body) { splitCommentBody(body) }
     val autoLoadImages by
         rememberBooleanPreference(key = PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD, default = false)
-    var previewImageUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var previewImageAlt by rememberSaveable { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (segment in segments) {
@@ -170,26 +177,11 @@ fun CommentBody(body: String, modifier: Modifier = Modifier, onLinkClick: (Strin
                 is CommentBodySegment.Image -> {
                     // 图片包裹 DisableSelection，避免在外部 SelectionContainer 下出现文本光标干扰
                     DisableSelection {
-                        CommentEmbeddedImage(
-                            image = segment,
-                            autoLoad = autoLoadImages,
-                            onClick = {
-                                previewImageUrl = segment.url
-                                previewImageAlt = segment.alt
-                            },
-                        )
+                        CommentEmbeddedImage(image = segment, autoLoad = autoLoadImages)
                     }
                 }
             }
         }
-    }
-
-    previewImageUrl?.let { url ->
-        CommentImagePreviewDialog(
-            imageUrl = url,
-            alt = previewImageAlt,
-            onDismiss = { previewImageUrl = null },
-        )
     }
 }
 
@@ -205,7 +197,6 @@ fun CommentBody(body: String, modifier: Modifier = Modifier, onLinkClick: (Strin
 fun CommentEmbeddedImage(
     image: CommentBodySegment.Image,
     autoLoad: Boolean,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 只保存用户对当前 URL 的手动授权，自动加载不能在关闭设置后留下授权。
@@ -222,31 +213,21 @@ fun CommentEmbeddedImage(
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(IMAGE_CORNER),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         modifier =
             modifier
                 .padding(vertical = 2.dp)
                 .size(width = 240.dp, height = 180.dp)
-                .clip(RoundedCornerShape(8.dp)),
+                .clip(RoundedCornerShape(IMAGE_CORNER)),
     ) {
-        CommentImageContent(
-            imageUrl = image.url,
-            alt = image.alt,
-            modifier = Modifier.fillMaxSize(),
-            onClick = onClick,
-        )
+        CommentImageContent(imageUrl = image.url, alt = image.alt)
     }
 }
 
 /** 图片始终保持在布局中提供真实绘制尺寸；加载提示和失败重试仅作为覆盖层。 */
 @Composable
-internal fun CommentImageContent(
-    imageUrl: String,
-    alt: String,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
+private fun CommentImageContent(imageUrl: String, alt: String) {
     var retryKey by remember(imageUrl) { mutableStateOf(0) }
     val context = LocalContext.current
     val request =
@@ -254,22 +235,39 @@ internal fun CommentImageContent(
             ImageRequest.Builder(context).data(imageUrl).crossfade(true).build()
         }
     val painter = key(imageUrl, retryKey) { rememberAsyncImagePainter(model = request) }
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    val description = alt.ifBlank { stringResource(R.string.image_preview) }
+    val preview = LocalImagePreview.current
+    val previewSource = rememberImagePreviewSource()
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val loaded = painter.state as? AsyncImagePainter.State.Success
+        val size = loaded?.painter?.intrinsicSize?.takeIf { it.isSpecified && !it.isEmpty() }
         Image(
             painter = painter,
-            contentDescription = alt.ifBlank { stringResource(R.string.comment_image_preview) },
+            contentDescription = description,
             contentScale = ContentScale.Fit,
+            // 加载出来以后贴着图片本身的大小，放大时从图片的边开始，不带两侧的空白
             modifier =
-                Modifier.fillMaxSize()
-                    .then(
-                        if (onClick != null) {
-                            Modifier.clickable(
-                                enabled = painter.state is AsyncImagePainter.State.Success
-                            ) {
-                                onClick()
-                            }
-                        } else Modifier
-                    ),
+                if (loaded == null) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.then(
+                            if (size == null) Modifier.fillMaxSize()
+                            else Modifier.aspectRatio(size.width / size.height)
+                        )
+                        .imagePreviewSource(previewSource, IMAGE_CORNER)
+                        .clip(RoundedCornerShape(IMAGE_CORNER))
+                        .clickable {
+                            preview.open(
+                                PreviewImage(
+                                    url = imageUrl,
+                                    description = description,
+                                    thumbnail =
+                                        loaded.result.memoryCacheKey ?: MemoryCache.Key(imageUrl),
+                                ),
+                                previewSource,
+                            )
+                        }
+                },
         )
         when (painter.state) {
             is AsyncImagePainter.State.Empty,

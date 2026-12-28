@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -51,8 +52,8 @@ import me.rerere.awara.ui.component.common.Spin
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.common.pullrefresh.SwipeRefresh
 import me.rerere.awara.ui.component.common.pullrefresh.rememberSwipeRefreshState
-import me.rerere.awara.ui.component.common.zoomable.rememberZoomState
-import me.rerere.awara.ui.component.common.zoomable.zoomable
+import me.rerere.awara.ui.component.image.rememberZoomableState
+import me.rerere.awara.ui.component.image.zoomable
 import me.rerere.awara.ui.component.iwara.AuthorCard
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.util.openUrl
@@ -208,10 +209,13 @@ fun ImagePage(vm: ImageVM = koinViewModel()) {
                 val pagerState = rememberPagerState { state.state?.files?.size ?: 0 }
                 // Compose Foundation 1.5.0: 使用无 pageCount 的 HorizontalPager 重载
                 HorizontalPager(state = pagerState) {
+                    var imageSize by remember { mutableStateOf(Size.Zero) }
                     AsyncImage(
                         model = state.state!!.files[it].toImageLarge(),
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize().zoomable(rememberZoomState()),
+                        onSuccess = { image -> imageSize = image.painter.intrinsicSize },
+                        modifier =
+                            Modifier.fillMaxSize().zoomable(rememberZoomableState(imageSize)),
                     )
                 }
 

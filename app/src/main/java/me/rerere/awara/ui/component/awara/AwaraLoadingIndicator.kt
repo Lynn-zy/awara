@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
@@ -39,16 +40,18 @@ private val APPLE_SPINNER_SIZE = 24.dp
  *
  * @param prominent 是否用于居中加载、下拉刷新等独立醒目场景（false 用于轻量局部场景）
  * @param progress 可选确定进度（0f..1f），如随下拉刷新手势驱动；为 null 时持续加载
+ * @param color 画在视频画面上时传白色，不传就用当前风格的颜色；[prominent] 时不起作用
  */
 @Composable
 fun AwaraLoadingIndicator(
     modifier: Modifier = Modifier,
     prominent: Boolean = true,
     progress: (() -> Float)? = null,
+    color: Color = Color.Unspecified,
 ) {
     when (Awara.style) {
-        AwaraStyle.Material3 -> MaterialLoadingIndicator(modifier, prominent, progress)
-        AwaraStyle.Apple -> AppleLoadingIndicator(modifier, prominent, progress)
+        AwaraStyle.Material3 -> MaterialLoadingIndicator(modifier, prominent, progress, color)
+        AwaraStyle.Apple -> AppleLoadingIndicator(modifier, prominent, progress, color)
     }
 }
 
@@ -58,6 +61,7 @@ private fun MaterialLoadingIndicator(
     modifier: Modifier,
     prominent: Boolean,
     progress: (() -> Float)?,
+    color: Color,
 ) {
     val colors = Awara.colors
     val reduced = Awara.motion.reduced
@@ -78,7 +82,7 @@ private fun MaterialLoadingIndicator(
             LoadingIndicator(
                 progress = effectiveProgress,
                 modifier = modifier.size(LOADER_CONTAINER_SIZE),
-                color = colors.accent,
+                color = color.takeOrElse { colors.accent },
             )
         }
         return
@@ -112,7 +116,7 @@ private fun MaterialLoadingIndicator(
                     modifier.size(LOADER_CONTAINER_SIZE).graphicsLayer {
                         alpha = breatheAlpha.value
                     },
-                color = colors.accent,
+                color = color.takeOrElse { colors.accent },
             )
         }
         return
@@ -128,7 +132,7 @@ private fun MaterialLoadingIndicator(
     } else {
         LoadingIndicator(
             modifier = modifier.size(LOADER_CONTAINER_SIZE),
-            color = colors.accent,
+            color = color.takeOrElse { colors.accent },
         )
     }
 }
@@ -138,6 +142,7 @@ private fun AppleLoadingIndicator(
     modifier: Modifier,
     prominent: Boolean,
     progress: (() -> Float)?,
+    color: Color,
 ) {
     val colors = Awara.colors
     val reduced = Awara.motion.reduced
@@ -154,7 +159,7 @@ private fun AppleLoadingIndicator(
         ) {
             drawSpinnerRing(
                 trackColor = colors.fillSecondary,
-                arcColor = colors.labelSecondary,
+                arcColor = color.takeOrElse { colors.labelSecondary },
                 strokeWidth = 2.5.dp,
                 startAngle = angleState?.value ?: 0f,
                 sweepAngle =
