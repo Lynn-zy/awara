@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_action_like_a11y">いいね、%1$s</string>
+    <string name="video_action_liked_state">いいね済み</string>
+    <string name="video_action_not_liked_state">未いいね</string>
+    <string name="video_action_playlist">プレイリスト</string>
+    <string name="video_action_playlist_added_state">プレイリストに追加済み</string>
+    <string name="video_action_playlist_not_added_state">プレイリスト未追加</string>
+    <string name="video_action_download">ダウンロード</string>
+    <string name="video_action_downloading">ダウンロード中</string>
+    <string name="video_action_downloaded">ダウンロード済</string>
+    <string name="video_action_not_downloaded_state">未ダウンロード</string>
+    <string name="video_action_share">共有</string>
+    <string name="video_author_stats">フォロワー %1$s · 作品 %2$s</string>
+    <string name="video_tag_translated_short">訳</string>
+    <string name="video_tag_original_short">原</string>
+    <string name="video_tag_mode_a11y">タグ表示言語</string>
+    <string name="video_tag_mode_translated_state">翻訳名を表示中</string>
+    <string name="video_tag_mode_original_state">元タグを表示中</string>
+    <string name="video_tag_long_press_action">タグ情報を表示</string>
+    <string name="video_shelf_view_all">すべて表示</string>
+</resources>

@@ -70,7 +70,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
-import me.rerere.awara.ui.component.iwara.UserStatus
+import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 
 /**
  * 对已有作者分组执行固定 A→Z 名称排序并按名称或作者 ID 筛选。
@@ -665,7 +665,7 @@ private fun OnlineAuthorCandidateCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            UserStatus(user = candidate.user)
+            AwaraUserRoleBadges(user = candidate.user)
         }
     }
 }

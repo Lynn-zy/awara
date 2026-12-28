@@ -4,4 +4,12 @@
     <string name="clear_input">Clear input</string>
     <string name="unread_indicator">Unread</string>
     <string name="close_sheet">Close sheet</string>
+    <string name="text_expand">Expand</string>
+    <string name="text_collapse">Collapse</string>
+    <string name="text_expand_state_collapsed">Collapsed</string>
+    <string name="text_expand_state_expanded">Expanded</string>
+    <string name="follow_action">Follow</string>
+    <string name="follow_state_following">Following</string>
+    <string name="follow_state_not_following">Not following</string>
+    <string name="follow_state_loading">Updating</string>
 </resources>

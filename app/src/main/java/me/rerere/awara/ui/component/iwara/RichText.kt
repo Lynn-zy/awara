@@ -142,12 +142,14 @@ internal fun findSafeUrlsInPlainText(text: CharSequence): List<SafeUrlMatch> {
 }
 
 /**
- * 将普通文本中的安全裸 URL 高亮为可点击链接，并为网页链接前置网站图标占位，非安全或普通字符原样保留。
+ * 将普通文本中的安全裸 URL 高亮为可点击链接，并按需为网页链接前置网站图标占位，非安全或普通字符原样保留。
  *
  * @param builder 目标富文本构建器
  * @param rawText 经 Markdown 初次解析后的富文本内容
  * @param theme 富文本样式主题
  * @param linkIconHosts 收集需挂载内联网站图标的规范化主机名集合（副作用：向其中追加新发现的主机名）
+ * @param formatBareWebUrl 裸网页链接的展示文案格式化器，默认缩略为简洁站点名
+ * @param includeLinkIcons 是否在安全网页链接前追加内联网站图标占位
  */
 @OptIn(ExperimentalTextApi::class)
 internal fun appendSafeTextAndUrls(
@@ -155,6 +157,8 @@ internal fun appendSafeTextAndUrls(
     rawText: AnnotatedString,
     theme: RichTextTheme,
     linkIconHosts: MutableSet<String>,
+    formatBareWebUrl: (String) -> String = ::formatAbbreviatedWebLinkLabel,
+    includeLinkIcons: Boolean = true,
 ) {
     val matches =
         findSafeUrlsInPlainText(rawText).filter { match ->
@@ -174,6 +178,8 @@ internal fun appendSafeTextAndUrls(
             url = match.url,
             linkStyle = theme.link,
             linkIconHosts = linkIconHosts,
+            formatBareWebUrl = formatBareWebUrl,
+            includeLinkIcons = includeLinkIcons,
         )
         cursor = match.end
     }
@@ -183,9 +189,9 @@ internal fun appendSafeTextAndUrls(
 }
 
 /**
- * 向富文本构建器追加带点击注解的可点击链接；若链接为安全的 `http`/`https` 网页地址，
- * 则在链接前追加内联网站图标占位，并将规范化主机名写入 [linkIconHosts]；
- * 当展示文本与目标网页链接一致（裸链接或同址 Markdown 链接）时自动缩略为简洁站点名。
+ * 向富文本构建器追加带点击注解的可点击链接；若链接为安全的 `http`/`https` 网页地址且 [includeLinkIcons]
+ * 为 `true`，则在链接前追加内联网站图标占位，并将规范化主机名写入 [linkIconHosts]；
+ * 当展示文本与目标网页链接一致（裸链接或同址 Markdown 链接）时调用 [formatBareWebUrl] 缩略显示。
  */
 @OptIn(ExperimentalTextApi::class)
 internal fun AnnotatedString.Builder.appendLinkWithWebsiteIcon(
@@ -193,16 +199,18 @@ internal fun AnnotatedString.Builder.appendLinkWithWebsiteIcon(
     url: String,
     linkStyle: SpanStyle,
     linkIconHosts: MutableSet<String>,
+    formatBareWebUrl: (String) -> String = ::formatAbbreviatedWebLinkLabel,
+    includeLinkIcons: Boolean = true,
 ) {
     val host = extractWebLinkHost(url)
     val resolvedDisplayText: CharSequence =
         if (host != null && displayText.toString().trim().equals(url.trim(), ignoreCase = true)) {
-            formatAbbreviatedWebLinkLabel(url)
+            formatBareWebUrl(url)
         } else {
             displayText
         }
     withAnnotation("link", url) {
-        if (host != null) {
+        if (includeLinkIcons && host != null) {
             linkIconHosts.add(host)
             appendInlineContent(id = linkIconInlineId(host), alternateText = LINK_ICON_ALT_TEXT)
         }
@@ -398,29 +406,59 @@ data class RichTextTheme(
     val link: SpanStyle,
 )
 
+private class RichTextRenderContext(
+    val theme: RichTextTheme,
+    val linkIconHosts: MutableSet<String>,
+    val formatBareWebUrl: (String) -> String,
+    val includeLinkIcons: Boolean,
+)
+
 /**
- * 解析 Markdown 与裸链接并生成最终富文本渲染模型，同时收集所有需要挂载内联图标的网站主机名。
+ * 解析 Markdown 与裸链接并生成最终富文本渲染模型，同时按需收集需要挂载内联图标的网站主机名。
+ *
+ * @param text 原始 Markdown 或纯文本内容
+ * @param theme 标题与链接样式
+ * @param formatBareWebUrl 裸网页链接或同址 Markdown 链接的展示文本格式化器
+ * @param includeLinkIcons 是否在网页链接前追加内联网站图标占位
+ * @return 含样式、点击注解与待挂载站点图标主机集合的渲染模型
  */
-internal fun buildRichTextRenderModel(text: String, theme: RichTextTheme): RichTextRenderModel {
+internal fun buildRichTextRenderModel(
+    text: String,
+    theme: RichTextTheme,
+    formatBareWebUrl: (String) -> String = ::formatAbbreviatedWebLinkLabel,
+    includeLinkIcons: Boolean = true,
+): RichTextRenderModel {
     val syntaxTree = parseCommonMarkTree(text)
-    val linkIconHosts = linkedSetOf<String>()
-    val rendered = buildAnnotatedString { handle(syntaxTree, text, theme, linkIconHosts) }
+    val context =
+        RichTextRenderContext(
+            theme = theme,
+            linkIconHosts = linkedSetOf(),
+            formatBareWebUrl = formatBareWebUrl,
+            includeLinkIcons = includeLinkIcons,
+        )
+    val rendered = buildAnnotatedString { handle(syntaxTree, text, context) }
     val finalText = buildAnnotatedString {
-        appendSafeTextAndUrls(this, rendered, theme, linkIconHosts)
+        appendSafeTextAndUrls(
+            builder = this,
+            rawText = rendered,
+            theme = context.theme,
+            linkIconHosts = context.linkIconHosts,
+            formatBareWebUrl = context.formatBareWebUrl,
+            includeLinkIcons = context.includeLinkIcons,
+        )
     }
-    return RichTextRenderModel(text = finalText, linkIconHosts = linkIconHosts)
+    return RichTextRenderModel(text = finalText, linkIconHosts = context.linkIconHosts)
 }
 
 private fun AnnotatedString.Builder.visitChildren(
     parent: ASTNode,
     text: String,
-    theme: RichTextTheme,
-    linkIconHosts: MutableSet<String>,
+    context: RichTextRenderContext,
 ) {
     parent.acceptChildren(
         object : Visitor {
             override fun visitNode(node: ASTNode) {
-                handle(node, text, theme, linkIconHosts)
+                handle(node, text, context)
             }
         }
     )
@@ -447,8 +485,7 @@ private fun extractInlineLinkParts(node: ASTNode, text: String): Pair<String, St
 private fun AnnotatedString.Builder.handle(
     node: ASTNode,
     text: String,
-    theme: RichTextTheme,
-    linkIconHosts: MutableSet<String>,
+    context: RichTextRenderContext,
 ) {
     when (node.type.toString()) {
         "WHITE_SPACE" -> {
@@ -471,20 +508,20 @@ private fun AnnotatedString.Builder.handle(
         }
 
         "Markdown:ATX_1" -> {
-            pushStyle(theme.title1)
-            visitChildren(node, text, theme, linkIconHosts)
+            pushStyle(context.theme.title1)
+            visitChildren(node, text, context)
             pop()
         }
 
         "Markdown:ATX_2" -> {
-            pushStyle(theme.title2)
-            visitChildren(node, text, theme, linkIconHosts)
+            pushStyle(context.theme.title2)
+            visitChildren(node, text, context)
             pop()
         }
 
         "Markdown:ATX_3" -> {
-            pushStyle(theme.title3)
-            visitChildren(node, text, theme, linkIconHosts)
+            pushStyle(context.theme.title3)
+            visitChildren(node, text, context)
             pop()
         }
 
@@ -498,7 +535,7 @@ private fun AnnotatedString.Builder.handle(
             val (displayText, destination) = extractInlineLinkParts(linkNode, text)
             if (destination.isNotEmpty() && displayText.isNotEmpty() && isSafeUrl(destination)) {
                 withAnnotation("link", destination) {
-                    withStyle(theme.link) { append(displayText) }
+                    withStyle(context.theme.link) { append(displayText) }
                 }
             } else {
                 append(displayText)
@@ -511,8 +548,10 @@ private fun AnnotatedString.Builder.handle(
                 appendLinkWithWebsiteIcon(
                     displayText = displayText,
                     url = destination,
-                    linkStyle = theme.link,
-                    linkIconHosts = linkIconHosts,
+                    linkStyle = context.theme.link,
+                    linkIconHosts = context.linkIconHosts,
+                    formatBareWebUrl = context.formatBareWebUrl,
+                    includeLinkIcons = context.includeLinkIcons,
                 )
             } else {
                 append(displayText)
@@ -521,7 +560,7 @@ private fun AnnotatedString.Builder.handle(
 
         "Markdown:STRONG" -> {
             pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-            visitChildren(node, text, theme, linkIconHosts)
+            visitChildren(node, text, context)
             pop()
         }
 
@@ -531,7 +570,7 @@ private fun AnnotatedString.Builder.handle(
 
         else -> {
             if (node.children.isNotEmpty()) {
-                visitChildren(node, text, theme, linkIconHosts)
+                visitChildren(node, text, context)
             }
         }
     }

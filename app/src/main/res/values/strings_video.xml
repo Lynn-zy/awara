@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_action_like_a11y">Like, %1$s</string>
+    <string name="video_action_liked_state">Liked</string>
+    <string name="video_action_not_liked_state">Not liked</string>
+    <string name="video_action_playlist">Playlist</string>
+    <string name="video_action_playlist_added_state">In playlist</string>
+    <string name="video_action_playlist_not_added_state">Not in playlist</string>
+    <string name="video_action_download">Download</string>
+    <string name="video_action_downloading">Downloading</string>
+    <string name="video_action_downloaded">Downloaded</string>
+    <string name="video_action_not_downloaded_state">Not downloaded</string>
+    <string name="video_action_share">Share</string>
+    <string name="video_author_stats">%1$s followers · %2$s works</string>
+    <string name="video_tag_translated_short">Label</string>
+    <string name="video_tag_original_short">Raw</string>
+    <string name="video_tag_mode_a11y">Tag language</string>
+    <string name="video_tag_mode_translated_state">Translated names</string>
+    <string name="video_tag_mode_original_state">Original tags</string>
+    <string name="video_tag_long_press_action">Inspect tag</string>
+    <string name="video_shelf_view_all">View all</string>
+</resources>

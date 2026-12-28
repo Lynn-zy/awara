@@ -46,7 +46,7 @@ fun UserCard(modifier: Modifier = Modifier, user: User) {
                 }
             }
 
-            UserStatus(user = user)
+            AwaraUserRoleBadges(user = user)
         }
     }
 }

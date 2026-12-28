@@ -104,6 +104,9 @@ class AwaraColorsTest {
             Triple("successSoft", onSuccessSoft, successSoft),
             Triple("highlightSoft", onHighlightSoft, highlightSoft),
             Triple("likeSoft", onLikeSoft, likeSoft),
+            Triple("roleAdminSoft", onRoleAdminSoft, roleAdminSoft),
+            Triple("roleModeratorSoft", onRoleModeratorSoft, roleModeratorSoft),
+            Triple("rolePremiumSoft", onRolePremiumSoft, rolePremiumSoft),
             Triple("snackbar", onSnackbar, snackbar),
             Triple("snackbarAccent", snackbarAccent, snackbar),
         )

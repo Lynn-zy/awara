@@ -431,10 +431,10 @@
     <string name="user_followers_label">フォロワー</string>
     <string name="user_role_admin">管理者</string>
     <string name="user_role_moderator">モデレーター</string>
-    <string name="user_role_officer">オフィサー</string>
+    <string name="user_role_officer">上級モデレーター</string>
     <string name="user_role_janitor">コミュニティ・アシスタント</string>
     <string name="user_role_limited">限定</string>
-    <string name="user_role_restricted">制限付き</string>
+    <string name="user_role_restricted">凍結</string>
     <string name="logout">ログアウト</string>
     <string name="load_failed">読み込みに失敗しました</string>
     <string name="unknown_error">不明なエラー</string>
