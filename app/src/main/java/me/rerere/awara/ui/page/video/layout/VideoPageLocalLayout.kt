@@ -48,7 +48,7 @@ internal fun VideoPageLocalLayout(
             Modifier.fillMaxSize()
                 .background(Color.Black)
                 .statusBarsPadding()
-                .background(Awara.colors.backgroundPlain)
+                .background(Awara.colors.background)
         ) {
             VideoPlayerSlot(Modifier.fillMaxHeight(), Modifier.weight(1f).background(Color.Black), player)
             info(Modifier.width(VIDEO_SIDE_WIDTH), Modifier)
