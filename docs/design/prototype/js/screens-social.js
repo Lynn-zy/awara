@@ -183,7 +183,7 @@
         <div class="prow-item conv-row" data-act="conv.open" data-id="${item.id}">
           ${avatar(item.user, 'm')}
           <div class="prow-body">
-            <div class="conv-top"><span class="t-body semibold ellipsis">${esc(user(item.user).name)}</span><span class="t-footnote c2 num">${esc(item.time)}</span></div>
+            <div class="conv-top"><span class="t-body ${item.unread ? 'semibold' : ''} ellipsis">${esc(user(item.user).name)}</span><span class="t-footnote c2 num">${esc(item.time)}</span></div>
             <div class="conv-bottom"><span class="t-subhead c2 ellipsis">${esc(item.last)}</span>${item.unread ? '<i class="unread-dot" aria-label="未读"></i>' : ''}</div>
           </div>
         </div>`).join('');

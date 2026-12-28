@@ -260,7 +260,7 @@ private fun MaterialListGroup(
                 text = title,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 style = Awara.typography.subhead.copy(fontWeight = FontWeight.Bold),
-                color = colors.accent,
+                color = colors.labelSecondary,
                 maxLines = 1,
             )
         }
