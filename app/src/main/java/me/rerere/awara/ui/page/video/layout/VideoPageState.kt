@@ -19,7 +19,6 @@ import me.rerere.awara.ui.component.iwara.comment.CommentScrollState
 import me.rerere.awara.ui.component.iwara.comment.rememberCommentScrollState
 
 internal const val VIDEO_INTRO_TAB = 0
-internal const val VIDEO_COMMENTS_TAB = 1
 internal const val VIDEO_TAB_COUNT = 2
 
 /**

@@ -72,7 +72,11 @@ internal fun VideoPlayerCover(
         Box(modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures() }) {
             when (cover) {
                 PlayerCover.Loading ->
-                    AwaraLoadingIndicator(Modifier.align(Alignment.Center), prominent = false)
+                    AwaraLoadingIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        prominent = false,
+                        color = Color.White,
+                    )
                 PlayerCover.Blank -> Unit
                 is PlayerCover.SourceFailed ->
                     Column(

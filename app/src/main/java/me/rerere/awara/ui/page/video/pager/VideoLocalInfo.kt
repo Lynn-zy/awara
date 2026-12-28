@@ -107,7 +107,7 @@ private fun AuthorRow(
     val name =
         author?.name ?: item.authorName.ifBlank { stringResource(R.string.download_unknown_author) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

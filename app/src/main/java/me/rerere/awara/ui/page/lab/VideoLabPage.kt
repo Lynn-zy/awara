@@ -1,0 +1,234 @@
+package me.rerere.awara.ui.page.lab
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import androidx.room.Room
+import java.io.File
+import java.io.IOException
+import java.lang.reflect.Proxy
+import java.time.Instant
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import me.rerere.awara.data.download.DownloadStorage
+import me.rerere.awara.data.entity.Comment
+import me.rerere.awara.data.entity.DownloadItem
+import me.rerere.awara.data.entity.DownloadType
+import me.rerere.awara.data.entity.Tag
+import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.repo.CommentRepo
+import me.rerere.awara.data.repo.MediaRepo
+import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.data.source.IwaraAPI
+import me.rerere.awara.data.source.Pager
+import me.rerere.awara.di.AppDatabase
+import me.rerere.awara.ui.component.awara.AwaraListGroup
+import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.page.video.VideoVM
+import me.rerere.awara.util.JsonInstance
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
+
+private const val REQUEST_MILLIS = 900L
+
+/** 视频详情页会碰到的几种情况。 */
+enum class VideoLabScene(
+    val title: String,
+    val isPortrait: Boolean = true,
+    /** 打开时就知道宽高，像从首页点进来那样 */
+    val sizeIsKnown: Boolean = true,
+    val hasLocalFile: Boolean = false,
+) {
+    Portrait("竖屏", hasLocalFile = true),
+    Landscape("横屏", isPortrait = false, hasLocalFile = true),
+    UnknownSize("事先不知道是竖屏", sizeIsKnown = false),
+    Loading("一直加载"),
+    Failed("加载失败，重试后正常"),
+    Private("私享"),
+    NoSource("拿不到播放地址"),
+    Removed("站上已删除，有本地文件", hasLocalFile = true),
+    Offline("断网，有本地文件，重试后正常", hasLocalFile = true),
+}
+
+/** 选一种情况打开视频详情页。 */
+@Composable
+fun VideoLabPage(onOpen: (VideoLabScene) -> Unit, onBack: () -> Unit) {
+    AwaraPage(topBar = { AwaraTopBar("视频详情页", onBack = onBack) }) { padding ->
+        AwaraListGroup(
+            modifier =
+                Modifier.fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(padding)
+                    .padding(16.dp)
+        ) {
+            VideoLabScene.entries.forEach { scene -> item(scene.title, onClick = { onOpen(scene) }) }
+        }
+    }
+}
+
+/**
+ * 装着假数据的详情页 ViewModel：不联网，也不碰真实的下载、历史和账号。
+ *
+ * 要真的能播放，先把 `lab-portrait.mp4` 和 `lab-landscape.mp4` 放进应用的外部文件目录。
+ */
+fun videoLabViewModel(context: Context, scene: VideoLabScene): VideoVM {
+    val api = labApi(scene)
+    val http = OkHttpClient.Builder().addInterceptor { throw IOException("实验页不联网") }.build()
+    val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+    if (scene.hasLocalFile) {
+        runBlocking(Dispatchers.IO) { database.downloadDao().insertDownloadItem(localFile(context, scene)) }
+    }
+    val size =
+        when {
+            !scene.sizeIsKnown -> emptyMap()
+            scene.isPortrait -> mapOf("width" to 1080, "height" to 1920)
+            else -> mapOf("width" to 1920, "height" to 1080)
+        }
+    return VideoVM(
+        savedStateHandle = SavedStateHandle(mapOf("id" to scene.name) + size),
+        mediaRepo = MediaRepo(http, api),
+        userRepo = UserRepo(api),
+        commentRepo = CommentRepo(api),
+        appDatabase = database,
+        downloadStorage = DownloadStorage(context),
+    )
+}
+
+private fun localFile(context: Context, scene: VideoLabScene): DownloadItem {
+    val name = if (scene.isPortrait) "lab-portrait.mp4" else "lab-landscape.mp4"
+    val file = File(context.getExternalFilesDir(null), name)
+    return DownloadItem(
+        title = "本地标题：${scene.title}",
+        thumbnail = "",
+        uri = Uri.fromFile(file).toString(),
+        type = DownloadType.VIDEO,
+        resourceId = scene.name,
+        time = Instant.parse("2026-12-20T08:00:00Z"),
+        authorId = "lab_author",
+        authorName = "作者甲",
+        quality = "Source",
+        sizeBytes = file.length(),
+    )
+}
+
+private val requests = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+private fun labApi(scene: VideoLabScene): IwaraAPI {
+    var videoRequests = 0
+    suspend fun answer(method: String, arguments: Array<Any?>): Any {
+        delay(REQUEST_MILLIS)
+        return when (method) {
+            "getVideo" -> {
+                videoRequests++
+                when (scene) {
+                    VideoLabScene.Loading -> awaitCancellation()
+                    VideoLabScene.Private -> throw httpError(403, "errors.privateVideo")
+                    VideoLabScene.Removed -> throw httpError(404, "errors.notFound")
+                    VideoLabScene.Failed,
+                    VideoLabScene.Offline ->
+                        if (videoRequests == 1) throw IOException("连接 iwara.tv 超时")
+                    else -> Unit
+                }
+                labVideo(scene.name, "第 $videoRequests 次加载 · ${scene.title}", scene.isPortrait)
+            }
+            "getVideoList" -> pagerOf(List(6) { labVideo("more$it", "作者的其他视频 ${it + 1}") })
+            "getRelatedVideo" -> pagerOf(List(20) { labVideo("related$it", "类似视频 ${it + 1}") })
+            "getVideoComments" -> {
+                val query = arguments[1] as Map<*, *>
+                val page = query["page"].toString().toInt()
+                Pager(90, 32, page, List(26) { labComment(page * 32 + it) })
+            }
+            "getLightPlaylists" -> emptyList<Any>()
+            else -> throw IOException("实验页没有这个接口：$method")
+        }
+    }
+    return Proxy.newProxyInstance(IwaraAPI::class.java.classLoader, arrayOf(IwaraAPI::class.java)) {
+            _,
+            method,
+            arguments ->
+        @Suppress("UNCHECKED_CAST") val caller = arguments.last() as Continuation<Any>
+        // 和真实接口一样回到调用方的线程，几个请求同时回来时才不会互相盖掉
+        requests.launch {
+            caller.intercepted().resumeWith(runCatching { answer(method.name, arguments) })
+        }
+        COROUTINE_SUSPENDED
+    } as IwaraAPI
+}
+
+private fun <T> pagerOf(items: List<T>) = Pager(items.size, 32, 0, items)
+
+private fun httpError(status: Int, message: String): HttpException {
+    val author = JsonInstance.encodeToString(User.serializer(), labUser("作者甲"))
+    val body =
+        """{"message":"$message","data":{"user":$author}}"""
+            .toResponseBody("application/json".toMediaType())
+    return HttpException(Response.error<Any>(status, body))
+}
+
+private fun labVideo(id: String, title: String, isPortrait: Boolean = false): Video {
+    val time = Instant.parse("2026-12-20T08:00:00Z")
+    return Video(
+        id = id,
+        title = title,
+        liked = false,
+        numComments = 90,
+        numLikes = 1234,
+        numViews = 56789,
+        body = "这是假数据的简介。\n第二行说明文字，用来看换行和展开。\n第三行。",
+        createdAt = time,
+        updatedAt = time,
+        deletedAt = null,
+        slug = null,
+        user = labUser("作者甲"),
+        tags = listOf("mmd", "dance", "genshin_impact", "4k", "60fps").map { Tag(it, "general") },
+        private = false,
+        rating = "general",
+        status = "active",
+        embedUrl = null,
+        file =
+            me.rerere.awara.data.entity.File(
+                id = "f$id",
+                mime = "video/mp4",
+                name = "v.mp4",
+                path = "/v.mp4",
+                type = "video",
+                duration = 60,
+                width = if (isPortrait) 1080 else 1920,
+                height = if (isPortrait) 1920 else 1080,
+            ),
+        fileUrl = null,
+        thumbnail = 0,
+    )
+}
+
+private fun labComment(index: Int): Comment {
+    val time = Instant.parse("2026-12-20T08:00:00Z").minusSeconds(index * 3600L)
+    return Comment(
+        body = "假评论 ${index + 1}，写长一点看看换行：镜头推进到副歌那一下很舒服，布料也比上一版自然。",
+        createdAt = time,
+        updatedAt = time,
+        id = "c$index",
+        numReplies = if (index % 5 == 0) 3 else 0,
+        user = labUser("评论的人 ${index + 1}"),
+    )
+}

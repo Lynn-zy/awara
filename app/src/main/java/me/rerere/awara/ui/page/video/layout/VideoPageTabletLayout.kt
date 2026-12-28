@@ -36,7 +36,7 @@ internal fun VideoPageTabletLayout(
         Modifier.fillMaxSize()
             .background(Color.Black)
             .statusBarsPadding()
-            .background(Awara.colors.background)
+            .background(Awara.colors.backgroundPlain)
     ) {
         VideoPlayerSizeBox(
             videoSize = videoSize,

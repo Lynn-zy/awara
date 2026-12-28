@@ -3,7 +3,6 @@ package me.rerere.awara.ui.page.video.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,7 +47,7 @@ internal fun VideoPagePhoneLayout(
     VideoPlayerSizeBox(
         videoSize = videoSize,
         collapse = page.collapse,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(Awara.colors.backgroundPlain),
         turnCollapse = page::turnCollapse,
         tabs = { VideoTabs(tabs, pager) },
         belowStatusBar = true,
@@ -86,12 +85,13 @@ internal fun VideoPlayerSlot(
 
 @Composable
 private fun VideoTabs(tabs: List<String>, pager: PagerState) {
-    val padding =
+    // Apple 的分段控件上下自带触控留白，只留左右边距
+    val edge =
         when (Awara.style) {
-            AwaraStyle.Material3 -> PaddingValues()
-            AwaraStyle.Apple -> PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 8.dp)
+            AwaraStyle.Material3 -> 0.dp
+            AwaraStyle.Apple -> Awara.spacing.pageEdge
         }
-    AwaraTabRow(tabs, pager, Modifier.padding(padding))
+    AwaraTabRow(tabs, pager, Modifier.padding(horizontal = edge))
 }
 
 /** @param count 评论数，还不知道时为空 */

@@ -19,8 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -50,6 +52,9 @@ import me.rerere.awara.ui.page.lab.GestureLabPage
 import me.rerere.awara.ui.page.lab.LabPage
 import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
+import me.rerere.awara.ui.page.lab.VideoLabPage
+import me.rerere.awara.ui.page.lab.VideoLabScene
+import me.rerere.awara.ui.page.lab.videoLabViewModel
 import me.rerere.awara.ui.page.login.LoginPage
 import me.rerere.awara.ui.page.message.ConversationsPage
 import me.rerere.awara.ui.page.message.MessagePage
@@ -444,6 +449,22 @@ class RouterActivity : FixedTextSizeActivity() {
 
                     page("lab/gestures") {
                         GestureLabPage(onLeave = { navController.popBackStack() })
+                    }
+
+                    page("lab/video") {
+                        VideoLabPage(
+                            onOpen = { navController.navigate("lab/video/${it.name}") },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    page(
+                        "lab/video/{scene}",
+                        arguments = listOf(navArgument("scene") { type = NavType.StringType }),
+                    ) { entry ->
+                        val scene = VideoLabScene.valueOf(entry.arguments?.getString("scene").orEmpty())
+                        val context = LocalContext.current.applicationContext
+                        VideoPage(viewModel { videoLabViewModel(context, scene) })
                     }
 
                     page(
