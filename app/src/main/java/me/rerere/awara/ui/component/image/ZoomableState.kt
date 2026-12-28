@@ -65,9 +65,15 @@ class ZoomableState internal constructor(private val scope: CoroutineScope) {
     private var fingerZoom = 1f
     private var fingerOffset = Offset.Zero
 
-    /** 手指碰到图片：正在滑的停住。放大、缩小的动画接着走，真的开始拖了才接管 */
-    internal fun touch() {
-        if (flinging?.isActive == true) stopMoving()
+    /**
+     * 手指碰到图片：正在滑的停住。放大、缩小的动画接着走，真的开始拖了才接管。
+     *
+     * @return 是不是停住了正在滑的图片。是的话这一下就是为了停住它，不能再当成点按
+     */
+    internal fun touch(): Boolean {
+        val wasFlinging = flinging?.isActive == true
+        if (wasFlinging) stopMoving()
+        return wasFlinging
     }
 
     /** 碰了一下没有拖就抬起来：刚才要是停在了拖过头的地方，接着弹回去 */

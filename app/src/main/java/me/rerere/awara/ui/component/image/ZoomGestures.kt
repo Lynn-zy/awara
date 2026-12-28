@@ -63,16 +63,16 @@ internal fun Modifier.zoomGestures(state: ZoomableState, onTap: (() -> Unit)?): 
         .pointerInput(state) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                state.touch()
-                val first = trackTouch(state, down, holdZoom = false)
-                if (first !is Touch.Tapped) return@awaitEachGesture
+                val stoppedFling = state.touch()
+                val first = trackTouch(state, down, isSecondTap = false)
+                if (first !is Touch.Tapped || stoppedFling) return@awaitEachGesture
                 first.up.consume()
                 val again = awaitSecondDown(first.up)
                 if (again == null) {
                     currentOnTap?.invoke()
                     return@awaitEachGesture
                 }
-                val second = trackTouch(state, again, holdZoom = true)
+                val second = trackTouch(state, again, isSecondTap = true)
                 if (second is Touch.Tapped) {
                     second.up.consume()
                     state.toggleZoom(again.position)
@@ -84,12 +84,12 @@ internal fun Modifier.zoomGestures(state: ZoomableState, onTap: (() -> Unit)?): 
 /**
  * 跟着手指直到全部抬起。
  *
- * @param holdZoom 是双击的第二下：按住上下拖动改成缩放，一只手也能操作
+ * @param isSecondTap 是双击的第二下：按住上下拖动改成缩放，一只手也能操作。横着拖还是平移或者翻页
  */
 private suspend fun AwaitPointerEventScope.trackTouch(
     state: ZoomableState,
     down: PointerInputChange,
-    holdZoom: Boolean,
+    isSecondTap: Boolean,
 ): Touch {
     val slop = viewConfiguration.touchSlop
     val velocityX = LinearVelocityTracker()
@@ -101,6 +101,8 @@ private suspend fun AwaitPointerEventScope.trackTouch(
     var mine = false
     // 这一下留给外面了。第二根手指按下时再拿回来
     var theirs = false
+    // 双击的第二下正按着上下拖
+    var holdZoom = false
     var fingersChangedAt: Long? = null
     var last = down
     while (true) {
@@ -140,10 +142,11 @@ private suspend fun AwaitPointerEventScope.trackTouch(
             event.consumeMoves()
         } else if (!theirs && traveled.getDistance() > slop) {
             val sideways = abs(traveled.x) > abs(traveled.y)
+            holdZoom = isSecondTap && !sideways
             theirs =
                 when {
                     event.changes.fastAny { it.isConsumed } -> true
-                    holdZoom -> sideways
+                    holdZoom -> false
                     !state.isZoomed -> true
                     else -> sideways && state.isAtEdge(traveled.x)
                 }

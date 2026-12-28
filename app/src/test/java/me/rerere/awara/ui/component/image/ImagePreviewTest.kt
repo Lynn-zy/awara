@@ -33,6 +33,8 @@ import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.request.SuccessResult
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import me.rerere.awara.data.image.ImageGallery
@@ -79,7 +81,17 @@ class ImagePreviewTest {
         Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888).apply {
             eraseColor(android.graphics.Color.BLUE)
         }
+    private var fullImage = blue
     private val thumbnailRect = Rect(100f, 200f, 340f, 320f)
+
+    /** 连上了一直不回，保存就停在进行中 */
+    private val neverAnswers =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                CountDownLatch(1).await(5, TimeUnit.SECONDS)
+                throw IOException("${chain.request().url}")
+            }
+            .build()
 
     private lateinit var preview: ImagePreviewState
     private var showsThumbnail by mutableStateOf(true)
@@ -88,7 +100,7 @@ class ImagePreviewTest {
 
     @Before
     fun setUp() {
-        startKoin { modules(module { single { ImageGallery(context, OkHttpClient()) } }) }
+        startKoin { modules(module { single { ImageGallery(context, neverAnswers) } }) }
         val loader =
             ImageLoader.Builder(context)
                 .dispatcher(Dispatchers.Main.immediate)
@@ -101,7 +113,7 @@ class ImagePreviewTest {
                                     ErrorResult(null, chain.request, IOException("没有网络"))
                                 } else {
                                     SuccessResult(
-                                        BitmapDrawable(context.resources, blue),
+                                        BitmapDrawable(context.resources, fullImage),
                                         chain.request,
                                         DataSource.MEMORY,
                                     )
@@ -378,6 +390,33 @@ class ImagePreviewTest {
         assertFalse(preview.isOpen)
         assertNotNull(screen.findText("页面上的字"))
         assertNull("关掉以后按钮不能还在", screen.findText("保存图片"))
+    }
+
+    /** 保存中按钮是灰的，再点它或者点按钮之间的空隙，大图都不能关掉 */
+    @Test
+    fun tappingTheTopBarNeverClosesTheImage() = onPage { screen ->
+        screen.openPreview()
+        screen.settle()
+        val save = screen.findText("保存图片")!!.boundsInRoot.center
+        repeat(2) {
+            screen.press(save.x, save.y).lift()
+            screen.waitFor(400)
+            assertTrue(preview.isOpen)
+        }
+        screen.press(250f, save.y).lift()
+        screen.waitFor(400)
+        assertTrue(preview.isOpen)
+    }
+
+    /** 透明图片放大后，缩略图不能还垫在下面。这里原图是全透明的，画了缩略图就会看到蓝色 */
+    @Test
+    fun theThumbnailIsGoneOnceTheFullImageIsShown() {
+        fullImage = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        onPage { screen ->
+            screen.openPreview()
+            screen.settle()
+            assertNull(screen.blueArea())
+        }
     }
 
     /** 小图上半截滚到了外面，起飞时那一半也不露出来 */

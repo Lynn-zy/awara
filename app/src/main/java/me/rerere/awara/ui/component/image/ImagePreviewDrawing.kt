@@ -34,8 +34,9 @@ internal fun DrawScope.drawFlyingImage(
     drawRect(Color.Black, alpha = shown.backdropAlpha())
     val rect = shown.rect(slot)
     clipToSlot(shown, slot, rect) {
-        shown.thumbnail?.let { drawCropped(BitmapPainter(it), rect) }
-        fullImage?.let { drawCropped(it, rect) }
+        // 只画一张：缩略图垫在下面会从透明图片的边上透出一圈模糊的影子
+        val image = fullImage ?: shown.thumbnail?.let(::BitmapPainter)
+        image?.let { drawCropped(it, rect) }
     }
     if (slot != null) drawCovers(preview, slot, alpha = 1f - shown.progress.value * 2)
 }

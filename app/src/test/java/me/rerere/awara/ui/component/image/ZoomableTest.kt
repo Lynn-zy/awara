@@ -215,6 +215,25 @@ class ZoomableTest {
         assertTrue("滑到边就停：$stopped", stopped >= -400f && stopped < start)
     }
 
+    /** 图片还在滑时点一下，只是让它停住，不能当成点图片（大图预览会因此关掉） */
+    @Test
+    fun tappingAGlidingImageOnlyStopsIt() = onImage { screen ->
+        screen.pinchToDouble().lift()
+        screen.settle()
+        val finger = screen.press(400f, 860f)
+        finger.moveTo(330f, 860f, steps = 4)
+        finger.liftAt(312f, 860f)
+        screen.frames(2)
+        screen.press(400f, 860f).lift()
+        val stopped = zoom.transform.offset.x
+        screen.waitFor(400)
+        assertEquals("停在按住的地方", stopped, zoom.transform.offset.x, 0.5f)
+        assertEquals(0, taps)
+        screen.press(400f, 860f).lift()
+        screen.waitFor(400)
+        assertEquals("停住以后再点才算", 1, taps)
+    }
+
     /** 从边上往里甩也要滑起来 */
     @Test
     fun aFlickAwayFromTheEdgeWorks() = onImage { screen ->
@@ -276,6 +295,21 @@ class ZoomableTest {
         screen.settle()
         assertEquals(0, pager.currentPage)
         assertRests(pages.getValue(0))
+    }
+
+    /** 点一下马上横着拖，放大着的图片照样先平移，不能直接翻页 */
+    @Test
+    fun aDragRightAfterATapStillPansTheZoomedImage() = onPager { screen ->
+        screen.pinchToDouble().lift()
+        screen.settle()
+        screen.press(400f, 860f).lift()
+        screen.waitFor(80)
+        screen.press(500f, 860f).apply { moveTo(300f, 860f); hold(160) }.lift()
+        screen.settle()
+        assertEquals(0, pager.currentPage)
+        val image = pages.getValue(0)
+        assertEquals(2f, image.transform.scale, 0.05f)
+        assertTrue("图片跟着手指挪了", image.transform.offset.x < -120f)
     }
 
     /** 捏合时手指往旁边挪，页面不能跟着翻 */

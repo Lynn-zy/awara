@@ -3,6 +3,7 @@ package me.rerere.awara.ui.component.image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -244,6 +245,8 @@ private fun PreviewBar(
         modifier =
             modifier
                 .fillMaxWidth()
+                // 点到按钮之间的空隙，或者保存中禁用的按钮，不能算成点图片关闭
+                .pointerInput(Unit) { detectTapGestures {} }
                 .background(
                     Brush.verticalGradient(
                         listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent)
