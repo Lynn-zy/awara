@@ -48,7 +48,6 @@ internal fun resolveReplyParentId(
  * @param replySubmitting 是否正在提交回复
  * @param editSubmitting 是否正在提交编辑
  * @param deleteSubmitting 是否正在提交删除
- * @param canExpandPlayer 竖屏播放器是否尚处于可展开让渡手势阶段
  * @return 允许触发下拉刷新时返回 `true`
  */
 internal fun isCommentSwipeRefreshEnabled(
@@ -56,13 +55,11 @@ internal fun isCommentSwipeRefreshEnabled(
     replySubmitting: Boolean,
     editSubmitting: Boolean,
     deleteSubmitting: Boolean,
-    canExpandPlayer: Boolean,
 ): Boolean =
     !stateLoading &&
         !replySubmitting &&
         !editSubmitting &&
-        !deleteSubmitting &&
-        !canExpandPlayer
+        !deleteSubmitting
 
 /** 评论底部回复输入栏的交互状态容器，维护输入草稿、目标评论、错误提示与提交锁。 */
 @Stable

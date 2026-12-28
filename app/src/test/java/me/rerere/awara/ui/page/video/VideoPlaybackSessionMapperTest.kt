@@ -212,7 +212,16 @@ class VideoPlaybackSessionMapperTest {
         val now = Instant.ofEpochSecond(1_750_000_000L)
         val avatar = File(id = "av1", mime = "image/jpeg", name = "a.jpg", path = "/a", type = "image")
         val videoFile =
-            File(id = "vf1", mime = "video/mp4", name = "v.mp4", path = "/v", type = "video", duration = 123)
+            File(
+                id = "vf1",
+                mime = "video/mp4",
+                name = "v.mp4",
+                path = "/v",
+                type = "video",
+                duration = 123,
+                width = 1080,
+                height = 1920,
+            )
         val onlineVideo =
             VideoPlaybackLoadTest.createDummyVideo("vid_hist").let { base ->
                 base.copy(
@@ -241,6 +250,7 @@ class VideoPlaybackSessionMapperTest {
         assertEquals("显示名", onlineHistory.authorName)
         assertEquals("https://i.iwara.tv/image/avatar/av1/a.jpg", onlineHistory.authorAvatar)
         assertEquals(123, onlineHistory.durationSeconds)
+        assertEquals("从历史再打开时要知道是竖屏", 1080 to 1920, onlineHistory.width to onlineHistory.height)
 
         // 离线视频被删但作者存活时使用 offlineDeletedAuthor 与本地时长兜底
         val localItem = sampleDownloadItem("vid_offline").copy(durationMs = 45_000L, publishedAtEpochSeconds = 999L)

@@ -76,7 +76,7 @@ val databaseModule = module {
 
 @Database(
     entities = [HistoryItem::class, DownloadItem::class, DownloadTask::class],
-    version = 13,
+    version = 14,
     exportSchema = true,
     autoMigrations =
         [
@@ -92,6 +92,7 @@ val databaseModule = module {
             AutoMigration(from = 10, to = 11),
             AutoMigration(from = 11, to = 12),
             AutoMigration(from = 12, to = 13),
+            AutoMigration(from = 13, to = 14),
         ],
 )
 @TypeConverters(DownloadTaskStatusConverter::class, DownloadTaskTypeConverter::class)

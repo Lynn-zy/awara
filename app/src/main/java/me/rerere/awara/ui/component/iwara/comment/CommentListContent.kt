@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
@@ -18,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +64,9 @@ internal fun CommentThreadHeader(
  * @param modifier 容器修饰符
  * @param currentComment 当前栈顶评论分页数据
  * @param loading 列表是否处于加载态
- * @param listStateHolder 跨回复层级保存滚动状态的 `SaveableStateHolder`
+ * @param listModifier 挂在列表外面、下拉刷新里面
+ * @param scroll 各层列表的滚动位置
+ * @param listStateHolder 跨回复层级保存滚动位置以外的列表状态
  * @param canReply 是否允许发起评论或回复
  * @param isLocalFallback 是否处于离线回退模式（禁止写操作入口）
  * @param currentUserId 当前登录用户 ID
@@ -81,6 +83,8 @@ internal fun CommentThreadList(
     modifier: Modifier = Modifier,
     currentComment: CommentStateItem,
     loading: Boolean,
+    listModifier: Modifier,
+    scroll: CommentScrollState,
     listStateHolder: SaveableStateHolder,
     canReply: Boolean,
     isLocalFallback: Boolean,
@@ -95,10 +99,13 @@ internal fun CommentThreadList(
 ) {
     // 保存各楼层的列表及已展示页码，返回父层不重新创建初始滚动位置。
     listStateHolder.SaveableStateProvider(currentComment.parent ?: "root") {
-        val listState = rememberLazyListState()
+        val listState = scroll.listFor(currentComment.parent)
+        SideEffect { scroll.show(currentComment.parent) }
         PageScrollEffect(currentComment.loadedPage) { listState.scrollToItem(0) }
         val listContent: @Composable () -> Unit = {
-            Spin(show = loading, modifier = Modifier.fillMaxSize()) {
+            Spin(show = loading, modifier = listModifier.fillMaxSize()) {
+                // 第一批还没到时不放列表：空列表会把恢复出来的滚动位置清成 0
+                if (loading && currentComment.loadedPage == null) return@Spin
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),

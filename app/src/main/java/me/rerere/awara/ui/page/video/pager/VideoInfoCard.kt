@@ -42,7 +42,6 @@ import me.rerere.awara.ui.component.common.Button
 import me.rerere.awara.ui.component.common.ButtonType
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
-import me.rerere.awara.ui.page.video.layout.VideoOverviewTitleCardSlot
 import me.rerere.awara.util.openUrl
 import me.rerere.awara.util.shareLink
 import me.rerere.awara.util.toLocalDateTimeString

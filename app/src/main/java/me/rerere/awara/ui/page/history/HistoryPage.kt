@@ -78,6 +78,7 @@ import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
 import me.rerere.awara.ui.component.ext.items
 import me.rerere.awara.ui.component.ext.plus
+import me.rerere.awara.ui.videoRoute
 import me.rerere.awara.util.formatDurationSeconds
 import me.rerere.awara.util.formatRelativeTimeText
 import me.rerere.awara.util.toLocalDateTimeString
@@ -273,7 +274,7 @@ private fun HistoryItem(item: HistoryItem) {
     Card(
         onClick = {
             when (item.type) {
-                HistoryType.VIDEO -> router.navigate("video/${item.resourceId}")
+                HistoryType.VIDEO -> router.navigate(videoRoute(item.resourceId, item.width, item.height))
                 HistoryType.IMAGE -> router.navigate("image/${item.resourceId}")
                 else -> {}
             }

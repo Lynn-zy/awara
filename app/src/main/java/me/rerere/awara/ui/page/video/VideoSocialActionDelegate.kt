@@ -100,6 +100,7 @@ internal class VideoSocialActionDelegate(
                     if (it.exception is CancellationException) throw it.exception
                     Log.w(TAG, "getRelatedVideos: ${it.exception}")
                 }
+            updateState { it.copy(relatedVideosSettled = true) }
         }
     }
 

@@ -22,6 +22,7 @@ import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.comment.CommentState
+import me.rerere.awara.ui.component.player.PlayerState
 
 class VideoVM(
     savedStateHandle: SavedStateHandle,
@@ -32,6 +33,14 @@ class VideoVM(
     downloadStorage: DownloadStorage,
 ) : ViewModel() {
     val id = checkNotNull(savedStateHandle.get<String>("id"))
+
+    /** 打开页面时带过来的视频宽高，没有带就是未知 */
+    internal val initialSize =
+        PlayerState.VideoSize(
+            width = savedStateHandle.get<Int>("width") ?: 0,
+            height = savedStateHandle.get<Int>("height") ?: 0,
+        )
+
     var state by mutableStateOf(VideoState())
         private set
 
@@ -99,8 +108,29 @@ class VideoVM(
         }
     }
 
-    /** 独立拉取相关视频推荐。 */
-    fun loadRelatedVideos() = socialActions.loadRelatedVideos()
+    /** 加载失败后重试。本地文件照常播放，只重新去拿站上的信息。断网时一起失败的播单和评论也补上。 */
+    fun retryDetails() {
+        if (state.details is VideoDetailsState.Local) {
+            playbackSession.reloadOnlineMetadata(viewModelScope) { loadAroundVideo() }
+        } else {
+            getVideo()
+            loadPlaylistForVideo()
+        }
+        if (state.commentState.stack.last().loadedPage == null) loadComments()
+    }
+
+    /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，播放不中断。 */
+    suspend fun refreshDetails(): RefreshResult {
+        val result = playbackSession.refreshDetails()
+        if (result == RefreshResult.Success) loadAroundVideo()
+        return result
+    }
+
+    private fun loadAroundVideo() {
+        socialActions.loadUserMoreVideos()
+        socialActions.loadRelatedVideos()
+        socialActions.loadPlaylistForVideo()
+    }
 
     /** 加载作者更多视频；仅在线完整详情可用时发起请求。 */
     fun loadUserMoreVideos() = socialActions.loadUserMoreVideos()
@@ -158,8 +188,17 @@ class VideoVM(
         playbackSession.refreshPlaybackSource(oldUrl)
 
     /** 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。 */
-    fun requestOnlineUrls(onSuccess: (() -> Unit)? = null) =
-        playbackSession.requestOnlineUrls(viewModelScope, onSuccess)
+    fun requestOnlineUrls(onSuccess: (() -> Unit)? = null) {
+        // 第一次没拿到播放地址时，历史和作者的其他视频都还没处理，补拿到以后要接上
+        val isFirstSource = state.details is VideoDetailsState.Online.PartialSourceError
+        playbackSession.requestOnlineUrls(viewModelScope) {
+            if (isFirstSource) {
+                socialActions.loadUserMoreVideos()
+                historyRecorder.recordAsync(viewModelScope, id) { state.details }
+            }
+            onSuccess?.invoke()
+        }
+    }
 
     /** 在存在本地下载记录时切换到在线播放模式。 */
     fun selectOnlinePlayback() = playbackSession.selectPlaybackMode(useLocal = false)
@@ -365,6 +404,8 @@ class VideoVM(
     data class VideoState(
         val details: VideoDetailsState = VideoDetailsState.Idle,
         val relatedVideos: List<Video> = emptyList(),
+        /** 类似视频已经加载过一次，不管成功还是失败 */
+        val relatedVideosSettled: Boolean = false,
         val userMoreVideos: List<Video> = emptyList(),
         val userMoreVideosLoading: Boolean = false,
         val userMoreVideosError: String? = null,
@@ -383,15 +424,21 @@ class VideoVM(
          *
          * 根评论列表已成功加载时优先采用 `/video/{id}/comments` 返回的真实分页总数，
          * 避免视频详情 `numComments` 与实际列表不一致时显示虚高计数；尚未加载成功或离线回退时回退视频详情字段。
+         * 两边都还没到时为空。
          */
-        val displayCommentCount: Int
+        val displayCommentCount: Int?
             get() {
                 val rootComments = commentState.stack.firstOrNull()
                 if (rootComments != null && rootComments.loadedPage != null) {
                     return rootComments.total.coerceAtLeast(0)
                 }
-                return (details.displayVideo?.numComments ?: 0).coerceAtLeast(0)
+                return details.displayVideo?.numComments?.coerceAtLeast(0)
             }
+
+        /** 简介里的几段都加载完了，列表不会再变长 */
+        val introSettled: Boolean
+            get() =
+                details.interactiveVideo == null || relatedVideosSettled && !userMoreVideosLoading
     }
 
     sealed class VideoEvent {

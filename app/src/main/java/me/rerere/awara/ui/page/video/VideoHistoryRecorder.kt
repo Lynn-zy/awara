@@ -59,6 +59,8 @@ internal fun buildVideoHistoryItem(
         authorAvatar = authorAvatar,
         publishedAtEpochSeconds = publishedAt,
         durationSeconds = durationSeconds,
+        width = video?.file?.width ?: 0,
+        height = video?.file?.height ?: 0,
     )
 }
 

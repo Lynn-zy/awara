@@ -40,14 +40,10 @@ user/UserPage.kt
 user/UserProfileHeader.kt
 user/UserProfileTabs.kt
 video/VideoCommentDelegate.kt
-video/VideoPage.kt
-video/VideoPlayerHost.kt
-video/layout/VideoPagePhoneLayout.kt
-video/layout/VideoPageTabletLayout.kt
-video/layout/VideoPlayerBoxSizing.kt
 video/pager/PlaylistSheet.kt
 video/pager/VideoDownloadAction.kt
 video/pager/VideoInfoCard.kt
+video/pager/VideoIntroSlots.kt
 video/pager/VideoLikesSheet.kt
 video/pager/VideoOverviewPage.kt
 video/pager/VideoOverviewSections.kt

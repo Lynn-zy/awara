@@ -25,6 +25,9 @@ data class HistoryItem(
     @ColumnInfo(defaultValue = "''") val authorAvatar: String = "",
     @ColumnInfo(defaultValue = "0") val publishedAtEpochSeconds: Long = 0L,
     @ColumnInfo(defaultValue = "0") val durationSeconds: Int = 0,
+    /** 视频文件的宽高，不知道时为 0。再打开时详情页第一帧就能排成对的高度 */
+    @ColumnInfo(defaultValue = "0") val width: Int = 0,
+    @ColumnInfo(defaultValue = "0") val height: Int = 0,
 )
 
 enum class HistoryType {

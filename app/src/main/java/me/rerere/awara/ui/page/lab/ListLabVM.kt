@@ -197,7 +197,7 @@ class ListLabVM(private val browseMode: BrowseModeStore) : ViewModel() {
     }
 }
 
-private fun labUser(name: String) =
+internal fun labUser(name: String) =
     User(
         id = name,
         username = name,

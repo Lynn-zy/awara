@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,8 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -64,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -87,9 +83,6 @@ import me.rerere.awara.ui.component.iwara.Avatar
 import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 import me.rerere.awara.ui.component.iwara.resolveUserRoleBadges
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
-import me.rerere.awara.ui.page.video.LocalOfflineStatus
-import me.rerere.awara.ui.page.video.layout.VideoOverviewAuthorCardSlot
-import me.rerere.awara.ui.page.video.layout.VideoOverviewTagChipSlot
 import me.rerere.awara.util.shareLink
 import me.rerere.awara.util.toLocalDateTimeString
 import me.rerere.awara.util.writeToClipboard
@@ -481,49 +474,13 @@ private fun TagDetailCopyRow(
     }
 }
 
-/** 居中展示视频已删除或详情加载失败的提示区及可选重试按钮。 */
-@Composable
-internal fun VideoStatusNotice(
-    icon: ImageVector,
-    iconTint: Color,
-    text: String,
-    textColor: Color,
-    actionText: String? = null,
-    onActionClick: (() -> Unit)? = null,
-) {
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = iconTint,
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = textColor,
-                textAlign = TextAlign.Center,
-            )
-            if (actionText != null && onActionClick != null) {
-                Button(onClick = onActionClick) { Text(actionText) }
-            }
-        }
-    }
-}
-
-/** 专门展示本地已下载视频离线回退信息的摘要卡片，避免伪造远端统计数据。 */
+/** 拿不到站上的信息、但本地文件照常能放时的摘要卡片。 */
 @Composable
 internal fun LocalDownloadSummary(
     item: DownloadItem,
-    status: LocalOfflineStatus,
+    reason: String?,
     videoId: String,
+    onRetry: () -> Unit,
 ) {
     val context = LocalContext.current
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -547,15 +504,15 @@ internal fun LocalDownloadSummary(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    val statusText = resolveOfflineStatusMessage(status)
-                    if (statusText != null) {
+                    if (!reason.isNullOrBlank()) {
                         Text(
-                            text = statusText,
+                            text = stringResource(R.string.video_details_load_failed, reason),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }
 
             Row(
@@ -593,10 +550,7 @@ internal fun LocalDownloadSummary(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (
-                        status !is LocalOfflineStatus.VideoDeleted &&
-                            item.authorName.isNotBlank()
-                    ) {
+                    if (item.authorName.isNotBlank()) {
                         Text(
                             text = item.authorName,
                             style = MaterialTheme.typography.bodySmall,
@@ -629,15 +583,3 @@ internal fun LocalDownloadSummary(
         }
     }
 }
-
-@Composable
-private fun resolveOfflineStatusMessage(status: LocalOfflineStatus): String? =
-    when (status) {
-        is LocalOfflineStatus.VideoDeleted -> stringResource(R.string.video_online_video_deleted)
-        LocalOfflineStatus.AuthorDeleted -> stringResource(R.string.video_online_author_deleted)
-        LocalOfflineStatus.VideoOrAuthorUnavailable -> stringResource(R.string.video_online_removed)
-        is LocalOfflineStatus.LoadFailed ->
-            status.reason?.takeIf { it.isNotBlank() }?.let {
-                stringResource(R.string.video_details_load_failed, it)
-            }
-    }

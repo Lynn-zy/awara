@@ -107,8 +107,6 @@
     <string name="setting_look_darkmode_dark_mode">暗色模式</string>
     <string name="setting_look_darkmode_title">暗色模式</string>
     <string name="setting_look_darkmode_text">控制APP是否處於深色模式</string>
-    <string name="setting_look_dynamic_color_title">動態色彩</string>
-    <string name="setting_look_dynamic_color_text">是否根據視頻封面動態調整顏色</string>
     <string name="setting_look_work_mode_title">工作模式</string>
     <string name="setting_look_work_mode_text">視頻封面會模糊</string>
     <string name="work_mode_player_mask_hint">工作模式已隱藏畫面，點擊播放</string>
@@ -269,6 +267,10 @@
     <string name="video_author_unavailable">作者帳號無法使用</string>
     <string name="video_details_load_failed">影片詳情載入失敗：%1$s</string>
     <string name="video_local_file_unavailable">本機檔案無法使用，正在嘗試線上播放。</string>
+    <string name="video_local_file">檔案</string>
+    <string name="video_local_file_quality">畫質</string>
+    <string name="video_local_file_size">大小</string>
+    <string name="video_local_file_date">下載日期</string>
     <string name="video_local_details_hint">已下載的影片仍可播放，線上詳情暫時無法使用。</string>
     <string name="video_local_cast_unsupported">本機影片暫不支援投放</string>
     <string name="time_just_now">剛剛</string>

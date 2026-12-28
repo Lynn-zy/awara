@@ -33,7 +33,8 @@ import me.rerere.awara.ui.stores.collectAsState
  * @param isLocalFallback 是否处于离线回退展示模式
  * @param currentUserId 当前登录用户 ID，用于作者本人写权限判定与“我”徽标展示
  * @param videoAuthorId 视频作者真实 ID，用于标识“作者”徽标
- * @param canExpandPlayer 竖屏播放器是否尚处于可展开让渡手势阶段
+ * @param listModifier 挂在列表外面、下拉刷新里面
+ * @param scroll 各层列表的滚动位置，会换布局的页面放在布局外面
  * @param onRefresh 下拉刷新挂起回调，为 `null` 时不启用下拉刷新
  */
 @Composable
@@ -51,7 +52,8 @@ fun CommentList(
     isLocalFallback: Boolean = false,
     currentUserId: String? = LocalUserStore.current.collectAsState().user?.id,
     videoAuthorId: String? = null,
-    canExpandPlayer: Boolean = false,
+    listModifier: Modifier = Modifier,
+    scroll: CommentScrollState = rememberCommentScrollState(),
     onRefresh: (suspend () -> RefreshResult)? = null,
 ) {
     val currentComment = state.stack.last()
@@ -91,6 +93,8 @@ fun CommentList(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             currentComment = currentComment,
             loading = state.loading,
+            listModifier = listModifier,
+            scroll = scroll,
             listStateHolder = listStateHolder,
             canReply = canReply,
             isLocalFallback = isLocalFallback,
@@ -102,7 +106,6 @@ fun CommentList(
                     replySubmitting = replyState.submitting,
                     editSubmitting = editState.submitting,
                     deleteSubmitting = deleteState.submitting,
-                    canExpandPlayer = canExpandPlayer,
                 ),
             onRefresh = onRefresh,
             onLoadReplies = { comment ->

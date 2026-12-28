@@ -1,106 +1,88 @@
 package me.rerere.awara.ui.page.video.layout
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
-import me.rerere.awara.ui.component.common.BetterTabBar
-import me.rerere.awara.ui.component.common.rememberPagerTabController
+import me.rerere.awara.ui.component.awara.AwaraPager
+import me.rerere.awara.ui.component.awara.AwaraTabRow
+import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.pager.VideoCommentPage
-import me.rerere.awara.ui.page.video.pager.VideoOverviewPage
+import me.rerere.awara.ui.page.video.pager.VideoIntroPage
+import me.rerere.awara.ui.style.Awara
 
 /**
- * 手机端视频详情页自适应布局：
- * 采用直接纵向 `Column` + Layout 阶段动态高度修饰符承载播放器与下方分页内容，
- * 使竖屏播放器随列表滑动平滑收起至横屏高度、回滑到顶按惯性拉高时保持零重组。
+ * 手机上的详情页：播放器在上，下面是固定的「简介 | 评论」和可以左右翻的两页。
+ *
+ * 竖屏视频的播放器随内容滚动收起和展开。
+ *
+ * @param videoSize 视频的宽高，还不知道时按横屏排
  */
 @Composable
-fun VideoPagePhoneLayout(
+internal fun VideoPagePhoneLayout(
     vm: VideoVM,
-    isPortraitVideo: Boolean,
+    page: VideoPageState,
+    videoSize: PlayerState.VideoSize,
     player: @Composable () -> Unit,
 ) {
-    // 手机端视频详情包含简介与评论2个分页，页数由 PagerState 统一提供
-    val pagerState = rememberPagerState { 2 }
-    val tabController = rememberPagerTabController(pagerState)
-    VideoAdaptivePlayerLayoutBox(
-        isPortraitVideo = isPortraitVideo,
-        includeTabBar = true,
-        deductStatusBar = true,
-        mediaKey = vm.id,
-        modifier = Modifier.fillMaxSize(),
-    ) { collapseState ->
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier =
-                        Modifier.background(Color.Black)
-                            .statusBarsPadding()
-                            .fillMaxWidth()
-                            .videoAdaptivePlayerHeight(collapseState)
-                            .testTag("video_page_player_container")
-                ) {
-                    player()
-                }
-
-                BetterTabBar(
-                    selectedTabIndex = tabController.selectedPage,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Tab(
-                        selected = tabController.selectedPage == 0,
-                        onClick = { tabController.selectPage(0) },
-                        text = { Text(stringResource(R.string.video_tab_overview)) },
-                    )
-
-                    Tab(
-                        selected = tabController.selectedPage == 1,
-                        onClick = { tabController.selectPage(1) },
-                        text = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(stringResource(R.string.video_tab_comments))
-                                Text(
-                                    text = "${vm.state.displayCommentCount}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        },
-                    )
-                }
-
-                // Compose Foundation 1.5.0: 使用无 pageCount 的 HorizontalPager 重载
-                HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    when (it) {
-                        0 -> VideoOverviewPage(vm)
-                        1 -> VideoCommentPage(vm, canExpandPlayer = collapseState.canExpand)
-                    }
+    val tabs =
+        listOf(
+            stringResource(R.string.video_tab_overview),
+            commentsTabLabel(vm.state.displayCommentCount),
+        )
+    val pager = page.pager
+    page.FollowSettledTab()
+    VideoPlayerSizeBox(
+        videoSize = videoSize,
+        collapse = page.collapse,
+        modifier = Modifier.fillMaxSize().background(Awara.colors.backgroundPlain),
+        turnCollapse = page::turnCollapse,
+        tabs = { AwaraTabRow(tabs, pager) },
+        belowStatusBar = true,
+    ) { playerHeight ->
+        Column(Modifier.fillMaxSize()) {
+            VideoPlayerSlot(playerHeight, Modifier.background(Color.Black).statusBarsPadding(), player)
+            AwaraTabRow(tabs, pager)
+            AwaraPager(
+                state = pager,
+                isListMoving = { page.isMoving(pager.currentPage) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { tab ->
+                val listModifier = Modifier.collapsesPlayer(page.collapse)
+                when (tab) {
+                    VIDEO_INTRO_TAB ->
+                        VideoIntroPage(vm, page.intro, Modifier.fillMaxSize(), listModifier)
+                    else -> VideoCommentPage(vm, page.comments, listModifier)
                 }
             }
         }
     }
+}
+
+/** 放播放器的位置，[playerHeight] 来自 [VideoPlayerSizeBox]。 */
+@Composable
+internal fun VideoPlayerSlot(
+    playerHeight: Modifier,
+    modifier: Modifier,
+    player: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxWidth().then(playerHeight).testTag("video_page_player_container")) {
+        player()
+    }
+}
+
+/** @param count 评论数，还不知道时为空 */
+@Composable
+private fun commentsTabLabel(count: Int?): String {
+    val name = stringResource(R.string.video_tab_comments)
+    return if (count == null) name else "$name $count"
 }
