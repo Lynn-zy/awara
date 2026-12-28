@@ -5,15 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraTabRow
@@ -22,7 +19,6 @@ import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.pager.VideoCommentPage
 import me.rerere.awara.ui.page.video.pager.VideoIntroPage
 import me.rerere.awara.ui.style.Awara
-import me.rerere.awara.ui.style.AwaraStyle
 
 /**
  * 手机上的详情页：播放器在上，下面是固定的「简介 | 评论」和可以左右翻的两页。
@@ -44,17 +40,18 @@ internal fun VideoPagePhoneLayout(
             commentsTabLabel(vm.state.displayCommentCount),
         )
     val pager = page.pager
+    page.FollowSettledTab()
     VideoPlayerSizeBox(
         videoSize = videoSize,
         collapse = page.collapse,
         modifier = Modifier.fillMaxSize().background(Awara.colors.backgroundPlain),
         turnCollapse = page::turnCollapse,
-        tabs = { VideoTabs(tabs, pager) },
+        tabs = { AwaraTabRow(tabs, pager) },
         belowStatusBar = true,
     ) { playerHeight ->
         Column(Modifier.fillMaxSize()) {
             VideoPlayerSlot(playerHeight, Modifier.background(Color.Black).statusBarsPadding(), player)
-            VideoTabs(tabs, pager)
+            AwaraTabRow(tabs, pager)
             AwaraPager(
                 state = pager,
                 isListMoving = { page.isMoving(pager.currentPage) },
@@ -81,17 +78,6 @@ internal fun VideoPlayerSlot(
     Box(modifier.fillMaxWidth().then(playerHeight).testTag("video_page_player_container")) {
         player()
     }
-}
-
-@Composable
-private fun VideoTabs(tabs: List<String>, pager: PagerState) {
-    // Apple 的分段控件上下自带触控留白，只留左右边距
-    val edge =
-        when (Awara.style) {
-            AwaraStyle.Material3 -> 0.dp
-            AwaraStyle.Apple -> Awara.spacing.pageEdge
-        }
-    AwaraTabRow(tabs, pager, Modifier.padding(horizontal = edge))
 }
 
 /** @param count 评论数，还不知道时为空 */

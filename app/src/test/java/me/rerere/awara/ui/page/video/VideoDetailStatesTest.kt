@@ -4,6 +4,9 @@ import android.os.Looper
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -21,8 +24,10 @@ import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.ProfileDto
+import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
+import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
@@ -39,6 +44,8 @@ import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.layout.VideoPageLocalLayout
 import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
+import me.rerere.awara.ui.page.video.layout.VideoPageState
+import me.rerere.awara.ui.page.video.layout.VideoPageTabletLayout
 import me.rerere.awara.ui.page.video.layout.rememberVideoPageState
 import me.rerere.awara.ui.page.video.pager.VideoIntroPage
 import me.rerere.awara.ui.page.video.pager.isRemovedOnline
@@ -46,6 +53,7 @@ import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserStore
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
 import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.ui.style.runCompose
@@ -57,6 +65,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -102,6 +111,11 @@ class VideoDetailStatesTest {
     /** 播放地址接口的状态码 */
     private var sourceStatus = 200
 
+    /** 断网：所有接口都连不上 */
+    private var isOffline = false
+    private var comments = emptyList<Comment>()
+    private var relatedVideos = emptyList<Video>()
+
     private val http =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -123,8 +137,11 @@ class VideoDetailStatesTest {
                 arguments ->
             calls += method.name
             try {
+                if (isOffline) throw IOException("断网")
                 when (method.name) {
                     "getVideo" -> video()
+                    "getVideoComments" -> Pager(comments.size, 32, 0, comments)
+                    "getRelatedVideo" -> Pager(relatedVideos.size, 32, 0, relatedVideos)
                     "getVideoList" ->
                         if (holdsAuthorVideos) COROUTINE_SUSPENDED
                         else Pager<Any>(0, 32, 0, emptyList())
@@ -183,6 +200,15 @@ class VideoDetailStatesTest {
             retrofit2.Response.error<Any>(status, body.toResponseBody("application/json".toMediaType()))
         )
 
+    /** 评论和类似视频都够长，两个标签页都能往下滚 */
+    private fun fillBothTabs() {
+        relatedVideos = List(20) { onlineVideo("类似视频 $it").copy(id = "related$it") }
+        comments =
+            List(30) {
+                Comment("评论 $it", Instant.EPOCH, Instant.EPOCH, "c$it", 0, onlineVideo().user)
+            }
+    }
+
     private fun viewModel() =
         VideoVM(
             savedStateHandle = SavedStateHandle(mapOf("id" to VIDEO_ID)),
@@ -233,10 +259,29 @@ class VideoDetailStatesTest {
                     as? VideoDetailsState.Local.Metadata.OfflineFallback)
                 ?.status
         if (status?.isRemovedOnline == true) {
-            VideoPageLocalLayout(vm, details.localDownload!!, status, page, size) {}
+            VideoPageLocalLayout(vm, details.localDownload!!, status, page, size, isWide) {}
         } else {
             VideoPagePhoneLayout(vm, page, size) {}
         }
+    }
+
+    private lateinit var page: VideoPageState
+    private var isWide by mutableStateOf(false)
+
+    /** 竖屏视频的详情页，[isWide] 切换手机和宽屏的布局 */
+    @Composable
+    private fun PortraitVideoPage(vm: VideoVM) = Themed {
+        page = rememberVideoPageState()
+        val size = PlayerState.VideoSize(1080, 1920)
+        if (isWide) VideoPageTabletLayout(vm, page, size) {} else VideoPagePhoneLayout(vm, page, size) {}
+    }
+
+    private fun ComposeTestScreen.playerHeight() =
+        requireNotNull(findTestTag("video_page_player_container")).boundsInRoot.height
+
+    private fun ComposeTestScreen.switchLayout(wide: Boolean) {
+        isWide = wide
+        settle()
     }
 
     @OptIn(KoinInternalApi::class)
@@ -376,6 +421,25 @@ class VideoDetailStatesTest {
         }
     }
 
+    /** 手机横过来时播放器占满高度，文件信息要在旁边，放在下面就看不到了 */
+    @Test
+    fun aRemovedVideoShowsItsFileBesideThePlayerInTheWideLayout() {
+        downloaded()
+        video = { throw httpError(404, """{"message":"errors.notFound"}""") }
+        val vm = viewModel()
+        vm.settled()
+        isWide = true
+        runCompose(content = { Page(vm) }) { screen ->
+            screen.settle()
+            val player = requireNotNull(screen.findTestTag("video_page_player_container")).boundsInRoot
+            assertEquals("播放器占满高度", 1720f, player.height)
+            listOf("本地标题", "大小").forEach {
+                val info = requireNotNull(screen.findText(it)) { "没有「$it」" }.boundsInRoot
+                assertTrue("「$it」在播放器右边：$info", info.left >= player.right && info.height > 0)
+            }
+        }
+    }
+
     @Test
     fun aLocalFileKeepsPlayingWhileTheOnlineInfoIsRetried() {
         downloaded()
@@ -394,6 +458,74 @@ class VideoDetailStatesTest {
             assertSame(offline.localDownload, vm.settled().localDownload)
             screen.settle()
             assertNotNull(screen.findText("在线标题"))
+        }
+    }
+
+    /** 断网打开视频，连上网以后点「重试」，评论和播单也要跟着回来 */
+    @Test
+    fun retryingAfterBeingOfflineBringsEverythingBack() {
+        for (hasLocalFile in listOf(false, true)) {
+            if (hasLocalFile) downloaded()
+            fillBothTabs()
+            isOffline = true
+            val vm = viewModel()
+            vm.settled()
+            assertNull(vm.state.commentState.stack.last().loadedPage)
+            assertNotNull(vm.state.playlistLoadError)
+
+            isOffline = false
+            vm.retryDetails()
+            vm.settled()
+            val case = if (hasLocalFile) "有本地文件" else "只能在线看"
+            assertEquals("$case，评论", 30, vm.state.commentState.stack.last().comments.size)
+            assertNull("$case，播单", vm.state.playlistLoadError)
+
+            calls.clear()
+            vm.retryDetails()
+            vm.settled()
+            assertTrue("$case，评论已经有了就不重新加载", "getVideoComments" !in calls)
+        }
+    }
+
+    /** 横屏时在右边往下看评论，竖回来还停在评论，播放器要收到底，不能把正在看的往下推 */
+    @Test
+    fun commentsReadInTheWideLayoutKeepThePlayerCollapsed() {
+        fillBothTabs()
+        val vm = viewModel()
+        vm.settled()
+        runCompose(content = { PortraitVideoPage(vm) }) { screen ->
+            screen.settle()
+            screen.clickText("评论 30")
+            screen.settle()
+            assertTrue("评论停在开头，播放器展开着", screen.playerHeight() > LANDSCAPE_HEIGHT + 100)
+
+            screen.switchLayout(wide = true)
+            screen.dragVertically(1500f, 500f)
+            assertFalse("右边的评论往下滚了", page.comments.isAtStart)
+
+            screen.switchLayout(wide = false)
+            assertEquals(LANDSCAPE_HEIGHT, screen.playerHeight(), 1f)
+            assertFalse(page.comments.isAtStart)
+        }
+    }
+
+    /** 简介已经往下滚过，在评论里又把播放器拉出来一些；换成宽屏后左边是简介，播放器要收到底 */
+    @Test
+    fun aScrolledIntroKeepsThePlayerCollapsedInTheWideLayout() {
+        fillBothTabs()
+        val vm = viewModel()
+        vm.settled()
+        runCompose(content = { PortraitVideoPage(vm) }) { screen ->
+            screen.settle()
+            screen.dragVertically(1600f, 500f)
+            assertTrue("简介往下滚了", page.intro.firstVisibleItemIndex > 0)
+            screen.clickText("评论 30")
+            screen.settle()
+            screen.dragVertically(1000f, 1150f)
+            assertTrue("拉出来一些", page.collapse.collapsed < 0.9f)
+
+            screen.switchLayout(wide = true)
+            assertEquals(1f, page.collapse.collapsed)
         }
     }
 
@@ -417,6 +549,8 @@ class VideoDetailStatesTest {
     }
 
     private companion object {
+        /** 屏幕宽 800 像素时 16:9 的高度 */
+        const val LANDSCAPE_HEIGHT = 450f
         const val SOURCES =
             """[{"id":"s","name":"Source","type":"video/mp4","src":{"view":"//files.iwara.tv/v","download":"//files.iwara.tv/d"}}]"""
     }

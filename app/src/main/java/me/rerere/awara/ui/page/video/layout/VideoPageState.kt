@@ -33,7 +33,7 @@ internal class VideoPageState(
     val comments: CommentScrollState,
     val collapse: VideoPlayerCollapseState,
 ) {
-    /** 现在由哪一页决定播放器收起多少 */
+    /** 现在由哪一页决定播放器收起多少。手机上是停下的那一页，宽屏时左边一直是简介 */
     private var leadingTab by mutableIntStateOf(pager.currentPage)
 
     fun isMoving(tab: Int): Boolean =
@@ -63,8 +63,8 @@ internal class VideoPageState(
         return if (isAtStart(target)) 0f else abs(away).coerceAtMost(1f)
     }
 
-    fun onSettled(tab: Int) {
-        if (tab == leadingTab) return
+    /** 改由 [tab] 决定播放器收起多少。 */
+    fun follow(tab: Int) {
         leadingTab = tab
         collapseUnlessAtStart()
     }
@@ -77,10 +77,13 @@ internal fun rememberVideoPageState(): VideoPageState {
     val comments = rememberCommentScrollState()
     val collapse =
         rememberSaveable(saver = VideoPlayerCollapseState.Saver) { VideoPlayerCollapseState() }
-    val state =
-        remember(pager, intro, comments, collapse) {
-            VideoPageState(pager, intro, comments, collapse)
-        }
-    LaunchedEffect(state) { snapshotFlow { pager.settledPage }.collect(state::onSettled) }
-    return state
+    return remember(pager, intro, comments, collapse) {
+        VideoPageState(pager, intro, comments, collapse)
+    }
+}
+
+/** 有左右翻页的布局用：翻页停稳后，由停下的那一页决定播放器收起多少。从别的布局换过来时也算一次。 */
+@Composable
+internal fun VideoPageState.FollowSettledTab() {
+    LaunchedEffect(this) { snapshotFlow { pager.settledPage }.collect(::follow) }
 }

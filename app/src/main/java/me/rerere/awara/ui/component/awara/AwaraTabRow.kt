@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,8 @@ private val TAB_INDICATOR_HEIGHT = 3.dp
 
 /**
  * 内容分类标签栏，用于在同页切换不同内容分区（如简介与评论、视频与图片）。
+ *
+ * 占满页面的宽度放，两种风格需要的左右边距都自带。
  *
  * 内容放在分页器里时用接 [PagerState] 的重载。切换显示方式或选项请使用 [AwaraSegmentedControl]。
  *
@@ -89,17 +92,20 @@ private fun TabRow(
 ) {
     when (Awara.style) {
         AwaraStyle.Material3 -> MaterialTabRow(tabs, slider, modifier, scrollable, enabled)
-        AwaraStyle.Apple ->
+        AwaraStyle.Apple -> {
+            val edge = Awara.spacing.pageEdge
             SegmentedControl(
                 options = tabs,
                 slider = slider,
                 modifier =
-                    if (scrollable) modifier.horizontalScroll(rememberScrollState())
-                    else modifier.fillMaxWidth(),
+                    if (scrollable)
+                        modifier.horizontalScroll(rememberScrollState()).padding(horizontal = edge)
+                    else modifier.padding(horizontal = edge).fillMaxWidth(),
                 compact = false,
                 enabled = enabled,
                 draggable = enabled && !scrollable,
             )
+        }
     }
 }
 

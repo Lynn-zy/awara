@@ -108,13 +108,15 @@ class VideoVM(
         }
     }
 
-    /** 加载失败后重试。本地文件照常播放，只重新去拿站上的信息。 */
+    /** 加载失败后重试。本地文件照常播放，只重新去拿站上的信息。断网时一起失败的播单和评论也补上。 */
     fun retryDetails() {
         if (state.details is VideoDetailsState.Local) {
             playbackSession.reloadOnlineMetadata(viewModelScope) { loadAroundVideo() }
         } else {
             getVideo()
+            loadPlaylistForVideo()
         }
+        if (state.commentState.stack.last().loadedPage == null) loadComments()
     }
 
     /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，播放不中断。 */

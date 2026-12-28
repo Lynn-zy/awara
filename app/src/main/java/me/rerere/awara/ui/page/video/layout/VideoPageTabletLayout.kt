@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -18,7 +19,8 @@ import me.rerere.awara.ui.page.video.pager.VideoCommentPage
 import me.rerere.awara.ui.page.video.pager.VideoIntroPage
 import me.rerere.awara.ui.style.Awara
 
-private val COMMENTS_WIDTH = 300.dp
+/** 宽屏时右边那一栏的宽度 */
+internal val VIDEO_SIDE_WIDTH = 300.dp
 
 /**
  * 宽屏的详情页：左边是播放器和简介，右边一直显示评论。
@@ -32,6 +34,7 @@ internal fun VideoPageTabletLayout(
     videoSize: PlayerState.VideoSize,
     player: @Composable () -> Unit,
 ) {
+    LaunchedEffect(page) { page.follow(VIDEO_INTRO_TAB) }
     Row(
         Modifier.fillMaxSize()
             .background(Color.Black)
@@ -53,6 +56,6 @@ internal fun VideoPageTabletLayout(
                 )
             }
         }
-        Box(Modifier.width(COMMENTS_WIDTH).fillMaxHeight()) { VideoCommentPage(vm, page.comments) }
+        Box(Modifier.width(VIDEO_SIDE_WIDTH).fillMaxHeight()) { VideoCommentPage(vm, page.comments) }
     }
 }

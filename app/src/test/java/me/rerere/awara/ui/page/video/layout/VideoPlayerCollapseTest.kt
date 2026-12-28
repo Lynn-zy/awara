@@ -22,7 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.rerere.awara.ui.component.awara.AwaraPager
@@ -53,10 +56,21 @@ class VideoPlayerCollapseTest {
     private var videoSize by mutableStateOf(PORTRAIT)
     private var refreshes = 0
 
+    /** 每次松手后，简介的列表收到的速度 */
+    private val listSpeeds = mutableListOf<Float>()
+    private val listProbe =
+        object : NestedScrollConnection {
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                listSpeeds += available.y
+                return Velocity.Zero
+            }
+        }
+
     @Composable
     private fun DetailPage() = Themed {
         MessageProvider {
             page = rememberVideoPageState()
+            page.FollowSettledTab()
             val tabs = @Composable { AwaraTabRow(listOf("简介", "评论"), page.pager) }
             VideoPlayerSizeBox(
                 videoSize = videoSize,
@@ -103,7 +117,7 @@ class VideoPlayerCollapseTest {
         ) {
             LazyVerticalStaggeredGrid(
                 StaggeredGridCells.Fixed(1),
-                Modifier.fillMaxSize().collapsesPlayer(page.collapse),
+                Modifier.fillMaxSize().collapsesPlayer(page.collapse).nestedScroll(listProbe),
                 page.intro,
             ) {
                 items(60) { Text("简介 $it", Modifier.fillMaxWidth().height(60.dp)) }
@@ -220,6 +234,25 @@ class VideoPlayerCollapseTest {
         assertEquals("已经展开了，往下拉才是刷新", 1, refreshes)
     }
 
+    /** 往下甩去刷新时，这一下的速度归下拉刷新，不能再漏给列表 */
+    @Test
+    fun aFlickThatRefreshesNeverReachesTheList() {
+        for (size in listOf(PORTRAIT, LANDSCAPE)) {
+            videoSize = size
+            refreshes = 0
+            listSpeeds.clear()
+            onPage { screen ->
+                screen.settle()
+                val finger = screen.press(400f, 1230f)
+                finger.moveTo(400f, 1620f, steps = 6)
+                finger.liftAt(400f, 1690f)
+                screen.frames(120)
+                assertEquals("$size", 1, refreshes)
+                assertEquals("$size", listOf(0f), listSpeeds)
+            }
+        }
+    }
+
     @Test
     fun tabsShareHowFarThePlayerIsCollapsed() = onPage { screen ->
         screen.settle()
@@ -325,7 +358,7 @@ class VideoPlayerCollapseTest {
             touch(MotionEvent.ACTION_POINTER_UP, 0 to 1100f, 1 to 800f)
             repeat(6) { touch(MotionEvent.ACTION_MOVE, 1 to 820f + it * 20) }
             touch(MotionEvent.ACTION_UP, 1 to 920f)
-            assertTrue("右手是往下的，实际 ${speed.liftedAt(8000f)}", speed.liftedAt(8000f) > 100f)
+            assertTrue("右手是往下的，实际 ${speed.lifted()}", speed.lifted() > 100f)
         }
     }
 
@@ -344,6 +377,7 @@ class VideoPlayerCollapseTest {
 
     private companion object {
         val PORTRAIT = PlayerState.VideoSize(1080, 1920)
+        val LANDSCAPE = PlayerState.VideoSize(1920, 1080)
         const val LANDSCAPE_HEIGHT = 450f
     }
 }

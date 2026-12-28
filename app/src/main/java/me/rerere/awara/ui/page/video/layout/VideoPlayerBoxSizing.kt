@@ -111,7 +111,8 @@ internal fun VideoPlayerSizeBox(
                 layout(placeable.width, height) { placeable.place(0, 0) }
             }
         }
-    SubcomposeLayout(modifier.measures(collapse.finger)) { constraints ->
+    val finger = remember { FingerSpeed() }
+    SubcomposeLayout(modifier.measures(finger)) { constraints ->
         val widthPx = constraints.maxWidth
         val availablePx =
             constraints.maxHeight - if (belowStatusBar) statusBars.getTop(this) else 0

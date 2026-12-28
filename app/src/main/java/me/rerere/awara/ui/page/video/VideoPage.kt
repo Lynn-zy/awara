@@ -63,11 +63,14 @@ fun VideoPage(vm: VideoVM = koinViewModel()) {
     ) { player ->
         AwaraPage {
             val removed = details.removedOnline
+            val isWide = !isCompactWidth()
             when {
-                removed != null ->
-                    VideoPageLocalLayout(vm, removed.first, removed.second, page, videoSize, player)
-                isCompactWidth() -> VideoPagePhoneLayout(vm, page, videoSize, player)
-                else -> VideoPageTabletLayout(vm, page, videoSize, player)
+                removed != null -> {
+                    val (item, status) = removed
+                    VideoPageLocalLayout(vm, item, status, page, videoSize, isWide, player)
+                }
+                isWide -> VideoPageTabletLayout(vm, page, videoSize, player)
+                else -> VideoPagePhoneLayout(vm, page, videoSize, player)
             }
         }
     }

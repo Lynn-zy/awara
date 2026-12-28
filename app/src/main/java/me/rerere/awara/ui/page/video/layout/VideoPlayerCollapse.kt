@@ -24,7 +24,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -51,9 +50,6 @@ internal class VideoPlayerCollapseState(collapsed: Float = 0f) {
     /** 收到底时的高度，也就是 16:9 */
     var minHeightPx by mutableFloatStateOf(0f)
         private set
-
-    /** 手指的速度，由 [VideoPlayerSizeBox] 量 */
-    val finger = FingerSpeed()
 
     /** 一共能收起多少像素，横屏视频为 0 */
     var rangePx by mutableFloatStateOf(0f)
@@ -109,19 +105,37 @@ internal class VideoPlayerCollapseState(collapsed: Float = 0f) {
 }
 
 /**
- * 量手指的速度，挂在收起时自己不会移动的外层。
+ * 量手指的速度，松手时把里面列表量错的速度换掉。
  *
  * 播放器收起和展开时，下面的内容整块跟着手指走，手指相对内容几乎没动，列表自己量出来的速度接近 0，
  * 一松手就会停死。
+ *
+ * 要挂在下拉刷新外面，自己也不会移动的那一层。刷新会吃掉往下的速度，放在它里面就分不清
+ * 收到的 0 是量错了，还是已经被吃掉了。
  */
-@Stable
-internal class FingerSpeed {
+internal class FingerSpeed : NestedScrollConnection {
     private val tracker = VelocityTracker()
+    private var limit = Float.MAX_VALUE
+    private var isDragging = false
 
     /** 松手那一刻竖着的速度，单位像素每秒，往下为正。手指还按着时没有意义 */
-    fun liftedAt(limit: Float): Float = tracker.calculateVelocity(Velocity(limit, limit)).y
+    fun lifted(): Float = tracker.calculateVelocity(Velocity(limit, limit)).y
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y != 0f) isDragging = true
+        return Offset.Zero
+    }
+
+    /** 里面每一层拿到的是减去返回值以后的速度。 */
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (!isDragging) return Velocity.Zero
+        isDragging = false
+        return Velocity(0f, available.y - lifted())
+    }
 
     internal suspend fun AwaitPointerEventScope.follow(down: PointerInputChange) {
+        limit = viewConfiguration.maximumFlingVelocity
+        isDragging = false
         tracker.resetTracking()
         tracker.addPointerInputChange(down)
         var tracked = down.id
@@ -140,7 +154,7 @@ internal class FingerSpeed {
 
 /** 用这块不会移动的区域量手指的速度。 */
 internal fun Modifier.measures(speed: FingerSpeed): Modifier =
-    pointerInput(speed) {
+    nestedScroll(speed).pointerInput(speed) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             with(speed) { follow(down) }
@@ -155,8 +169,7 @@ internal fun Modifier.measures(speed: FingerSpeed): Modifier =
 @Composable
 internal fun Modifier.collapsesPlayer(state: VideoPlayerCollapseState): Modifier {
     val decay = rememberSplineBasedDecay<Float>()
-    val limit = LocalViewConfiguration.current.maximumFlingVelocity
-    val connection = remember(state, decay, limit) { PlayerCollapseConnection(state, decay, limit) }
+    val connection = remember(state, decay) { PlayerCollapseConnection(state, decay) }
     return pointerInput(connection) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -166,38 +179,25 @@ internal fun Modifier.collapsesPlayer(state: VideoPlayerCollapseState): Modifier
         .nestedScroll(connection)
 }
 
-/** @param speedLimit 甩动最快多快，单位像素每秒 */
 internal class PlayerCollapseConnection(
     private val state: VideoPlayerCollapseState,
     private val decay: DecayAnimationSpec<Float>,
-    private val speedLimit: Float,
 ) : NestedScrollConnection {
     private var coast: Job? = null
-    private var isDragged = false
 
     /** 手指按下来，停住还没走完的惯性。 */
     fun onPress() {
         coast?.cancel()
-        isDragged = false
     }
 
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput && available.y != 0f) isDragged = true
-        return if (available.y < 0f) Offset(0f, state.drag(available.y)) else Offset.Zero
-    }
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+        if (available.y < 0f) Offset(0f, state.drag(available.y)) else Offset.Zero
 
     override fun onPostScroll(
         consumed: Offset,
         available: Offset,
         source: NestedScrollSource,
     ): Offset = if (available.y > 0f) Offset(0f, state.drag(available.y)) else Offset.Zero
-
-    /** 列表会用减去返回值以后的速度滑行，这里把它量错的速度换成手指真正的速度。 */
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if (!isDragged) return Velocity.Zero
-        isDragged = false
-        return Velocity(0f, available.y - state.finger.liftedAt(speedLimit))
-    }
 
     /** 内容滚到头还有剩下的速度，或者内容太短滚不动时，播放器接着走完惯性。 */
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
