@@ -175,23 +175,34 @@
 
   /**
    * 发现页、订阅页视频和图片两页列表的内容。下拉刷新只换这一层，不重建页面。
-   * 原型里翻页、刷新都用轮换模拟新内容：pageNo 是页码，refreshes 是下拉刷新的次数。
+   * 原型里翻页、刷新都用轮换模拟新内容：pageNo 是页码，refreshes 是下拉刷新的次数，视频和图片各记各的。
    * @returns {string[]} [视频列表, 图片列表]
    */
   const feedLists = (page) => {
-    const s = page.state;
+    const [videos, images] = page.state.lists;
     const discover = page.name === 'discover';
     const flow = AW.S.feedMode === 'flow';
-    const shift = (s.refreshes || 0) * 2;
-    const source = rotate(discover ? AW.siteVideoIds() : AW.siteVideoIds().filter((id) => AW.R.followedUsers.has(AW.video(id).author)), shift);
-    const videoIds = flow ? source : discover ? rotate(source, (s.pageNo - 1) * 5).slice(0, 16) : rotate(source, (s.pageNo - 1) * 3);
-    const divider = (flow || s.pageNo === 1) && (!discover || s.sort === '日期')
-      ? { after: discover ? 6 : 4, text: `上次看到这里 · <b>${discover ? '今天 08:12' : '昨天 23:40'}</b>` }
-      : null;
+    const shiftOf = (list) => (list.refreshes || 0) * 2;
+    const source = rotate(discover ? AW.siteVideoIds() : AW.siteVideoIds().filter((id) => AW.R.followedUsers.has(AW.video(id).author)), shiftOf(videos));
+    const videoIds = flow ? source : discover ? rotate(source, (videos.pageNo - 1) * 5).slice(0, 16) : rotate(source, (videos.pageNo - 1) * 3);
     const imageIds = discover
-      ? rotate(allImageIds(), (s.pageNo - 1) * 2 + shift)
+      ? rotate(allImageIds(), (images.pageNo - 1) * 2 + shiftOf(images))
       : allImageIds().filter((id) => AW.R.followedUsers.has(AW.D.images[id].author));
-    return [UI.remote('works', () => UI.works(videoIds, { divider })), UI.remote('masonry', () => UI.masonry(imageIds))];
+    // 按别的方式排序、筛了年份时分不出新旧，不画分隔线
+    const dividerOf = (list, after) => ((flow || list.pageNo === 1) && (!discover || (list.sort === '日期' && !list.filter.date))
+      ? { after, text: `上次看到这里 · <b>${discover ? '今天 08:12' : '昨天 23:40'}</b>` }
+      : null);
+    return [
+      UI.remote('works', () => UI.works(videoIds, { divider: dividerOf(videos, discover ? 6 : 4) })),
+      UI.remote('masonry', () => UI.masonry(imageIds, { divider: dividerOf(images, 2) })),
+    ];
+  };
+
+  /** 工具行里的排序和筛选，写的是正在看的那个列表的条件 */
+  const sortToolsHtml = ({ sort, filter }) => {
+    const count = UI.worksFilterCount(filter);
+    return `<button class="chip" data-act="feed.sort">${icon('sort-ascending')}${esc(sort)}</button>
+      <button class="chip" data-act="feed.filter">${icon('sliders-horizontal')}筛选${count ? `<span class="count num">${count}</span>` : ''}</button>`;
   };
 
   /**
@@ -203,11 +214,8 @@
     render(page) {
       const s = page.state;
       s.tab ??= 0;
-      s.pageNo ??= 1;
-      s.sort ??= '日期';
-      // date 为 null 表示不限；month 为 null 表示只按年（对应接口的 YYYY 与 YYYY-M）
-      s.filter ??= { rating: '全年龄', date: { year: AW.Day.parts(AW.Day.today()).year, month: null }, tags: [] };
-      const filterCount = UI.worksFilterCount(s.filter);
+      // 视频和图片各记各的页码、排序和筛选。date 为 null 表示不限；month 为 null 表示只按年（对应接口的 YYYY 与 YYYY-M）
+      s.lists ??= [0, 1].map(() => ({ pageNo: 1, sort: '日期', filter: { rating: '全部', date: null, tags: [] } }));
       const flow = AW.S.feedMode === 'flow';
       const scroller = (html) => `<div class="scroller"><div class="scroll-content feed-content pad-tabbar">${html}</div></div>`;
       return `
@@ -222,8 +230,7 @@
               <div class="tabhead-actions">${UI.topActions()}</div>
             </div>
             <div class="tools-row">
-              ${sortable ? `<button class="chip" data-act="feed.sort">${icon('sort-ascending')}${esc(s.sort)}</button>
-              <button class="chip" data-act="feed.filter">${icon('sliders-horizontal')}筛选${filterCount ? `<span class="count num">${filterCount}</span>` : ''}</button>` : ''}
+              <div class="tools-chips">${sortable ? sortToolsHtml(s.lists[s.tab]) : ''}</div>
               <span class="nav-spacer"></span>
               ${UI.segHtml(['瀑布', '分页'], flow ? 0 : 1, 'data-mode-seg')}
             </div>
@@ -246,7 +253,8 @@
           s.tab = index;
           page.el.querySelectorAll('.pager-page').forEach((element, i) => element.classList.toggle('current', i === index));
           page.header.show();
-          fillDock.updateTop();
+          if (sortable) page.el.querySelector('.tools-chips').innerHTML = sortToolsHtml(s.lists[index]);
+          fillDock();
         },
       });
       page.header = AW.Scroll.bindCollapsingHeader(scrollers, header, headerRanges, s.header, (scroller) => scroller.closest('.pager-page').classList.contains('current'));
@@ -255,8 +263,8 @@
         AW.setS({ feedMode: index === 0 ? 'flow' : 'page' });
         enterFeed(page, 'fade');
       } });
-      // 右下角：分页模式是页码条（自带回顶），瀑布模式是向下滚过一屏才出现的回顶按钮；视频、图片两页共用同一个页码
-      const fillDock = UI.bindListDock(page.el.querySelector('.feed-dock'), { act: 'feed', scrollers, current: () => currentScroller(page), pageState: () => ({ pageNo: s.pageNo, pages: totalPages(page) }) });
+      // 右下角：分页模式是页码条（自带回顶），瀑布模式是向下滚过一屏才出现的回顶按钮；视频、图片各有各的页码
+      const fillDock = UI.bindListDock(page.el.querySelector('.feed-dock'), { act: 'feed', scrollers, current: () => currentScroller(page), pageState: () => ({ pageNo: s.lists[s.tab].pageNo, pages: totalPages(page) }) });
       fillDock();
       page.el.querySelectorAll('.feed-content').forEach((content) => { content.style.paddingTop = `calc(var(--status-h) + ${headerRange()}px + 6px)`; });
       // 下拉刷新：顶栏（标签和工具行）不动，圈出现在它下面；刷完只换当前这一页的列表
@@ -266,7 +274,7 @@
         UI.bindRefresh(page, {
           scroller,
           inset: () => statusHeight + headerRange(),
-          refresh: () => { s.refreshes = (s.refreshes || 0) + 1; },
+          refresh: () => { s.lists[index].refreshes = (s.lists[index].refreshes || 0) + 1; },
           redraw: () => { content().innerHTML = feedLists(page)[index]; },
           enter: () => UI.enterList(content(), 'fade'),
         });
@@ -278,6 +286,7 @@
   screens.discover = feedScreen({ name: 'discover', sortable: true });
   screens.subs = feedScreen({ name: 'subs', sortable: false });
 
+  const currentList = (page) => page.state.lists[page.state.tab];
   const currentScroller = (page) => page.el.querySelector('.pager-page.current .scroller');
   /** 筛选按钮上的数字：评级不是「全部」、选了年份、每个标签，各算一个 */
   UI.worksFilterCount = (filter) => (filter.rating && filter.rating !== '全部' ? 1 : 0) + (filter.date ? 1 : 0) + filter.tags.length;
@@ -301,7 +310,7 @@
       <div class="section-title t-footnote c2">${draft.date.year} 年月份（可选）</div>
       <div class="month-grid sheet-chips">${Array.from({ length: 12 }, (_, i) => i + 1).map((month) => `<button class="chip${draft.date.month === month ? ' on' : ''}" data-month="${month}"${draft.date.year === today.year && month > today.month + 1 ? ' disabled' : ''}>${month} 月</button>`).join('')}</div>` : '';
     // 标签和应用一致：没有预选，输入即时检索词库，点结果可连续多选，已选的排在搜索框上面
-    const pickedTags = () => (draft.tags.length ? `<div class="chips sheet-chips picked-tags">${draft.tags.map((key) => `<button class="chip on" data-tag="${key}">${esc(AW.D.tags[key].zh)}${icon('x', 'bold')}</button>`).join('')}</div>` : '');
+    const pickedTags = () => (draft.tags.length ? `<div class="chips sheet-chips picked-tags">${draft.tags.map((key) => `<button class="chip on" data-tag="${key}" data-key="${key}">${esc(AW.D.tags[key].zh)}${icon('x', 'bold')}</button>`).join('')}</div>` : '');
     const tagResults = (query) => {
       if (!query.trim()) return '<div class="tag-guide t-footnote c2">输入关键词实时检索标签，点击可连续多选</div>';
       const keys = [...new Set(AW.matchTags(query).map((hit) => hit.key))].slice(0, 8);
@@ -374,7 +383,7 @@
           if (tag) {
             const key = tag.dataset.tag;
             draft.tags = draft.tags.includes(key) ? draft.tags.filter((item) => item !== key) : [...draft.tags, key];
-            sheet.querySelector('[data-picked-tags]').innerHTML = pickedTags();
+            UI.reflow(sheet.querySelector('[data-picked-tags]'), pickedTags(), AW.Keyboard.refitSearch);
             sheet.querySelector('[data-tag-results]').innerHTML = tagResults(sheet.querySelector('[data-tag-query]').value);
             M.haptic('select');
           }
@@ -400,38 +409,48 @@
   AW.defineActions({
     'feed.tab': (element, event, page) => page.pager.go(Number(element.dataset.index)),
     'feed.sort': (element, event, page) => {
+      const list = currentList(page);
       const options = ['日期', '趋势', '流行', '播放量', '喜欢'];
-      UI.menu(element, options.map((label) => ({ label, checked: label === page.state.sort, handler: () => { page.state.sort = label; renderFeed(page); } })), { title: '排序' });
+      UI.menu(element, options.map((label) => ({ label, checked: label === list.sort, handler: () => { list.sort = label; reloadFeed(page); } })), { title: '排序' });
     },
-    'feed.filter': (element, event, page) => openWorksFilter(page.state.filter, { rating: true, onApply: (filter) => { page.state.filter = filter; renderFeed(page); } }),
+    'feed.filter': (element, event, page) => {
+      const list = currentList(page);
+      openWorksFilter(list.filter, { rating: true, onApply: (filter) => { list.filter = filter; reloadFeed(page); } });
+    },
   });
-  // 页码条和回顶：翻页时旧的一页留着；数据到了两页都回到顶部、顶栏露出，新的一页从对应的一侧整块滑入
-  UI.definePageFloatActions('feed', (element, page) => ({
-    pageNo: page.state.pageNo,
-    pages: totalPages(page),
-    paging: (page.state.paging ??= {}),
-    scroller: currentScroller(page),
-    toTop: () => page.header.show(),
-    load: (target, direction) => {
-      page.state.pageNo = target;
-      AW.Nav.render(page);
-      page.el.querySelectorAll('.pager-page .scroller').forEach((scroller) => { scroller.scrollTop = 0; });
-      page.header.show();
-      enterFeed(page, direction);
-    },
-  }));
+  // 页码条和回顶：翻页时旧的一页留着；数据到了这个列表回到顶部、顶栏露出，新的一页从对应的一侧整块滑入
+  UI.definePageFloatActions('feed', (element, page) => {
+    const { tab } = page.state;
+    const list = currentList(page);
+    return {
+      pageNo: list.pageNo,
+      pages: totalPages(page),
+      paging: (list.paging ??= {}),
+      scroller: currentScroller(page),
+      toTop: () => page.header.show(),
+      load: (target, direction) => { list.pageNo = target; showBatch(page, tab, direction); },
+    };
+  });
 
   /** 让当前那一页的列表入场（换了一批内容之后调用，见 UI.enterList） */
   const enterFeed = (page, motion) => {
     const content = page.el.querySelector('.pager-page.current .feed-content');
     if (content) UI.enterList(content, motion);
   };
-  /** 换了一批内容（排序、筛选）：回到第 1 页重绘，列表整块淡入 */
-  const renderFeed = (page) => {
-    UI.cancelTurn(page.state.paging);
-    page.state.pageNo = 1;
+  /** 第 tab 个列表换了一批内容：重绘并回到开头，正在看它时整块入场；另一个列表留在原处 */
+  const showBatch = (page, tab, motion) => {
     AW.Nav.render(page);
-    enterFeed(page, 'fade');
+    page.el.querySelectorAll('.pager-page .scroller')[tab].scrollTop = 0;
+    if (page.state.tab !== tab) return;
+    page.header.show();
+    enterFeed(page, motion);
+  };
+  /** 正在看的列表换了排序、筛选：回到第 1 页 */
+  const reloadFeed = (page) => {
+    const list = currentList(page);
+    UI.cancelTurn(list.paging);
+    list.pageNo = 1;
+    showBatch(page, page.state.tab, 'fade');
   };
 
   // ================= 库 =================

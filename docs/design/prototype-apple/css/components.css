@@ -204,6 +204,7 @@
   padding: 4px 0;
 }
 .tools-row { display: flex; align-items: center; gap: 8px; padding: 2px 16px 10px; }
+.tools-chips { display: contents; }
 
 /* ---------- 分组列表（inset grouped） ---------- */
 .section-title { padding: 0 34px 7px; }
@@ -358,6 +359,7 @@
   border-radius: 999px;
   color: #fff;
   font-size: var(--t-caption2);
+  line-height: 1.35;
   font-weight: 600;
   background: rgba(0, 0, 0, 0.42);
   -webkit-backdrop-filter: blur(12px);
@@ -391,6 +393,7 @@
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
   font-size: var(--t-caption2);
+  line-height: 1.35;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -412,6 +415,10 @@
   font-weight: 500;
 }
 .vlist .seen-mark { padding: 10px 16px; }
+/* 瀑布列表的末尾：正在加载，或者已经到底了 */
+.feed-tail { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px 16px; }
+[data-flow] { display: none !important; }
+.masonry + .seen-mark { padding: 18px 16px 10px; }
 .seen-mark::before,
 .seen-mark::after { content: ''; flex: 1; height: var(--hair); background: var(--sep); }
 .seen-mark b { color: var(--label); font-weight: 600; }
@@ -436,6 +443,7 @@
   backdrop-filter: blur(12px);
   color: #fff;
   font-size: var(--t-caption2);
+  line-height: 1.35;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -775,6 +783,8 @@
 .alert-field textarea { width: 100%; min-height: 76px; resize: none; padding: 10px 12px; border: 0; border-radius: var(--radius-m); outline: 0; background: var(--bg2); font-size: var(--t-subhead); line-height: 1.45; -webkit-user-select: text; user-select: text; }
 /* 单行的数字输入（跳到指定页）只有一行高，不按多行文本框的 76px */
 .alert-field textarea[rows="1"] { min-height: 0; overflow: hidden; }
+.alert-field-error { margin: 6px 4px 0; color: var(--red); }
+.alert-field-error:empty { display: none; }
 .alert-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; text-align: left; font-size: var(--t-footnote); }
 .alert-check .check { width: 20px; height: 20px; font-size: 12px; }
 .alert-actions { display: flex; border-top: var(--hair) solid var(--sep); }
@@ -906,7 +916,8 @@
 .ime-key.space { flex: 4; font-size: 15px; }
 .ime-key.action { flex: 1.5; border-radius: 999px; background: var(--ime-action); color: var(--ime-on-action); font-size: 19px; }
 /* 抽屉里的搜索区块（筛选里的标签）：输入时候选面板限高，候选多了在面板里滑，抽屉本身不跟着滑（js/keyboard.js 的 searchBlockOf） */
-.search-panel { max-height: var(--search-panel-max); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+[data-picked-tags] { position: relative; }
+.search-panel { height: var(--search-panel-h); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .search-panel::-webkit-scrollbar { display: none; }
 
 /* 黑名单里的人的作品换成的占位 */

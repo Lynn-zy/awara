@@ -5,9 +5,9 @@
   const { icon, esc } = AW;
 
   const QUALITIES = [
-    { id: 'Source', label: 'Source', sub: '1080p · 原画', scale: 1 },
-    { id: '540', label: '540', sub: '540p', scale: 0.42 },
-    { id: '360', label: '360', sub: '360p', scale: 0.26 },
+    { id: 'Source', scale: 1 },
+    { id: '540', scale: 0.42 },
+    { id: '360', scale: 0.26 },
   ];
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   // 播完行为按这个顺序轮换：重复关闭时变淡，循环是单曲重复，连播是无限
@@ -16,7 +16,9 @@
     loop: { label: '循环播放', icon: 'repeat-once' },
     next: { label: '自动连播', icon: 'infinity' },
   };
-  const END_ORDER = Object.keys(END_BEHAVIORS);
+  // 自动连播只在从「已下载」打开时有（P.queue），在线视频只有前两档
+  const endOrder = () => Object.keys(END_BEHAVIORS).filter((key) => key !== 'next' || P.queue);
+  const endBehavior = () => (endOrder().includes(P.endBehavior) ? P.endBehavior : 'pause');
   const SCALE_MODES = { fit: '适应', fill: '填充', original: '100%' };
   // 三个档位相对「适应」的画面倍率；双指缩放从当前档位的倍率起步，不跳变
   const SCALE_FACTORS = { fit: 1, fill: 1.28, original: 0.76 };
@@ -135,6 +137,7 @@
   };
 
   const qualityOf = (id) => QUALITIES.find((item) => item.id === id) || QUALITIES[0];
+  const qualityLabel = (id) => (id === 'Source' ? '原画' : `${id}p`);
 
   /** 按当前画质设定画布内部分辨率：低画质画得少、放大显示，看起来就是糊的 */
   const sizeCanvas = (canvas) => {
@@ -142,11 +145,18 @@
     const cssWidth = canvas.clientWidth;
     const cssHeight = canvas.clientHeight;
     if (!cssWidth || !cssHeight) return;
-    const ratio = Math.min(2, window.devicePixelRatio || 1) * qualityOf(P.quality).scale;
+    const ratio = Math.min(2, window.devicePixelRatio || 1) * qualityOf(P.isLocal ? P.localQuality : P.quality).scale;
     const width = Math.max(40, Math.round(cssWidth * ratio));
     const height = Math.max(24, Math.round(cssHeight * ratio));
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   };
+
+  const qualityText = () => (P.isLocal ? `本地视频 · ${qualityLabel(P.localQuality)}` : qualityLabel(P.quality));
+  // 和倍速一样用菜单：横屏时底部抽屉会盖住大半个画面
+  const openQualityMenu = (anchor) => AW.UI.menu(anchor, [
+    ...(P.localQuality ? [{ label: `${qualityLabel(P.localQuality)}（本地视频）`, checked: P.isLocal, handler: () => P.setQuality(null) }] : []),
+    ...QUALITIES.map(({ id }) => ({ label: qualityLabel(id), checked: !P.isLocal && id === P.quality, handler: () => P.setQuality(id) })),
+  ], { title: '播放清晰度' });
 
   const currentArt = () => (P.videoId ? AW.video(P.videoId).art : [200, 210, 230]);
   const shownTime = () => (P.scrubTime !== null ? P.scrubTime : P.time);
@@ -167,8 +177,8 @@
       if (P.abA !== null && P.abB !== null && P.time >= P.abB) P.time = P.abA;
       if (P.time >= P.duration) {
         P.time = P.duration;
-        if (P.endBehavior === 'next') P.playNext();
-        else if (P.endBehavior === 'loop') P.time = 0;
+        if (endBehavior() === 'next' && P.queue.length > 1) P.step(1);
+        else if (endBehavior() === 'loop') P.time = 0;
         else { P.playing = false; emit(); }
       }
     }
@@ -180,10 +190,19 @@
     if (!clockId && P.views.size) { clockLast = performance.now(); clockId = requestAnimationFrame(tick); }
   };
 
-  /** 载入视频：按设置决定是否自动播放；记住位置时从上次进度开始。首帧总会画出来。 */
-  P.load = (videoId, { resume } = {}) => {
+  /**
+   * 载入视频：按设置决定是否自动播放；记住位置时从上次进度开始。首帧总会画出来。
+   * @param {string} videoId 视频 ID
+   * @param {{resume?: number, queue?: string[]}} options resume 从第几秒接着放；queue 从「已下载」打开时那一页的视频，按列表顺序
+   */
+  P.load = (videoId, { resume, queue = null } = {}) => {
     const item = AW.video(videoId);
+    const local = AW.D.downloaded.find((entry) => entry.video === videoId);
     P.videoId = videoId;
+    P.queue = queue;
+    // 下载过的先放本地文件，能在菜单里换成在线的
+    P.localQuality = local ? local.quality : null;
+    P.isLocal = !!local;
     P.duration = AW.parseDuration(item.duration);
     P.time = resume !== undefined ? resume : AW.S.rememberPosition && item.seen && item.seen < 1 ? item.seen * P.duration : 0;
     P.playing = AW.S.autoPlay;
@@ -205,15 +224,18 @@
   P.toggle = () => (P.playing ? P.pause() : P.play());
   P.seek = (time) => { P.time = M.clamp(time, 0, P.duration); emit(); };
   P.setSpeed = (speed) => { P.speed = speed; emit(); P.feedback(`${speed.toFixed(speed % 1 ? 2 : 1).replace(/0$/, '')}x 倍速`); };
+  /** 换画质；id 为 null 时放本地文件 */
   P.setQuality = (id) => {
-    P.quality = id;
+    P.isLocal = !id;
+    if (id) P.quality = id;
     P.buffering = true;
     emit();
     setTimeout(() => { P.buffering = false; emit(); }, 650);
-    P.feedback(`已切换到 ${qualityOf(id).label}`);
+    P.feedback(`已切换到 ${qualityText()}`);
   };
   P.cycleEnd = () => {
-    P.endBehavior = END_ORDER[(END_ORDER.indexOf(P.endBehavior) + 1) % END_ORDER.length];
+    const order = endOrder();
+    P.endBehavior = order[(order.indexOf(endBehavior()) + 1) % order.length];
     emit();
     P.feedback(END_BEHAVIORS[P.endBehavior].label);
   };
@@ -250,19 +272,19 @@
     emit();
     P.feedback(SCALE_MODES[P.scaleMode]);
   };
-  P.relatedIds = () => AW.siteVideoIds().filter((id) => id !== P.videoId).slice(0, 8);
-  P.playNext = () => {
-    const page = AW.Nav.top();
-    const next = P.relatedIds()[0];
-    if (page && page.name === 'video') {
-      AW.Nav.replaceTop('video', { id: next });
-    } else {
-      P.load(next);
-    }
+  /** 换到「已下载」列表里的上一个（-1）或下一个（1），头尾相接 */
+  P.step = (by) => {
+    const { queue } = P;
+    const at = queue.indexOf(P.videoId) + by;
+    AW.Nav.replaceTop('video', { id: queue[(at + queue.length) % queue.length], queue });
+    P.play();
   };
   P.feedback = (text) => { for (const view of [...P.views]) view.toast(text); };
 
   // ---------------- 控件层 ----------------
+  const stepButton = (kind, label, iconName) => (P.queue
+    ? `<button class="pl-btn" data-pl="${kind}" aria-label="${label}" ${P.queue.length > 1 ? '' : 'disabled'}>${icon(iconName, 'fill')}</button>`
+    : '');
   const chromeHtml = (mode) => {
     const full = mode !== 'inline';
     const item = AW.video(P.videoId);
@@ -277,7 +299,7 @@
       <div class="pl-boost"><span class="pl-chevrons"><i></i><i></i><i></i></span><span class="num"></span></div>
       <div class="pl-level"><span class="pl-level-icon"></span><span class="pl-level-bar"><i></i></span><span class="pl-level-text num"></span></div>
       <div class="pl-cdn t-caption2"></div>
-      <div class="pl-chrome">
+      <div class="pl-chrome shown">
         <div class="pl-shade"></div>
         <div class="pl-top">
           <button class="pl-btn" data-pl="back" aria-label="返回">${icon('arrow-back')}</button>
@@ -286,15 +308,15 @@
             <button class="pl-btn" data-pl="rotate" aria-label="旋转">${icon('device-rotate')}</button>
             <button class="pl-btn pl-ab-btn" data-pl="ab" aria-label="A-B 循环"><span class="pl-ab-badge"></span></button>
             <button class="pl-btn" data-pl="end" aria-label="播完行为"></button>` : ''}
-          ${item.deleted ? '' : `<button class="pl-btn pl-qtext" data-pl="quality" aria-label="画质">${esc(qualityOf(P.quality).label)}</button>`}
+          ${item.deleted ? '' : `<button class="pl-btn pl-qtext" data-pl="quality" aria-label="画质">${esc(qualityText())}</button>`}
         </div>
         <div class="pl-bottom ${mode === 'port' ? 'two-rows' : ''}">
           ${mode === 'port' ? '<div class="pl-progress-row">' : ''}
           ${mode === 'port' ? progressHtml() : ''}
           ${mode === 'port' ? `${timeHtml}</div><div class="pl-buttons-row">` : ''}
-          <button class="pl-btn" data-pl="prev" aria-label="上一个">${icon('skip-back', 'fill')}</button>
+          ${stepButton('prev', '上一个', 'skip-back')}
           <button class="pl-btn pl-play" data-pl="play" aria-label="播放">${icon('play', 'fill')}</button>
-          <button class="pl-btn" data-pl="next" aria-label="下一个">${icon('skip-forward', 'fill')}</button>
+          ${stepButton('next', '下一个', 'skip-forward')}
           ${mode === 'port' ? '<span class="nav-spacer"></span>' : progressHtml() + timeHtml}
           <button class="pl-btn pl-speed num" data-pl="speed" aria-label="播放倍速">1.0x</button>
           <button class="pl-btn" data-pl="fullscreen" aria-label="全屏">${icon(full ? 'corners-in' : 'corners-out', 'bold')}</button>
@@ -373,10 +395,10 @@
         q('[data-pl="play"]').setAttribute('aria-label', P.playing ? '暂停' : '播放');
         q('[data-pl="speed"]').textContent = `${P.speed === 1 ? '1.0' : P.speed}x`;
         const qualityButton = q('[data-pl="quality"]');
-        if (qualityButton) qualityButton.textContent = qualityOf(P.quality).label;
+        if (qualityButton) qualityButton.textContent = qualityText();
         const endButton = q('[data-pl="end"]');
         if (endButton) {
-          const behavior = END_BEHAVIORS[P.endBehavior];
+          const behavior = END_BEHAVIORS[endBehavior()];
           endButton.innerHTML = icon(behavior.icon, 'bold');
           endButton.classList.toggle('off', !!behavior.off);
           endButton.setAttribute('aria-label', `播完行为：${behavior.label}`);
@@ -740,10 +762,10 @@
       const handlers = {
         back: () => (mode === 'inline' ? AW.Nav.back() : P.exitFullscreen()),
         play: () => P.toggle(),
-        prev: () => { if (P.time > 3) P.seek(0); else P.feedback('已是第一个'); },
-        next: () => P.playNext(),
+        prev: () => P.step(-1),
+        next: () => P.step(1),
         speed: () => AW.UI.menu(button, SPEEDS.map((speed) => ({ label: `${speed}x`, checked: speed === P.speed, handler: () => P.setSpeed(speed) })), { title: '播放倍速' }),
-        quality: () => openQualitySheet(),
+        quality: () => openQualityMenu(button),
         end: () => P.cycleEnd(),
         ab: () => openAbMenu(button),
         scale: () => P.cycleScale(),
@@ -759,26 +781,6 @@
     if (P.playing) showChrome(true);
     ensureClock();
     return view;
-  };
-
-  const openQualitySheet = () => {
-    const body = AW.UI.sheetList(QUALITIES.map((item) => AW.UI.cell({
-      title: item.label,
-      sub: item.sub,
-      tappable: true,
-      className: item.id === P.quality ? 'is-selected' : '',
-      attrs: `data-quality="${item.id}" role="button"`,
-      trail: item.id === P.quality ? `<span class="tint">${icon('check', 'bold')}</span>` : '',
-    })).join(''));
-    AW.UI.sheet({
-      title: '播放清晰度',
-      body: `<div style="padding-top:4px">${body}</div>`,
-      onMount: (sheet, api) => {
-        sheet.querySelectorAll('[data-quality]').forEach((cell) => {
-          cell.addEventListener('click', () => { P.setQuality(cell.dataset.quality); api.close(); });
-        });
-      },
-    });
   };
 
   // ---------------- 全屏 ----------------
