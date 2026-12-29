@@ -256,6 +256,9 @@
 | `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |
 | `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraShelfWorkCard`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页 |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
+| `AwaraCommentThread`、`AwaraCommentItem`、`AwaraCommentReplies`、`AwaraCommentDivider`、`AwaraCommentBody`、`AwaraCommentImage` | 视频评论与作者主页留言共用的评论条目、缩进回复展开区、正文与内嵌图片 | `component/awara/AwaraCommentItem.kt`、`AwaraCommentReplies.kt`、`AwaraCommentBody.kt`、`AwaraCommentDefaults.kt` | 正文沿用 `RichText` Markdown 与安全网址点击；评论图片关闭自动加载时显示「加载图片」按钮，加载中按 5:3 占位，失败可重试，成功态可点开大图预览；回复展开与收起连续过渡、中途可反向且下方评论不跳动 |
+| `AwaraCommentComposer`、`AwaraComposerAvatar` | 视频评论、作者留言与私信对话共用的底部输入栏 | `component/awara/AwaraCommentComposer.kt` | 1–4 行自动增高，超 4 行框内滚动；支持回复提示条与取消、发送中进度、未登录态切换「登录后发表评论」；默认 `staysAboveImagePreview()` |
+| `AwaraCommentItemSkeleton`、`AwaraCommentListSkeleton` | 评论列表骨架屏 | `component/awara/AwaraCommentSkeleton.kt` | 与 `AwaraCommentItem` 共享 `AwaraCommentDefaults` 全部尺寸与字阶，替换后不跳高 |
 
 ### 列表分组与一级页模块
 

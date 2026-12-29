@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="comment_expand_replies">
+        <item quantity="other">%1$d 件の返信を表示</item>
+    </plurals>
+    <string name="comment_collapse_replies">返信を閉じる</string>
+    <string name="comment_load_more_replies">さらに返信を表示</string>
+    <string name="comment_load_more_replies_remaining">さらに返信を表示（残り %1$d 件）</string>
+    <string name="comment_replies_loading">返信を読み込み中…</string>
+    <string name="comment_replies_load_failed">返信の読み込みに失敗しました</string>
+    <string name="comment_composer_placeholder">コメントを入力…</string>
+    <string name="comment_composer_cancel_reply">返信をキャンセル</string>
+    <string name="comment_composer_sending">送信中…</string>
+    <string name="comment_login_to_post">ログインしてコメント</string>
+    <string name="comment_user_deleted">削除済みユーザー</string>
+    <string name="comment_open_author_profile_a11y">%1$s のプロフィールを表示</string>
+</resources>

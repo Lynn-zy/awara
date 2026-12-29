@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="comment_expand_replies">
+        <item quantity="other">展開 %1$d 則回覆</item>
+    </plurals>
+    <string name="comment_collapse_replies">收起回覆</string>
+    <string name="comment_load_more_replies">查看更多回覆</string>
+    <string name="comment_load_more_replies_remaining">查看更多回覆（剩餘 %1$d 則）</string>
+    <string name="comment_replies_loading">正在載入回覆…</string>
+    <string name="comment_replies_load_failed">回覆載入失敗</string>
+    <string name="comment_composer_placeholder">發表評論…</string>
+    <string name="comment_composer_cancel_reply">取消回覆</string>
+    <string name="comment_composer_sending">發送中…</string>
+    <string name="comment_login_to_post">登入後發表評論</string>
+    <string name="comment_user_deleted">已註銷使用者</string>
+    <string name="comment_open_author_profile_a11y">查看 %1$s 的主頁</string>
+</resources>
