@@ -221,14 +221,21 @@ abstract class VideoPageTestBase {
         )
 
     protected fun VideoVM.settled(): VideoDetailsState {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (state.details.isLoading || state.details.onlineUrlsState.isLoading) {
-            assertTrue("一直在加载：${state.details}", System.currentTimeMillis() < deadline)
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
+        waitUntil({ "一直在加载：${state.details}" }) {
+            !state.details.isLoading && !state.details.onlineUrlsState.isLoading
         }
         shadowOf(Looper.getMainLooper()).idle()
         return state.details
+    }
+
+    /** 等到 [isDone]。第一条测试要冷启动数据库，机器忙时超过 10 秒，所以上限放得很宽，只用来防止卡死 */
+    protected fun waitUntil(failure: () -> String, isDone: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 60_000
+        while (!isDone()) {
+            assertTrue(failure(), System.currentTimeMillis() < deadline)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
     }
 
     protected fun downloaded(): DownloadItem {
