@@ -33,7 +33,7 @@ import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.data.user.BlockUserResult
-import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.PagedFeedState
@@ -131,9 +131,10 @@ class UserVM(
     private val userRepo: UserRepo,
     private val mediaRepo: MediaRepo,
     commentRepo: CommentRepo,
-    private val userBlocklist: UserBlocklist,
+    private val userBlocker: UserBlocker,
     browseMode: BrowseModeStore,
 ) : ViewModel() {
+    private val userBlocklist = userBlocker.blocklist
     val id = checkNotNull(savedStateHandle.get<String>("id"))
     var state by mutableStateOf(UserVMState())
         private set
@@ -152,6 +153,7 @@ class UserVM(
             scope = viewModelScope,
             source = ProfileComments(commentRepo) { requireNotNull(state.profile?.user).id },
             browseMode = browseMode,
+            blocklist = userBlocklist,
             savedState = savedStateHandle,
         )
 
@@ -248,6 +250,7 @@ class UserVM(
         )
 
     init {
+        viewModelScope.launch { userBlocker.unfollowed.collect(::onUnfollowed) }
         loadUser()
     }
 
@@ -379,36 +382,9 @@ class UserVM(
         state = state.copy(blockLoading = true)
         viewModelScope.launch {
             try {
-                when (
-                    val result =
-                        userBlocklist.blockAndUnfollow(target) { userId ->
-                            userRepo.unfollowUser(userId)
-                        }
-                ) {
+                when (userBlocker.block(target)) {
                     BlockUserResult.Blocked -> {
-                        val profile = state.profile
-                        if (profile?.user?.id == target.id) {
-                            val wasFollowing = profile.user.following
-                            if (wasFollowing) {
-                                followerCountJob?.cancel()
-                            }
-                            val updatedFollowerCount =
-                                if (wasFollowing) {
-                                    state.followerCount?.let { (it - 1).coerceAtLeast(0) }
-                                } else {
-                                    state.followerCount
-                                }
-                            state =
-                                state.copy(
-                                    profile =
-                                        profile.copy(user = profile.user.copy(following = false)),
-                                    followerCount = updatedFollowerCount,
-                                    unfollowFailed = false,
-                                )
-                            if (wasFollowing && updatedFollowerCount == null) {
-                                refreshFollowerCount(target.id)
-                            }
-                        }
+                        state = state.copy(unfollowFailed = false)
                         events.emit(UserVMEvent.BlocklistUpdated(true))
                     }
                     is BlockUserResult.UnfollowFailed -> {
@@ -424,6 +400,20 @@ class UserVM(
                 state = state.copy(blockLoading = false)
             }
         }
+    }
+
+    /** 拉黑时取消了关注，从这里拉黑和从留言里拉黑都会到。 */
+    private fun onUnfollowed(userId: String) {
+        val profile = state.profile ?: return
+        val user = profile.user?.takeIf { it.id == userId && it.following } ?: return
+        followerCountJob?.cancel()
+        val followerCount = state.followerCount?.let { (it - 1).coerceAtLeast(0) }
+        state =
+            state.copy(
+                profile = profile.copy(user = user.copy(following = false)),
+                followerCount = followerCount,
+            )
+        if (followerCount == null) refreshFollowerCount(userId)
     }
 
     /** 解除拉黑只修改本地名单，不恢复关注，也不重新加载或清空主页作品。 */

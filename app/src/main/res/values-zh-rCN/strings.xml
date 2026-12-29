@@ -324,11 +324,11 @@
     <string name="cdn_connection_debug_connected">已连接：%1$s</string>
     <string name="cdn_connection_debug_idle">无</string>
     <string name="user_blocked">已拉黑</string>
-    <string name="blocklist_unblock_confirm">确认解除对 %1$s 的拉黑？在线列表将重新显示其作品，但不会自动重新关注。</string>
+    <string name="blocklist_unblock_confirm">确认解除对 %1$s 的拉黑？其作品和评论将重新显示，但不会自动重新关注。</string>
     <string name="user_block">拉黑用户</string>
     <string name="user_unblock">解除拉黑</string>
     <string name="user_blocklist">黑名单</string>
-    <string name="blocklist_confirm">将 %1$s 加入本地黑名单并取消关注？在线列表将隐藏其作品，仍可进入其主页查看，历史和已下载内容不受影响。</string>
+    <string name="blocklist_confirm">将 %1$s 加入本地黑名单并取消关注？其作品和评论会隐藏或折叠，可以在「黑名单」里改。仍可进入其主页查看，历史和已下载内容不受影响。</string>
     <string name="blocklist_blocked">已加入本地黑名单</string>
     <string name="blocklist_unblocked">已解除拉黑</string>
     <string name="blocklist_retry_unfollow">重试取消关注</string>

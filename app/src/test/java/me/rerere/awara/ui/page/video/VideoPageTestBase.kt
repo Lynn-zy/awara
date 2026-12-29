@@ -38,6 +38,7 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.di.TagI18NResolver
@@ -211,6 +212,7 @@ abstract class VideoPageTestBase {
             modules(
                 module {
                     single { blocklist }
+                    single { UserBlocker(blocklist, UserRepo(api)) }
                     single { storage }
                     single { DownloadManager(app, db, storage, mediaRepo, { false }, { false }) }
                     single { TagI18NResolver(app) }
@@ -260,6 +262,7 @@ abstract class VideoPageTestBase {
             appDatabase = db,
             downloadStorage = DownloadStorage(app),
             browseMode = browseMode,
+            userBlocker = GlobalContext.get().get(),
         )
 
     protected fun VideoVM.settled(): VideoDetailsState {

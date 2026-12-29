@@ -22,6 +22,7 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.repo.CommentSource
 import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.data.source.runAPICatching
+import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseMode
@@ -47,6 +48,7 @@ sealed interface CommentNotice {
  * 视频评论和作者主页的留言都用它。一级评论最新的在前，回复最早的在前。
  *
  * @param browseMode 全站共用的「瀑布 | 分页」
+ * @param blocklist 瀑布接着加载时，完全隐藏的人的评论不算有内容
  * @param savedState 存草稿和改到一半的字，应用被系统回收后还在
  */
 @Stable
@@ -54,6 +56,7 @@ class CommentThreads(
     private val scope: CoroutineScope,
     private val source: CommentSource,
     private val browseMode: BrowseModeStore,
+    blocklist: UserBlocklist,
     private val savedState: SavedStateHandle,
 ) {
     /** 一级评论 */
@@ -115,7 +118,12 @@ class CommentThreads(
             },
             onSuccess = { if (!isNextPage) reloadExpandedReplies() },
             onRefreshFailed = { mutableNotices.tryEmit(CommentNotice.RefreshFailed(it)) },
-            waterfall = WaterfallOptions(browseMode.mode, keyOf = Comment::id),
+            waterfall =
+                WaterfallOptions(
+                    browseMode.mode,
+                    keyOf = Comment::id,
+                    isVisible = { !blocklist.hides(it.user?.id) },
+                ),
         )
 
     /** 刚加载完的是瀑布接上的下一页，前面的都还在 */
@@ -290,6 +298,12 @@ class CommentThreads(
     /** 回复 [id] 挂在哪条一级评论下面。它不是回复时为空 */
     fun rootOf(id: String): String? =
         replies.entries.firstOrNull { (_, thread) -> thread.items.any { it.id == id } }?.key
+
+    /** 已经加载的评论和回复里，[userId] 写的那些的 id。 */
+    fun idsBy(userId: String): Set<String> =
+        (feed.items + replies.values.flatMap { it.items })
+            .filter { it.user?.id == userId }
+            .mapTo(mutableSetOf()) { it.id }
 
     private fun removeReply(rootId: String, id: String) {
         updateReplies(rootId) { it.without(id) }

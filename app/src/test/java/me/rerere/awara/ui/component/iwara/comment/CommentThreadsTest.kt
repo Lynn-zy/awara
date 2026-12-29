@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseMode
@@ -27,6 +28,7 @@ class CommentThreadsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val site = FakeCommentSite()
     private val mode = BrowseModeStore(readValue = { BrowseMode.Paged.value }, writeValue = {})
+    private val blocklist = UserBlocklist(readText = { "" }, writeText = {})
     private val saved = SavedStateHandle()
     private val notices = mutableListOf<CommentNotice>()
     private val me = commentUser("me")
@@ -34,7 +36,7 @@ class CommentThreadsTest {
     @After fun stop() = scope.cancel()
 
     private fun open(handle: SavedStateHandle = saved): CommentThreads =
-        CommentThreads(scope, site, mode, handle).also { threads ->
+        CommentThreads(scope, site, mode, blocklist, handle).also { threads ->
             scope.launch(start = CoroutineStart.UNDISPATCHED) { threads.notices.collect(notices::add) }
             threads.load()
             site.calls.clear()
@@ -76,7 +78,7 @@ class CommentThreadsTest {
     @Test
     fun aSinglePageOfCommentsTakesOneRequest() {
         site.seed(3)
-        CommentThreads(scope, site, mode, saved).load()
+        CommentThreads(scope, site, mode, blocklist, saved).load()
         assertEquals(listOf("1"), site.calls)
     }
 

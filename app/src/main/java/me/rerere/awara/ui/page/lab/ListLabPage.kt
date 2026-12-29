@@ -128,6 +128,7 @@ private fun ListLabTools(vm: ListLabVM) {
     var layoutValue by
         rememberIntPreference(SettingKeys.VIDEO_LIST_LAYOUT, VideoListLayout.Cards.value)
     val blocked by vm.blocklist.entries.collectAsState()
+    val hidesBlocked by vm.blocklist.hidesContent.collectAsState()
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Awara.spacing.pageEdge),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -153,6 +154,7 @@ private fun ListLabTools(vm: ListLabVM) {
             LabSwitch("上次看到这里", vm.showsLastSeen) { vm.showsLastSeen = !vm.showsLastSeen }
             LabSwitch("断网", vm.offline) { vm.offline = !vm.offline }
             LabSwitch("屏蔽作者甲", blocked.isNotEmpty()) { vm.toggleBlock() }
+            LabSwitch("屏蔽后完全隐藏", hidesBlocked) { vm.blocklist.setHidesContent(!hidesBlocked) }
             LabSwitch("旧的在前", vm.oldestFirst) { vm.toggleSort() }
             LabSwitch("发布 3 件新作品", checked = false) { vm.publishNewWorks() }
         }

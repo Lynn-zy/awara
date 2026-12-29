@@ -371,11 +371,11 @@
     <string name="cdn_connection_debug_connected">Connected: %1$s</string>
     <string name="cdn_connection_debug_idle">None</string>
     <string name="user_blocked">Blocked</string>
-    <string name="blocklist_unblock_confirm">Unblock %1$s? Their works will appear in online lists again. You will not automatically follow them.</string>
+    <string name="blocklist_unblock_confirm">Unblock %1$s? Their works and comments will appear again. You will not automatically follow them.</string>
     <string name="user_block">Block User</string>
     <string name="user_unblock">Unblock User</string>
     <string name="user_blocklist">Blocked Users</string>
-    <string name="blocklist_confirm">Block %1$s locally and unfollow them? Their works will be hidden from online lists, but their profile, history and downloads will remain accessible.</string>
+    <string name="blocklist_confirm">Block %1$s locally and unfollow them? Their works and comments will be hidden or folded, which you can change in Blocked Users. Their profile, history and downloads will remain accessible.</string>
     <string name="blocklist_blocked">User blocked locally</string>
     <string name="blocklist_unblocked">User unblocked</string>
     <string name="blocklist_retry_unfollow">Retry Unfollowing</string>

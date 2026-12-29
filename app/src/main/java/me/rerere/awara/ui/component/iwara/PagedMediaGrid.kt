@@ -32,7 +32,7 @@ import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
 import me.rerere.awara.ui.hooks.OnlineWorksEmptyStatus
 import me.rerere.awara.ui.hooks.PageScrollEffect
 import me.rerere.awara.ui.hooks.onlineWorksState
-import me.rerere.awara.ui.hooks.rememberUnblockedWorks
+import me.rerere.awara.ui.hooks.rememberListedWorks
 
 /**
  * 通用分页瀑布流网格页面：
@@ -156,7 +156,7 @@ fun <Item> OnlineMediaPagedGrid(
     paginationLeading: (@Composable RowScope.() -> Unit)? = null,
     paginationTrailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val visibleItems = rememberUnblockedWorks(feed.items, authorId = authorId)
+    val visibleItems = rememberListedWorks(feed.items, authorId = authorId)
     val displayUiState = onlineWorksState(feed.uiState, visibleItems.isNotEmpty())
     PagedStaggeredGridPage(
         feed = feed,
@@ -180,6 +180,6 @@ fun <Item> OnlineMediaPagedGrid(
                 EmptyStatus()
             }
         },
-        itemContent = { item -> MediaCard(media = mediaOf(item)) },
+        itemContent = { item -> ListedMediaCard(mediaOf(item)) },
     )
 }

@@ -50,7 +50,7 @@ import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.common.pullrefresh.SwipeRefresh
 import me.rerere.awara.ui.component.common.pullrefresh.rememberSwipeRefreshState
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
-import me.rerere.awara.ui.component.iwara.MediaCard
+import me.rerere.awara.ui.component.iwara.ListedMediaCard
 import me.rerere.awara.ui.component.iwara.PaginationBar
 import me.rerere.awara.ui.component.iwara.UserCard
 import me.rerere.awara.ui.component.iwara.param.SortButton
@@ -58,7 +58,7 @@ import me.rerere.awara.ui.component.iwara.param.sort.toSortOption
 import me.rerere.awara.ui.hooks.OnlineWorksEmptyStatus
 import me.rerere.awara.ui.hooks.PageScrollEffect
 import me.rerere.awara.ui.hooks.onlineWorksState
-import me.rerere.awara.ui.hooks.rememberUnblockedWorks
+import me.rerere.awara.ui.hooks.rememberListedWorks
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -78,8 +78,8 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
     var showExactMatchHelp by remember { mutableStateOf(false) }
 
     // 用户搜索不隐藏账号，以便始终可以主动进入其主页。
-    val visibleVideos = rememberUnblockedWorks(vm.state.videoList) { it.user?.id }
-    val visibleImages = rememberUnblockedWorks(vm.state.imageList) { it.user?.id }
+    val visibleVideos = rememberListedWorks(vm.state.videoList) { it.user?.id }
+    val visibleImages = rememberListedWorks(vm.state.imageList) { it.user?.id }
     val displaySearchType = vm.state.loadedSearchType ?: vm.state.searchType
     val hasVisibleResults =
         when (displaySearchType) {
@@ -254,11 +254,11 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                         ) {
                             when (displaySearchType) {
                                 SearchType.VIDEO -> {
-                                    items(visibleVideos, key = { it.id }) { MediaCard(media = it) }
+                                    items(visibleVideos, key = { it.id }) { ListedMediaCard(it) }
                                 }
 
                                 SearchType.IMAGE -> {
-                                    items(visibleImages, key = { it.id }) { MediaCard(media = it) }
+                                    items(visibleImages, key = { it.id }) { ListedMediaCard(it) }
                                 }
 
                                 SearchType.USER -> {

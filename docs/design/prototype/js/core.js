@@ -15,6 +15,7 @@
     workMode: false,
     largeCovers: true,
     commentImages: true,
+    hideBlocked: true, // 黑名单里的人的作品和评论：完全隐藏，或者换成占位
     autoPlay: true,
     rememberPosition: true,
     doubleTapSeek: true,
@@ -49,7 +50,7 @@
   AW.S = load();
   const listeners = new Set();
 
-  const STRUCTURAL_KEYS = new Set(['layout', 'feedMode', 'account', 'commentImages', 'seekThumbnail', 'minimalProgress', 'cdnDebug', 'autoPlay', 'netSim']);
+  const STRUCTURAL_KEYS = new Set(['layout', 'feedMode', 'account', 'commentImages', 'hideBlocked', 'seekThumbnail', 'minimalProgress', 'cdnDebug', 'autoPlay', 'netSim']);
 
   /**
    * 修改设置：写入本机、刷新外观，并在需要时重绘页面。

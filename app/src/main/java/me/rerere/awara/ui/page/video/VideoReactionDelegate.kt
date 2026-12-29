@@ -15,7 +15,7 @@ internal class VideoReactionDelegate(
     mediaRepo: MediaRepo,
     userRepo: UserRepo,
     scope: CoroutineScope,
-    readState: () -> VideoState,
+    private val readState: () -> VideoState,
     private val updateState: ((VideoState) -> VideoState) -> Unit,
     emitEvent: suspend (VideoEvent) -> Unit,
 ) {
@@ -51,13 +51,7 @@ internal class VideoReactionDelegate(
                 val authorId = checkNotNull(readState().details.followableAuthor).id
                 if (following) userRepo.followUser(authorId) else userRepo.unfollowUser(authorId)
             },
-            onConfirmed = { following ->
-                lastFollow = Change(following)
-                setFollowing(following)
-                updateState {
-                    it.copy(followers = it.followers?.changedBy(if (following) 1 else -1))
-                }
-            },
+            onConfirmed = ::confirmFollowing,
             onFailed = { following, reason ->
                 emitEvent(VideoEvent.FollowFailed(following, reason))
             },
@@ -66,6 +60,12 @@ internal class VideoReactionDelegate(
     fun likeOrUnlike() = like.flip()
 
     fun followOrUnfollow() = follow.flip()
+
+    /** 在别处取消了对 [userId] 的关注，例如从评论里拉黑。是作者时这里跟着变 */
+    fun onUnfollowed(userId: String) {
+        val author = readState().details.followableAuthor
+        if (author?.id == userId && author.following) confirmFollowing(false)
+    }
 
     /**
      * 执行 [refresh] 重新拿视频信息，期间办成的喜欢和关注都留着：拿回来的可能还是点之前的样子。
@@ -79,6 +79,12 @@ internal class VideoReactionDelegate(
         lastLike?.takeIf { it !== likeBefore }?.let { setLiked(it.on) }
         lastFollow?.takeIf { it !== followBefore }?.let { setFollowing(it.on) }
         return result
+    }
+
+    private fun confirmFollowing(following: Boolean) {
+        lastFollow = Change(following)
+        setFollowing(following)
+        updateState { it.copy(followers = it.followers?.changedBy(if (following) 1 else -1)) }
     }
 
     private fun setLiked(liked: Boolean) = updateState { state ->

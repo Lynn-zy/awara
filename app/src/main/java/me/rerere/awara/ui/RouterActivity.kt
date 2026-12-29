@@ -33,6 +33,7 @@ import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.download.CompletedAppUpdate
 import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.isTrustedAppUpdateUri
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.ui.component.common.AppUpdateInstallHost
 import me.rerere.awara.ui.component.common.DialogProvider
 import me.rerere.awara.ui.component.common.ExternalLinkConfirmDialog
@@ -467,7 +468,10 @@ class RouterActivity : FixedTextSizeActivity() {
                         val scene = VideoLabScene.valueOf(entry.arguments?.getString("scene").orEmpty())
                         val context = LocalContext.current.applicationContext
                         val browseMode = koinInject<BrowseModeStore>()
-                        VideoPage(viewModel { videoLabViewModel(context, scene, browseMode) })
+                        val userBlocker = koinInject<UserBlocker>()
+                        VideoPage(
+                            viewModel { videoLabViewModel(context, scene, browseMode, userBlocker) }
+                        )
                     }
 
                     page("lab/images") {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocked_video">已拉黑用户的视频</string>
+    <string name="blocked_image">已拉黑用户的图片</string>
+    <string name="blocked_comment">已拉黑用户的评论</string>
+    <string name="blocked_guestbook">已拉黑用户的留言</string>
+    <string name="blocked_comments_only">这一页都是已拉黑用户的评论</string>
+    <string name="blocked_guestbook_only">这一页都是已拉黑用户的留言</string>
+    <string name="blocked_show">显示</string>
+    <string name="blocklist_hide_title">完全隐藏他们的内容</string>
+    <string name="blocklist_hide_on">作品和评论都不显示</string>
+    <string name="blocklist_hide_off">作品换成占位卡片，评论收成一行，点开能看</string>
+</resources>

@@ -27,11 +27,15 @@ sealed interface BlockUserResult {
  * @param readText 读取已有 JSON；空字符串表示尚未保存过名单
  * @param writeText 持久化完整快照；失败必须抛出异常，不能发布未保存状态
  * @param now 提供首次拉黑时间，便于稳定排序和确定性测试
+ * @param readHidesContent 读取「完全隐藏」，没设置过时为开
+ * @param writeHidesContent 保存「完全隐藏」
  */
 class UserBlocklist(
     private val readText: () -> String,
     private val writeText: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    readHidesContent: () -> Boolean = { true },
+    private val writeHidesContent: (Boolean) -> Unit = {},
 ) {
     private val mutableEntries = MutableStateFlow(load())
     val entries: StateFlow<List<BlockedUser>> = mutableEntries.asStateFlow()
@@ -41,6 +45,20 @@ class UserBlocklist(
     /** 作者缺失时不猜测身份，只有非空用户 ID 精确相同才匹配。 */
     fun isBlocked(userId: String?): Boolean =
         !userId.isNullOrBlank() && entries.value.any { it.user.id == userId }
+
+    private val mutableHidesContent = MutableStateFlow(readHidesContent())
+
+    /** 名单里的人的作品和评论完全不显示。关掉时换成占位，点开还能看 */
+    val hidesContent: StateFlow<Boolean> = mutableHidesContent.asStateFlow()
+
+    /** 切换 [hidesContent]，正在显示的列表和评论马上跟着变。 */
+    fun setHidesContent(hides: Boolean) {
+        writeHidesContent(hides)
+        mutableHidesContent.value = hides
+    }
+
+    /** [userId] 的作品和评论是不是完全不显示。 */
+    fun hides(userId: String?): Boolean = hidesContent.value && isBlocked(userId)
 
     /** 重复拉黑只更新展示资料，保留原始时间，不生成重复条目。 */
     @Synchronized
@@ -97,12 +115,3 @@ class UserBlocklist(
         }
     }
 }
-
-/** 在线作品列表统一按作者过滤；调用方保留原始分页与计数，不在主页或本地列表使用。 */
-fun <Item> filterBlockedWorks(
-    items: List<Item>,
-    blockedIds: Set<String>,
-    authorId: (Item) -> String?,
-): List<Item> =
-    if (blockedIds.isEmpty()) items
-    else items.filter { item -> authorId(item).let { it.isNullOrBlank() || it !in blockedIds } }

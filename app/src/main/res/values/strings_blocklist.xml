@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocked_video">Video from a blocked user</string>
+    <string name="blocked_image">Image from a blocked user</string>
+    <string name="blocked_comment">Comment from a blocked user</string>
+    <string name="blocked_guestbook">Message from a blocked user</string>
+    <string name="blocked_comments_only">All comments on this page are from blocked users</string>
+    <string name="blocked_guestbook_only">All messages on this page are from blocked users</string>
+    <string name="blocked_show">Show</string>
+    <string name="blocklist_hide_title">Hide their content completely</string>
+    <string name="blocklist_hide_on">Their works and comments don\'t appear at all</string>
+    <string name="blocklist_hide_off">Works become placeholder cards and comments fold into one line. Tap to view</string>
+</resources>

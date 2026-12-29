@@ -98,15 +98,35 @@ class UserBlocklistTest {
         assertEquals(0, writes)
     }
 
+    /** 只认完全相同的 id，不知道是谁的不算 */
     @Test
-    fun onlineFilteringUsesExactAuthorIdsAndKeepsUnknownAuthors() {
-        val works = listOf("one" to "author", "two" to "other", "three" to null, "four" to "AUTHOR")
+    fun onlyExactIdsAreHidden() {
+        var stored = ""
+        val blocklist = UserBlocklist({ stored }, { stored = it })
+        blocklist.block(user("author"))
         assertEquals(
-            listOf("two", "three", "four"),
-            filterBlockedWorks(works, setOf("author")) { it.second }.map { it.first },
+            listOf("author"),
+            listOf("author", "other", null, "AUTHOR").filter(blocklist::hides),
         )
-        assertSame(works, filterBlockedWorks(works, emptySet()) { it.second })
-        assertEquals(4, works.size)
+    }
+
+    @Test
+    fun turningOffCompleteHidingIsRememberedAndKeepsTheList() {
+        var stored = ""
+        var hides = true
+        fun open() =
+            UserBlocklist(
+                { stored },
+                { stored = it },
+                readHidesContent = { hides },
+                writeHidesContent = { hides = it },
+            )
+        val blocklist = open()
+        blocklist.block(user("author"))
+        blocklist.setHidesContent(false)
+        assertFalse(blocklist.hides("author"))
+        assertTrue(blocklist.isBlocked("author"))
+        assertFalse(open().hidesContent.value)
     }
 
     /** 构造无凭据的用户快照，覆盖昵称与主页标识的本地恢复。 */

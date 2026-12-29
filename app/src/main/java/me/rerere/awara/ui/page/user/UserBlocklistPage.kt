@@ -37,6 +37,7 @@ import me.rerere.awara.data.user.BlockedUser
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.common.BackButton
 import me.rerere.awara.ui.component.iwara.Avatar
 import org.koin.compose.koinInject
@@ -55,17 +56,37 @@ fun UserBlocklistPage(blocklist: UserBlocklist = koinInject()) {
             )
         }
     ) { padding ->
-        UserBlocklistContent(
-            entries = entries,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            onOpenProfile = { router.navigate("user/${Uri.encode(it)}") },
-            onUnblock = { id ->
-                try {
-                    blocklist.unblock(id)
-                } catch (_: Exception) {
-                    message.error { Text(stringResource(R.string.blocklist_save_failed)) }
-                }
-            },
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            HidesContentSwitch(blocklist)
+            UserBlocklistContent(
+                entries = entries,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                onOpenProfile = { router.navigate("user/${Uri.encode(it)}") },
+                onUnblock = { id ->
+                    try {
+                        blocklist.unblock(id)
+                    } catch (_: Exception) {
+                        message.error { Text(stringResource(R.string.blocklist_save_failed)) }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** 名单里的人的作品和评论，是完全不显示，还是换成占位。 */
+@Composable
+private fun HidesContentSwitch(blocklist: UserBlocklist) {
+    val hidesContent by blocklist.hidesContent.collectAsState()
+    val title = stringResource(R.string.blocklist_hide_title)
+    val effect =
+        stringResource(if (hidesContent) R.string.blocklist_hide_on else R.string.blocklist_hide_off)
+    AwaraListGroup(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        switchItem(
+            title = title,
+            checked = hidesContent,
+            onCheckedChange = blocklist::setHidesContent,
+            subtitle = effect,
         )
     }
 }

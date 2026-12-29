@@ -54,6 +54,18 @@
   const videoMetaLeft = (item, extra) =>
     extra && extra.stripText ? extra.stripText : `${heart} ${esc(item.likes)} · ${esc(item.time)}`;
 
+  const isBlocked = (author) => AW.D.blocklist.includes(author);
+  /** 黑名单作者的作品换成的占位，点了照样进详情 */
+  const blockedWork = (id, kind) => {
+    const act = kind === 'image' ? 'openImage' : 'openVideo';
+    const text = `已拉黑用户的${kind === 'image' ? '图片' : '视频'}`;
+    if (kind === 'row') {
+      return `<article class="vrow" data-act="${act}" data-id="${id}"><div class="thumb blocked-cover">${icon('prohibit')}</div><div class="vrow-body blocked-row c2">${text}</div></article>`;
+    }
+    const ratio = kind === 'image' ? ` style="aspect-ratio:${AW.D.images[id].ratio}"` : '';
+    return `<article class="vcard" data-act="${act}" data-id="${id}"><div class="vcover blocked-cover"${ratio}>${icon('prohibit')}</div><div class="vtitle c2">${text}</div></article>`;
+  };
+
   UI.vcard = (id, extra = {}) => {
     const item = video(id);
     return `<article class="vcard" data-act="openVideo" data-id="${id}">
@@ -85,7 +97,8 @@
   /**
    * 作品列表：按「作品列表布局」设置输出双列卡片或单列列表。
    * @param {string[]} ids 视频 ID
-   * @param {object} options divider {after, text} 分隔线；extra(id) 返回每项的附加显示；layout 覆盖设置
+   * @param {object} options divider {after, text} 分隔线；extra(id) 返回每项的附加显示；layout 覆盖设置；
+   *   everyone 黑名单里的人也照常显示，作者主页和历史用
    */
   /** 横排货架里的视频小卡片（封面加两行标题）：已下载的「作者专辑」和视频详情的「作者的其他视频」共用 */
   UI.albumCard = (id, act = 'openVideo') => {
@@ -116,11 +129,15 @@
     fold.classList.toggle('clamped', body.scrollHeight > body.clientHeight + 1);
   });
 
-  UI.works = (ids, { divider, extra, layout } = {}) => {
+  UI.works = (ids, { divider, extra, layout, everyone } = {}) => {
     const mode = layout || AW.S.layout;
     const parts = [];
     ids.forEach((id, index) => {
       if (divider && index === divider.after) parts.push(UI.seenMark(divider.text));
+      if (!everyone && isBlocked(video(id).author)) {
+        if (!AW.S.hideBlocked) parts.push(blockedWork(id, mode === 'grid' ? 'card' : 'row'));
+        return;
+      }
       const more = extra ? extra(id) : {};
       parts.push(mode === 'grid' ? UI.vcard(id, more) : UI.vrow(id, { ...more, progressLine: more.progressLine }));
     });
@@ -140,12 +157,14 @@
   };
 
   /** 图片固定用双列瀑布流：按累计高度把卡片分到较矮的一列 */
-  UI.masonry = (ids) => {
+  UI.masonry = (ids, { everyone } = {}) => {
     const columns = [[], []];
     const heights = [0, 0];
     for (const id of ids) {
       const column = heights[0] <= heights[1] ? 0 : 1;
-      columns[column].push(UI.icard(id));
+      const blocked = !everyone && isBlocked(AW.D.images[id].author);
+      if (blocked && AW.S.hideBlocked) continue;
+      columns[column].push(blocked ? blockedWork(id, 'image') : UI.icard(id));
       heights[column] += 1 / AW.D.images[id].ratio + 0.32;
     }
     return `<div class="masonry">${columns.map((cards) => `<div class="masonry-col">${cards.join('')}</div>`).join('')}</div>`;

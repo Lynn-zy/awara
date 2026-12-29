@@ -135,6 +135,7 @@ internal fun PagedFeedState<*>.display(hasVisibleItems: Boolean): FeedDisplay {
  * 列表的外框：没有列表可显示时换成对应的状态，否则显示 [list]。
  *
  * @param emptyText 一条都没有时说什么
+ * @param allHiddenText 有内容，但都是黑名单里的人的、完全隐藏了，这时说什么
  */
 @Composable
 internal fun FeedFrame(
@@ -146,6 +147,7 @@ internal fun FeedFrame(
     onRetry: () -> Unit,
     skeleton: @Composable () -> Unit,
     emptyText: String = stringResource(R.string.feed_empty),
+    allHiddenText: String = stringResource(R.string.blocklist_filtered_empty),
     list: @Composable () -> Unit,
 ) {
     val betweenBars = Modifier.padding(top = topPadding, bottom = bottomPadding)
@@ -175,7 +177,7 @@ internal fun FeedFrame(
             translationX = enter.side * PAGE_ENTER_DISTANCE.toPx() * (1f - progress)
         }
     Box(entering) {
-        FeedContent(feed, display, emptyIcon, emptyText, betweenBars, onRetry, list)
+        FeedContent(feed, display, emptyIcon, emptyText, allHiddenText, betweenBars, onRetry, list)
     }
 }
 
@@ -186,6 +188,7 @@ private fun FeedContent(
     display: FeedDisplay,
     emptyIcon: ImageVector,
     emptyText: String,
+    allHiddenText: String,
     betweenBars: Modifier,
     onRetry: () -> Unit,
     list: @Composable () -> Unit,
@@ -199,11 +202,7 @@ private fun FeedContent(
         FeedDisplay.Empty ->
             AwaraEmptyState(emptyText, betweenBars, emptyIcon)
         FeedDisplay.AllHidden ->
-            AwaraEmptyState(
-                stringResource(R.string.blocklist_filtered_empty),
-                betweenBars,
-                emptyIcon,
-            )
+            AwaraEmptyState(allHiddenText, betweenBars, emptyIcon)
         FeedDisplay.Items -> list()
     }
 }

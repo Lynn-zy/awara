@@ -12,6 +12,7 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.ui.page.video.VideoPageTestBase
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
@@ -19,6 +20,8 @@ import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.ui.style.runCompose
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,9 +67,27 @@ class UserGuestbookTest : VideoPageTestBase() {
             UserRepo(profileApi),
             MediaRepo(OkHttpClient(), profileApi),
             CommentRepo(profileApi),
-            blocklist,
+            UserBlocker(blocklist, UserRepo(profileApi)),
             browseMode,
         )
+
+    /** 主动进到黑名单里的人的主页，他自己写的留言照常显示，别的黑名单里的人的不显示 */
+    @Test
+    fun theHostsOwnMessagesAreShownEvenWhenBlocked() {
+        comments =
+            listOf(comment("c1", "主页主人写的").copy(user = author), comment("c2", "路人写的", author = "x"))
+        blocklist.block(author)
+        blocklist.block(requireNotNull(comments[1].user))
+        val vm = authorPage()
+        waitUntil({ "留言没加载出来" }) { vm.comments.feed.items.isNotEmpty() }
+        runCompose(content = { Themed { UserPage(vm) } }) { screen ->
+            screen.settle()
+            screen.clickText("留言")
+            screen.settle()
+            assertNotNull(screen.findText("主页主人写的"))
+            assertNull(screen.findText("路人写的"))
+        }
+    }
 
     /** 打开作者主页的 [tab]，先往上推到标签栏吸顶、列表还在开头 */
     private fun onPinnedTab(tab: String, check: (ComposeTestScreen) -> Unit) {
