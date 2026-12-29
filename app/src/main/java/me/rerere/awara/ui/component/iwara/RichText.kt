@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -246,6 +248,18 @@ internal fun findLinkAnnotationAt(
     return annotations.firstOrNull()?.item
 }
 
+/**
+ * 解析并渲染 Markdown 与安全裸网址，为网页链接附加内联站点图标并支持点击跳转与长按选字。
+ *
+ * @param text 原始 Markdown 或纯文本内容
+ * @param maxLines 最大显示行数
+ * @param overflow 超出行数时的溢出处理方式
+ * @param onLinkClick 点击安全链接回调，传入完整原始 URL
+ * @param style 正文基础文本样式
+ * @param linkColor 默认链接高亮色；未显式传入 [richTextTheme] 时用于链接与兜底图标着色
+ * @param richTextTheme 标题与链接富文本样式主题
+ * @param fallbackLinkIcon 站点图标未就绪或非公网主机时使用的回退链接图标
+ */
 @Composable
 fun RichText(
     text: String,
@@ -254,23 +268,32 @@ fun RichText(
     overflow: TextOverflow = TextOverflow.Clip,
     onLinkClick: (String) -> Unit,
     style: TextStyle = LocalTextStyle.current,
+    linkColor: Color = Color.Unspecified,
+    richTextTheme: RichTextTheme? = null,
+    fallbackLinkIcon: ImageVector = Icons.Outlined.Link,
 ) {
-    val linkColor = MaterialTheme.colorScheme.info
-    val richTextTheme =
-        RichTextTheme(
-            title1 = MaterialTheme.typography.titleLarge.toSpanStyle(),
-            title2 = MaterialTheme.typography.titleMedium.toSpanStyle(),
-            title3 = MaterialTheme.typography.titleSmall.toSpanStyle(),
-            link = SpanStyle(color = linkColor),
-        )
+    // 仅在未传入 richTextTheme 或其未指定链接色时才回退旧 MaterialTheme.colorScheme.info，避免在 AwaraStyleProvider 独立预览中触碰 LocalDarkMode
+    val resolvedTheme =
+        richTextTheme
+            ?: RichTextTheme(
+                title1 = MaterialTheme.typography.titleLarge.toSpanStyle(),
+                title2 = MaterialTheme.typography.titleMedium.toSpanStyle(),
+                title3 = MaterialTheme.typography.titleSmall.toSpanStyle(),
+                link = SpanStyle(color = linkColor.takeOrElse { MaterialTheme.colorScheme.info }),
+            )
     val renderModel =
-        remember(text, richTextTheme) { buildRichTextRenderModel(text, richTextTheme) }
+        remember(text, resolvedTheme) { buildRichTextRenderModel(text, resolvedTheme) }
     val annotatedString = renderModel.text
+    val resolvedLinkTint =
+        resolvedTheme.link.color.takeOrElse {
+            linkColor.takeOrElse { MaterialTheme.colorScheme.info }
+        }
     val inlineContent =
         rememberLinkIconInlineContent(
             hosts = renderModel.linkIconHosts,
             style = style,
-            fallbackTint = linkColor,
+            fallbackTint = resolvedLinkTint,
+            fallbackIcon = fallbackLinkIcon,
         )
     val layoutResult = remember { mutableStateOf<TextLayoutResult?>(null) }
     val longPressTimeoutMillis = LocalViewConfiguration.current.longPressTimeoutMillis
@@ -317,6 +340,7 @@ internal fun rememberLinkIconInlineContent(
     hosts: Set<String>,
     style: TextStyle,
     fallbackTint: Color,
+    fallbackIcon: ImageVector = Icons.Outlined.Link,
 ): Map<String, InlineTextContent> {
     val localTextStyle = LocalTextStyle.current
     val resolvedFontSize =
@@ -325,7 +349,7 @@ internal fun rememberLinkIconInlineContent(
             localTextStyle.fontSize.isSpecified -> localTextStyle.fontSize
             else -> 14.sp
         }
-    return remember(hosts, resolvedFontSize, fallbackTint) {
+    return remember(hosts, resolvedFontSize, fallbackTint, fallbackIcon) {
         if (hosts.isEmpty()) return@remember emptyMap()
         val iconHeight = resolvedFontSize * 1.15f
         val placeholderWidth = resolvedFontSize * 1.38f
@@ -339,21 +363,25 @@ internal fun rememberLinkIconInlineContent(
                             placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
                         )
                 ) {
-                    RichTextLinkFavicon(host = host, fallbackTint = fallbackTint)
+                    RichTextLinkFavicon(
+                        host = host,
+                        fallbackTint = fallbackTint,
+                        fallbackIcon = fallbackIcon,
+                    )
                 }
         }
     }
 }
 
 @Composable
-private fun RichTextLinkFavicon(host: String, fallbackTint: Color) {
+private fun RichTextLinkFavicon(host: String, fallbackTint: Color, fallbackIcon: ImageVector) {
     val context = LocalContext.current
     val faviconUrl = remember(host) { buildWebsiteFaviconUrl(host) }
     // 占位宽于高，左对齐正方形图标以自然留出右侧文字呼吸间距
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
         val iconModifier = Modifier.fillMaxHeight().aspectRatio(1f)
         if (faviconUrl == null) {
-            LinkFallbackIcon(tint = fallbackTint, modifier = iconModifier)
+            LinkFallbackIcon(tint = fallbackTint, icon = fallbackIcon, modifier = iconModifier)
             return@Box
         }
         val request =
@@ -382,16 +410,20 @@ private fun RichTextLinkFavicon(host: String, fallbackTint: Color) {
                         .alpha(if (isLoaded) 1f else 0f),
             )
             if (!isLoaded) {
-                LinkFallbackIcon(tint = fallbackTint, modifier = Modifier.fillMaxSize())
+                LinkFallbackIcon(
+                    tint = fallbackTint,
+                    icon = fallbackIcon,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun LinkFallbackIcon(tint: Color, modifier: Modifier) {
+private fun LinkFallbackIcon(tint: Color, icon: ImageVector, modifier: Modifier) {
     Icon(
-        imageVector = Icons.Outlined.Link,
+        imageVector = icon,
         contentDescription = null,
         tint = tint,
         modifier = modifier,

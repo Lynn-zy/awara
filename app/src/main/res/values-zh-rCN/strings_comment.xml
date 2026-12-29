@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="comment_expand_replies">
+        <item quantity="other">展开 %1$d 条回复</item>
+    </plurals>
+    <string name="comment_collapse_replies">收起回复</string>
+    <string name="comment_load_more_replies">查看更多回复</string>
+    <string name="comment_load_more_replies_remaining">查看更多回复（剩余 %1$d 条）</string>
+    <string name="comment_replies_loading">正在加载回复…</string>
+    <string name="comment_replies_load_failed">回复加载失败</string>
+    <string name="comment_composer_placeholder">发表评论…</string>
+    <string name="comment_composer_cancel_reply">取消回复</string>
+    <string name="comment_composer_sending">发送中…</string>
+    <string name="comment_login_to_post">登录后发表评论</string>
+    <string name="comment_user_deleted">已注销用户</string>
+    <string name="comment_open_author_profile_a11y">查看 %1$s 的主页</string>
+</resources>

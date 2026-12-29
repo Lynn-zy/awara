@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -157,19 +156,9 @@ fun AwaraFoldableText(
     val normalizedText = remember(text) { text.trimEnd() }
     if (normalizedText.isBlank()) return
 
-    val colors = Awara.colors
-    val typography = Awara.typography
     val layoutSpec = Awara.motion.layout.spec(0.001f)
     val resolvedStyle = remember(style, color) { style.copy(color = color) }
-    val richTextTheme =
-        remember(colors.accent, typography) {
-            RichTextTheme(
-                title1 = typography.title3.toSpanStyle(),
-                title2 = typography.headline.toSpanStyle(),
-                title3 = typography.callout.copy(fontWeight = FontWeight.SemiBold).toSpanStyle(),
-                link = SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold),
-            )
-        }
+    val richTextTheme = rememberAwaraRichTextTheme()
     val currentOnLinkClick by rememberUpdatedState(onLinkClick)
     val annotatedText =
         remember(normalizedText, richTextTheme) {

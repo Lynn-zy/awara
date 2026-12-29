@@ -88,6 +88,7 @@ private enum class GalleryTab(val label: String) {
     Media("卡片与列表"),
     Discover("发现控件"),
     VideoIntro("视频简介"),
+    Comments("评论"),
     Density("一屏密度"),
 }
 
@@ -175,6 +176,7 @@ private fun ComponentGalleryScaffold(
     val mediaListState = rememberLazyListState()
     val discoverListState = rememberLazyListState()
     val videoIntroListState = rememberLazyListState()
+    val commentsListState = rememberLazyListState()
     val densityGridState = rememberLazyGridState()
     val snackbarState = rememberAwaraSnackbarState()
     val scope = rememberCoroutineScope()
@@ -224,6 +226,9 @@ private fun ComponentGalleryScaffold(
                 GalleryTab.VideoIntro ->
                     videoIntroListState.firstVisibleItemIndex > 0 ||
                         videoIntroListState.firstVisibleItemScrollOffset > 0
+                GalleryTab.Comments ->
+                    commentsListState.firstVisibleItemIndex > 0 ||
+                        commentsListState.firstVisibleItemScrollOffset > 0
                 GalleryTab.Density ->
                     densityGridState.firstVisibleItemIndex > 0 ||
                         densityGridState.firstVisibleItemScrollOffset > 0
@@ -404,6 +409,13 @@ private fun ComponentGalleryScaffold(
                 VideoIntroControlsShowcase(
                     env = env,
                     listState = videoIntroListState,
+                    contentPadding = innerPadding,
+                    snackbarState = snackbarState,
+                )
+            GalleryTab.Comments ->
+                CommentControlsShowcase(
+                    env = env,
+                    listState = commentsListState,
                     contentPadding = innerPadding,
                     snackbarState = snackbarState,
                 )

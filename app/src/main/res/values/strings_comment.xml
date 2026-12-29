@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="comment_expand_replies">
+        <item quantity="one">Show %1$d reply</item>
+        <item quantity="other">Show %1$d replies</item>
+    </plurals>
+    <string name="comment_collapse_replies">Hide replies</string>
+    <string name="comment_load_more_replies">Load more replies</string>
+    <string name="comment_load_more_replies_remaining">Load more replies (%1$d)</string>
+    <string name="comment_replies_loading">Loading replies…</string>
+    <string name="comment_replies_load_failed">Failed to load replies</string>
+    <string name="comment_composer_placeholder">Write a comment…</string>
+    <string name="comment_composer_cancel_reply">Cancel reply</string>
+    <string name="comment_composer_sending">Sending…</string>
+    <string name="comment_login_to_post">Sign in to comment</string>
+    <string name="comment_user_deleted">Deleted user</string>
+    <string name="comment_open_author_profile_a11y">View %1$s\'s profile</string>
+</resources>

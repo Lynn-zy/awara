@@ -236,7 +236,7 @@ fun AwaraUserNameLine(
     }
 }
 
-private fun packWrappedRows(
+internal fun packWrappedRows(
     placeables: List<Placeable>,
     maxWidth: Int,
     gapPx: Int,
