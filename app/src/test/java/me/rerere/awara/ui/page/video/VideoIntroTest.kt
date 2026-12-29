@@ -204,11 +204,11 @@ class VideoIntroTest : VideoPageTestBase() {
     @Test
     fun aRefreshDoesNotUndoWhatWasTappedMeanwhile() {
         val vm = viewModel()
-        vm.syncLogin(hasAccount = false, isLoggedIn = false)
+        vm.syncLogin(isLoggedIn = false)
         logIn()
         onPage(vm) { screen ->
             held += "getVideo"
-            vm.syncLogin(hasAccount = true, isLoggedIn = true)
+            vm.syncLogin(isLoggedIn = true)
             screen.clickLike()
             screen.clickFollow()
             answer("getVideo", onlineVideo("刷新后的标题"))
@@ -216,6 +216,76 @@ class VideoIntroTest : VideoPageTestBase() {
             assertNotNull("刷新照常生效", screen.findText("刷新后的标题"))
             assertEquals("已喜欢", screen.stateOf("喜欢，11"))
             assertEquals("已关注", screen.stateOf("关注"))
+        }
+    }
+
+    /**
+     * 应用被系统回收后回来，登录还没恢复好就先加载了视频。恢复好以后要换成这个账号的，
+     * 恢复得比视频还快时也一样，那时正在加载的还是没带账号的请求。
+     */
+    @Test
+    fun aRestoredLoginReplacesWhatWasLoadedWithoutIt() {
+        for (isVideoFirst in listOf(true, false)) {
+            held += "getVideo"
+            val vm = viewModel()
+            vm.syncLogin(isLoggedIn = false)
+            runCompose(content = { Page(vm) }) { screen ->
+                waitUntil({ "没有去拿视频信息" }) { "getVideo" in calls }
+                if (isVideoFirst) {
+                    answer("getVideo", onlineVideo())
+                    vm.settled()
+                }
+                logIn()
+                video = { onlineVideo().copy(liked = true, numLikes = 11) }
+                vm.syncLogin(isLoggedIn = true)
+                if (!isVideoFirst) answer("getVideo", onlineVideo())
+                vm.settled()
+                screen.settle()
+                assertEquals("视频先到=$isVideoFirst", true, vm.state.shownVideo?.liked)
+            }
+            calls.clear()
+        }
+    }
+
+    /** 视频信息已经显示，下面的还在加载时往下滚，再进出一次全屏：接着显示，不能换回整页骨架屏 */
+    @Test
+    fun comingBackFromFullscreenKeepsWhatWasAlreadyShown() {
+        held += "getVideoList"
+        var isFullscreen by mutableStateOf(false)
+        val vm = viewModel()
+        vm.settled()
+        runCompose(
+            content = {
+                Themed {
+                    val page = rememberVideoPageState()
+                    if (!isFullscreen) VideoPagePhoneLayout(vm, page, size) {}
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            screen.dragVertically(1600f, 900f)
+            assertNull("视频信息已经滚出去了", screen.findText("在线标题"))
+            val related = screen.topOf(RELATED)
+
+            isFullscreen = true
+            screen.settle()
+            isFullscreen = false
+            screen.settle()
+            assertEquals("还在原来的位置", related, screen.topOf(RELATED), 1f)
+        }
+    }
+
+    /** 「N 人喜欢」只有一行字高，点偏了一点也要算 */
+    @Test
+    fun theLikerCountDoesNotNeedAPreciseTap() {
+        logIn()
+        for (offset in listOf(-20, 14)) {
+            onPage { screen ->
+                val link = requireNotNull(screen.findText("10 人喜欢")).boundsInRoot
+                calls.clear()
+                screen.tap(link.center.x, link.center.y + offset * screen.density())
+                assertTrue("偏了 $offset dp：$calls", "getVideoLikes" in calls)
+            }
         }
     }
 
@@ -245,7 +315,7 @@ class VideoIntroTest : VideoPageTestBase() {
     @Test
     fun guestsGoToLoginAndSeeTheirOwnStateAfterwards() {
         val vm = viewModel()
-        vm.syncLogin(hasAccount = false, isLoggedIn = false)
+        vm.syncLogin(isLoggedIn = false)
         onPage(vm) { screen ->
             assertTrue(
                 "没登录看不了是谁喜欢了",
@@ -268,9 +338,9 @@ class VideoIntroTest : VideoPageTestBase() {
             video = { onlineVideo().copy(liked = true, numLikes = 11) }
             playlists = listOf(Playlist("p", 1, "收藏", null, added = true))
             logIn()
-            vm.syncLogin(hasAccount = true, isLoggedIn = false)
+            vm.syncLogin(isLoggedIn = false)
             assertNotNull("还在恢复登录，先不动", screen.findContentDescription("喜欢，10"))
-            vm.syncLogin(hasAccount = true, isLoggedIn = true)
+            vm.syncLogin(isLoggedIn = true)
             screen.settle()
             assertEquals("已喜欢", screen.stateOf("喜欢，11"))
             assertEquals("已加入播单", screen.stateOf("播单"))

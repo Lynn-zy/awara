@@ -46,9 +46,9 @@ import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
 import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
-import me.rerere.awara.ui.hooks.rememberIsBlocked
 import me.rerere.awara.ui.page.video.VideoSection
 import me.rerere.awara.ui.page.video.VideoVM
+import me.rerere.awara.ui.page.video.canChangeFollowing
 import me.rerere.awara.ui.page.video.currentAccountGate
 import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.style.Awara
@@ -217,10 +217,6 @@ private fun VideoActions(vm: VideoVM, video: Video) {
 private fun VideoAuthor(vm: VideoVM, author: User) {
     val state = vm.state
     val router = LocalRouterProvider.current
-    val isMe = author.id == currentAccountGate().userId
-    val isBlocked = rememberIsBlocked(author.id)
-    // 拉黑以后还能取消关注，但不能重新关注
-    val canFollow = !isMe && (state.isFollowing || !isBlocked)
     AwaraAuthorCard(
         name = resolveUserDisplayName(author) ?: stringResource(R.string.download_unknown_author),
         avatarModel = author.avatar?.toAvatarUrl(),
@@ -230,7 +226,7 @@ private fun VideoAuthor(vm: VideoVM, author: User) {
         isStatsLoading = state.followers == null || state.authorVideos is VideoSection.Waiting,
         followState =
             when {
-                !canFollow -> null
+                !canChangeFollowing(author, state.isFollowing) -> null
                 state.isFollowing -> AwaraFollowState.Following
                 else -> AwaraFollowState.NotFollowing
             },

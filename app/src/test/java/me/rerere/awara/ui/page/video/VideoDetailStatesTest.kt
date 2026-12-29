@@ -220,6 +220,31 @@ class VideoDetailStatesTest : VideoPageTestBase() {
         }
     }
 
+    /** 自己删掉的视频不用关注自己，拉黑的人也不能重新关注，和视频还在时一样 */
+    @Test
+    fun aRemovedVideoOffersNoFollowButtonForMyselfOrBlockedAuthors() {
+        downloaded()
+        video = { throw httpError(404, """{"message":"errors.notFound"}""") }
+        val author = requireNotNull(onlineVideo().user)
+        fun hasFollowButton(): Boolean {
+            val vm = viewModel()
+            vm.settled()
+            var isShown = false
+            runCompose(content = { Page(vm) }) { screen ->
+                screen.settle()
+                assertNotNull(screen.findText("在线作者名"))
+                isShown = screen.findContentDescription("关注") != null
+            }
+            return isShown
+        }
+        logIn(id = author.id)
+        assertFalse("自己", hasFollowButton())
+        logIn()
+        assertTrue("别人", hasFollowButton())
+        blocklist.block(author)
+        assertFalse("拉黑的人", hasFollowButton())
+    }
+
     /** 点了喜欢还没答复，刷新发现视频已经被删了：答复回来就到此为止，不能一直重发 */
     @Test
     fun likingAVideoThatDisappearsMeanwhileStopsThere() {
@@ -302,6 +327,25 @@ class VideoDetailStatesTest : VideoPageTestBase() {
             vm.settled()
             assertTrue("$case，评论已经有了就不重新加载", "getVideoComments" !in calls)
         }
+    }
+
+    /** 断网打开已下载的视频，连上网以后下拉刷新，评论也要跟着回来 */
+    @Test
+    fun refreshingAfterBeingOfflineBringsTheCommentsBackToo() {
+        downloaded()
+        fillBothTabs()
+        isOffline = true
+        val vm = viewModel()
+        vm.settled()
+        isOffline = false
+        assertSame(RefreshResult.Success, runBlocking { vm.refreshDetails() })
+        vm.settled()
+        assertEquals(30, vm.state.commentState.stack.last().comments.size)
+
+        calls.clear()
+        runBlocking { vm.refreshDetails() }
+        vm.settled()
+        assertTrue("评论已经有了就不重新加载", "getVideoComments" !in calls)
     }
 
     /** 横屏时在右边往下看评论，竖回来还停在评论，播放器要收到底，不能把正在看的往下推 */

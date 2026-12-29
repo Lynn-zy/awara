@@ -28,6 +28,7 @@ import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
 import me.rerere.awara.ui.page.video.LocalOfflineStatus
+import me.rerere.awara.ui.page.video.canChangeFollowing
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.prettyFileSize
 import me.rerere.awara.util.toLocalDateString
@@ -93,7 +94,7 @@ internal fun VideoLocalInfo(
                             },
                     avatar = author?.avatar?.toAvatarUrl() ?: item.authorAvatar.ifBlank { null },
                 ) {
-                    if (author != null) {
+                    if (author != null && canChangeFollowing(author, isFollowing)) {
                         AwaraFollowButton(
                             state =
                                 if (isFollowing) AwaraFollowState.Following

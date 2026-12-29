@@ -3,11 +3,13 @@ package me.rerere.awara.ui.page.video
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.CommentCreationDto
@@ -51,7 +53,11 @@ class VideoVM(
     /** 记录播单抽屉是否处于打开态，用于避免抽屉内联提示与页面顶部消息重复弹出。 */
     internal var isPlaylistSheetOpen: Boolean = false
 
-    private var wasGuest = false
+    /** 简介已经显示过。进出全屏、切标签时页面会重新组合，要记在这里才不会丢 */
+    internal var isIntroShown by mutableStateOf(false)
+
+    /** 页面显示期间有过没登录的时候，登录完成后要把内容换成这个账号的 */
+    private var needsAccountRefresh = false
 
     private val historyRecorder = VideoHistoryRecorder(appDatabase)
 
@@ -138,14 +144,21 @@ class VideoVM(
             getVideo()
             loadPlaylistForVideo()
         }
-        if (state.commentState.stack.last().loadedPage == null) loadComments()
+        loadCommentsIfMissing()
     }
 
-    /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，播放不中断。 */
+    /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，没加载出来的评论也补上，播放不中断。 */
     suspend fun refreshDetails(): RefreshResult {
         val result = reactions.keepDuring(playbackSession::refreshDetails)
-        if (result == RefreshResult.Success) loadAroundVideo()
+        if (result == RefreshResult.Success) {
+            loadAroundVideo()
+            loadCommentsIfMissing()
+        }
         return result
+    }
+
+    private fun loadCommentsIfMissing() {
+        if (state.commentState.stack.last().loadedPage == null) loadComments()
     }
 
     private fun loadAroundVideo() {
@@ -161,20 +174,27 @@ class VideoVM(
     fun loadRelatedVideos() = around.loadRelated()
 
     /**
-     * 页面显示时和登录状态变了时调用。在这个页面上点「喜欢」去登录、再回来时，喜欢、关注和播单要换成这个账号的。
+     * 页面显示时和登录状态变了时调用。登录完成得比页面晚时，喜欢、关注和播单要换成这个账号的：
+     * 在这个页面上点「喜欢」去登录再回来，或者应用被系统回收后回来、登录还在恢复。
      *
-     * @param hasAccount 有没有账号，正在恢复登录也算有
-     * @param isLoggedIn 登录已经完成，请求会带上账号
+     * @param isLoggedIn 登录已经完成，请求会带上账号。正在恢复登录时还不算
      */
-    fun syncLogin(hasAccount: Boolean, isLoggedIn: Boolean) {
-        if (!hasAccount) wasGuest = true
-        if (!wasGuest || !isLoggedIn) return
-        wasGuest = false
-        if (state.details.interactiveVideo != null) {
-            viewModelScope.launch { refreshDetails() }
-        } else {
-            // 私享视频登录后可能就能看了
-            retryDetails()
+    fun syncLogin(isLoggedIn: Boolean) {
+        if (!isLoggedIn) {
+            needsAccountRefresh = true
+            return
+        }
+        if (!needsAccountRefresh) return
+        needsAccountRefresh = false
+        viewModelScope.launch {
+            // 登录恢复得比视频快时，正在加载的还是没带账号的请求，等它完了再换
+            snapshotFlow { state.details.isLoading }.first { !it }
+            when (state.details) {
+                // 私享视频登录后可能就能看了
+                is VideoDetailsState.Online.Private,
+                is VideoDetailsState.Online.Failed -> retryDetails()
+                else -> refreshDetails()
+            }
         }
     }
 

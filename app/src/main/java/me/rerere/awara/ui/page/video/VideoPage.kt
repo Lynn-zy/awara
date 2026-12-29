@@ -27,7 +27,6 @@ import me.rerere.awara.ui.page.video.layout.resolveEffectiveVideoSize
 import me.rerere.awara.ui.page.video.pager.isRemovedOnline
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
-import me.rerere.awara.ui.stores.hasAccount
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -53,9 +52,7 @@ fun VideoPage(vm: VideoVM = koinViewModel()) {
     }
 
     val account = LocalUserStore.current.collectAsState()
-    LaunchedEffect(account.hasAccount, account.user != null) {
-        vm.syncLogin(account.hasAccount, isLoggedIn = account.user != null)
-    }
+    LaunchedEffect(account.user != null) { vm.syncLogin(isLoggedIn = account.user != null) }
 
     VideoPlayerSideEffects(
         videoId = vm.id,
