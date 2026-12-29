@@ -3,11 +3,14 @@ package me.rerere.awara.ui.page.video
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.entity.DownloadItem
@@ -21,6 +24,7 @@ import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.UiText
 import me.rerere.awara.ui.component.iwara.comment.CommentState
 import me.rerere.awara.ui.component.player.PlayerState
 
@@ -49,6 +53,12 @@ class VideoVM(
     /** 记录播单抽屉是否处于打开态，用于避免抽屉内联提示与页面顶部消息重复弹出。 */
     internal var isPlaylistSheetOpen: Boolean = false
 
+    /** 简介已经显示过。进出全屏、切标签时页面会重新组合，要记在这里才不会丢 */
+    internal var isIntroShown by mutableStateOf(false)
+
+    /** 页面显示期间有过没登录的时候，登录完成后要把内容换成这个账号的 */
+    private var needsAccountRefresh = false
+
     private val historyRecorder = VideoHistoryRecorder(appDatabase)
 
     private val playbackSession =
@@ -68,11 +78,31 @@ class VideoVM(
         VideoSocialActionDelegate(
             videoId = id,
             mediaRepo = mediaRepo,
+            scope = viewModelScope,
+            readState = { state },
+            updateState = { transform -> state = transform(state) },
+            emitEvent = { event -> events.emit(event) },
+        )
+
+    private val reactions =
+        VideoReactionDelegate(
+            videoId = id,
+            mediaRepo = mediaRepo,
             userRepo = userRepo,
             scope = viewModelScope,
             readState = { state },
             updateState = { transform -> state = transform(state) },
             emitEvent = { event -> events.emit(event) },
+        )
+
+    private val around =
+        VideoAroundDelegate(
+            videoId = id,
+            mediaRepo = mediaRepo,
+            userRepo = userRepo,
+            scope = viewModelScope,
+            readState = { state },
+            updateState = { transform -> state = transform(state) },
         )
 
     private val commentActions =
@@ -98,14 +128,12 @@ class VideoVM(
         val started =
             playbackSession.loadVideo(
                 scope = viewModelScope,
-                onOnlineMetadataReady = { socialActions.loadUserMoreVideos() },
+                onOnlineMetadataReady = around::loadAuthor,
                 onRecordHistory = {
                     historyRecorder.recordAsync(viewModelScope, id) { state.details }
                 },
             )
-        if (started) {
-            socialActions.loadRelatedVideos()
-        }
+        if (started) around.loadRelated()
     }
 
     /** 加载失败后重试。本地文件照常播放，只重新去拿站上的信息。断网时一起失败的播单和评论也补上。 */
@@ -116,24 +144,59 @@ class VideoVM(
             getVideo()
             loadPlaylistForVideo()
         }
-        if (state.commentState.stack.last().loadedPage == null) loadComments()
+        loadCommentsIfMissing()
     }
 
-    /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，播放不中断。 */
+    /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，没加载出来的评论也补上，播放不中断。 */
     suspend fun refreshDetails(): RefreshResult {
-        val result = playbackSession.refreshDetails()
-        if (result == RefreshResult.Success) loadAroundVideo()
+        val result = reactions.keepDuring(playbackSession::refreshDetails)
+        if (result == RefreshResult.Success) {
+            loadAroundVideo()
+            loadCommentsIfMissing()
+        }
         return result
     }
 
+    private fun loadCommentsIfMissing() {
+        if (state.commentState.stack.last().loadedPage == null) loadComments()
+    }
+
     private fun loadAroundVideo() {
-        socialActions.loadUserMoreVideos()
-        socialActions.loadRelatedVideos()
+        around.loadAuthor()
+        around.loadRelated()
         socialActions.loadPlaylistForVideo()
     }
 
-    /** 加载作者更多视频；仅在线完整详情可用时发起请求。 */
-    fun loadUserMoreVideos() = socialActions.loadUserMoreVideos()
+    /** 重新加载作者的其他视频和粉丝数。 */
+    fun loadAuthor() = around.loadAuthor()
+
+    /** 重新加载类似视频。 */
+    fun loadRelatedVideos() = around.loadRelated()
+
+    /**
+     * 页面显示时和登录状态变了时调用。登录完成得比页面晚时，喜欢、关注和播单要换成这个账号的：
+     * 在这个页面上点「喜欢」去登录再回来，或者应用被系统回收后回来、登录还在恢复。
+     *
+     * @param isLoggedIn 登录已经完成，请求会带上账号。正在恢复登录时还不算
+     */
+    fun syncLogin(isLoggedIn: Boolean) {
+        if (!isLoggedIn) {
+            needsAccountRefresh = true
+            return
+        }
+        if (!needsAccountRefresh) return
+        needsAccountRefresh = false
+        viewModelScope.launch {
+            // 登录恢复得比视频快时，正在加载的还是没带账号的请求，等它完了再换
+            snapshotFlow { state.details.isLoading }.first { !it }
+            when (state.details) {
+                // 私享视频登录后可能就能看了
+                is VideoDetailsState.Online.Private,
+                is VideoDetailsState.Online.Failed -> retryDetails()
+                else -> refreshDetails()
+            }
+        }
+    }
 
     /** 创建新的播放列表，默认同时将当前视频加入新播单。 */
     suspend fun createPlaylist(title: String, addCurrentVideo: Boolean = true): Boolean =
@@ -142,15 +205,15 @@ class VideoVM(
     /** 加载当前视频所属的轻量播放列表信息。 */
     fun loadPlaylistForVideo() = socialActions.loadPlaylistForVideo()
 
-    /** 点赞或取消点赞；依赖当前激活态存在可交互在线详情。 */
-    fun likeOrUnlike() = socialActions.likeOrUnlike()
+    /** 喜欢或取消喜欢，[VideoState.shownVideo] 立刻变。 */
+    fun likeOrUnlike() = reactions.likeOrUnlike()
 
     /** 分页加载点赞当前视频的用户列表。 */
     fun loadVideoLikes(page: Int = 1, force: Boolean = false) =
         socialActions.loadVideoLikes(page = page, force = force)
 
-    /** 关注或取消关注视频作者；局部翻转关注态，不触发整页重载。 */
-    fun followOrUnfollow() = socialActions.followOrUnfollow()
+    /** 关注或取消关注作者，[VideoState.isFollowing] 立刻变。 */
+    fun followOrUnfollow() = reactions.followOrUnfollow()
 
     /** 跳转到指定评论分页并重新加载当前评论层。 */
     fun jumpCommentPage(page: Int) = commentActions.jumpPage(page)
@@ -189,13 +252,10 @@ class VideoVM(
 
     /** 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。 */
     fun requestOnlineUrls(onSuccess: (() -> Unit)? = null) {
-        // 第一次没拿到播放地址时，历史和作者的其他视频都还没处理，补拿到以后要接上
+        // 第一次没拿到播放地址时还没进历史，补拿到以后要接上
         val isFirstSource = state.details is VideoDetailsState.Online.PartialSourceError
         playbackSession.requestOnlineUrls(viewModelScope) {
-            if (isFirstSource) {
-                socialActions.loadUserMoreVideos()
-                historyRecorder.recordAsync(viewModelScope, id) { state.details }
-            }
+            if (isFirstSource) historyRecorder.recordAsync(viewModelScope, id) { state.details }
             onSuccess?.invoke()
         }
     }
@@ -403,15 +463,15 @@ class VideoVM(
 
     data class VideoState(
         val details: VideoDetailsState = VideoDetailsState.Idle,
-        val relatedVideos: List<Video> = emptyList(),
-        /** 类似视频已经加载过一次，不管成功还是失败 */
-        val relatedVideosSettled: Boolean = false,
-        val userMoreVideos: List<Video> = emptyList(),
-        val userMoreVideosLoading: Boolean = false,
-        val userMoreVideosError: String? = null,
-        val likeLoading: Boolean = false,
+        val relatedVideos: VideoSection = VideoSection.Waiting,
+        val authorVideos: VideoSection = VideoSection.Waiting,
+        /** 作者的粉丝数，还没到时为空 */
+        val followers: FollowerCount? = null,
+        /** 刚点了喜欢或取消喜欢、服务器还没答复时，用户想要的样子 */
+        val wantedLike: Boolean? = null,
+        /** 刚点了关注或取消关注、服务器还没答复时，用户想要的样子 */
+        val wantedFollow: Boolean? = null,
         val videoLikes: VideoLikesState = VideoLikesState(),
-        val followLoading: Boolean = false,
         val commentState: CommentState = CommentState(),
         val playlist: List<Playlist> = emptyList(),
         val playlistInitialLoading: Boolean = false,
@@ -435,10 +495,27 @@ class VideoVM(
                 return details.displayVideo?.numComments?.coerceAtLeast(0)
             }
 
+        /** 界面上的视频信息，喜欢按用户刚点的算 */
+        val shownVideo: Video?
+            get() = details.displayVideo?.let { it.withLiked(wantedLike ?: it.liked) }
+
+        /** 有没有关注作者，按用户刚点的算 */
+        val isFollowing: Boolean
+            get() = wantedFollow ?: (details.followableAuthor?.following == true)
+
+        /** 界面上的粉丝数，按用户刚点的算。没拿到时为空 */
+        val shownFollowers: Int?
+            get() {
+                val confirmed = details.followableAuthor?.following == true
+                val delta = if (isFollowing == confirmed) 0 else if (isFollowing) 1 else -1
+                return followers?.changedBy(delta)?.count
+            }
+
         /** 简介里的几段都加载完了，列表不会再变长 */
         val introSettled: Boolean
             get() =
-                details.interactiveVideo == null || relatedVideosSettled && !userMoreVideosLoading
+                details.interactiveVideo == null ||
+                    relatedVideos !is VideoSection.Waiting && authorVideos !is VideoSection.Waiting
     }
 
     sealed class VideoEvent {
@@ -447,6 +524,12 @@ class VideoVM(
         class CommentPostFailed(val error: APIResult.Error) : VideoEvent()
 
         class CommentPostException(val throwable: Throwable) : VideoEvent()
+
+        /** @property liked 本来要改成什么样 */
+        data class LikeFailed(val liked: Boolean, val reason: UiText) : VideoEvent()
+
+        /** @property following 本来要改成什么样 */
+        data class FollowFailed(val following: Boolean, val reason: UiText) : VideoEvent()
 
         data class PlaylistToggleFailed(val title: String, val added: Boolean) : VideoEvent()
 

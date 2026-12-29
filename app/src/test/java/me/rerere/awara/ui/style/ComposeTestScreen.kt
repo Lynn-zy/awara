@@ -42,6 +42,39 @@ private const val ACTION_SECOND_DOWN =
 private const val ACTION_SECOND_UP =
     MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
 
+/**
+ * 手指的触摸事件，坐标以像素为单位。
+ *
+ * 必须写明是手指：Compose 只对手指把太小的可点区域扩到 48dp，`MotionEvent.obtain` 的简写造出来的是未知工具，量到的会偏小。
+ */
+internal fun fingerEvent(
+    downTime: Long,
+    eventTime: Long,
+    action: Int,
+    fingers: List<Offset>,
+): MotionEvent {
+    val ids =
+        Array(fingers.size) { index ->
+            MotionEvent.PointerProperties().apply {
+                id = index
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+    val places =
+        Array(fingers.size) { index ->
+            MotionEvent.PointerCoords().apply {
+                x = fingers[index].x
+                y = fingers[index].y
+                pressure = 1f
+                size = 1f
+            }
+        }
+    return MotionEvent.obtain(
+        downTime, eventTime, action, fingers.size, ids, places,
+        0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+    )
+}
+
 /** 一块 800 × 1720 px 的测试屏幕，按文字和语义查找界面上的内容。 */
 internal class ComposeTestScreen(
     val activity: ComponentActivity,
@@ -236,7 +269,7 @@ internal class ComposeTestScreen(
         fun cancel() = touch(MotionEvent.ACTION_CANCEL)
 
         private fun touch(action: Int) {
-            val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+            val event = fingerEvent(downTime, eventTime, action, listOf(Offset(x, y)))
             eventTime += 16
             composeView.dispatchTouchEvent(event)
             event.recycle()
@@ -292,27 +325,7 @@ internal class ComposeTestScreen(
         }
 
         private fun touch(action: Int, fingers: List<Offset>) {
-            val ids =
-                Array(fingers.size) { index ->
-                    MotionEvent.PointerProperties().apply {
-                        id = index
-                        toolType = MotionEvent.TOOL_TYPE_FINGER
-                    }
-                }
-            val places =
-                Array(fingers.size) { index ->
-                    MotionEvent.PointerCoords().apply {
-                        x = fingers[index].x
-                        y = fingers[index].y
-                        pressure = 1f
-                        size = 1f
-                    }
-                }
-            val event =
-                MotionEvent.obtain(
-                    downTime, eventTime, action, fingers.size, ids, places,
-                    0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
-                )
+            val event = fingerEvent(downTime, eventTime, action, fingers)
             eventTime += 16
             composeView.dispatchTouchEvent(event)
             event.recycle()
@@ -357,7 +370,7 @@ internal class ComposeTestScreen(
         val downTime = SystemClock.uptimeMillis()
         fun touch(action: Int, y: Float) {
             val event =
-                MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, 400f, y, 0)
+                fingerEvent(downTime, SystemClock.uptimeMillis(), action, listOf(Offset(400f, y)))
             composeView.dispatchTouchEvent(event)
             event.recycle()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))

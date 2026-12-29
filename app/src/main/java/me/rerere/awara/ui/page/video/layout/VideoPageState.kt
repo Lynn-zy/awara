@@ -1,7 +1,7 @@
 package me.rerere.awara.ui.page.video.layout
 
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -29,7 +29,7 @@ internal const val VIDEO_TAB_COUNT = 2
 @Stable
 internal class VideoPageState(
     val pager: PagerState,
-    val intro: LazyStaggeredGridState,
+    val intro: LazyGridState,
     val comments: CommentScrollState,
     val collapse: VideoPlayerCollapseState,
 ) {
@@ -73,7 +73,7 @@ internal class VideoPageState(
 @Composable
 internal fun rememberVideoPageState(): VideoPageState {
     val pager = rememberPagerState { VIDEO_TAB_COUNT }
-    val intro = rememberLazyStaggeredGridState()
+    val intro = rememberLazyGridState()
     val comments = rememberCommentScrollState()
     val collapse =
         rememberSaveable(saver = VideoPlayerCollapseState.Saver) { VideoPlayerCollapseState() }

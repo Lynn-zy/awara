@@ -15,6 +15,7 @@ import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -33,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import me.rerere.awara.ui.style.fingerEvent
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
@@ -409,7 +411,7 @@ internal class OverlayTestScreen(
             while (SystemClock.uptimeMillis() < targetUptime) {
                 val remaining = (targetUptime - SystemClock.uptimeMillis()).coerceAtLeast(1L)
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(remaining.coerceAtMost(12L)))
-                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x, y, 0)
+                val event = fingerEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, listOf(Offset(x, y)))
                 target.dispatchTouchEvent(event)
                 event.recycle()
                 frames(1)
@@ -432,7 +434,7 @@ internal class OverlayTestScreen(
         fun cancel() = touch(MotionEvent.ACTION_CANCEL, advanceMillis = 16)
 
         private fun touch(action: Int, advanceMillis: Long) {
-            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            val event = fingerEvent(downTime, SystemClock.uptimeMillis(), action, listOf(Offset(x, y)))
             target.dispatchTouchEvent(event)
             event.recycle()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(advanceMillis))

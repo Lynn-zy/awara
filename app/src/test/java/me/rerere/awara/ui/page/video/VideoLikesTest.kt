@@ -125,7 +125,6 @@ class VideoLikesTest {
                 VideoSocialActionDelegate(
                     videoId = "vid-123",
                     mediaRepo = MediaRepo(client, api),
-                    userRepo = UserRepo(api),
                     scope = scope,
                     readState = { currentState },
                     updateState = { transform -> currentState = transform(currentState) },
@@ -160,8 +159,17 @@ class VideoLikesTest {
             assertNull(currentState.videoLikes.error)
 
             // 点赞后 numLikes +1 且复位页码到第 1 页并清空已加载标记
-            delegate.likeOrUnlike()
-            awaitCondition { !currentState.likeLoading && currentState.details.interactiveVideo?.liked == true }
+            VideoReactionDelegate(
+                    videoId = "vid-123",
+                    mediaRepo = MediaRepo(client, api),
+                    userRepo = UserRepo(api),
+                    scope = scope,
+                    readState = { currentState },
+                    updateState = { transform -> currentState = transform(currentState) },
+                    emitEvent = {},
+                )
+                .likeOrUnlike()
+            awaitCondition { currentState.details.interactiveVideo?.liked == true }
             assertEquals(26, currentState.details.interactiveVideo?.numLikes)
             assertEquals(1, currentState.videoLikes.page)
             assertNull(currentState.videoLikes.loadedPage)

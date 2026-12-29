@@ -31,6 +31,13 @@ fun <Item> rememberUnblockedWorks(
     }
 }
 
+/** 这个人现在在不在本地黑名单里，拉黑和解除后跟着变。 */
+@Composable
+fun rememberIsBlocked(userId: String?, blocklist: UserBlocklist = koinInject()): Boolean {
+    val entries by blocklist.entries.collectAsState()
+    return remember(userId, entries) { blocklist.isBlocked(userId) }
+}
+
 /** 派生空态不改动服务端分页，整页隐藏时用户仍可正常翻到下一页。 */
 fun onlineWorksState(state: UiState, hasVisibleWorks: Boolean): UiState =
     if (state == UiState.Success && !hasVisibleWorks) UiState.Empty else state

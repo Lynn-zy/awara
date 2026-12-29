@@ -12,15 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
 import me.rerere.awara.ui.component.player.PlayerState
-import me.rerere.awara.ui.page.video.pager.VideoIntroProbe
 import me.rerere.awara.ui.style.Awara
-
-/** 展开的竖屏播放器下面，除了标题、作者卡和一行标签，再留出这么多间距 */
-private val PORTRAIT_BOTTOM_GAP = 12.dp
 
 private const val GROWTH_THRESHOLD = 0.002f
 
@@ -120,14 +116,14 @@ internal fun VideoPlayerSizeBox(
         val highest =
             if (isPortrait) {
                 val loose = Constraints(maxWidth = widthPx)
+                // 骨架屏正好是标题两行到一行标签，高度不随真实内容和加载状态变
                 val below =
                     subcompose("below_player") {
                             tabs()
-                            VideoIntroProbe()
+                            AwaraVideoIntroSkeleton(isAnimated = false)
                         }
                         .sumOf { it.measure(loose).height }
-                val reserved =
-                    below + PORTRAIT_BOTTOM_GAP.roundToPx() + navigationBars.getBottom(this)
+                val reserved = below + navigationBars.getBottom(this)
                 portraitPlayerHeightPx(videoSize, widthPx, availablePx, reserved)
             } else lowest
         collapse.updateBounds(minHeightPx = lowest, maxHeightPx = highest)

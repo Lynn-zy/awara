@@ -32,13 +32,15 @@ private val TAG_SKELETON_WIDTHS = listOf(78.dp, 54.dp, 60.dp, 58.dp)
  * 与真实内容共享 [AwaraVideoIntroDefaults] 的全部间距、字阶行高与按钮尺寸，对读屏静默。
  *
  * @param showFollowButton 是否渲染作者卡片右侧的关注按钮占位（未登录时传 `false`）
+ * @param isAnimated 只用来量高度、不显示出来时传 `false`，否则会一直占着每一帧
  */
 @Composable
 fun AwaraVideoIntroSkeleton(
     modifier: Modifier = Modifier,
     showFollowButton: Boolean = true,
+    isAnimated: Boolean = true,
 ) {
-    val pulseAlpha = rememberSkeletonPulseAlphaState()
+    val pulseAlpha = if (isAnimated) rememberSkeletonPulseAlphaState() else null
     val colors = Awara.colors
     val shapes = Awara.shapes
     val isMaterial = Awara.style == AwaraStyle.Material3

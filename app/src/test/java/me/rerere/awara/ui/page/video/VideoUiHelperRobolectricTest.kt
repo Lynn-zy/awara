@@ -6,7 +6,6 @@ import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +22,6 @@ import me.rerere.awara.data.entity.VideoFile
 import me.rerere.awara.data.entity.VideoSrc
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
-import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.ui.component.common.TwoStageSheetDetent
@@ -280,7 +278,7 @@ class VideoUiHelperRobolectricTest {
     }
 
     @Test
-    fun socialActionDelegateUpdatesPlaylistLikeAndFollowStateLocally() {
+    fun socialActionDelegateUpdatesPlaylistStateLocally() {
         val video = VideoPlaybackLoadTest.createDummyVideo("vid_social")
         val failNextPlaylistOp = AtomicBoolean(false)
         val playlistIdPassed = AtomicReference<String?>(null)
@@ -293,10 +291,6 @@ class VideoUiHelperRobolectricTest {
                 arrayOf(IwaraAPI::class.java),
             ) { _, method, args ->
                 when (method.name) {
-                    "likeVideo",
-                    "unlikeVideo",
-                    "followUser",
-                    "unfollowUser" -> Response.success(Unit)
                     "addVideoToPlaylist" -> {
                         playlistIdPassed.set(args?.get(0) as? String)
                         if (failNextPlaylistOp.getAndSet(false)) {
@@ -365,28 +359,11 @@ class VideoUiHelperRobolectricTest {
                 VideoSocialActionDelegate(
                     videoId = "vid_social",
                     mediaRepo = MediaRepo(OkHttpClient(), api),
-                    userRepo = UserRepo(api),
                     scope = scope,
                     readState = { stateRef.get() },
                     updateState = { transform -> stateRef.set(transform(stateRef.get())) },
                     emitEvent = { event -> emittedEvents += event },
                 )
-
-            delegate.likeOrUnlike()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(stateRef.get().details.interactiveVideo?.liked == true)
-            assertFalse(stateRef.get().likeLoading)
-
-            // 在线视频态关注与取消关注：直接局部翻转 following，不触发 getVideo 重载
-            delegate.followOrUnfollow()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(stateRef.get().details.interactiveVideo?.user?.following == true)
-            assertFalse(stateRef.get().followLoading)
-
-            delegate.followOrUnfollow()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertFalse(stateRef.get().details.interactiveVideo?.user?.following == true)
-            assertFalse(stateRef.get().followLoading)
 
             // 播单单行乐观添加与移除
             delegate.updatePlaylistMembership("pl_1", add = true)
@@ -418,33 +395,6 @@ class VideoUiHelperRobolectricTest {
                 listOf("pl_new"),
                 filterPlaylistsByQuery(stateRef.get().playlist, "dance").map { it.id },
             )
-
-            // 离线视频已删但作者存活场景：关注成功后直接翻转本地作者关注态
-            val offlineAuthor = video.user!!.copy(following = false)
-            stateRef.set(
-                VideoState(
-                    details =
-                        VideoDetailsState.Local(
-                            item =
-                                DownloadItem(
-                                    title = "offline",
-                                    thumbnail = "",
-                                    uri = "file:///offline.mp4",
-                                    type = DownloadType.VIDEO,
-                                    resourceId = "vid_social",
-                                    time = Instant.EPOCH,
-                                ),
-                            metadata =
-                                VideoDetailsState.Local.Metadata.OfflineFallback(
-                                    LocalOfflineStatus.VideoDeleted(offlineAuthor)
-                                ),
-                        )
-                )
-            )
-            delegate.followOrUnfollow()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(true, stateRef.get().details.offlineDeletedAuthor?.following)
-            assertFalse(stateRef.get().followLoading)
         } finally {
             scope.cancel()
         }
@@ -494,7 +444,6 @@ class VideoUiHelperRobolectricTest {
                 VideoSocialActionDelegate(
                     videoId = "vid_race",
                     mediaRepo = MediaRepo(OkHttpClient(), api),
-                    userRepo = UserRepo(api),
                     scope = bgScope,
                     readState = { stateRef.get() },
                     updateState = { transform -> stateRef.set(transform(stateRef.get())) },

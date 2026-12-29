@@ -276,32 +276,6 @@ class VideoPlaybackSessionMapperTest {
         assertEquals(999L, offlineHistory.publishedAtEpochSeconds)
     }
 
-    @Test
-    fun toggleOfflineDeletedAuthorFollowingUpdatesOnlyDeletedAuthorLocalState() {
-        val localItem = sampleDownloadItem("vid_follow")
-        val author = VideoPlaybackLoadTest.createDummyVideo("x").user!!.copy(following = false)
-        val localDeletedState =
-            VideoDetailsState.Local(
-                item = localItem,
-                metadata =
-                    VideoDetailsState.Local.Metadata.OfflineFallback(
-                        LocalOfflineStatus.VideoDeleted(author)
-                    ),
-            )
-        val toggled = toggleOfflineDeletedAuthorFollowing(localDeletedState, following = true)
-        assertEquals(true, toggled.offlineDeletedAuthor?.following)
-
-        val authorDeletedState =
-            VideoDetailsState.Local(
-                item = localItem,
-                metadata =
-                    VideoDetailsState.Local.Metadata.OfflineFallback(
-                        LocalOfflineStatus.AuthorDeleted
-                    ),
-            )
-        assertEquals(authorDeletedState, toggleOfflineDeletedAuthorFollowing(authorDeletedState, true))
-    }
-
     private fun sampleDownloadItem(id: String) =
         DownloadItem(
             id = 1,

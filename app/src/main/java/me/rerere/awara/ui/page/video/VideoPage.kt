@@ -25,6 +25,8 @@ import me.rerere.awara.ui.page.video.layout.isPortrait
 import me.rerere.awara.ui.page.video.layout.rememberVideoPageState
 import me.rerere.awara.ui.page.video.layout.resolveEffectiveVideoSize
 import me.rerere.awara.ui.page.video.pager.isRemovedOnline
+import me.rerere.awara.ui.stores.LocalUserStore
+import me.rerere.awara.ui.stores.collectAsState
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -49,13 +51,15 @@ fun VideoPage(vm: VideoVM = koinViewModel()) {
         if (videoSize.isPortrait) page.collapseUnlessAtStart()
     }
 
+    val account = LocalUserStore.current.collectAsState()
+    LaunchedEffect(account.user != null) { vm.syncLogin(isLoggedIn = account.user != null) }
+
     VideoPlayerSideEffects(
         videoId = vm.id,
         details = details,
         playerState = playerState,
-        events = vm.events,
-        isPlaylistSheetOpen = { vm.isPlaylistSheetOpen },
     )
+    VideoEventMessages(vm.events, isPlaylistSheetOpen = { vm.isPlaylistSheetOpen })
 
     PlayerScaffold(
         fullscreen = fullscreenController.fullscreen,

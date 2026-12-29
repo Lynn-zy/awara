@@ -207,7 +207,6 @@
     <string name="friends_friends">已是朋友</string>
     <string name="video_author_more">作者的其他视频</string>
     <string name="video_related">类似视频</string>
-    <string name="video_author_more_failed">其他视频加载失败：%1$s</string>
     <string name="retry">重试</string>
     <string name="download_method_app">APP 内下载</string>
     <string name="download_method_open_link">打开下载链接</string>
@@ -316,7 +315,6 @@
     <string name="video_local_file_quality">画质</string>
     <string name="video_local_file_size">大小</string>
     <string name="video_local_file_date">下载日期</string>
-    <string name="video_local_details_hint">已下载的视频仍可播放，在线详情暂不可用。</string>
     <string name="video_local_cast_unsupported">本地视频暂不支持投屏</string>
     <string name="time_just_now">刚刚</string>
     <string name="time_minutes_ago">%1$d 分钟前</string>
@@ -490,7 +488,6 @@
     <string name="playlist_created">已创建播单“%1$s”</string>
     <string name="playlist_created_add_failed">已创建“%1$s”，但自动加入失败，请手动勾选</string>
     <string name="playlist_create_failed">创建播单失败：%1$s</string>
-    <string name="playlist_entry_content_desc">加入播单</string>
     <string name="playlist_clear_search">清空搜索</string>
     <string name="setting_download_naming_title">下载视频命名格式</string>
     <string name="download_naming_saved">下载命名格式已保存</string>
@@ -575,10 +572,6 @@
     <string name="video_liked_users_page_indicator">第 %1$d / %2$d 页</string>
     <string name="video_liked_users_prev_page">上一页</string>
     <string name="video_liked_users_next_page">下一页</string>
-    <string name="tag_show_translated">显示标签译名</string>
-    <string name="tag_show_original">显示原始标签</string>
-    <string name="tag_show_translated_short">译文</string>
-    <string name="tag_show_original_short">原文</string>
     <string name="tag_detail_title">标签信息</string>
     <string name="tag_detail_translation">译名</string>
     <string name="tag_detail_original_id">原始标签</string>
