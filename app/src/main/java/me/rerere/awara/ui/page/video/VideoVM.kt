@@ -7,10 +7,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
+import me.rerere.awara.data.download.VideoDownloadStatus
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
@@ -34,7 +37,8 @@ class VideoVM(
     userRepo: UserRepo,
     commentRepo: CommentRepo,
     appDatabase: AppDatabase,
-    downloadStorage: DownloadStorage,
+    private val downloadStorage: DownloadStorage,
+    private val downloadManager: DownloadManager,
     browseMode: BrowseModeStore,
     userBlocker: UserBlocker,
 ) : ViewModel() {
@@ -123,6 +127,9 @@ class VideoVM(
 
     init {
         viewModelScope.launch { userBlocker.unfollowed.collect(reactions::onUnfollowed) }
+        viewModelScope.launch {
+            downloadManager.observeVideoStatus(id).collect { state = state.copy(download = it) }
+        }
         getVideo()
         comments.load()
         loadPlaylistForVideo()
@@ -228,15 +235,39 @@ class VideoVM(
     internal suspend fun refreshPlaybackSource(oldUrl: String): String? =
         playbackSession.refreshPlaybackSource(oldUrl)
 
-    /** 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。 */
-    fun requestOnlineUrls(onSuccess: (() -> Unit)? = null) {
+    /**
+     * 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。
+     *
+     * @param announcesFailure 没拿到时发 [VideoEvent.SourceFailed]。自己会显示原因的地方不用
+     */
+    fun requestOnlineUrls(announcesFailure: Boolean = false) {
         // 第一次没拿到播放地址时还没进历史，补拿到以后要接上
         val isFirstSource = state.details is VideoDetailsState.Online.PartialSourceError
-        playbackSession.requestOnlineUrls(viewModelScope) {
-            if (isFirstSource) historyRecorder.recordAsync(viewModelScope, id) { state.details }
-            onSuccess?.invoke()
-        }
+        playbackSession.requestOnlineUrls(
+            scope = viewModelScope,
+            onSuccess = {
+                if (isFirstSource) historyRecorder.recordAsync(viewModelScope, id) { state.details }
+            },
+            onFailure = { reason ->
+                if (announcesFailure) events.emit(VideoEvent.SourceFailed(reason.orEmpty()))
+            },
+        )
     }
+
+    /**
+     * 把 [video] 的 [file] 这一档加入下载任务。
+     *
+     * @return 没加进去的原因，加进去了为空
+     */
+    suspend fun download(video: Video, file: VideoFile): UiText? =
+        try {
+            downloadManager.enqueue(video, file, downloadStorage.directoryUri())
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            UiText.fromException(failure)
+        }
 
     /** 在存在本地下载记录时切换到在线播放模式。 */
     fun selectOnlinePlayback() = playbackSession.selectPlaybackMode(useLocal = false)
@@ -450,6 +481,7 @@ class VideoVM(
         /** 刚点了关注或取消关注、服务器还没答复时，用户想要的样子 */
         val wantedFollow: Boolean? = null,
         val videoLikes: VideoLikesState = VideoLikesState(),
+        val download: VideoDownloadStatus = VideoDownloadStatus(),
         val playlist: List<Playlist> = emptyList(),
         val playlistInitialLoading: Boolean = false,
         val playlistLoadError: String? = null,
@@ -485,6 +517,9 @@ class VideoVM(
 
         /** @property following 本来要改成什么样 */
         data class FollowFailed(val following: Boolean, val reason: UiText) : VideoEvent()
+
+        /** 在播放器里换画质时没拿到播放地址 */
+        data class SourceFailed(val reason: String) : VideoEvent()
 
         data class PlaylistToggleFailed(val title: String, val added: Boolean) : VideoEvent()
 

@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -22,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -40,6 +44,8 @@ private val APPLE_CHOICE_ROW_MIN_HEIGHT = 50.dp
  * @property title 主标题
  * @property subtitle 可选副标题
  * @property selected 当前是否选中
+ * @property enabled 能不能选
+ * @property trailingText 写在行尾的说明，例如「已下载」。有它时不显示勾
  */
 @Immutable
 data class AwaraSheetChoiceItem(
@@ -47,6 +53,8 @@ data class AwaraSheetChoiceItem(
     val title: String,
     val subtitle: String? = null,
     val selected: Boolean = false,
+    val enabled: Boolean = true,
+    val trailingText: String? = null,
 )
 
 /**
@@ -77,7 +85,7 @@ fun AwaraSheetSectionTitle(
 }
 
 /**
- * 底部抽屉内的多选勾选列表。
+ * 底部抽屉内的勾选列表，默认多选。
  *
  * Material 3 采用通透平铺 `.sheet-list`（16dp 圆角、选中态柔和强调色底与加粗文字）；
  * Apple 采用抽屉内嵌套圆角卡片（`cardNested` 底色、细分隔线与右侧强调色勾号）。
@@ -85,67 +93,75 @@ fun AwaraSheetSectionTitle(
  * @param items 可勾选项列表
  * @param onItemClick 点击某项时回调对应 [AwaraSheetChoiceItem.key]
  * @param modifier 外部布局修饰符
+ * @param singleChoice 只能选一项，读屏按单选播报
  */
 @Composable
 fun AwaraSheetChoiceList(
     items: List<AwaraSheetChoiceItem>,
     onItemClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    singleChoice: Boolean = false,
 ) {
     if (items.isEmpty()) return
+    AwaraSheetRows(
+        count = items.size,
+        modifier = if (singleChoice) modifier.selectableGroup() else modifier,
+    ) { index ->
+        val item = items[index]
+        val onClick = { onItemClick(item.key) }
+        when (Awara.style) {
+            AwaraStyle.Material3 -> MaterialSheetChoiceRow(item, singleChoice, onClick)
+            AwaraStyle.Apple -> AppleSheetChoiceRow(item, singleChoice, onClick)
+        }
+    }
+}
+
+/**
+ * 抽屉里一组行的外框：Material 3 平铺，Apple 放进圆角卡片、行之间加分隔线。
+ *
+ * @param count 有几行
+ * @param row 画第几行，从 0 开始
+ */
+@Composable
+internal fun AwaraSheetRows(
+    count: Int,
+    modifier: Modifier = Modifier,
+    row: @Composable (index: Int) -> Unit,
+) {
     when (Awara.style) {
-        AwaraStyle.Material3 -> MaterialSheetChoiceList(items, onItemClick, modifier)
-        AwaraStyle.Apple -> AppleSheetChoiceList(items, onItemClick, modifier)
-    }
-}
-
-@Composable
-private fun MaterialSheetChoiceList(
-    items: List<AwaraSheetChoiceItem>,
-    onItemClick: (String) -> Unit,
-    modifier: Modifier,
-) {
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        items.forEach { item ->
-            MaterialSheetChoiceRow(item = item, onClick = { onItemClick(item.key) })
-        }
-    }
-}
-
-@Composable
-private fun AppleSheetChoiceList(
-    items: List<AwaraSheetChoiceItem>,
-    onItemClick: (String) -> Unit,
-    modifier: Modifier,
-) {
-    val colors = Awara.colors
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = Awara.spacing.pageEdge)
-                .clip(RoundedCornerShape(Awara.shapes.extraLarge))
-                .background(colors.cardNested)
-    ) {
-        items.forEachIndexed { index, item ->
-            AppleSheetChoiceRow(item = item, onClick = { onItemClick(item.key) })
-            if (index < items.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 16.dp),
-                    thickness = Awara.spacing.hairline,
-                    color = colors.separator,
-                )
+        AwaraStyle.Material3 ->
+            Column(
+                modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                repeat(count) { row(it) }
             }
-        }
+        AwaraStyle.Apple ->
+            Column(
+                modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Awara.spacing.pageEdge)
+                    .clip(RoundedCornerShape(Awara.shapes.extraLarge))
+                    .background(Awara.colors.cardNested)
+            ) {
+                repeat(count) { index ->
+                    row(index)
+                    if (index < count - 1) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = Awara.spacing.hairline,
+                            color = Awara.colors.separator,
+                        )
+                    }
+                }
+            }
     }
 }
 
 @Composable
 private fun MaterialSheetChoiceRow(
     item: AwaraSheetChoiceItem,
+    singleChoice: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = Awara.colors
@@ -174,12 +190,12 @@ private fun MaterialSheetChoiceRow(
                 .heightIn(min = MATERIAL_CHOICE_ROW_MIN_HEIGHT)
                 .clip(RoundedCornerShape(Awara.shapes.large))
                 .background(backgroundColor)
-                .toggleable(
-                    value = item.selected,
-                    role = Role.Checkbox,
+                .choice(
+                    item = item,
+                    singleChoice = singleChoice,
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true, color = titleColor),
-                    onValueChange = { onClick() },
+                    onClick = onClick,
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
     )
@@ -188,6 +204,7 @@ private fun MaterialSheetChoiceRow(
 @Composable
 private fun AppleSheetChoiceRow(
     item: AwaraSheetChoiceItem,
+    singleChoice: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = Awara.colors
@@ -205,16 +222,43 @@ private fun AppleSheetChoiceRow(
             Modifier.fillMaxWidth()
                 .heightIn(min = APPLE_CHOICE_ROW_MIN_HEIGHT)
                 .background(if (pressed) colors.fillTertiary else Color.Transparent)
-                .toggleable(
-                    value = item.selected,
-                    role = Role.Checkbox,
+                .choice(
+                    item = item,
+                    singleChoice = singleChoice,
                     interactionSource = interactionSource,
                     indication = null,
-                    onValueChange = { onClick() },
+                    onClick = onClick,
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
+
+private fun Modifier.choice(
+    item: AwaraSheetChoiceItem,
+    singleChoice: Boolean,
+    interactionSource: MutableInteractionSource,
+    indication: Indication?,
+    onClick: () -> Unit,
+): Modifier =
+    if (singleChoice) {
+        selectable(
+            selected = item.selected,
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = item.enabled,
+            role = Role.RadioButton,
+            onClick = onClick,
+        )
+    } else {
+        toggleable(
+            value = item.selected,
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = item.enabled,
+            role = Role.Checkbox,
+            onValueChange = { onClick() },
+        )
+    }
 
 @Composable
 private fun SheetChoiceRowLayout(
@@ -232,7 +276,8 @@ private fun SheetChoiceRowLayout(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier =
+                Modifier.weight(1f).alpha(if (item.enabled) 1f else DISABLED_CONTENT_ALPHA),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             AwaraText(
@@ -250,7 +295,14 @@ private fun SheetChoiceRowLayout(
                 )
             }
         }
-        if (item.selected) {
+        if (item.trailingText != null) {
+            AwaraText(
+                text = item.trailingText,
+                style = Awara.typography.footnote,
+                color = Awara.colors.labelSecondary,
+                maxLines = 1,
+            )
+        } else if (item.selected) {
             Icon(
                 imageVector = Awara.icons.check,
                 contentDescription = null,

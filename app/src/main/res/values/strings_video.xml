@@ -26,4 +26,21 @@
     <string name="video_follow_failed">Could not follow: %1$s</string>
     <string name="video_unfollow_failed">Could not unfollow: %1$s</string>
     <string name="video_section_failed">Could not load: %1$s</string>
+    <string name="video_download_better_title">Download higher quality</string>
+    <string name="video_download_save_as">Saves as %1$s</string>
+    <string name="video_download_replace_quality">Download and replace %1$s</string>
+    <string name="video_download_replace">Download and replace</string>
+    <string name="video_download_open_in_browser">Open in browser</string>
+    <string name="video_download_added">Added to downloads</string>
+    <string name="video_download_view_tasks">View</string>
+    <string name="video_download_paused">Download paused</string>
+    <string name="video_download_failed">Download failed</string>
+    <string name="download_notification_title">Notifications needed</string>
+    <string name="download_notification_reason">Downloads run in the background and show their progress in a notification. The download starts once you allow it.</string>
+    <string name="download_notification_denied">Can\'t download without notifications</string>
+    <string name="download_storage_title">Storage access needed</string>
+    <string name="download_storage_reason">The video is saved to your phone\'s Download folder. The download starts once you allow it.</string>
+    <string name="download_storage_denied">Can\'t download without storage access</string>
+    <string name="download_permission_allow">Allow</string>
+    <string name="tag_detail_english">English</string>
 </resources>

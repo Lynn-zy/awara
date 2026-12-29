@@ -254,6 +254,7 @@
 | `AwaraVideoActionRow`、`AwaraVideoDownloadState` | 视频简介区一行四个等宽操作按钮（喜欢、播单、下载、分享） | `component/awara/AwaraVideoActionRow.kt` | 圆角 16dp，点喜欢时心形用 `pop` 弹簧轻弹且按钮等宽不跳；覆盖已喜欢、已加播单、下载中、已下载语义底色与读屏状态 |
 | `AwaraAuthorCard` | 视频简介区作者卡片 | `component/awara/AwaraAuthorCard.kt` | 44dp 头像、名字与 `badges`、粉丝与作品数、关注按钮；`isStatsLoading` 时两个数字用等高骨架占位，到达后高度不跳；拿不到的数字显示 `—` |
 | `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |
+| `WorkTags`、`TagInfoSheet` | 视频和图片详情共用的标签区：译名、点按搜索、长按看标签信息 | `component/iwara/WorkTags.kt`、`TagInfoSheet.kt` | 传作品的 `tags` 就行，译名和跳转搜索已内置，不用再接 `AwaraTagFlow` |
 | `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem`、`AwaraWorkShelfSkeleton` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页；货架还在滑时竖着滑，页面立刻跟手（`ShelfFling.kt`） |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
 | `AwaraCommentThread`、`AwaraCommentItem`、`AwaraCommentReplies`、`AwaraCommentDivider`、`AwaraCommentBody`、`AwaraCommentImage` | 视频评论与作者主页留言共用的评论条目、缩进回复展开区、正文与内嵌图片 | `component/awara/AwaraCommentItem.kt`、`AwaraCommentReplies.kt`、`AwaraCommentBody.kt`、`AwaraCommentDefaults.kt` | 正文沿用 `RichText` Markdown 与安全网址点击；评论图片关闭自动加载时显示「加载图片」按钮，加载中按 5:3 占位，失败可重试，成功态可点开大图预览；传 `onItemClick` 时点文字和空白处有反应，按下垫一块圆角底色；回复展开与收起连续过渡、中途可反向且下方评论不跳动 |
@@ -294,7 +295,7 @@
 | --- | --- | --- | --- |
 | `AwaraAlertDialog`、`AwaraDialogAction`、`AwaraDialogMediaPreview` | 确认弹窗、带单行输入或作品小封面的弹窗 | `component/awara/AwaraAlertDialog.kt` | 超过 2 个按钮或 `stackedActions = true` 自动纵向排列；危险操作只用红字；按钮点击不自动改外部 `visible` |
 | `AwaraDropdownMenu`、`AwaraMenuScope` | 排序、倍速、播放清晰度、更多操作等锚点菜单 | `component/awara/AwaraDropdownMenu.kt` | 放在触发按钮同一 `Box` 内自动锚定；内部由 `MenuSlide.kt`（`MenuSlideState`、`slidesToSelect`）提供短菜单按住滑选，需滚动时自动让给滚动 |
-| `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList` | 筛选、保存到播单、点赞列表、下载画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；抽屉内弹提示用自带的 `snackbarHost` 槽，避免被抽屉窗口遮挡 |
+| `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList` | 筛选、保存到播单、点赞列表、下载画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；抽屉内弹提示用自带的 `snackbarHost` 槽，避免被抽屉窗口遮挡；`AwaraSheetChoiceList` 单选传 `singleChoice = true`，不能选的项传 `enabled = false`，行尾说明用 `trailingText` |
 | `AwaraFullScreenSheet` | 多字段表单（发起私信、命名格式、扫描规则） | `component/awara/AwaraFullScreenSheet.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；表单内弹提示用自带的 `snackbarHost` 槽 |
 | `AwaraSnackbarHost`、`rememberAwaraSnackbarState` | 短暂提示反馈（取代 Toast） | `component/awara/AwaraSnackbar.kt` | 最多 1 个操作按钮；停留时间按内容自动选（一行 3 秒、两行 3.8 秒、带按钮 4.4 秒），常驻传 `persistent = true` |
 | `AwaraLoadingIndicator` | 独立居中/下拉刷新（`prominent = true`）或轻量局部加载（`prominent = false`） | `component/awara/AwaraLoadingIndicator.kt` | 随下拉手势驱动时传 `progress`，减少动态效果自动降级为柔和呼吸 |
@@ -341,6 +342,7 @@
 - `RichText`（`ui/component/iwara/RichText.kt`）：简介、评论、私信的 Markdown 渲染。
 - `WorkModeCoverBox`（`ui/component/common/WorkModeMask.kt`）：工作模式封面遮罩（不经 `AwaraVideoCard`/`AwaraImageCard`/`AwaraVideoRow` 画封面时直接包裹）。
 - `rememberBlockedDisplay`、`rememberListedWorks`（`ui/hooks/OnlineBlocklist.kt`）：黑名单里的人的内容该照常显示、换成占位还是不显示。不走 `VideoFeed` / `ImageFeed` 的在线列表用后者去掉完全隐藏的，再用 `ListedMediaCard` 画。
+- `rememberDownloadPermissionGate`、`DownloadPermissionDialog`（`ui/component/iwara/DownloadPermissionGate.kt`）：下载前检查通知和存储权限，没有时说明原因再去要，给了以后接着做原来的事。
 - `Context.openUrl`（`util/ContextUtil.kt`）：打开链接，非 Iwara 外部网页自动先弹外链确认。
 
 ## 和原型不一致的地方及原因

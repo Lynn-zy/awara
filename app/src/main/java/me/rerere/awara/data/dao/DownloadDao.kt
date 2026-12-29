@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
+import me.rerere.awara.data.download.VideoDownloadStatus
 import me.rerere.awara.data.entity.DownloadItem
 
 @Dao
@@ -22,6 +23,17 @@ interface DownloadDao {
 
     @Query("select * from downloaded_items where resourceId = :resourceId")
     suspend fun getDownloadItem(resourceId: String): DownloadItem?
+
+    /** 一个视频在下载任务和已下载里的情况。两张表一起查，下载完成那一刻不会先变成「没下载」 */
+    @Query(
+        """
+        select
+            (select status from download_tasks where resourceId = :resourceId) as taskStatus,
+            (select quality from downloaded_items where resourceId = :resourceId)
+                as downloadedQuality
+        """
+    )
+    fun observeVideoStatus(resourceId: String): Flow<VideoDownloadStatus>
 
     /** 修复已有下载记录中失效的本地文件 URI、体积、时长与兜底清晰度 */
     @Query(

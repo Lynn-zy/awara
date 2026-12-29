@@ -45,6 +45,7 @@ import me.rerere.awara.ui.component.awara.AwaraVideoActionRow
 import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
 import me.rerere.awara.ui.component.awara.performToggle
+import me.rerere.awara.ui.component.iwara.WorkTags
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.page.video.VideoSection
@@ -64,9 +65,15 @@ import me.rerere.awara.util.shareLink
  * 间距和文字样式取自 [AwaraVideoIntroDefaults]，和骨架屏一致，加载完不跳。
  *
  * @param video 界面上的视频信息，来自 [VideoVM.VideoState.shownVideo]
+ * @param onDownloadClick 点「下载」时做什么，来自 [VideoDownloadHost]
  */
 @Composable
-internal fun VideoInfo(vm: VideoVM, video: Video, modifier: Modifier = Modifier) {
+internal fun VideoInfo(
+    vm: VideoVM,
+    video: Video,
+    onDownloadClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var isExpanded by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -94,7 +101,7 @@ internal fun VideoInfo(vm: VideoVM, video: Video, modifier: Modifier = Modifier)
             )
         }
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
-        VideoActions(vm, video)
+        VideoActions(vm, video, onDownloadClick)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowBottomSpacing))
         val author = video.user
         if (author == null || author.deletedAt != null) {
@@ -104,7 +111,7 @@ internal fun VideoInfo(vm: VideoVM, video: Video, modifier: Modifier = Modifier)
         }
         if (video.tags.isNotEmpty()) {
             Spacer(Modifier.height(AwaraVideoIntroDefaults.AuthorToTagFlowSpacing))
-            VideoTags(video.tags)
+            WorkTags(video.tags)
         }
     }
 }
@@ -182,34 +189,32 @@ private fun LikersLink(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VideoActions(vm: VideoVM, video: Video) {
+private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit) {
     val state = vm.state
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val account = currentAccountGate()
     var showsPlaylists by remember { mutableStateOf(false) }
-    VideoDownloadHost(video, state.details, onRequestOnlineUrls = vm::requestOnlineUrls) {
-        canDownload,
-        onDownloadClick ->
-        AwaraVideoActionRow(
-            likeCountText = formatCompactCount(video.numLikes),
-            liked = video.liked,
-            inPlaylist = state.playlist.any { it.added == true },
-            downloadState =
-                if (state.details.localDownload != null) AwaraVideoDownloadState.Downloaded
-                else AwaraVideoDownloadState.NotDownloaded,
-            onLikeClick = {
-                account.run {
-                    haptics.performToggle(!video.liked)
-                    vm.likeOrUnlike()
-                }
+    AwaraVideoActionRow(
+        likeCountText = formatCompactCount(video.numLikes),
+        liked = video.liked,
+        inPlaylist = state.playlist.any { it.added == true },
+        downloadState =
+            when {
+                state.download.taskStatus != null -> AwaraVideoDownloadState.Downloading
+                state.download.downloadedQuality != null -> AwaraVideoDownloadState.Downloaded
+                else -> AwaraVideoDownloadState.NotDownloaded
             },
-            onPlaylistClick = { account.run { showsPlaylists = true } },
-            onDownloadClick = onDownloadClick,
-            onShareClick = { context.shareLink("https://www.iwara.tv/video/${vm.id}") },
-            downloadEnabled = canDownload,
-        )
-    }
+        onLikeClick = {
+            account.run {
+                haptics.performToggle(!video.liked)
+                vm.likeOrUnlike()
+            }
+        },
+        onPlaylistClick = { account.run { showsPlaylists = true } },
+        onDownloadClick = onDownloadClick,
+        onShareClick = { context.shareLink("https://www.iwara.tv/video/${vm.id}") },
+    )
     if (showsPlaylists) PlaylistSheet(vm = vm, onDismissRequest = { showsPlaylists = false })
 }
 

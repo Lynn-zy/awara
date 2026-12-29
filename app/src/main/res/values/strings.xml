@@ -142,7 +142,6 @@
     <string name="notification_is_not_enabled">Notification is not enabled</string>
     <string name="already_downloading">Already downloading</string>
     <string name="already_downloaded">Already downloaded</string>
-    <string name="start_downloading">Start downloading…</string>
     <string name="download_success">Download Success: %1$s</string>
     <string name="setting_look">Appearance</string>
     <string name="setting_look_darkmode_follow">System</string>
@@ -244,10 +243,7 @@
     <string name="video_author_more">More from this author</string>
     <string name="video_related">Similar videos</string>
     <string name="retry">Retry</string>
-    <string name="download_method_app">Download in app</string>
-    <string name="download_method_open_link">Open download link</string>
     <string name="download_url_unavailable">No download link is available</string>
-    <string name="download_open_link_failed">Could not open download link: %1$s</string>
     <string name="download_no_handler">No app can open this download link</string>
     <string name="download_storage_permission_required">Allow storage access, then tap download again, or choose a folder in settings</string>
     <string name="download_enqueue_failed">Could not start download: %1$s</string>
@@ -328,7 +324,6 @@
     <string name="video_quality_original">Original</string>
     <string name="video_quality_choose_download">Choose download quality</string>
     <string name="video_quality_choose_playback">Playback quality</string>
-    <string name="video_quality_confirm">Confirm</string>
     <string name="video_quality_unavailable">Quality unavailable</string>
     <string name="video_source_load_failed">Could not load video quality: %1$s</string>
     <string name="download_quality_missing">This task has no saved quality. Cancel it and create a new download to avoid mixing video files.</string>
@@ -575,7 +570,7 @@
     <string name="tag_detail_title">Tag details</string>
     <string name="tag_detail_translation">Translation</string>
     <string name="tag_detail_original_id">Original tag</string>
-    <string name="tag_search_videos">Search videos</string>
+    <string name="tag_search_videos">Search this tag</string>
     <string name="search_combo_hint">Search keywords, or type to pick tags</string>
     <string name="search_combo_more_hint">Keyword…</string>
     <string name="search_user_hint">Search username or display name</string>

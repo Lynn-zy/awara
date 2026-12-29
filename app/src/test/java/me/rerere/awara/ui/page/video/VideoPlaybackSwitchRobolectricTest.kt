@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.data.entity.DownloadItem
@@ -502,6 +503,7 @@ class VideoPlaybackSwitchRobolectricTest {
                 commentRepo = CommentRepo(api),
                 appDatabase = db,
                 downloadStorage = DownloadStorage(context),
+                downloadManager = DownloadManager(context, db, DownloadStorage(context), MediaRepo(client, api)),
                 browseMode = BrowseModeStore(readValue = { 0 }, writeValue = {}),
                 userBlocker =
                     UserBlocker(UserBlocklist(readText = { "" }, writeText = {}), UserRepo(api)),
@@ -514,11 +516,10 @@ class VideoPlaybackSwitchRobolectricTest {
             }
             assertTrue("本地播放初始不主动解析在线清晰度", vm.state.details.urls.isEmpty())
 
-            var onSuccessCalled = false
-            vm.requestOnlineUrls { onSuccessCalled = true }
+            vm.requestOnlineUrls()
 
             waitUntil("requestOnlineUrls 应在旧 fileUrl 403 后刷新 getVideo 并成功解析") {
-                onSuccessCalled && !vm.state.details.onlineUrlsState.isLoading
+                vm.state.details.urls.isNotEmpty()
             }
 
             assertNull("兜底刷新成功后不应残留 onlineUrlsError", vm.state.details.onlineUrlsState.errorOrNull)

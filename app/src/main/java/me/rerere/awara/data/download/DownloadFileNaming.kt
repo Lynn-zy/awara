@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import me.rerere.awara.data.entity.Video
 
 internal const val IWARA_DOWNLOAD_FILE_PREFIX = "Iwara - "
 
@@ -363,6 +364,26 @@ fun buildDownloadFileName(
 
     return "$stem.mp4"
 }
+
+/** 作者在文件名和下载记录里用的标识：优先用户名，没有时用 id。 */
+internal val Video.downloadAuthorId: String
+    get() = user?.username ?: user?.id.orEmpty()
+
+/**
+ * 视频下载成 [quality] 画质后的文件名，和真正保存时一致。
+ *
+ * @param template 下载命名模板
+ */
+internal fun Video.downloadFileName(quality: String, template: String): String =
+    buildDownloadFileName(
+        title = title,
+        resourceId = id,
+        quality = quality,
+        authorName = user?.name.orEmpty(),
+        authorId = downloadAuthorId,
+        publishedAtEpochSeconds = createdAt.epochSecond,
+        template = template,
+    )
 
 /**
  * 便捷重载：构建默认官网格式或指定模板的下载文件名。

@@ -1,6 +1,9 @@
 package me.rerere.awara.ui.page.lab
 
+import android.Manifest
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,6 +28,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.dto.CommentUpdateDto
@@ -48,11 +52,20 @@ import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.util.JsonInstance
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
 
 private const val REQUEST_MILLIS = 900L
+
+private const val LAB_FILE_URL = "https://files.iwara.tv/file/lab?expires=1&hash=x"
+
+private val LAB_SOURCES =
+    listOf("Source", "540", "360").joinToString(",", "[", "]") {
+        val url = "//lab.invalid/$it"
+        """{"id":"$it","name":"$it","type":"video/mp4","src":{"view":"$url","download":"$url"}}"""
+    }
 
 /** 视频详情页会碰到的几种情况。 */
 enum class VideoLabScene(
@@ -61,6 +74,8 @@ enum class VideoLabScene(
     /** 打开时就知道宽高，像从首页点进来那样 */
     val sizeIsKnown: Boolean = true,
     val hasLocalFile: Boolean = false,
+    /** 站上给出三档画质，假的地址，放不出来也下不下来 */
+    val hasSources: Boolean = false,
 ) {
     Portrait("竖屏", hasLocalFile = true),
     Landscape("横屏", isPortrait = false, hasLocalFile = true),
@@ -73,6 +88,8 @@ enum class VideoLabScene(
     Offline("断网，有本地文件，重试后正常", hasLocalFile = true),
     PartsFail("喜欢和关注总失败，相关视频重试后正常", isPortrait = false),
     AuthorGone("作者已注销，没有简介和标签", isPortrait = false),
+    Download("下载：三档画质", isPortrait = false, hasSources = true),
+    Upgrade("下载：已经下过 540", isPortrait = false, hasLocalFile = true, hasSources = true),
 }
 
 /** 选一种情况打开视频详情页。 */
@@ -103,7 +120,19 @@ fun videoLabViewModel(
     userBlocker: UserBlocker,
 ): VideoVM {
     val api = labApi(scene)
-    val http = OkHttpClient.Builder().addInterceptor { throw IOException("实验页不联网") }.build()
+    val http =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                if (!scene.hasSources) throw IOException("实验页不联网")
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("")
+                    .body(LAB_SOURCES.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
     val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
     if (scene.hasLocalFile) {
         runBlocking(Dispatchers.IO) { database.downloadDao().insertDownloadItem(localFile(context, scene)) }
@@ -114,16 +143,26 @@ fun videoLabViewModel(
             scene.isPortrait -> mapOf("width" to 1080, "height" to 1920)
             else -> mapOf("width" to 1920, "height" to 1080)
         }
+    val storage = DownloadStorage(context)
+    val mediaRepo = MediaRepo(http, api)
     return VideoVM(
         savedStateHandle = SavedStateHandle(mapOf("id" to scene.name) + size),
-        mediaRepo = MediaRepo(http, api),
+        mediaRepo = mediaRepo,
         userRepo = UserRepo(api),
         commentRepo = CommentRepo(api),
         appDatabase = database,
-        downloadStorage = DownloadStorage(context),
+        downloadStorage = storage,
+        downloadManager = DownloadManager(SilentContext(context), database, storage, mediaRepo),
         browseMode = browseMode,
         userBlocker = userBlocker,
     )
+}
+
+/** 假任务没有真的在下载，通知发出去就一直挂着收不回来，所以装作没有通知权限。 */
+private class SilentContext(base: Context) : ContextWrapper(base) {
+    override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+        if (permission == Manifest.permission.POST_NOTIFICATIONS) PackageManager.PERMISSION_DENIED
+        else super.checkPermission(permission, pid, uid)
 }
 
 private fun localFile(context: Context, scene: VideoLabScene): DownloadItem {
@@ -138,7 +177,7 @@ private fun localFile(context: Context, scene: VideoLabScene): DownloadItem {
         time = Instant.parse("2026-12-20T08:00:00Z"),
         authorId = "lab_author",
         authorName = "作者甲",
-        quality = "Source",
+        quality = if (scene == VideoLabScene.Upgrade) "540" else "Source",
         sizeBytes = file.length(),
     )
 }
@@ -175,8 +214,13 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
                 }
                 val video =
                     labVideo(scene.name, "第 $videoRequests 次加载 · ${scene.title}", scene.isPortrait)
-                if (scene != VideoLabScene.AuthorGone) video
-                else video.copy(user = null, body = null, tags = emptyList())
+                when {
+                    scene == VideoLabScene.AuthorGone ->
+                        video.copy(user = null, body = null, tags = emptyList())
+                    // 应用只认网站的域名；请求在上面的拦截器里就截住了，不会真发出去
+                    scene.hasSources -> video.copy(fileUrl = LAB_FILE_URL)
+                    else -> video
+                }
             }
             "getVideoList" -> {
                 failOnce(method)
@@ -253,6 +297,7 @@ private fun labVideo(id: String, title: String, isPortrait: Boolean = false): Vi
                 duration = 60,
                 width = if (isPortrait) 1080 else 1920,
                 height = if (isPortrait) 1920 else 1080,
+                size = 1_027_400_000,
             ),
         fileUrl = null,
         thumbnail = 0,

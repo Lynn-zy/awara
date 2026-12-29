@@ -101,7 +101,6 @@ private data class ActionButtonSemantics(
  * @param onShareClick 点击分享回调
  * @param likeEnabled 喜欢按钮是否可点
  * @param playlistEnabled 播单按钮是否可点
- * @param downloadEnabled 下载按钮是否可点
  * @param shareEnabled 分享按钮是否可点
  */
 @Composable
@@ -117,7 +116,6 @@ fun AwaraVideoActionRow(
     modifier: Modifier = Modifier,
     likeEnabled: Boolean = true,
     playlistEnabled: Boolean = true,
-    downloadEnabled: Boolean = true,
     shareEnabled: Boolean = true,
 ) {
     val colors = Awara.colors
@@ -262,7 +260,6 @@ fun AwaraVideoActionRow(
                     contentDescription = stringResource(R.string.video_action_download),
                     stateDescription = downloadStateDesc,
                 ),
-            enabled = downloadEnabled,
             onClick = onDownloadClick,
             modifier = Modifier.weight(1f),
         )
@@ -289,9 +286,9 @@ private fun VideoActionButton(
     label: String,
     appearance: ActionButtonAppearance,
     a11y: ActionButtonSemantics,
-    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     iconScaleProvider: (() -> Float)? = null,
 ) {
     val isMaterial = Awara.style == AwaraStyle.Material3
