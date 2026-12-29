@@ -19,4 +19,11 @@
     <string name="video_tag_mode_original_state">元タグを表示中</string>
     <string name="video_tag_long_press_action">タグ情報を表示</string>
     <string name="video_shelf_view_all">すべて表示</string>
+    <string name="video_stats">%1$s 回再生 · %2$s</string>
+    <string name="video_stat_likes">いいね %1$s 件</string>
+    <string name="video_like_failed">いいねできませんでした：%1$s</string>
+    <string name="video_unlike_failed">いいねを取り消せませんでした：%1$s</string>
+    <string name="video_follow_failed">フォローできませんでした：%1$s</string>
+    <string name="video_unfollow_failed">フォローを解除できませんでした：%1$s</string>
+    <string name="video_section_failed">読み込めませんでした：%1$s</string>
 </resources>

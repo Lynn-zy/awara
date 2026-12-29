@@ -1,0 +1,89 @@
+package me.rerere.awara.ui.page.video
+
+import kotlinx.coroutines.CoroutineScope
+import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.repo.MediaRepo
+import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
+import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
+import me.rerere.awara.ui.page.video.VideoVM.VideoState
+
+/** 喜欢这个视频、关注它的作者。点了立刻变，失败了变回来并发出事件。 */
+internal class VideoReactionDelegate(
+    videoId: String,
+    mediaRepo: MediaRepo,
+    userRepo: UserRepo,
+    scope: CoroutineScope,
+    readState: () -> VideoState,
+    updateState: ((VideoState) -> VideoState) -> Unit,
+    emitEvent: suspend (VideoEvent) -> Unit,
+) {
+    private val like =
+        OptimisticSwitch(
+            scope = scope,
+            confirmed = { readState().details.interactiveVideo?.liked },
+            wanted = { readState().wantedLike },
+            setWanted = { wanted -> updateState { it.copy(wantedLike = wanted) } },
+            send = { if (it) mediaRepo.likeVideo(videoId) else mediaRepo.unlikeVideo(videoId) },
+            onConfirmed = { liked ->
+                updateState { state ->
+                    state.copy(
+                        details = state.details.withUpdatedVideo { it.withLiked(liked) },
+                        // 点赞的人变了，点赞列表下次打开要从第一页重新加载
+                        videoLikes = state.videoLikes.copy(page = 1, loadedPage = null),
+                    )
+                }
+            },
+            onFailed = { liked, reason -> emitEvent(VideoEvent.LikeFailed(liked, reason)) },
+        )
+
+    private val follow =
+        OptimisticSwitch(
+            scope = scope,
+            confirmed = { readState().details.followableAuthor?.following },
+            wanted = { readState().wantedFollow },
+            setWanted = { wanted -> updateState { it.copy(wantedFollow = wanted) } },
+            send = { following ->
+                val authorId = checkNotNull(readState().details.followableAuthor).id
+                if (following) userRepo.followUser(authorId) else userRepo.unfollowUser(authorId)
+            },
+            onConfirmed = { following ->
+                updateState { state ->
+                    state.copy(
+                        details = state.details.withAuthorFollowing(following),
+                        followers = state.followers?.changedBy(if (following) 1 else -1),
+                    )
+                }
+            },
+            onFailed = { following, reason ->
+                emitEvent(VideoEvent.FollowFailed(following, reason))
+            },
+        )
+
+    fun likeOrUnlike() = like.flip()
+
+    fun followOrUnfollow() = follow.flip()
+}
+
+/** 可以关注的作者：账号还在的，包括视频已删除、只剩本地文件时的作者。 */
+internal val VideoDetailsState.followableAuthor: User?
+    get() = (interactiveVideo?.user ?: offlineDeletedAuthor)?.takeIf { it.deletedAt == null }
+
+/** 喜欢或取消喜欢以后的样子，点赞数跟着加减。 */
+internal fun Video.withLiked(liked: Boolean): Video {
+    if (liked == this.liked) return this
+    return copy(liked = liked, numLikes = (numLikes + if (liked) 1 else -1).coerceAtLeast(0))
+}
+
+private fun VideoDetailsState.withAuthorFollowing(following: Boolean): VideoDetailsState {
+    val offlineAuthor = offlineDeletedAuthor
+    if (this !is VideoDetailsState.Local || offlineAuthor == null) {
+        return withUpdatedVideo { it.copy(user = it.user?.copy(following = following)) }
+    }
+    val author = offlineAuthor.copy(following = following)
+    return copy(
+        metadata =
+            VideoDetailsState.Local.Metadata.OfflineFallback(LocalOfflineStatus.VideoDeleted(author))
+    )
+}

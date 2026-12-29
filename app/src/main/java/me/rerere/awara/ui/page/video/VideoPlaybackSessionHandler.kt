@@ -220,15 +220,9 @@ internal class VideoPlaybackSessionHandler(
                     ) ?: return@launch
                 updateDetails { nextDetails }
 
-                when (detailsResult) {
-                    is PlaybackDetailsResult.OnlineSuccess,
-                    is PlaybackDetailsResult.LocalOnlineSuccess -> {
-                        onOnlineMetadataReady()
-                        onRecordHistory()
-                    }
-                    is PlaybackDetailsResult.LocalFallback -> onRecordHistory()
-                    is PlaybackDetailsResult.OnlineFailure -> Unit
-                }
+                // 只是没拿到播放地址时，视频信息也已经有了
+                if (nextDetails.interactiveVideo != null) onOnlineMetadataReady()
+                if (detailsResult !is PlaybackDetailsResult.OnlineFailure) onRecordHistory()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

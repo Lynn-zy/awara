@@ -163,7 +163,6 @@
     <string name="friends_friends">既に友達</string>
     <string name="video_author_more">この投稿者の他の動画</string>
     <string name="video_related">関連動画</string>
-    <string name="video_author_more_failed">他の動画を読み込めませんでした：%1$s</string>
     <string name="retry">再試行</string>
     <string name="download_method_app">アプリ内でダウンロード</string>
     <string name="download_method_open_link">ダウンロードリンクを開く</string>
@@ -271,7 +270,6 @@
     <string name="video_local_file_quality">画質</string>
     <string name="video_local_file_size">サイズ</string>
     <string name="video_local_file_date">ダウンロード日</string>
-    <string name="video_local_details_hint">ダウンロード済み動画は再生できます。オンラインの詳細は利用できません。</string>
     <string name="video_local_cast_unsupported">ローカル動画のキャストには対応していません</string>
     <string name="time_just_now">たった今</string>
     <string name="time_minutes_ago">%1$d分前</string>
@@ -490,7 +488,6 @@
     <string name="playlist_created">プレイリスト「%1$s」を作成しました</string>
     <string name="playlist_created_add_failed">「%1$s」を作成しましたが動画の追加に失敗しました</string>
     <string name="playlist_create_failed">プレイリストの作成に失敗しました：%1$s</string>
-    <string name="playlist_entry_content_desc">プレイリストに保存</string>
     <string name="playlist_clear_search">検索をクリア</string>
     <string name="setting_download_naming_title">ダウンロードファイル名形式</string>
     <string name="download_naming_saved">ダウンロードファイル名形式を保存しました</string>
@@ -575,10 +572,6 @@
     <string name="video_liked_users_page_indicator">%1$d / %2$d ページ</string>
     <string name="video_liked_users_prev_page">前のページ</string>
     <string name="video_liked_users_next_page">次のページ</string>
-    <string name="tag_show_translated">翻訳タグを表示</string>
-    <string name="tag_show_original">元のタグを表示</string>
-    <string name="tag_show_translated_short">翻訳</string>
-    <string name="tag_show_original_short">原文</string>
     <string name="tag_detail_title">タグ情報</string>
     <string name="tag_detail_translation">翻訳</string>
     <string name="tag_detail_original_id">元のタグ</string>

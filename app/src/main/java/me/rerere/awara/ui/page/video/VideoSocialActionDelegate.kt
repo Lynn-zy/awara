@@ -9,31 +9,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.repo.MediaRepo
-import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.onError
 import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
-import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
 
 private const val TAG = "VideoSocialAction"
-
-/** 在离线视频被删除但作者仍存活的详情态下切换作者关注标记。 */
-internal fun toggleOfflineDeletedAuthorFollowing(
-    details: VideoDetailsState,
-    following: Boolean,
-): VideoDetailsState {
-    val currentLocal = details as? VideoDetailsState.Local ?: return details
-    val currentAuthor = currentLocal.offlineDeletedAuthor ?: return details
-    return currentLocal.copy(
-        metadata =
-            VideoDetailsState.Local.Metadata.OfflineFallback(
-                status = LocalOfflineStatus.VideoDeleted(currentAuthor.copy(following = following))
-            )
-    )
-}
 
 /** 按关键词过滤播单列表（大小写不敏感包含匹配，空关键词返回原列表）。 */
 internal fun filterPlaylistsByQuery(
@@ -70,185 +53,18 @@ internal fun applyPlaylistMembershipDelta(
     }
 
 /**
- * 封装视频详情页的推荐列表加载、作者更多视频、点赞、关注与播单成员维护逻辑。
+ * 封装视频详情页的播单成员维护和点赞用户列表。
  */
 internal class VideoSocialActionDelegate(
     private val videoId: String,
     private val mediaRepo: MediaRepo,
-    private val userRepo: UserRepo,
     private val scope: CoroutineScope,
     private val readState: () -> VideoState,
     private val updateState: ((VideoState) -> VideoState) -> Unit,
     private val emitEvent: suspend (VideoEvent) -> Unit = {},
 ) {
-    private var userMoreVideosJob: Job? = null
     private var videoLikesJob: Job? = null
     private var playlistMutationVersion = 0L
-
-    fun loadRelatedVideos() {
-        scope.launch {
-            runAPICatching { mediaRepo.getRelatedVideos(videoId) }
-                .onSuccess { pager ->
-                    updateState { current ->
-                        current.copy(
-                            relatedVideos = pager.results.filter { video -> video.id != videoId }
-                        )
-                    }
-                }
-                .onError { Log.w(TAG, "getRelatedVideos: $it") }
-                .onException {
-                    if (it.exception is CancellationException) throw it.exception
-                    Log.w(TAG, "getRelatedVideos: ${it.exception}")
-                }
-            updateState { it.copy(relatedVideosSettled = true) }
-        }
-    }
-
-    /** 加载作者更多视频；仅在线完整详情可用时发起请求。 */
-    fun loadUserMoreVideos() {
-        userMoreVideosJob?.cancel()
-        val video = readState().details.interactiveVideo
-        val userId =
-            video?.user?.takeIf { it.deletedAt == null }?.id?.takeIf { it.isNotBlank() }
-        if (userId == null) {
-            updateState {
-                it.copy(
-                    userMoreVideos = emptyList(),
-                    userMoreVideosLoading = false,
-                    userMoreVideosError = null,
-                )
-            }
-            return
-        }
-        updateState { it.copy(userMoreVideosLoading = true, userMoreVideosError = null) }
-        userMoreVideosJob =
-            scope.launch {
-                try {
-                    runAPICatching {
-                            mediaRepo.getVideoList(
-                                mapOf("user" to userId, "limit" to "6", "exclude" to videoId)
-                            )
-                        }
-                        .onSuccess { pager ->
-                            if (readState().details.interactiveVideo?.user?.id == userId) {
-                                updateState {
-                                    it.copy(
-                                        userMoreVideos =
-                                            pager.results.filter { item -> item.id != videoId },
-                                        userMoreVideosError = null,
-                                    )
-                                }
-                            }
-                        }
-                        .onError { error ->
-                            Log.w(TAG, "loadUserMoreVideos: $error")
-                            if (readState().details.interactiveVideo?.user?.id == userId) {
-                                updateState { it.copy(userMoreVideosError = error.message) }
-                            }
-                        }
-                        .onException { exception ->
-                            if (exception.exception is CancellationException) {
-                                throw exception.exception
-                            }
-                            Log.w(TAG, "loadUserMoreVideos: ${exception.exception}")
-                            if (readState().details.interactiveVideo?.user?.id == userId) {
-                                val reason =
-                                    exception.exception.message
-                                        ?: exception.exception.javaClass.simpleName
-                                updateState { it.copy(userMoreVideosError = reason) }
-                            }
-                        }
-                } finally {
-                    if (isActive) {
-                        updateState { it.copy(userMoreVideosLoading = false) }
-                    }
-                }
-            }
-    }
-
-    fun likeOrUnlike() {
-        val targetVideo = readState().details.interactiveVideo ?: return
-        scope.launch {
-            updateState { it.copy(likeLoading = true) }
-            runAPICatching {
-                    if (targetVideo.liked) {
-                        mediaRepo.unlikeVideo(targetVideo.id)
-                    } else {
-                        mediaRepo.likeVideo(targetVideo.id)
-                    }
-                    updateState { current ->
-                        val nextLiked = !targetVideo.liked
-                        val delta = if (nextLiked) 1 else -1
-                        current.copy(
-                            details =
-                                current.details.withUpdatedVideo { video ->
-                                    video.copy(
-                                        liked = nextLiked,
-                                        numLikes = (video.numLikes + delta).coerceAtLeast(0),
-                                    )
-                                },
-                            // 点赞状态变更后复位页码与已加载标记，防止重开抽屉时停留在已越界的旧页
-                            videoLikes = current.videoLikes.copy(page = 1, loadedPage = null),
-                        )
-                    }
-                }
-                .onError { Log.w(TAG, "likeOrUnlike(error): $it") }
-                .onException {
-                    if (it.exception is CancellationException) throw it.exception
-                    Log.w(TAG, "likeOrUnlike(exception)", it.exception)
-                }
-            updateState { it.copy(likeLoading = false) }
-        }
-    }
-
-    /** 关注或取消关注视频作者；成功后局部翻转关注状态，不触发整页重载。 */
-    fun followOrUnfollow() {
-        if (readState().followLoading) return
-        val details = readState().details
-        val interactiveAuthor = details.interactiveVideo?.user?.takeIf { it.deletedAt == null }
-        val author =
-            interactiveAuthor
-                ?: details.offlineDeletedAuthor?.takeIf { it.deletedAt == null }
-                ?: return
-        val nextFollowing = !author.following
-        scope.launch {
-            updateState { it.copy(followLoading = true) }
-            try {
-                runAPICatching {
-                        if (author.following) {
-                            userRepo.unfollowUser(author.id)
-                        } else {
-                            userRepo.followUser(author.id)
-                        }
-                    }
-                    .onSuccess {
-                        updateState { current ->
-                            val updatedDetails =
-                                if (interactiveAuthor != null) {
-                                    current.details.withUpdatedVideo { video ->
-                                        video.copy(
-                                            user = video.user?.copy(following = nextFollowing)
-                                        )
-                                    }
-                                } else {
-                                    toggleOfflineDeletedAuthorFollowing(
-                                        current.details,
-                                        nextFollowing,
-                                    )
-                                }
-                            current.copy(details = updatedDetails)
-                        }
-                    }
-                    .onError { Log.w(TAG, "followOrUnfollow(error): $it") }
-                    .onException {
-                        if (it.exception is CancellationException) throw it.exception
-                        Log.w(TAG, "followOrUnfollow(exception)", it.exception)
-                    }
-            } finally {
-                updateState { it.copy(followLoading = false) }
-            }
-        }
-    }
 
     /**
      * 创建新的播放列表；[addCurrentVideo] 为 true 时自动将当前视频加入刚创建的播单。

@@ -68,6 +68,8 @@ enum class VideoLabScene(
     NoSource("拿不到播放地址"),
     Removed("站上已删除，有本地文件", hasLocalFile = true),
     Offline("断网，有本地文件，重试后正常", hasLocalFile = true),
+    PartsFail("喜欢和关注总失败，相关视频重试后正常", isPortrait = false),
+    AuthorGone("作者已注销，没有简介和标签", isPortrait = false),
 }
 
 /** 选一种情况打开视频详情页。 */
@@ -135,6 +137,17 @@ private val requests = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 private fun labApi(scene: VideoLabScene): IwaraAPI {
     var videoRequests = 0
+    val failed = mutableSetOf<String>()
+
+    /** 只在 [VideoLabScene.PartsFail] 里第一次失败 */
+    fun failOnce(method: String) {
+        if (scene == VideoLabScene.PartsFail && failed.add(method)) throw IOException("连接超时")
+    }
+
+    fun react(): Response<Unit> {
+        if (scene == VideoLabScene.PartsFail) throw IOException("连接超时")
+        return Response.success(Unit)
+    }
     suspend fun answer(method: String, arguments: Array<Any?>): Any {
         delay(REQUEST_MILLIS)
         return when (method) {
@@ -149,10 +162,24 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
                         if (videoRequests == 1) throw IOException("连接 iwara.tv 超时")
                     else -> Unit
                 }
-                labVideo(scene.name, "第 $videoRequests 次加载 · ${scene.title}", scene.isPortrait)
+                val video =
+                    labVideo(scene.name, "第 $videoRequests 次加载 · ${scene.title}", scene.isPortrait)
+                if (scene != VideoLabScene.AuthorGone) video
+                else video.copy(user = null, body = null, tags = emptyList())
             }
-            "getVideoList" -> pagerOf(List(6) { labVideo("more$it", "作者的其他视频 ${it + 1}") })
-            "getRelatedVideo" -> pagerOf(List(20) { labVideo("related$it", "类似视频 ${it + 1}") })
+            "getVideoList" -> {
+                failOnce(method)
+                pagerOf(List(6) { labVideo("more$it", "作者的其他视频 ${it + 1}") })
+            }
+            "getRelatedVideo" -> {
+                failOnce(method)
+                pagerOf(List(20) { labVideo("related$it", "类似视频 ${it + 1}") })
+            }
+            "getUserFollowers" -> Pager<Any>(1999, 1, 0, emptyList())
+            "likeVideo",
+            "unlikeVideo",
+            "followUser",
+            "unfollowUser" -> react()
             "getVideoComments" -> {
                 val query = arguments[1] as Map<*, *>
                 val page = query["page"].toString().toInt()

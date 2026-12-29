@@ -19,4 +19,11 @@
     <string name="video_tag_mode_original_state">Original tags</string>
     <string name="video_tag_long_press_action">Inspect tag</string>
     <string name="video_shelf_view_all">View all</string>
+    <string name="video_stats">%1$s views · %2$s</string>
+    <string name="video_stat_likes">%1$s likes</string>
+    <string name="video_like_failed">Could not like: %1$s</string>
+    <string name="video_unlike_failed">Could not remove like: %1$s</string>
+    <string name="video_follow_failed">Could not follow: %1$s</string>
+    <string name="video_unfollow_failed">Could not unfollow: %1$s</string>
+    <string name="video_section_failed">Could not load: %1$s</string>
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,6 +46,7 @@ private val WORK_SHELF_CARD_WIDTH = 150.dp
 private val WORK_SHELF_COVER_HEIGHT = 84.dp
 private val WORK_SHELF_ITEM_GAP = 12.dp
 private val WORK_SHELF_HEADER_MIN_HEIGHT = 48.dp
+private const val SHELF_SKELETON_COUNT = 3
 
 /**
  * 横排作品货架中的单个作品数据。
@@ -163,36 +167,13 @@ private fun rememberShelfTwoLineTitleHeight(): Dp {
     }
 }
 
-/**
- * 横排作品货架单张作品卡片：150×84dp 封面（带右下时长角标与工作模式遮罩）及固定两行高度标题。
- *
- * @param item 作品数据
- * @param onClick 点击卡片回调
- * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
- */
+/** 货架里的一部作品：150×84dp 封面（带右下时长角标与工作模式遮罩）和固定两行高的标题。 */
 @Composable
-fun AwaraShelfWorkCard(
-    item: AwaraWorkShelfItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    workMode: Boolean = LocalWorkMode.current,
-) {
-    AwaraShelfWorkCardContent(
-        item = item,
-        onClick = onClick,
-        titleMinHeight = rememberShelfTwoLineTitleHeight(),
-        modifier = modifier,
-        workMode = workMode,
-    )
-}
-
-@Composable
-private fun AwaraShelfWorkCardContent(
+private fun ShelfWorkCard(
     item: AwaraWorkShelfItem,
     onClick: () -> Unit,
     titleMinHeight: Dp,
-    modifier: Modifier = Modifier,
-    workMode: Boolean = LocalWorkMode.current,
+    workMode: Boolean,
 ) {
     val isMaterial = Awara.style == AwaraStyle.Material3
     val interactionSource = remember { MutableInteractionSource() }
@@ -211,8 +192,7 @@ private fun AwaraShelfWorkCardContent(
 
     Column(
         modifier =
-            modifier
-                .width(WORK_SHELF_CARD_WIDTH)
+            Modifier.width(WORK_SHELF_CARD_WIDTH)
                 .awaraPressScale(pressed, Awara.press.cardScale)
                 .clip(cardClipShape)
                 .clickable(
@@ -251,8 +231,18 @@ private fun AwaraShelfWorkCardContent(
     }
 }
 
+@Composable
+private fun shelfRowPadding() =
+    PaddingValues(
+        start = Awara.spacing.pageEdge,
+        end = Awara.spacing.pageEdge,
+        top = 4.dp,
+        bottom = 2.dp,
+    )
+
 /**
  * 横排作品货架滚动行：置于 [AwaraPager] 内部时，横向拖动优先滚动货架，滚到尽头继续拖才交由分页器翻页。
+ * 货架还在滑时竖着滑，页面立刻跟手，见 [ShelfFling]。
  *
  * @param items 作品条目列表
  * @param onItemClick 点击单个作品回调
@@ -266,24 +256,25 @@ fun AwaraWorkShelfRow(
     onItemClick: (AwaraWorkShelfItem) -> Unit,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
-    contentPadding: PaddingValues =
-        PaddingValues(
-            start = Awara.spacing.pageEdge,
-            end = Awara.spacing.pageEdge,
-            top = 4.dp,
-            bottom = 2.dp,
-        ),
+    contentPadding: PaddingValues = shelfRowPadding(),
     workMode: Boolean = LocalWorkMode.current,
 ) {
     val titleMinHeight = rememberShelfTwoLineTitleHeight()
+    val fling = rememberShelfFling(state)
     LazyRow(
-        modifier = modifier.fillMaxWidth().registerNestedHorizontalScrollRegion(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .registerNestedHorizontalScrollRegion()
+                .then(fling.stopsOnTouch),
         state = state,
+        flingBehavior = fling.behavior,
+        overscrollEffect = fling.edgeEffect,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(WORK_SHELF_ITEM_GAP),
     ) {
         items(items = items, key = { it.id }) { item ->
-            AwaraShelfWorkCardContent(
+            ShelfWorkCard(
                 item = item,
                 onClick = { onItemClick(item) },
                 titleMinHeight = titleMinHeight,
@@ -335,5 +326,51 @@ fun AwaraWorkShelf(
             state = listState,
             workMode = workMode,
         )
+    }
+}
+
+/** 横排作品货架的骨架屏，标题行和作品的位置、高度和 [AwaraWorkShelf] 一致。 */
+@Composable
+fun AwaraWorkShelfSkeleton(modifier: Modifier = Modifier) {
+    val pulseAlpha = rememberSkeletonPulseAlphaState()
+    val titleHeight = rememberShelfTwoLineTitleHeight()
+    val titleStyle = shelfTitleTextStyle()
+    Column(modifier = modifier.fillMaxWidth().clipToBounds()) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(min = WORK_SHELF_HEADER_MIN_HEIGHT)
+                    .padding(horizontal = Awara.spacing.pageEdge, vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            AwaraSkeletonTextLine(
+                widthFraction = 0.36f,
+                style = Awara.typography.headline,
+                pulseAlpha = pulseAlpha,
+            )
+        }
+        Row(
+            modifier =
+                Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                    .padding(shelfRowPadding()),
+            horizontalArrangement = Arrangement.spacedBy(WORK_SHELF_ITEM_GAP),
+        ) {
+            repeat(SHELF_SKELETON_COUNT) {
+                Column(Modifier.width(WORK_SHELF_CARD_WIDTH)) {
+                    AwaraSkeleton(
+                        modifier = Modifier.fillMaxWidth().height(WORK_SHELF_COVER_HEIGHT),
+                        shape = RoundedCornerShape(Awara.shapes.medium),
+                        pulseAlpha = pulseAlpha,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    AwaraSkeletonTextLines(
+                        widthFractions = listOf(0.92f, 0.56f),
+                        style = titleStyle,
+                        modifier = Modifier.heightIn(min = titleHeight),
+                        pulseAlpha = pulseAlpha,
+                    )
+                }
+            }
+        }
     }
 }

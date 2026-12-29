@@ -14,6 +14,7 @@ import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.LocalOfflineStatus
 import me.rerere.awara.ui.page.video.VideoVM
+import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.page.video.pager.VideoLocalInfo
 import me.rerere.awara.ui.style.Awara
 
@@ -32,13 +33,14 @@ internal fun VideoPageLocalLayout(
     isWide: Boolean,
     player: @Composable () -> Unit,
 ) {
+    val onFollowClick = followClick(vm)
     val info =
         @Composable { modifier: Modifier, listModifier: Modifier ->
             VideoLocalInfo(
                 item = item,
                 status = status,
-                followLoading = vm.state.followLoading,
-                onFollowClick = vm::followOrUnfollow,
+                isFollowing = vm.state.isFollowing,
+                onFollowClick = onFollowClick,
                 modifier = modifier,
                 listModifier = listModifier,
             )

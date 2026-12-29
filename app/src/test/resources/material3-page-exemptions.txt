@@ -42,8 +42,4 @@ user/UserProfileTabs.kt
 video/VideoCommentDelegate.kt
 video/pager/PlaylistSheet.kt
 video/pager/VideoDownloadAction.kt
-video/pager/VideoInfoCard.kt
-video/pager/VideoIntroSlots.kt
 video/pager/VideoLikesSheet.kt
-video/pager/VideoOverviewPage.kt
-video/pager/VideoOverviewSections.kt

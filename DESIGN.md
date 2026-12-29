@@ -252,9 +252,9 @@
 | `AwaraFollowButton`、`AwaraFollowState` | 全站共用的关注按钮（作者卡片、点赞列表、关注/粉丝列表、用户搜索） | `component/awara/AwaraFollowButton.kt` | 三态（`NotFollowing` / `Following` / `Loading`）按当前语言锁定等宽，切态宽度不跳，触控高 48dp |
 | `AwaraFoldableText`、`formatFoldableUrlLabel` | 视频简介、作者简介共用的可折叠长文本 | `component/awara/AwaraFoldableText.kt` | 复用 `RichText` 解析 Markdown 与安全链接（裸网址去协议超 28 字截短，具名链接保留原文）；默认两行渐隐并显示「展开」，折叠态高度只算可见内容、展开态预留至多伸出 16dp 的 48dp 可点区，统一配合 `ActionRowTopSpacing`（16dp）使用 |
 | `AwaraVideoActionRow`、`AwaraVideoDownloadState` | 视频简介区一行四个等宽操作按钮（喜欢、播单、下载、分享） | `component/awara/AwaraVideoActionRow.kt` | 圆角 16dp，点喜欢时心形用 `pop` 弹簧轻弹且按钮等宽不跳；覆盖已喜欢、已加播单、下载中、已下载语义底色与读屏状态 |
-| `AwaraAuthorCard` | 视频简介区作者卡片 | `component/awara/AwaraAuthorCard.kt` | 44dp 头像、名字与 `badges`、粉丝与作品数、关注按钮；数字未到达时用等高骨架占位，到达后高度不跳 |
+| `AwaraAuthorCard` | 视频简介区作者卡片 | `component/awara/AwaraAuthorCard.kt` | 44dp 头像、名字与 `badges`、粉丝与作品数、关注按钮；`isStatsLoading` 时两个数字用等高骨架占位，到达后高度不跳；拿不到的数字显示 `—` |
 | `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |
-| `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraShelfWorkCard`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页 |
+| `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem`、`AwaraWorkShelfSkeleton` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页；货架还在滑时竖着滑，页面立刻跟手（`ShelfFling.kt`） |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
 
 ### 列表分组与一级页模块

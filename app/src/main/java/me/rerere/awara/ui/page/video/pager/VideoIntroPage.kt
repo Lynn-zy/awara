@@ -1,18 +1,12 @@
 package me.rerere.awara.ui.page.video.pager
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,16 +16,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.resolveUserDisplayName
+import me.rerere.awara.data.entity.toAvatarUrl
+import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraEmptyState
 import me.rerere.awara.ui.component.awara.AwaraErrorState
+import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
-import me.rerere.awara.ui.component.awara.AwaraSkeleton
-import me.rerere.awara.ui.component.awara.AwaraSkeletonTextLine
+import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
+import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.style.Awara
 
 /**
@@ -45,7 +44,7 @@ import me.rerere.awara.ui.style.Awara
 @Composable
 internal fun VideoIntroPage(
     vm: VideoVM,
-    gridState: LazyStaggeredGridState,
+    gridState: LazyGridState,
     modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
 ) {
@@ -64,6 +63,7 @@ internal fun VideoIntroPage(
         enabled = isReady,
     ) {
         Box(listModifier.fillMaxSize()) {
+            val video = state.shownVideo
             when {
                 details is VideoDetailsState.Online.Private -> PrivateVideoNotice(details)
                 details is VideoDetailsState.Online.Failed ->
@@ -78,59 +78,63 @@ internal fun VideoIntroPage(
                             onRetry = vm::retryDetails,
                         )
                     }
-                isReady -> VideoOverviewPage(vm, gridState)
-                else -> VideoIntroSkeleton()
+                !isReady -> IntroSkeleton()
+                video != null -> VideoIntroList(vm, video, gridState)
+                details is VideoDetailsState.Local -> LocalFileNotice(vm, details)
             }
         }
     }
 }
 
+/** 骨架比页面高时裁掉下面，不能把最后几行压扁。 */
+@Composable
+private fun IntroSkeleton() {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        AwaraVideoIntroSkeleton(Modifier.wrapContentHeight(Alignment.Top, unbounded = true))
+    }
+}
+
+/** 本地文件照常能放，只是站上的信息没拿到。 */
+@Composable
+private fun LocalFileNotice(vm: VideoVM, details: VideoDetailsState.Local) {
+    val fallback = details.metadata as? VideoDetailsState.Local.Metadata.OfflineFallback ?: return
+    VideoLocalInfo(
+        item = details.item,
+        status = fallback.status,
+        isFollowing = vm.state.isFollowing,
+        onFollowClick = followClick(vm),
+        onRetry = vm::retryDetails,
+    )
+}
+
 @Composable
 private fun PrivateVideoNotice(details: VideoDetailsState.Online.Private) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
-        VideoOverviewAuthorCard(user = details.privateUser, onClickSub = null)
+    val router = LocalRouterProvider.current
+    val author = details.privateUser
+    Column(
+        Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Awara.spacing.pageEdge, vertical = 18.dp)
+    ) {
+        if (author != null) {
+            AwaraListGroup {
+                customItem(
+                    onClick = author.profileIdentifier?.let { { router.navigate("user/$it") } }
+                ) {
+                    AuthorRow(
+                        name =
+                            resolveUserDisplayName(author)
+                                ?: stringResource(R.string.download_unknown_author),
+                        avatar = author.avatar?.toAvatarUrl(),
+                    )
+                }
+            }
+        }
         AwaraEmptyState(
             message = stringResource(R.string.errors_private_video),
             icon = Awara.icons.privateLock,
             modifier = Modifier.padding(top = 32.dp),
             scrollable = false,
         )
-    }
-}
-
-/** 视频信息还没到时的占位：标题两行、播放数据、简介两行、四个按钮、作者和一行标签。 */
-@Composable
-private fun VideoIntroSkeleton() {
-    val typography = Awara.typography
-    val cardShape = RoundedCornerShape(Awara.shapes.large)
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column {
-            AwaraSkeletonTextLine(0.94f, typography.title3)
-            AwaraSkeletonTextLine(0.56f, typography.title3)
-            AwaraSkeletonTextLine(0.44f, typography.footnote)
-        }
-        Column {
-            AwaraSkeletonTextLine(0.96f, typography.subhead)
-            AwaraSkeletonTextLine(0.68f, typography.subhead)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(4) { AwaraSkeleton(Modifier.weight(1f).height(56.dp), cardShape) }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AwaraSkeleton(Modifier.size(40.dp), CircleShape)
-            Column(Modifier.weight(1f)) {
-                AwaraSkeletonTextLine(0.6f, typography.headline)
-                AwaraSkeletonTextLine(0.4f, typography.footnote)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(4) { AwaraSkeleton(Modifier.size(width = 64.dp, height = 32.dp), CircleShape) }
-        }
     }
 }

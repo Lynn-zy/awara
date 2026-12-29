@@ -7,12 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.NotificationManagerCompat
@@ -62,14 +60,17 @@ internal fun parseExternalDownloadUri(rawUrl: String): Uri? {
 }
 
 /**
- * 视频下载操作按钮，支持按需解析清晰度、应用内后台下载与外部浏览器打开下载链接。
+ * 视频下载，支持按需解析清晰度、应用内后台下载与外部浏览器打开下载链接。
+ *
+ * @param buttons 简介里的一行四个按钮，下载是第三个。参数是现在能不能点和点了以后做什么
  */
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
-internal fun VideoDownloadActionButton(
+internal fun VideoDownloadHost(
     video: Video,
     details: VideoDetailsState,
     onRequestOnlineUrls: (onSuccess: () -> Unit) -> Unit,
+    buttons: @Composable (canDownload: Boolean, onDownloadClick: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val message = LocalMessageProvider.current
@@ -129,31 +130,32 @@ internal fun VideoDownloadActionButton(
 
     // 在线详情成功时提供下载入口（支持本地成品存在时下载更高清晰度覆盖）
     Box {
-        IconButton(enabled = !isDownloadBusy, onClick = { showDownloadMenu = true }) {
-            Icon(Icons.Outlined.Download, null)
-        }
+        buttons(!isDownloadBusy) { showDownloadMenu = true }
 
-        DropdownMenu(
-            expanded = showDownloadMenu,
-            onDismissRequest = { showDownloadMenu = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.download_method_app)) },
-                enabled = !isDownloadBusy,
-                onClick = {
-                    showDownloadMenu = false
-                    prepareDownload(DownloadOptionMode.APP)
-                },
-            )
+        // 第三个按钮的左边正好在一行的中间，菜单从那里弹出
+        Box(Modifier.align(Alignment.BottomCenter)) {
+            DropdownMenu(
+                expanded = showDownloadMenu,
+                onDismissRequest = { showDownloadMenu = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.download_method_app)) },
+                    enabled = !isDownloadBusy,
+                    onClick = {
+                        showDownloadMenu = false
+                        prepareDownload(DownloadOptionMode.APP)
+                    },
+                )
 
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.download_method_open_link)) },
-                enabled = !isDownloadBusy,
-                onClick = {
-                    showDownloadMenu = false
-                    prepareDownload(DownloadOptionMode.EXTERNAL)
-                },
-            )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.download_method_open_link)) },
+                    enabled = !isDownloadBusy,
+                    onClick = {
+                        showDownloadMenu = false
+                        prepareDownload(DownloadOptionMode.EXTERNAL)
+                    },
+                )
+            }
         }
     }
 
