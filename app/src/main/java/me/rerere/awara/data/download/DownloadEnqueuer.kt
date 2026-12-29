@@ -111,7 +111,7 @@ internal class DownloadEnqueuer(
                 thumbnail = video.thumbnailUrl(),
                 directoryUri = directoryUri,
                 quality = selectedSource.qualityKey,
-                authorId = video.user?.username ?: video.user?.id.orEmpty(),
+                authorId = video.downloadAuthorId,
                 authorName = video.user?.name.orEmpty(),
                 authorAvatar = (video.user?.avatar).toAvatarUrl(),
                 publishedAtEpochSeconds = video.createdAt.epochSecond,

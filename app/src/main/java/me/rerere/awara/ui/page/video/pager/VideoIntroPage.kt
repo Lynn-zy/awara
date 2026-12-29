@@ -23,7 +23,9 @@ import me.rerere.awara.ui.component.awara.AwaraEmptyState
 import me.rerere.awara.ui.component.awara.AwaraErrorState
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
+import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
+import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.followClick
@@ -53,33 +55,39 @@ internal fun VideoIntroPage(
         vm.isIntroShown || gridState.firstVisibleItemIndex == 0 || state.introSettled
     val isReady = hasContent && !details.isLoading && canPlaceList
     LaunchedEffect(isReady) { if (isReady) vm.isIntroShown = true }
-    AwaraPullToRefresh(
-        onRefresh = vm::refreshDetails,
-        listState = gridState,
-        modifier = modifier,
-        enabled = isReady,
-    ) {
-        Box(listModifier.fillMaxSize()) {
-            val video = state.shownVideo
-            when {
-                details is VideoDetailsState.Online.Private -> PrivateVideoNotice(details)
-                details is VideoDetailsState.Online.Failed ->
-                    if (details.isOnlineRemoved) {
-                        AwaraEmptyState(
-                            message = stringResource(R.string.video_online_removed),
-                            icon = Awara.icons.delete,
-                        )
-                    } else {
-                        AwaraErrorState(
-                            reason = details.errorReason.orEmpty(),
-                            onRetry = vm::retryDetails,
-                        )
-                    }
-                !isReady -> IntroSkeleton()
-                video != null -> VideoIntroList(vm, video, gridState)
-                details is VideoDetailsState.Local -> LocalFileNotice(vm, details)
+    val snackbar = rememberAwaraSnackbarState()
+    Box(modifier) {
+        AwaraPullToRefresh(
+            onRefresh = vm::refreshDetails,
+            listState = gridState,
+            enabled = isReady,
+        ) {
+            Box(listModifier.fillMaxSize()) {
+                val video = state.shownVideo
+                when {
+                    details is VideoDetailsState.Online.Private -> PrivateVideoNotice(details)
+                    details is VideoDetailsState.Online.Failed ->
+                        if (details.isOnlineRemoved) {
+                            AwaraEmptyState(
+                                message = stringResource(R.string.video_online_removed),
+                                icon = Awara.icons.delete,
+                            )
+                        } else {
+                            AwaraErrorState(
+                                reason = details.errorReason.orEmpty(),
+                                onRetry = vm::retryDetails,
+                            )
+                        }
+                    !isReady -> IntroSkeleton()
+                    video != null ->
+                        VideoDownloadHost(vm, video, snackbar) { onDownloadClick ->
+                            VideoIntroList(vm, video, gridState, onDownloadClick)
+                        }
+                    details is VideoDetailsState.Local -> LocalFileNotice(vm, details)
+                }
             }
         }
+        AwaraSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 

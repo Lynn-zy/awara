@@ -326,12 +326,20 @@ internal class VideoPlaybackSessionHandler(
             }
         }
 
-    /** 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。 */
-    fun requestOnlineUrls(scope: CoroutineScope, onSuccess: (() -> Unit)? = null) {
+    /**
+     * 按需拉取在线清晰度地址；若当前缓存的视频 `fileUrl` 已失效或为空，则先刷新视频详情再重试解析。
+     *
+     * @param onFailure 没拿到时调用，参数是原因
+     */
+    fun requestOnlineUrls(
+        scope: CoroutineScope,
+        onSuccess: () -> Unit,
+        onFailure: suspend (reason: String?) -> Unit,
+    ) {
         val currentDetails = readDetails()
         if (currentDetails.onlineUrlsState.isLoading) return
         if (currentDetails.urls.isNotEmpty()) {
-            onSuccess?.invoke()
+            onSuccess()
             return
         }
         scope.launch {
@@ -340,25 +348,21 @@ internal class VideoPlaybackSessionHandler(
                 resolveOnlineUrlsWithFallback(readDetails().displayVideo)
                     .onSuccess { urls ->
                         updateDetails { it.withUrlsState(OnlineUrlsState.Loaded(urls)) }
-                        onSuccess?.invoke()
+                        onSuccess()
                     }
                     .onError { error ->
                         Log.w(TAG, "requestOnlineUrls: $error")
                         updateDetails {
                             it.withUrlsState(OnlineUrlsState.Failed(reason = error.message))
                         }
+                        onFailure(error.message)
                     }
                     .onException { exception ->
                         if (exception.exception is CancellationException) throw exception.exception
                         Log.w(TAG, "requestOnlineUrls: ${exception.exception}")
-                        updateDetails {
-                            it.withUrlsState(
-                                OnlineUrlsState.Failed(
-                                    reason =
-                                        VideoPlaybackCoordinator.sanitizeReason(exception.exception),
-                                )
-                            )
-                        }
+                        val reason = VideoPlaybackCoordinator.sanitizeReason(exception.exception)
+                        updateDetails { it.withUrlsState(OnlineUrlsState.Failed(reason)) }
+                        onFailure(reason)
                     }
             } finally {
                 if (isActive) {

@@ -26,4 +26,21 @@
     <string name="video_follow_failed">フォローできませんでした：%1$s</string>
     <string name="video_unfollow_failed">フォローを解除できませんでした：%1$s</string>
     <string name="video_section_failed">読み込めませんでした：%1$s</string>
+    <string name="video_download_better_title">より高画質でダウンロード</string>
+    <string name="video_download_save_as">保存名：%1$s</string>
+    <string name="video_download_replace_quality">%1$s 版と置き換えてダウンロード</string>
+    <string name="video_download_replace">置き換えてダウンロード</string>
+    <string name="video_download_open_in_browser">ブラウザで開く</string>
+    <string name="video_download_added">ダウンロードに追加しました</string>
+    <string name="video_download_view_tasks">表示</string>
+    <string name="video_download_paused">ダウンロードは一時停止中です</string>
+    <string name="video_download_failed">ダウンロードに失敗しました</string>
+    <string name="download_notification_title">通知の許可が必要です</string>
+    <string name="download_notification_reason">ダウンロードはバックグラウンドで行い、進行状況を通知に表示します。許可するとダウンロードを始めます。</string>
+    <string name="download_notification_denied">通知が許可されていないためダウンロードできません</string>
+    <string name="download_storage_title">ストレージの許可が必要です</string>
+    <string name="download_storage_reason">動画は端末のダウンロードフォルダに保存されます。許可するとダウンロードを始めます。</string>
+    <string name="download_storage_denied">ストレージが許可されていないためダウンロードできません</string>
+    <string name="download_permission_allow">許可する</string>
+    <string name="tag_detail_english">英語</string>
 </resources>

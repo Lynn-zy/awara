@@ -17,6 +17,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -167,6 +168,10 @@ class DownloadManager(
     fun cancelActiveCall(taskId: String) {
         executionRegistry.cancelActiveCall(taskId)
     }
+
+    /** 一个视频的下载情况，加入、完成、取消和删除时都会变，进度变化时不发。 */
+    fun observeVideoStatus(videoId: String): Flow<VideoDownloadStatus> =
+        database.downloadDao().observeVideoStatus(videoId).distinctUntilChanged()
 
     /** 将指定视频与清晰度源加入下载队列。 */
     suspend fun enqueue(video: Video, source: VideoFile, directoryUri: String) =

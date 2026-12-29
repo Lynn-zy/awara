@@ -111,7 +111,7 @@ private fun VideoPlayer(
                     videoId = vm.id,
                     details = vm.state.details,
                     playerState = playerState,
-                    onRequestOnlineUrls = { vm.requestOnlineUrls() },
+                    onRequestOnlineUrls = { vm.requestOnlineUrls(announcesFailure = true) },
                     onSelectLocalPlayback = vm::selectLocalPlayback,
                     onSelectOnlinePlayback = vm::selectOnlinePlayback,
                 )

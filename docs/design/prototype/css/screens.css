@@ -31,6 +31,8 @@
 }
 .overlays.landscape .sheet { left: 50%; right: auto; width: 520px; margin-left: -260px; }
 .overlays.landscape .form-sheet { left: 0; right: 0; width: auto; margin-left: 0; }
+/* 抽屉底部上下排两个按钮 */
+.sheet-foot-stack { flex: 1; display: grid; gap: 4px; }
 .sheet-note { padding: 0 24px 12px; margin-top: -8px; color: var(--md-sys-color-on-surface-variant); }
 .sheet-chips { padding: 0 16px 16px; }
 .picked-tags { padding-bottom: 12px; }

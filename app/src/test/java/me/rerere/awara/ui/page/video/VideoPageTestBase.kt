@@ -95,6 +95,9 @@ abstract class VideoPageTestBase {
     /** 播放地址接口的状态码 */
     protected var sourceStatus = 200
 
+    /** 站上有哪几档画质 */
+    protected var qualities = listOf("Source")
+
     /** 断网：所有接口都连不上 */
     protected var isOffline = false
 
@@ -125,7 +128,7 @@ abstract class VideoPageTestBase {
                     .protocol(Protocol.HTTP_1_1)
                     .code(sourceStatus)
                     .message("")
-                    .body(SOURCES.toResponseBody("application/json".toMediaType()))
+                    .body(sourcesJson().toResponseBody("application/json".toMediaType()))
                     .build()
             }
             .build()
@@ -166,6 +169,11 @@ abstract class VideoPageTestBase {
                 COROUTINE_SUSPENDED
             }
         } as IwaraAPI
+
+    private fun sourcesJson() =
+        qualities.joinToString(",", "[", "]") {
+            """{"id":"$it","name":"$it","type":"video/mp4","src":{"view":"//files.iwara.tv/v/$it","download":"//files.iwara.tv/d/$it"}}"""
+        }
 
     private fun commentPage(query: Map<*, *>): Pager<Comment> {
         val parent = query["parent"]
@@ -261,6 +269,7 @@ abstract class VideoPageTestBase {
             commentRepo = CommentRepo(api),
             appDatabase = db,
             downloadStorage = DownloadStorage(app),
+            downloadManager = GlobalContext.get().get(),
             browseMode = browseMode,
             userBlocker = GlobalContext.get().get(),
         )
@@ -350,8 +359,13 @@ abstract class VideoPageTestBase {
 
     private companion object {
         val ROUTES =
-            listOf("home", "login", "search?tag={tag}", "user/{name}", "video/{id}?width={width}&height={height}")
-        const val SOURCES =
-            """[{"id":"s","name":"Source","type":"video/mp4","src":{"view":"//files.iwara.tv/v","download":"//files.iwara.tv/d"}}]"""
+            listOf(
+                "home",
+                "login",
+                "search?tag={tag}",
+                "user/{name}",
+                "video/{id}?width={width}&height={height}",
+                "download/manager",
+            )
     }
 }
