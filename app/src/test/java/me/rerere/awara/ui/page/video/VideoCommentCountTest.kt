@@ -57,6 +57,8 @@ import me.rerere.awara.ui.stores.UserStore
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.theme.LocalDarkMode
+import me.rerere.awara.ui.style.DefaultSettingsMmkv
+import me.rerere.awara.ui.style.MMKV_PACKAGE
 import me.rerere.awara.util.SerializationConverterFactory
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -84,7 +86,11 @@ import retrofit2.Retrofit
  * 验证视频详情页评论选项卡计数与真实评论分页总数的同步行为。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
+@Config(
+    sdk = [30],
+    shadows = [DefaultSettingsMmkv::class],
+    instrumentedPackages = [MMKV_PACKAGE],
+)
 class VideoCommentCountTest {
 
     private lateinit var context: Context

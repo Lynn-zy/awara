@@ -675,7 +675,10 @@
       const id = page.params.id;
       // 横竖屏按视频文件的宽高定（列表里就有），视频信息还在加载时播放器也已经是对的形状
       const syncPortraitPlayer = !video(id).deleted && P.isPortrait(id) ? bindPortraitPlayer(page) : null;
-      if (!video(id).deleted) bindVideoRefresh(page, id);
+      if (!video(id).deleted) {
+        bindVideoRefresh(page, id);
+        UI.bindLongPress(page.el.querySelector('.video-body'), '[data-act="video.tag"]', (chip) => openTagSheet(chip.dataset.tag));
+      }
       if (!video(id).deleted && !UI.dataReady()) {
         // 视频信息还没到：不载入播放器、不播放，只有两页可以切换；数据到了重绘时再载入
         if (P.videoId === id) P.pause();
@@ -914,8 +917,11 @@
     });
   };
 
+  const tagOf = (tagId) => Object.values(AW.D.tags).find((item) => item.id === tagId);
+  const searchTag = (tagId) => AW.Nav.push('search', { tokens: [{ kind: 'tag', value: tagOf(tagId).zh }], submitted: true });
+  /** 长按标签打开；点一下直接搜索（12-28 定） */
   const openTagSheet = (tagId) => {
-    const tag = Object.values(AW.D.tags).find((item) => item.id === tagId);
+    const tag = tagOf(tagId);
     UI.sheet({
       title: '标签信息',
       body: UI.group([
@@ -927,7 +933,7 @@
       onMount: (sheet, api) => {
         sheet.querySelector('[data-tag-search]').addEventListener('click', () => {
           api.close();
-          AW.Nav.push('search', { tokens: [{ kind: 'tag', value: tag.zh }], submitted: true });
+          searchTag(tagId);
         });
       },
     });
@@ -957,7 +963,7 @@
     'video.likes': (element) => openLikesSheet(element.dataset.id),
     'video.download': (element) => openDownloadSheet(element.dataset.id),
     'video.share': () => UI.snack('链接已复制', { iconName: 'link' }),
-    'video.tag': (element) => openTagSheet(element.dataset.tag),
+    'video.tag': (element) => searchTag(element.dataset.tag),
     'video.tagMode': (element, event, page) => {
       AW.R.tagOriginal = !AW.R.tagOriginal;
       page.el.querySelectorAll('[data-act="video.tag"]').forEach((chip) => {

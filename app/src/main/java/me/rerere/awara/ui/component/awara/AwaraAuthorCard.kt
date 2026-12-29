@@ -50,6 +50,7 @@ private const val STATS_PLACEHOLDER_DASH = "—"
  * @param badges 展示在作者名旁的标签列表（Iwara 用户身份徽标由 `rememberUserRoleLabelBadges` 提供）
  * @param followerCount 粉丝数；`null` 表示仍在加载或不可用
  * @param worksCount 作品数；`null` 表示仍在加载或不可用
+ * @param isStatsLoading 两个数字还没到，显示骨架；传 `false` 时缺的数字显示 `—`
  * @param followState 关注按钮状态；为 `null` 时不显示关注按钮
  * @param onFollowClick 点击关注按钮回调；为 `null` 时不显示关注按钮
  * @param onClick 点击卡片主体回调；为 `null` 时卡片不可点击
@@ -62,6 +63,7 @@ fun AwaraAuthorCard(
     badges: List<AwaraLabelBadge> = emptyList(),
     followerCount: Int? = null,
     worksCount: Int? = null,
+    isStatsLoading: Boolean = followerCount == null && worksCount == null,
     followState: AwaraFollowState? = null,
     onFollowClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -119,7 +121,7 @@ fun AwaraAuthorCard(
             )
 
             val statsStyle = AwaraVideoIntroDefaults.AuthorStatsStyle
-            if (followerCount == null && worksCount == null) {
+            if (isStatsLoading) {
                 AwaraSkeletonTextLine(
                     widthFraction = 0.58f,
                     style = statsStyle,

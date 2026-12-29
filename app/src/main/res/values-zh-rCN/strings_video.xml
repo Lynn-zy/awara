@@ -19,4 +19,11 @@
     <string name="video_tag_mode_original_state">当前显示原始标签</string>
     <string name="video_tag_long_press_action">查看标签信息</string>
     <string name="video_shelf_view_all">查看全部</string>
+    <string name="video_stats">%1$s 次播放 · %2$s</string>
+    <string name="video_stat_likes">%1$s 人喜欢</string>
+    <string name="video_like_failed">喜欢失败：%1$s</string>
+    <string name="video_unlike_failed">取消喜欢失败：%1$s</string>
+    <string name="video_follow_failed">关注失败：%1$s</string>
+    <string name="video_unfollow_failed">取消关注失败：%1$s</string>
+    <string name="video_section_failed">加载失败：%1$s</string>
 </resources>

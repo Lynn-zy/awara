@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -115,8 +115,8 @@ class VideoPlayerCollapseTest {
             },
             listState = page.intro,
         ) {
-            LazyVerticalStaggeredGrid(
-                StaggeredGridCells.Fixed(1),
+            LazyVerticalGrid(
+                GridCells.Fixed(1),
                 Modifier.fillMaxSize().collapsesPlayer(page.collapse).nestedScroll(listProbe),
                 page.intro,
             ) {

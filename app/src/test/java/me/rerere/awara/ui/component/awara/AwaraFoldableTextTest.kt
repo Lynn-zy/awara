@@ -587,7 +587,12 @@ class AwaraFoldableTextTest {
                 HapticFeedbackType.TextHandleMove in haptics.vibrations,
             )
             finger.lift()
-            screen.settle()
+            // 抬手后 Compose 先在后台线程识别选中的文字，识别完才弹菜单，只推进动画等不到它
+            val menuDeadlineNanos = System.nanoTime() + 5_000_000_000L
+            while (capturedCopyAction == null && System.nanoTime() < menuDeadlineNanos) {
+                Thread.sleep(10)
+                screen.frames(1)
+            }
             val copyAction =
                 requireNotNull(capturedCopyAction) {
                     "长按正文后应弹出包含复制项的选字菜单（menuCalls=$menuCalls, legacyCalls=$legacyCalls）"

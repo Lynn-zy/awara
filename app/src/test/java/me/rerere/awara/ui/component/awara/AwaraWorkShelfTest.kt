@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
@@ -227,6 +231,68 @@ class AwaraWorkShelfTest {
             assertEquals("货架到头后继续向左拖应翻到第 1 页", 1, pager.currentPage)
             assertEquals(0f, pager.currentPageOffsetFraction, 0f)
             assertEquals(listOf(HapticFeedbackType.SegmentTick), haptics.vibrations)
+        }
+    }
+
+    /** 把货架甩出去，手指离开时还在滑 */
+    private fun ComposeTestScreen.flingShelf(y: Float) {
+        val finger = press(700f, y)
+        finger.moveTo(500f, y, steps = 4)
+        finger.liftAt(440f, y)
+        frames(3)
+    }
+
+    private fun shelfPosition() =
+        shelfState.firstVisibleItemIndex * 10_000 + shelfState.firstVisibleItemScrollOffset
+
+    /** 货架还在滑的时候竖着滑，页面第一下就要跟手 */
+    @Test
+    fun swipingUpOnAMovingShelfScrollsThePageAtOnce() {
+        lateinit var page: ScrollState
+        runCompose(
+            content = {
+                MaterialTheme {
+                    AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
+                        page = rememberScrollState()
+                        shelfState = rememberLazyListState()
+                        Column(Modifier.fillMaxSize().verticalScroll(page)) {
+                            AwaraWorkShelfRow(sampleItems, onItemClick = {}, state = shelfState)
+                            Box(Modifier.height(2000.dp))
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            screen.flingShelf(y = 150f)
+            val before = shelfPosition()
+            screen.frames(2)
+            assertTrue("货架要还在滑", shelfPosition() > before)
+
+            val finger = screen.press(400f, 200f)
+            val held = shelfPosition()
+            finger.moveTo(400f, 60f, steps = 8)
+            assertTrue("页面要跟着手指：${page.value}", page.value > 80)
+            finger.lift()
+            assertEquals("手指按下以后货架停住", held, shelfPosition())
+        }
+    }
+
+    /** 按住滑行中的货架是要停住它，不是要打开手指下面的作品 */
+    @Test
+    fun tappingAMovingShelfStopsItInsteadOfOpeningAWork() {
+        val opened = mutableListOf<String>()
+        runCompose(content = { ShelfInsidePager(onItemClick = { opened += it.id }) }) { screen ->
+            val shelf = requireNotNull(screen.findTestTag("work_shelf")).boundsInRoot
+            screen.flingShelf(y = shelf.bottom - 40f)
+            screen.tap(400f, shelf.bottom - 40f)
+            val stopped = shelfPosition()
+            screen.settle()
+            assertEquals("停住就不再动", stopped, shelfPosition())
+            assertEquals(emptyList<String>(), opened)
+
+            screen.tap(400f, shelf.bottom - 40f)
+            screen.settle()
+            assertEquals("停稳以后照常能打开", 1, opened.size)
         }
     }
 

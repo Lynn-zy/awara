@@ -186,7 +186,7 @@ fun <T> VideoFeed(
                     contentType = { entries[it]::class },
                 ) { index ->
                     FeedRow(entries[index], insertion, feed.tail, onLoadNext) { item ->
-                        VideoWork(videoOf(item), isCards, coverOf, onOpen)
+                        VideoWork(videoOf(item), isCards, coverOf = coverOf, onOpen = onOpen)
                     }
                 }
             }
@@ -534,12 +534,18 @@ private fun <T> openWork(route: (T) -> String): (T) -> Unit {
     return { router.navigate(route(it)) }
 }
 
+/**
+ * 列表里的一部视频，按「作品列表布局」设置画成卡片或一行。
+ *
+ * @param isCard 双列卡片，否则是单列里的一行
+ */
 @Composable
-private fun VideoWork(
+internal fun VideoWork(
     video: Video,
     isCard: Boolean,
-    coverOf: (Video) -> Any?,
-    onOpen: (Video) -> Unit,
+    modifier: Modifier = Modifier,
+    coverOf: (Video) -> Any? = Video::listCover,
+    onOpen: (Video) -> Unit = openWork(Video::detailRoute),
 ) {
     val likes = formatCompactCount(video.numLikes)
     val time = formatPublishedAgo(video.createdAt)
@@ -553,6 +559,7 @@ private fun VideoWork(
             authorName = resolveUserDisplayName(video.user),
             authorAvatarModel = video.user?.avatar?.toAvatarUrl(),
             onClick = { onOpen(video) },
+            modifier = modifier,
             isPrivate = video.private,
         )
     } else {
@@ -565,6 +572,7 @@ private fun VideoWork(
             authorName = resolveUserDisplayName(video.user),
             authorAvatarModel = video.user?.avatar?.toAvatarUrl(),
             onClick = { onOpen(video) },
+            modifier = modifier,
             isPrivate = video.private,
         )
     }

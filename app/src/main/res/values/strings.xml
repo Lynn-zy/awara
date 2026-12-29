@@ -249,7 +249,6 @@
     <string name="download_open_external_failed">打开外部播放器失败：%1$s</string>
     <string name="video_author_more">More from this author</string>
     <string name="video_related">Similar videos</string>
-    <string name="video_author_more_failed">Could not load other videos: %1$s</string>
     <string name="retry">Retry</string>
     <string name="download_method_app">Download in app</string>
     <string name="download_method_open_link">Open download link</string>
@@ -362,7 +361,6 @@
     <string name="video_local_file_quality">Quality</string>
     <string name="video_local_file_size">Size</string>
     <string name="video_local_file_date">Downloaded on</string>
-    <string name="video_local_details_hint">The downloaded video can still be played. Online details are unavailable.</string>
     <string name="video_local_cast_unsupported">Casting local videos is not supported</string>
     <string name="time_just_now">Just now</string>
     <string name="time_minutes_ago">%1$d min ago</string>
@@ -496,7 +494,6 @@
     <string name="playlist_created">Created playlist \"%1$s\"</string>
     <string name="playlist_created_add_failed">Created \"%1$s\", but failed to add video</string>
     <string name="playlist_create_failed">Failed to create playlist: %1$s</string>
-    <string name="playlist_entry_content_desc">Save to playlist</string>
     <string name="playlist_clear_search">Clear search</string>
 
     <!-- Download Naming & Local Video Import -->
@@ -583,10 +580,6 @@
     <string name="video_liked_users_page_indicator">Page %1$d / %2$d</string>
     <string name="video_liked_users_prev_page">Previous page</string>
     <string name="video_liked_users_next_page">Next page</string>
-    <string name="tag_show_translated">Show translated tags</string>
-    <string name="tag_show_original">Show original tag IDs</string>
-    <string name="tag_show_translated_short">Translated</string>
-    <string name="tag_show_original_short">Original</string>
     <string name="tag_detail_title">Tag details</string>
     <string name="tag_detail_translation">Translation</string>
     <string name="tag_detail_original_id">Original tag</string>
