@@ -40,6 +40,7 @@ import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.di.AppDatabase
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.component.player.shouldBlockInitialLoadingInteraction
 import me.rerere.awara.ui.component.player.shouldShowInitialPlayPrompt
@@ -499,6 +500,7 @@ class VideoPlaybackSwitchRobolectricTest {
                 commentRepo = CommentRepo(api),
                 appDatabase = db,
                 downloadStorage = DownloadStorage(context),
+                browseMode = BrowseModeStore(readValue = { 0 }, writeValue = {}),
             )
         try {
             waitUntil({

@@ -1,15 +1,10 @@
 package me.rerere.awara.ui.component.iwara
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -22,27 +17,14 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import me.rerere.awara.R
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Media
 import me.rerere.awara.data.entity.Video
@@ -53,8 +35,6 @@ import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.entity.toImageLarge
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.LocalRouterProvider
-import me.rerere.awara.ui.component.awara.AwaraEmptyState
-import me.rerere.awara.ui.component.awara.AwaraErrorState
 import me.rerere.awara.ui.component.awara.AwaraFeedTail
 import me.rerere.awara.ui.component.awara.AwaraImageCard
 import me.rerere.awara.ui.component.awara.AwaraImageMasonrySkeleton
@@ -65,7 +45,6 @@ import me.rerere.awara.ui.component.awara.AwaraVideoListSkeleton
 import me.rerere.awara.ui.component.awara.AwaraVideoRow
 import me.rerere.awara.ui.component.awara.LoadNextPageEffect
 import me.rerere.awara.ui.component.awara.isNearEnd
-import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.detailRoute
 import me.rerere.awara.ui.hooks.rememberUnblockedWorks
 import me.rerere.awara.ui.style.Awara
@@ -80,10 +59,6 @@ private val CARD_COLUMNS = 2..4
 /** 单列列表在宽屏上放得下时排成几列，每列至少这么宽 */
 private val ROW_MIN_WIDTH = 360.dp
 private val ROW_COLUMNS = 1..3
-
-/** 翻页时新的一页从旁边多远滑进来，取自原型 `ui.js` 的 `enterList` */
-private val PAGE_ENTER_DISTANCE = 20.dp
-private const val ENTER_THRESHOLD = 0.004f
 
 private const val INSERTION_KEY_PREFIX = "insertion-"
 private const val TAIL_KEY = "tail"
@@ -147,7 +122,7 @@ fun <T> VideoFeed(
         val columns = if (isCards) cardColumns(maxWidth) else rowColumns(maxWidth)
         FeedFrame(
             feed = feed,
-            hasVisibleWorks = videos.isNotEmpty(),
+            hasVisibleItems = videos.isNotEmpty(),
             emptyIcon = Awara.icons.movie,
             topPadding = topPadding,
             bottomPadding = bottomPadding,
@@ -234,7 +209,7 @@ fun <T> ImageFeed(
         val columns = cardColumns(maxWidth)
         FeedFrame(
             feed = feed,
-            hasVisibleWorks = images.isNotEmpty(),
+            hasVisibleItems = images.isNotEmpty(),
             emptyIcon = Awara.icons.images,
             topPadding = topPadding,
             bottomPadding = bottomPadding,
@@ -325,24 +300,6 @@ private fun <T> FeedRow(
 }
 
 /**
- * 换了一批内容就回到开头。
- *
- * 在画出新内容之前就滚好，不会闪一下旧位置。批次归零有两种情况：显示着的时候归零，是整个列表重新开始，要回到开头；
- * 刚显示就是零，是应用被回收后恢复，第一批到的时候留在恢复出来的位置。
- */
-@Composable
-private fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
-    var shown by rememberSaveable { mutableIntStateOf(batch) }
-    var isFirstFrame by remember { mutableStateOf(true) }
-    SideEffect {
-        val isRestored = isFirstFrame && batch == 0
-        if (shown != 0 && shown != batch && !isRestored) returnToStart()
-        shown = batch
-        isFirstFrame = false
-    }
-}
-
-/**
  * 停在开头时，新插到最上面的那一行要露出来。列表自己会跟着原来第一部作品走，把它挡在顶栏后面。
  *
  * 列表刚显示时也算新插的：不在屏幕上的时候，这一行可能已经换过位置。
@@ -363,169 +320,11 @@ private fun RevealTopInsertionEffect(
     }
 }
 
-/**
- * 一批内容正在出现。
- *
- * @property side 从哪一侧来，-1 是左边，1 是右边，0 是原地淡入
- * @property replacesSkeleton 换掉的是骨架屏，骨架屏要等它出来了再退下，否则中间会整片黑一下
- */
-private class BatchEnter(
-    val progress: Animatable<Float, AnimationVector1D>,
-    val side: Int,
-    val replacesSkeleton: Boolean,
-)
-
-/**
- * 换了一批内容就让整块重新出现一次：翻页时从对应的一侧滑入，其他情况只淡入。
- *
- * 上一次还没走完又换了一批，就从当时的透明度接着走。切走再回来时内容没换，直接显示。
- */
-@Composable
-private fun rememberBatchEnter(feed: PagedFeedState<*>): BatchEnter {
-    val motion = Awara.motion
-    val latest = remember { arrayOfNulls<BatchEnter>(1) }
-    val showedSkeleton = remember { booleanArrayOf(false) }
-    // 新内容排出来的那一帧就要是透明的，所以在组合时换，不能等到副作用里
-    val enter =
-        remember(feed.batch) {
-            val previous = latest[0]?.progress
-            val start =
-                when {
-                    previous == null -> 1f
-                    previous.isRunning -> previous.value
-                    else -> 0f
-                }
-            val side =
-                when (feed.batchEntrance) {
-                    BatchEntrance.InPlace -> 0
-                    BatchEntrance.FromNextPage -> 1
-                    BatchEntrance.FromPreviousPage -> -1
-                }
-            BatchEnter(
-                    progress = Animatable(start, ENTER_THRESHOLD),
-                    side = if (motion.reduced) 0 else side,
-                    replacesSkeleton = showedSkeleton[0],
-                )
-                .also { latest[0] = it }
-        }
-    SideEffect { showedSkeleton[0] = feed.waitsForFirstBatch }
-    LaunchedEffect(enter) {
-        val spring = if (enter.side == 0) motion.fade else motion.layout
-        enter.progress.animateTo(1f, spring.spec(ENTER_THRESHOLD))
-    }
-    return enter
-}
-
-/** 列表那块地方现在显示什么。只有 [Works] 可以滚。 */
-private enum class FeedDisplay {
-    Skeleton,
-    Failed,
-    Empty,
-
-    /** 有作品，但都被本地黑名单过滤了，也没有更多可以加载 */
-    AllHidden,
-    Works,
-}
-
-private fun PagedFeedState<*>.display(hasVisibleWorks: Boolean): FeedDisplay {
-    val canLoadMore = mode == BrowseMode.Waterfall && tail != FeedTail.End
-    return when {
-        waitsForFirstBatch -> FeedDisplay.Skeleton
-        uiState is UiState.Error -> FeedDisplay.Failed
-        items.isEmpty() -> FeedDisplay.Empty
-        !hasVisibleWorks && !canLoadMore -> FeedDisplay.AllHidden
-        else -> FeedDisplay.Works
-    }
-}
-
 /** 屏幕上是不是可以滚的列表，而不是骨架、空状态或加载失败。拉黑作者后会跟着变。 */
 @Composable
 fun showsWorkList(feed: PagedFeedState<out Media>): Boolean {
     val visible = rememberUnblockedWorks(feed.items) { it.user?.id }
-    return feed.display(visible.isNotEmpty()) == FeedDisplay.Works
-}
-
-/** 没有列表可显示时换成对应的状态，否则显示 [list]。 */
-@Composable
-private fun <T> FeedFrame(
-    feed: PagedFeedState<T>,
-    hasVisibleWorks: Boolean,
-    emptyIcon: ImageVector,
-    topPadding: Dp,
-    bottomPadding: Dp,
-    onRetry: () -> Unit,
-    skeleton: @Composable () -> Unit,
-    list: @Composable () -> Unit,
-) {
-    val betweenBars = Modifier.padding(top = topPadding, bottom = bottomPadding)
-    val display = feed.display(hasVisibleWorks)
-    val enter = rememberBatchEnter(feed)
-    val isLoading = display == FeedDisplay.Skeleton
-    val isSkeletonLeaving by
-        remember(enter) {
-            derivedStateOf { enter.replacesSkeleton && enter.progress.value < 1f }
-        }
-    if (isLoading || isSkeletonLeaving) {
-        val loading = stringResource(R.string.feed_tail_loading)
-        SkeletonFrame(
-            topPadding = topPadding,
-            modifier =
-                if (isLoading) Modifier.semantics { contentDescription = loading }
-                else
-                    Modifier.clearAndSetSemantics {}
-                        .graphicsLayer { alpha = 1f - enter.progress.value },
-            skeleton = skeleton,
-        )
-    }
-    val entering =
-        Modifier.graphicsLayer {
-            val progress = enter.progress.value
-            alpha = progress.coerceIn(0f, 1f)
-            translationX = enter.side * PAGE_ENTER_DISTANCE.toPx() * (1f - progress)
-        }
-    Box(entering) { FeedContent(feed, display, emptyIcon, betweenBars, onRetry, list) }
-}
-
-/** 骨架屏以外的几种状态，骨架屏由外面画。 */
-@Composable
-private fun <T> FeedContent(
-    feed: PagedFeedState<T>,
-    display: FeedDisplay,
-    emptyIcon: ImageVector,
-    betweenBars: Modifier,
-    onRetry: () -> Unit,
-    list: @Composable () -> Unit,
-) {
-    when (display) {
-        FeedDisplay.Skeleton -> Unit
-        FeedDisplay.Failed -> {
-            val reason = (feed.uiState as? UiState.Error)?.reason
-            AwaraErrorState(reason?.asString().orEmpty(), onRetry, betweenBars)
-        }
-        FeedDisplay.Empty ->
-            AwaraEmptyState(stringResource(R.string.feed_empty), betweenBars, emptyIcon)
-        FeedDisplay.AllHidden ->
-            AwaraEmptyState(
-                stringResource(R.string.blocklist_filtered_empty),
-                betweenBars,
-                emptyIcon,
-            )
-        FeedDisplay.Works -> list()
-    }
-}
-
-/** 骨架比屏幕高时裁掉下面，不能让最后一行被压扁。 */
-@Composable
-private fun SkeletonFrame(
-    topPadding: Dp,
-    modifier: Modifier,
-    skeleton: @Composable () -> Unit,
-) {
-    Box(modifier.fillMaxSize().clipToBounds()) {
-        Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(top = topPadding)) {
-            skeleton()
-        }
-    }
+    return feed.display(visible.isNotEmpty()) == FeedDisplay.Items
 }
 
 @Composable

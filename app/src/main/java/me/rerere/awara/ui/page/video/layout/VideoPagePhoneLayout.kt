@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraTabRow
@@ -37,9 +39,11 @@ internal fun VideoPagePhoneLayout(
     val tabs =
         listOf(
             stringResource(R.string.video_tab_overview),
-            commentsTabLabel(vm.state.displayCommentCount),
+            commentsTabLabel(vm.commentCount),
         )
     val pager = page.pager
+    val scope = rememberCoroutineScope()
+    val collapsing = Awara.motion.layout
     page.FollowSettledTab()
     VideoPlayerSizeBox(
         videoSize = videoSize,
@@ -61,7 +65,17 @@ internal fun VideoPagePhoneLayout(
                 when (tab) {
                     VIDEO_INTRO_TAB ->
                         VideoIntroPage(vm, page.intro, Modifier.fillMaxSize(), listModifier)
-                    else -> VideoCommentPage(vm, page.comments, listModifier)
+                    else ->
+                        VideoCommentPage(
+                            vm = vm,
+                            page = page,
+                            isActive = pager.targetPage == VIDEO_COMMENT_TAB,
+                            listModifier = listModifier,
+                            // 播放器和评论上下排，收起来才放得下评论的开头
+                            onStartTyping = {
+                                scope.launch { page.collapse.animateCollapse(collapsing) }
+                            },
+                        )
                 }
             }
         }

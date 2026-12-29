@@ -24,9 +24,9 @@ import me.rerere.awara.data.lastseen.LastSeenList
 import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
-import me.rerere.awara.ui.component.awara.FeedScroll
 import me.rerere.awara.ui.component.awara.GridFeedScroll
 import me.rerere.awara.ui.component.awara.MasonryFeedScroll
+import me.rerere.awara.ui.component.awara.WorkFeedScroll
 import me.rerere.awara.ui.component.awara.takesOverDrags
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.FeedInsertion
@@ -58,7 +58,7 @@ internal class DiscoverFeed(
     val feed: PagedFeedState<out Media>,
     val sort: String,
     val filters: List<FilterValue>,
-    val scroll: FeedScroll,
+    val scroll: WorkFeedScroll,
     val lastSeenList: LastSeenList?,
     val onPageChange: (Int) -> Deferred<RefreshResult>?,
     val onRefresh: () -> Deferred<RefreshResult>?,
@@ -172,7 +172,7 @@ internal fun IndexMediaPage(
 @Composable
 internal fun IndexMediaList(
     feed: PagedFeedState<out Media>,
-    scroll: FeedScroll,
+    scroll: WorkFeedScroll,
     onRetry: () -> Unit,
     onLoadNext: () -> Unit,
     modifier: Modifier,

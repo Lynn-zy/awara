@@ -7,12 +7,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.awara.data.download.DownloadStorage
-import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
@@ -21,11 +19,12 @@ import me.rerere.awara.data.entity.VideoFile
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
-import me.rerere.awara.data.source.APIResult
+import me.rerere.awara.data.repo.VideoComments
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.UiText
-import me.rerere.awara.ui.component.iwara.comment.CommentState
+import me.rerere.awara.ui.component.iwara.comment.CommentThreads
 import me.rerere.awara.ui.component.player.PlayerState
 
 class VideoVM(
@@ -35,6 +34,7 @@ class VideoVM(
     commentRepo: CommentRepo,
     appDatabase: AppDatabase,
     downloadStorage: DownloadStorage,
+    browseMode: BrowseModeStore,
 ) : ViewModel() {
     val id = checkNotNull(savedStateHandle.get<String>("id"))
 
@@ -49,6 +49,14 @@ class VideoVM(
         private set
 
     val events = MutableSharedFlow<VideoEvent>()
+
+    /** 视频下面的评论 */
+    val comments =
+        CommentThreads(viewModelScope, VideoComments(commentRepo, id), browseMode, savedStateHandle)
+
+    /** 标签上的评论数。以评论接口的总数为准，视频信息里的可能过时；两边都还没到时为空 */
+    val commentCount: Int?
+        get() = comments.count ?: state.details.displayVideo?.numComments?.coerceAtLeast(0)
 
     /** 记录播单抽屉是否处于打开态，用于避免抽屉内联提示与页面顶部消息重复弹出。 */
     internal var isPlaylistSheetOpen: Boolean = false
@@ -105,21 +113,9 @@ class VideoVM(
             updateState = { transform -> state = transform(state) },
         )
 
-    private val commentActions =
-        VideoCommentDelegate(
-            videoId = id,
-            commentRepo = commentRepo,
-            scope = viewModelScope,
-            readState = { state },
-            updateCommentState = { transform ->
-                state = state.copy(commentState = transform(state.commentState))
-            },
-            emitEvent = { event -> events.emit(event) },
-        )
-
     init {
         getVideo()
-        loadComments()
+        comments.load()
         loadPlaylistForVideo()
     }
 
@@ -144,7 +140,7 @@ class VideoVM(
             getVideo()
             loadPlaylistForVideo()
         }
-        loadCommentsIfMissing()
+        comments.loadIfMissing()
     }
 
     /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，没加载出来的评论也补上，播放不中断。 */
@@ -152,13 +148,9 @@ class VideoVM(
         val result = reactions.keepDuring(playbackSession::refreshDetails)
         if (result == RefreshResult.Success) {
             loadAroundVideo()
-            loadCommentsIfMissing()
+            comments.loadIfMissing()
         }
         return result
-    }
-
-    private fun loadCommentsIfMissing() {
-        if (state.commentState.stack.last().loadedPage == null) loadComments()
     }
 
     private fun loadAroundVideo() {
@@ -214,29 +206,6 @@ class VideoVM(
 
     /** 关注或取消关注作者，[VideoState.isFollowing] 立刻变。 */
     fun followOrUnfollow() = reactions.followOrUnfollow()
-
-    /** 跳转到指定评论分页并重新加载当前评论层。 */
-    fun jumpCommentPage(page: Int) = commentActions.jumpPage(page)
-
-    /** 加载当前评论层；手势刷新等待真实结果，失败时保留旧数据和浏览位置。 */
-    fun loadComments(refresh: Boolean = false): Deferred<RefreshResult>? =
-        commentActions.loadComments(refresh)
-
-    /** 压入某条评论的二级回复层并加载其回复列表。 */
-    fun pushComment(id: String) = commentActions.push(id)
-
-    /** 退出当前二级回复层；若下层评论发生过写操作则按需刷新。 */
-    fun popComment() = commentActions.pop()
-
-    /** 发表视频评论或回复某条评论。 */
-    suspend fun postComment(it: CommentCreationDto): Boolean = commentActions.postComment(it)
-
-    /** 编辑指定评论正文；成功后仅刷新评论列表而不触发播放器重建。 */
-    suspend fun editComment(commentId: String, content: String): Boolean =
-        commentActions.editComment(commentId, content)
-
-    /** 删除指定评论；若当前页仅剩一条且页码大于 1，则自动回退上一页。 */
-    suspend fun deleteComment(commentId: String): Boolean = commentActions.deleteComment(commentId)
 
     /** 将当前视频添加到指定播放列表。 */
     fun addVideoToPlaylist(playlistId: String) =
@@ -472,29 +441,12 @@ class VideoVM(
         /** 刚点了关注或取消关注、服务器还没答复时，用户想要的样子 */
         val wantedFollow: Boolean? = null,
         val videoLikes: VideoLikesState = VideoLikesState(),
-        val commentState: CommentState = CommentState(),
         val playlist: List<Playlist> = emptyList(),
         val playlistInitialLoading: Boolean = false,
         val playlistLoadError: String? = null,
         val playlistPendingIds: Set<String> = emptySet(),
         val playlistCreating: Boolean = false,
     ) {
-        /**
-         * 视频详情页评论选项卡展示的计数。
-         *
-         * 根评论列表已成功加载时优先采用 `/video/{id}/comments` 返回的真实分页总数，
-         * 避免视频详情 `numComments` 与实际列表不一致时显示虚高计数；尚未加载成功或离线回退时回退视频详情字段。
-         * 两边都还没到时为空。
-         */
-        val displayCommentCount: Int?
-            get() {
-                val rootComments = commentState.stack.firstOrNull()
-                if (rootComments != null && rootComments.loadedPage != null) {
-                    return rootComments.total.coerceAtLeast(0)
-                }
-                return details.displayVideo?.numComments?.coerceAtLeast(0)
-            }
-
         /** 界面上的视频信息，喜欢按用户刚点的算 */
         val shownVideo: Video?
             get() = details.displayVideo?.let { it.withLiked(wantedLike ?: it.liked) }
@@ -519,12 +471,6 @@ class VideoVM(
     }
 
     sealed class VideoEvent {
-        object CommentPosted : VideoEvent()
-
-        class CommentPostFailed(val error: APIResult.Error) : VideoEvent()
-
-        class CommentPostException(val throwable: Throwable) : VideoEvent()
-
         /** @property liked 本来要改成什么样 */
         data class LikeFailed(val liked: Boolean, val reason: UiText) : VideoEvent()
 

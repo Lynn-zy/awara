@@ -2,6 +2,7 @@ package me.rerere.awara.ui.page.video.layout
 
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,6 +31,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import me.rerere.awara.ui.style.AwaraSpring
 
 /** 剩下不到这么多像素就当作已经到头 */
 private const val REST_PX = 0.5f
@@ -66,6 +68,15 @@ internal class VideoPlayerCollapseState(collapsed: Float = 0f) {
         collapsed = 1f
     }
 
+    private var autoCollapse: Job? = null
+
+    /** 用 [spring] 收到 16:9，手指一拖就停在当时的位置。 */
+    suspend fun animateCollapse(spring: AwaraSpring) = coroutineScope {
+        autoCollapse = launch {
+            animate(collapsed, 1f, animationSpec = spring.spec()) { value, _ -> collapsed = value }
+        }
+    }
+
     /**
      * 播放器现在该多高。
      *
@@ -85,6 +96,7 @@ internal class VideoPlayerCollapseState(collapsed: Float = 0f) {
      */
     fun drag(deltaY: Float): Float {
         if (rangePx < REST_PX) return 0f
+        autoCollapse?.cancel()
         val before = collapsed
         collapsed = (before - deltaY / rangePx).coerceIn(0f, 1f)
         return (before - collapsed) * rangePx

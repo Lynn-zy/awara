@@ -56,6 +56,8 @@ internal fun VideoPageTabletLayout(
                 )
             }
         }
-        Box(Modifier.width(VIDEO_SIDE_WIDTH).fillMaxHeight()) { VideoCommentPage(vm, page.comments) }
+        Box(Modifier.width(VIDEO_SIDE_WIDTH).fillMaxHeight()) {
+            VideoCommentPage(vm, page, isActive = true)
+        }
     }
 }

@@ -14,4 +14,21 @@
     <string name="comment_login_to_post">登入後發表評論</string>
     <string name="comment_user_deleted">已註銷使用者</string>
     <string name="comment_open_author_profile_a11y">查看 %1$s 的主頁</string>
+    <plurals name="comment_count">
+        <item quantity="other">%1$d 則評論</item>
+    </plurals>
+    <string name="comment_empty">還沒有評論，來說點什麼</string>
+    <string name="comment_unavailable">影片資訊沒載入出來，暫時不能評論</string>
+    <string name="comment_refresh_failed">重新整理失敗：%1$s</string>
+    <string name="comment_copied">已複製評論</string>
+    <string name="comment_delete_title">刪除這則評論？</string>
+    <string name="comment_delete_message">此操作無法復原。</string>
+    <string name="comment_delete_confirm">刪除</string>
+    <string name="comment_deleted">已刪除評論</string>
+    <plurals name="guestbook_count">
+        <item quantity="other">%1$d 則留言</item>
+    </plurals>
+    <string name="guestbook_empty">還沒有留言</string>
+    <string name="guestbook_composer_placeholder">留言…</string>
+    <string name="guestbook_login_to_post">登入後留言</string>
 </resources>

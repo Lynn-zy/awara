@@ -46,10 +46,10 @@ import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
 import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
+import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.page.video.VideoSection
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.canChangeFollowing
-import me.rerere.awara.ui.page.video.currentAccountGate
 import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle

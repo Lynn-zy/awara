@@ -257,7 +257,8 @@
 | `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem`、`AwaraWorkShelfSkeleton` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页；货架还在滑时竖着滑，页面立刻跟手（`ShelfFling.kt`） |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
 | `AwaraCommentThread`、`AwaraCommentItem`、`AwaraCommentReplies`、`AwaraCommentDivider`、`AwaraCommentBody`、`AwaraCommentImage` | 视频评论与作者主页留言共用的评论条目、缩进回复展开区、正文与内嵌图片 | `component/awara/AwaraCommentItem.kt`、`AwaraCommentReplies.kt`、`AwaraCommentBody.kt`、`AwaraCommentDefaults.kt` | 正文沿用 `RichText` Markdown 与安全网址点击；评论图片关闭自动加载时显示「加载图片」按钮，加载中按 5:3 占位，失败可重试，成功态可点开大图预览；回复展开与收起连续过渡、中途可反向且下方评论不跳动 |
-| `AwaraCommentComposer`、`AwaraComposerAvatar` | 视频评论、作者留言与私信对话共用的底部输入栏 | `component/awara/AwaraCommentComposer.kt` | 1–4 行自动增高，超 4 行框内滚动；支持回复提示条与取消、发送中进度、未登录态切换「登录后发表评论」；默认 `staysAboveImagePreview()` |
+| `AwaraCommentComposer`、`AwaraComposerAvatar` | 视频评论、作者留言与私信对话共用的底部输入栏 | `component/awara/AwaraCommentComposer.kt` | 1–4 行自动增高，超 4 行框内滚动；支持回复提示条与取消、发送中进度、未登录态切换「登录后发表评论」；输入框里有替用户填好的字时用 `hasContent` 说明能不能发；默认 `staysAboveImagePreview()` |
+| `CommentSection`、`CommentThreads`、`CommentSource` | 整个评论区：列表、回复、输入栏、编辑和删除。视频评论和作者留言已接 | `component/iwara/comment/` | `CommentThreads` 放在 ViewModel 里，加载、翻页、发表和草稿都归它；新的来源实现 `CommentSource`，按网站的顺序（最早的在前）给就行；页面传 `RowFeedScroll`，`listModifier` 挂在下拉刷新里面；现在能不能写、为什么不能写用 `CommentAccess` 说明 |
 | `AwaraCommentItemSkeleton`、`AwaraCommentListSkeleton` | 评论列表骨架屏 | `component/awara/AwaraCommentSkeleton.kt` | 与 `AwaraCommentItem` 共享 `AwaraCommentDefaults` 全部尺寸与字阶，替换后不跳高 |
 
 ### 列表分组与一级页模块
@@ -275,7 +276,7 @@
 | `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入 |
 | `VideoFeed`、`ImageFeed`、`FeedInsertion` | 视频/图片作品列表页（发现、订阅、搜索、最爱、播单、作者作品） | `component/iwara/WorkFeed.kt` | 接 `PagedFeedState`，列表状态、黑名单过滤、骨架屏与瀑布续加载均已内置；顶栏高度传给 `topPadding` 且收起时不要改 |
 | `AwaraLastSeenDivider`、`rememberLastSeenInsertion` | 订阅页及发现页按日期排序时的「上次看到这里」分隔线 | `component/awara/AwaraLastSeenDivider.kt`、`component/iwara/LastSeenInsertion.kt` | 单列传 `inRows = true`；无法区分新旧的排序或筛选把 `list` 传 `null` |
-| `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 自动在页码条与回顶按钮间切换；列表底部按 `WorkFeedFloatingBarDefaults.clearance` 留白 |
+| `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 自动在页码条与回顶按钮间切换；列表底部按 `WorkFeedFloatingBarDefaults.clearance` 留白；列表不是作品（评论）时用同一文件里的 `FeedFloatingBar`，位置自己定 |
 | `AwaraPaginationBar` | 分页模式悬浮页码条 | `component/awara/AwaraPaginationBar.kt` | 一般经 `WorkFeedFloatingBar` 使用，点击页码打开跳页弹窗 |
 | `AwaraJumpPageDialog`、`validateJumpPageInput` | 点击页码条后输入目标页码 | `component/awara/AwaraJumpPageDialog.kt` | 服务端总页数仅为估算时传 `allowProbeBeyondMaxPage = true` |
 | `AwaraScrollToTopButton` | 滚过一屏后出现的回顶按钮 | `component/awara/AwaraScrollToTopButton.kt` | 放在 `AwaraPage.floatingBar` 内，不触发 Snackbar 上下跳位 |
@@ -318,7 +319,7 @@
 | `AnimatedFlow` | 换行流式条目增减过渡（筛选已选标签等） | `component/awara/AnimatedFlow.kt` | `internal`，供模块内共享组件复用；`items` 不能有重复 |
 | `Modifier.awaraHorizontalEdgeFade` | 横向滚动行溢出边缘渐隐（工具行、年份行） | `component/awara/AwaraEdgeFade.kt` | 支持 `ScrollState` 与 `LazyListState`，放在 `horizontalScroll` 前面 |
 | `Modifier.overlayCard` | 浮层组件内部淡入淡出带阴影卡片 | `component/awara/OverlayCard.kt` | `internal`，供 `ui/component/awara/` 内部复用（菜单、弹窗、Snackbar、回顶按钮） |
-| `FeedScroll`、`GridFeedScroll`、`MasonryFeedScroll` | 统一追踪网格/瀑布流的滚动位移、首屏判定、惯性状态与回顶 | `component/awara/FeedScroll.kt` | 供 `AwaraPager`、`AwaraFeedHeaderState`、`WorkFeedFloatingBar` 共享 |
+| `FeedScroll`、`GridFeedScroll`、`MasonryFeedScroll`、`RowFeedScroll` | 统一追踪网格、瀑布流和单列列表的滚动位移、首屏判定、惯性状态与回顶 | `component/awara/FeedScroll.kt` | 供 `AwaraPager`、`AwaraFeedHeaderState`、`WorkFeedFloatingBar` 共享 |
 
 ### 旧公共组件对照与沿用组件
 

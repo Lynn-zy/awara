@@ -26,7 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadStorage
-import me.rerere.awara.data.entity.Comment
+import me.rerere.awara.data.dto.CommentCreationDto
+import me.rerere.awara.data.dto.CommentUpdateDto
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.Tag
@@ -41,6 +42,7 @@ import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraTopBar
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.util.JsonInstance
 import okhttp3.MediaType.Companion.toMediaType
@@ -93,7 +95,11 @@ fun VideoLabPage(onOpen: (VideoLabScene) -> Unit, onBack: () -> Unit) {
  *
  * 要真的能播放，先把 `lab-portrait.mp4` 和 `lab-landscape.mp4` 放进应用的外部文件目录。
  */
-fun videoLabViewModel(context: Context, scene: VideoLabScene): VideoVM {
+fun videoLabViewModel(
+    context: Context,
+    scene: VideoLabScene,
+    browseMode: BrowseModeStore,
+): VideoVM {
     val api = labApi(scene)
     val http = OkHttpClient.Builder().addInterceptor { throw IOException("实验页不联网") }.build()
     val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -113,6 +119,7 @@ fun videoLabViewModel(context: Context, scene: VideoLabScene): VideoVM {
         commentRepo = CommentRepo(api),
         appDatabase = database,
         downloadStorage = DownloadStorage(context),
+        browseMode = browseMode,
     )
 }
 
@@ -138,6 +145,7 @@ private val requests = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 private fun labApi(scene: VideoLabScene): IwaraAPI {
     var videoRequests = 0
     val failed = mutableSetOf<String>()
+    val comments = LabComments(isFlaky = scene == VideoLabScene.PartsFail)
 
     /** 只在 [VideoLabScene.PartsFail] 里第一次失败 */
     fun failOnce(method: String) {
@@ -180,11 +188,11 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
             "unlikeVideo",
             "followUser",
             "unfollowUser" -> react()
-            "getVideoComments" -> {
-                val query = arguments[1] as Map<*, *>
-                val page = query["page"].toString().toInt()
-                Pager(90, 32, page, List(26) { labComment(page * 32 + it) })
-            }
+            "getVideoComments" -> comments.page(arguments[1] as Map<*, *>)
+            "postVideoComment" -> comments.post(arguments[1] as CommentCreationDto)
+            "updateComment" ->
+                comments.edit(arguments[0] as String, (arguments[1] as CommentUpdateDto).body)
+            "deleteComment" -> comments.delete(arguments[0] as String)
             "getLightPlaylists" -> emptyList<Any>()
             else -> throw IOException("实验页没有这个接口：$method")
         }
@@ -248,14 +256,3 @@ private fun labVideo(id: String, title: String, isPortrait: Boolean = false): Vi
     )
 }
 
-private fun labComment(index: Int): Comment {
-    val time = Instant.parse("2026-12-20T08:00:00Z").minusSeconds(index * 3600L)
-    return Comment(
-        body = "假评论 ${index + 1}，写长一点看看换行：镜头推进到副歌那一下很舒服，布料也比上一版自然。",
-        createdAt = time,
-        updatedAt = time,
-        id = "c$index",
-        numReplies = if (index % 5 == 0) 3 else 0,
-        user = labUser("评论的人 ${index + 1}"),
-    )
-}

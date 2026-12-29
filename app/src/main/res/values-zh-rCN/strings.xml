@@ -32,10 +32,6 @@
     <string name="comment_action_delete">删除评论</string>
     <string name="comment_body_hint">输入评论内容</string>
     <string name="comment_save">保存</string>
-    <string name="comment_edit_failed">更新评论失败，请重试</string>
-    <string name="comment_delete_confirm">确定删除这条评论吗？此操作无法撤销。</string>
-    <string name="comment_delete_failed">删除评论失败，请重试</string>
-    <string name="comment_post_failed">发送评论失败，请重试</string>
     <string name="image_preview">图片预览</string>
     <string name="comment_tag_author">作者</string>
     <string name="comment_image_load">加载图片</string>
@@ -379,7 +375,6 @@
     <string name="search_sort_relevance">相关性</string>
     <string name="search_sort_date">最新</string>
     <string name="comment_failed">评论失败: %1$s</string>
-    <string name="comment_success">评论成功</string>
     <string name="conversations">会话</string>
     <string name="messages">消息</string>
     <string name="unread">未读</string>
@@ -390,7 +385,6 @@
     <string name="download_show_directory">查看下载目录</string>
     <string name="download_delete">删除视频</string>
     <string name="download_restore">恢复卡片</string>
-    <string name="comment_load_failed">留言加载失败：%1$s</string>
     <string name="notification_new_reply">%1$s 回复了你的评论</string>
     <string name="notification_new_comment">%1$s 在你的主页留言</string>
     <string name="notification_video_comment">%1$s 评论了你的视频</string>
@@ -460,8 +454,6 @@
     <string name="pagination_prev_page">上一页</string>
     <string name="pagination_next_page">下一页</string>
     <string name="comment_me_badge">我</string>
-    <string name="comment_replies_count">共%1$d条回复</string>
-    <string name="comment_detail_title">评论详情</string>
     <string name="comments">留言</string>
     <string name="video_tab_overview">简介</string>
     <string name="video_tab_comments">评论</string>

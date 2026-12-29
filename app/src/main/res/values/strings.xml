@@ -32,10 +32,6 @@
     <string name="comment_action_delete">Delete comment</string>
     <string name="comment_body_hint">Enter comment</string>
     <string name="comment_save">Save</string>
-    <string name="comment_edit_failed">Could not update comment. Try again.</string>
-    <string name="comment_delete_confirm">Delete this comment? This cannot be undone.</string>
-    <string name="comment_delete_failed">Could not delete comment. Try again.</string>
-    <string name="comment_post_failed">Could not send comment. Try again.</string>
     <string name="image_preview">Image preview</string>
     <string name="comment_tag_author">Author</string>
     <string name="comment_image_load">Load image</string>
@@ -209,7 +205,6 @@
     <string name="friends_pending">Pending</string>
     <string name="friends_friends">Friends Already</string>
     <string name="comment_failed">Comment failed: %1$s</string>
-    <string name="comment_success">Comment posted</string>
     <!-- 会话列表和消息详情共用的操作提示。 -->
     <string name="conversations">Conversations</string>
     <string name="messages">Messages</string>
@@ -222,7 +217,6 @@
     <string name="download_show_directory">查看下载目录</string>
     <string name="download_delete">Delete video</string>
     <string name="download_restore">恢复卡片</string>
-    <string name="comment_load_failed">Failed to load comments: %1$s</string>
     <string name="notification_new_reply">%1$s replied to your comment</string>
     <string name="notification_new_comment">%1$s commented on your profile</string>
     <string name="notification_video_comment">%1$s commented on your video</string>
@@ -466,8 +460,6 @@
     <string name="pagination_prev_page">Previous page</string>
     <string name="pagination_next_page">Next page</string>
     <string name="comment_me_badge">Me</string>
-    <string name="comment_replies_count">%1$d replies</string>
-    <string name="comment_detail_title">Comment details</string>
     <string name="comments">Comments</string>
     <string name="video_tab_overview">Overview</string>
     <string name="video_tab_comments">Comments</string>

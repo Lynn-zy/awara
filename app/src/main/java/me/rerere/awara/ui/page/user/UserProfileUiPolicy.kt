@@ -5,7 +5,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.user.BlockedUser
-import me.rerere.awara.ui.component.iwara.comment.CommentState
 
 /** 用户主页社交操作与可见性衍生状态。 */
 internal data class UserInteractionUiState(
@@ -83,23 +82,6 @@ internal fun validateConversationDraft(
         body.isBlank() -> ConversationDraftValidation.EmptyBody
         senderUserId == null -> ConversationDraftValidation.MissingSender
         else -> ConversationDraftValidation.Valid(title = title.trim(), body = body.trim())
-    }
-
-/**
- * 合成用户主页评论列表展示状态，将评论发表中状态并入加载指示。
- *
- * @param commentState 当前评论栈状态
- * @param commentPosting 是否正在提交新评论
- * @return 传递给 `CommentList` 的展示状态
- */
-internal fun resolveCommentDisplayState(
-    commentState: CommentState,
-    commentPosting: Boolean,
-): CommentState =
-    if (commentPosting && !commentState.loading) {
-        commentState.copy(loading = true)
-    } else {
-        commentState
     }
 
 private val DATE_ONLY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")

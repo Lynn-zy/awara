@@ -15,4 +15,23 @@
     <string name="comment_login_to_post">Sign in to comment</string>
     <string name="comment_user_deleted">Deleted user</string>
     <string name="comment_open_author_profile_a11y">View %1$s\'s profile</string>
+    <plurals name="comment_count">
+        <item quantity="one">%1$d comment</item>
+        <item quantity="other">%1$d comments</item>
+    </plurals>
+    <string name="comment_empty">No comments yet. Say something!</string>
+    <string name="comment_unavailable">Video info didn\'t load, so you can\'t comment right now</string>
+    <string name="comment_refresh_failed">Couldn\'t refresh: %1$s</string>
+    <string name="comment_copied">Comment copied</string>
+    <string name="comment_delete_title">Delete this comment?</string>
+    <string name="comment_delete_message">This can\'t be undone.</string>
+    <string name="comment_delete_confirm">Delete</string>
+    <string name="comment_deleted">Comment deleted</string>
+    <plurals name="guestbook_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="guestbook_empty">No messages yet</string>
+    <string name="guestbook_composer_placeholder">Leave a message…</string>
+    <string name="guestbook_login_to_post">Sign in to leave a message</string>
 </resources>

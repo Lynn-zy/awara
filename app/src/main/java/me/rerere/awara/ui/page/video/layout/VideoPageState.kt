@@ -14,11 +14,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlin.math.abs
+import me.rerere.awara.ui.component.awara.RowFeedScroll
 import me.rerere.awara.ui.component.awara.position
-import me.rerere.awara.ui.component.iwara.comment.CommentScrollState
-import me.rerere.awara.ui.component.iwara.comment.rememberCommentScrollState
+import me.rerere.awara.ui.component.awara.rememberRowFeedScroll
 
 internal const val VIDEO_INTRO_TAB = 0
+internal const val VIDEO_COMMENT_TAB = 1
 internal const val VIDEO_TAB_COUNT = 2
 
 /**
@@ -30,7 +31,7 @@ internal const val VIDEO_TAB_COUNT = 2
 internal class VideoPageState(
     val pager: PagerState,
     val intro: LazyGridState,
-    val comments: CommentScrollState,
+    val comments: RowFeedScroll,
     val collapse: VideoPlayerCollapseState,
 ) {
     /** 现在由哪一页决定播放器收起多少。手机上是停下的那一页，宽屏时左边一直是简介 */
@@ -74,7 +75,7 @@ internal class VideoPageState(
 internal fun rememberVideoPageState(): VideoPageState {
     val pager = rememberPagerState { VIDEO_TAB_COUNT }
     val intro = rememberLazyGridState()
-    val comments = rememberCommentScrollState()
+    val comments = rememberRowFeedScroll()
     val collapse =
         rememberSaveable(saver = VideoPlayerCollapseState.Saver) { VideoPlayerCollapseState() }
     return remember(pager, intro, comments, collapse) {

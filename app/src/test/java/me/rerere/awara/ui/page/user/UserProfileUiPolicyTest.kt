@@ -5,11 +5,9 @@ import java.time.Instant
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.user.BlockedUser
-import me.rerere.awara.ui.component.iwara.comment.CommentState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,16 +104,6 @@ class UserProfileUiPolicyTest {
             ConversationDraftValidation.Valid(title = "标题", body = "正文内容"),
             validateConversationDraft("  标题 ", "\n正文内容  ", "me"),
         )
-    }
-
-    @Test
-    fun commentDisplayStateMergesPostingIntoLoadingWithoutExtraCopy() {
-        val idle = CommentState(loading = false)
-        assertSame(idle, resolveCommentDisplayState(idle, commentPosting = false))
-        assertTrue(resolveCommentDisplayState(idle, commentPosting = true).loading)
-
-        val alreadyLoading = CommentState(loading = true)
-        assertSame(alreadyLoading, resolveCommentDisplayState(alreadyLoading, commentPosting = true))
     }
 
     @Test

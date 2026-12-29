@@ -86,6 +86,7 @@ private const val REPLY_TARGET_PLACEHOLDER = "\u0000"
  * @param avatar 可选左侧当前用户头像；私信对话传 `null` 不显示头像
  * @param replyTargetName 正在回复的对象名称；非空时在输入栏上方显示回复提示条
  * @param onCancelReply 点击回复提示条取消按钮回调
+ * @param hasContent 有没有可以发的内容；[value] 里只有替用户填好的「@对方」时由调用方传 `false`
  * @param sending 是否正在发送中；为 `true` 时锁定输入与重复提交并在发送按钮内展示进度
  * @param enabled 是否允许输入与发送（如离线播放本地文件时传 `false`）
  * @param maxLength 最大可输入字符数，超过时截断到上限
@@ -105,6 +106,7 @@ fun AwaraCommentComposer(
     avatar: AwaraComposerAvatar? = null,
     replyTargetName: String? = null,
     onCancelReply: (() -> Unit)? = null,
+    hasContent: Boolean = value.isNotBlank(),
     sending: Boolean = false,
     enabled: Boolean = true,
     maxLength: Int = Int.MAX_VALUE,
@@ -134,7 +136,7 @@ fun AwaraCommentComposer(
         return
     }
 
-    val canSend = enabled && !sending && value.isNotBlank()
+    val canSend = enabled && !sending && hasContent
     val hasReplyTarget = !replyTargetName.isNullOrBlank()
     var lastTarget by remember { mutableStateOf("") }
     SideEffect {
@@ -334,9 +336,10 @@ private fun ComposerMultilineField(
     val textColor =
         if (enabled) colors.label else colors.label.copy(alpha = DISABLED_CONTENT_ALPHA)
 
+    val field = rememberFieldText(value, onValueChange)
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = field.shown,
+        onValueChange = field.onChange,
         enabled = enabled,
         singleLine = false,
         minLines = 1,

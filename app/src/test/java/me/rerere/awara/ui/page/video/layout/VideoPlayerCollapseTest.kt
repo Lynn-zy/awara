@@ -129,7 +129,7 @@ class VideoPlayerCollapseTest {
     private fun Comments() {
         LazyColumn(
             Modifier.fillMaxSize().collapsesPlayer(page.collapse),
-            page.comments.listFor(null),
+            page.comments.rows,
         ) {
             items(60) { Text("评论 $it", Modifier.fillMaxWidth().height(60.dp)) }
         }
@@ -267,7 +267,7 @@ class VideoPlayerCollapseTest {
 
         screen.dragVertically(1600f, 700f)
         screen.settle()
-        val commentAt = page.comments.listFor(null).firstVisibleItemIndex
+        val commentAt = page.comments.rows.firstVisibleItemIndex
         assertTrue(commentAt > 0)
 
         screen.selectTab("简介")
@@ -277,7 +277,7 @@ class VideoPlayerCollapseTest {
 
         screen.selectTab("评论")
         assertNear("评论已经往下滚过，切过去收到底", LANDSCAPE_HEIGHT, screen.playerHeight())
-        assertEquals("评论的位置没丢", commentAt, page.comments.listFor(null).firstVisibleItemIndex)
+        assertEquals("评论的位置没丢", commentAt, page.comments.rows.firstVisibleItemIndex)
     }
 
     /** 内容跟着手指一起移动时，手指相对内容没动，速度很容易被当成 0，一松手就停死 */

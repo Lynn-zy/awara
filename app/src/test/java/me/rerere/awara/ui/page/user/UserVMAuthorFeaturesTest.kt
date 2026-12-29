@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.time.Instant
+import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.dto.FriendStatusDto
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.Comment
@@ -22,6 +23,8 @@ import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
+import me.rerere.awara.ui.component.iwara.comment.CommentDraft
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import okhttp3.OkHttpClient
@@ -47,6 +50,8 @@ class UserVMAuthorFeaturesTest {
     private var followerTotal = 120
     private var failInitialFollowerCount = false
     private var videoListCalls = 0
+    private val guestbookRequests = mutableListOf<String>()
+    private val guestbookPosts = mutableListOf<Pair<String, String>>()
     private var searchVideoQueries = mutableListOf<String>()
     private var searchPlaylistQueries = mutableListOf<String>()
 
@@ -129,6 +134,19 @@ class UserVMAuthorFeaturesTest {
         assertEquals(SearchSort.DATE, vm.state.videoSort)
     }
 
+    /** 留言挂在资料的 id 下面，路由里带的是用户名，不能拿它去请求 */
+    @Test
+    fun guestbookBelongsToTheProfileId() {
+        val vm = createViewModel()
+        assertEquals(listOf("author"), guestbookRequests)
+
+        vm.comments.draft = CommentDraft("来过")
+        vm.comments.send(me = null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("author" to "来过"), guestbookPosts)
+        assertEquals(listOf("来过"), vm.comments.feed.items.map { it.body })
+    }
+
     private fun createViewModel(): UserVM {
         var followerFetchAttempt = 0
         val api =
@@ -144,7 +162,15 @@ class UserVMAuthorFeaturesTest {
                     }
                     "getImageList" -> Pager<Image>(0, 32, 0, emptyList())
                     "getPlaylists" -> Pager<Playlist>(0, 32, 0, emptyList())
-                    "getProfileComments" -> Pager<Comment>(0, 32, 0, emptyList())
+                    "getProfileComments" -> {
+                        guestbookRequests += arguments!![0] as String
+                        Pager<Comment>(0, 32, 0, emptyList())
+                    }
+                    "postProfileComment" -> {
+                        val body = (arguments!![1] as CommentCreationDto).body
+                        guestbookPosts += arguments[0] as String to body
+                        Comment(body, Instant.EPOCH, Instant.EPOCH, "new", 0, user = null)
+                    }
                     "getFriendStatus" -> FriendStatusDto("none")
                     "getUserFollowers" -> {
                         followerFetchAttempt++
@@ -188,6 +214,7 @@ class UserVMAuthorFeaturesTest {
                 MediaRepo(OkHttpClient(), api),
                 CommentRepo(api),
                 blocklist,
+                BrowseModeStore(readValue = { 0 }, writeValue = {}),
             )
         models.put("author_features", vm)
         shadowOf(Looper.getMainLooper()).idle()

@@ -14,4 +14,21 @@
     <string name="comment_login_to_post">登录后发表评论</string>
     <string name="comment_user_deleted">已注销用户</string>
     <string name="comment_open_author_profile_a11y">查看 %1$s 的主页</string>
+    <plurals name="comment_count">
+        <item quantity="other">%1$d 条评论</item>
+    </plurals>
+    <string name="comment_empty">还没有评论，来说点什么</string>
+    <string name="comment_unavailable">视频信息没加载出来，暂时不能评论</string>
+    <string name="comment_refresh_failed">刷新失败：%1$s</string>
+    <string name="comment_copied">已复制评论</string>
+    <string name="comment_delete_title">删除这条评论？</string>
+    <string name="comment_delete_message">此操作无法撤销。</string>
+    <string name="comment_delete_confirm">删除</string>
+    <string name="comment_deleted">已删除评论</string>
+    <plurals name="guestbook_count">
+        <item quantity="other">%1$d 条留言</item>
+    </plurals>
+    <string name="guestbook_empty">还没有留言</string>
+    <string name="guestbook_composer_placeholder">留言…</string>
+    <string name="guestbook_login_to_post">登录后留言</string>
 </resources>

@@ -19,9 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
-import me.rerere.awara.ui.component.awara.FeedScroll
 import me.rerere.awara.ui.component.awara.GridFeedScroll
 import me.rerere.awara.ui.component.awara.MasonryFeedScroll
+import me.rerere.awara.ui.component.awara.WorkFeedScroll
 import me.rerere.awara.ui.component.awara.rememberAwaraFeedHeaderState
 import me.rerere.awara.ui.page.index.pager.IndexMediaKind
 import me.rerere.awara.ui.style.AwaraSpring
@@ -69,7 +69,7 @@ internal class IndexTabsState(
     var selected by selected
 
     /** 订阅页正显示着的列表。 */
-    fun subscription(type: IndexVM.SubscriptionType): FeedScroll =
+    fun subscription(type: IndexVM.SubscriptionType): WorkFeedScroll =
         when (type) {
             IndexVM.SubscriptionType.VIDEO -> subscriptionVideos
             IndexVM.SubscriptionType.IMAGE -> subscriptionImages
