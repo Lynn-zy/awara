@@ -139,7 +139,6 @@ internal fun MePage(
                     AwaraProfileRow(
                         title = account.title,
                         avatarModel = account.avatarModel,
-                        avatarDisplayName = account.avatarDisplayName,
                         subtitle = account.subtitle,
                         subtitleTone = account.subtitleTone,
                         loading = account.isBusy,
@@ -277,7 +276,6 @@ private data class AccountRow(
     val subtitle: String?,
     val subtitleTone: AwaraProfileSubtitleTone = AwaraProfileSubtitleTone.Secondary,
     val avatarModel: Any? = null,
-    val avatarDisplayName: String? = null,
     val action: AccountAction?,
     val isBusy: Boolean = false,
 )
@@ -286,13 +284,10 @@ private data class AccountRow(
 private fun accountRow(state: UserStoreState): AccountRow {
     val user = state.user
     if (user != null) {
-        val displayName = resolveUserDisplayName(user)
         return AccountRow(
-            title = displayName ?: stringResource(R.string.user_unknown),
+            title = resolveUserDisplayName(user) ?: stringResource(R.string.user_unknown),
             subtitle = user.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
-            // 没设置头像时是网站的默认头像，和作者主页一致
             avatarModel = user.avatar.toAvatarUrl(),
-            avatarDisplayName = displayName,
             action = user.profileIdentifier?.let(AccountAction::OpenProfile),
         )
     }

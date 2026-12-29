@@ -24,11 +24,14 @@ fun File?.toHeaderUrl(): String {
     }
 }
 
+/** 网站给没设置头像的人用的默认头像 */
+const val DEFAULT_AVATAR_URL = "https://iwara.tv/images/default-avatar.jpg"
+
 fun File?.toAvatarUrl(): String {
     return if (this != null) {
         "https://i.iwara.tv/image/avatar/$id/$name"
     } else {
-        "https://iwara.tv/images/default-avatar.jpg"
+        DEFAULT_AVATAR_URL
     }
 }
 

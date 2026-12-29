@@ -77,7 +77,7 @@ internal class LabComments(private val isFlaky: Boolean) {
                 0 -> "雪夜布光好绝，镜头推进到副歌那一下很舒服！请问是哪个版本的 Ray-MMD？"
                 1 -> "用的是 **Ray-MMD 1.5.2**，天空盒和雪花粒子是自己调的，材质在这里：https://www.iwara.tv/video/lab"
                 2 -> "好看"
-                3 -> "对比图：\n![夜景渲染对比](https://i.iwara.tv/lab/$id.jpg)"
+                3 -> "对比图：\n![网站的默认头图](https://iwara.tv/images/default-background.jpg)"
                 4 -> "第一行\n第二行，写长一点看看换行：布料也比上一版自然，转身的时候裙摆没有穿模。\n第三行"
                 else -> "已经循环播放一下午了"
             }

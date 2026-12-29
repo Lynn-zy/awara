@@ -188,7 +188,9 @@ fun AwaraCommentImage(
                 .fallback(transparent)
                 .build()
         }
-    val painter = key(url, retryKey) { rememberAsyncImagePainter(model = request) }
+    // 淡入时按这里的方式缩放，不写会把图缩成中间一条
+    val painter =
+        key(url, retryKey) { rememberAsyncImagePainter(request, contentScale = ContentScale.Crop) }
     val state = painter.state
     val loaded = state as? AsyncImagePainter.State.Success
     val description = alt.ifBlank { stringResource(R.string.image_preview) }

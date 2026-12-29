@@ -52,8 +52,7 @@ enum class AwaraProfileSubtitleTone {
  * 长昵称与长用户名最多占两行后省略，避免挤压头像。
  *
  * @param title 主标题（已登录时为昵称，其余状态为会话状态文案）
- * @param avatarModel 可选用户头像数据源；为空时走 [avatarDisplayName] 首字或中性图标占位
- * @param avatarDisplayName 可选用户显示名；传 `null` 时展示中性用户图标占位
+ * @param avatarModel 账号的头像；没登录、还不知道是谁时为空，显示人形图标
  * @param subtitle 可选副标题提示
  * @param subtitleTone 副标题语义色调
  * @param loading 是否处于恢复中等加载态；为 `true` 时行尾展示轻量加载指示器
@@ -63,7 +62,6 @@ enum class AwaraProfileSubtitleTone {
 fun AwaraProfileRow(
     title: String,
     avatarModel: Any?,
-    avatarDisplayName: String?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     subtitleTone: AwaraProfileSubtitleTone = AwaraProfileSubtitleTone.Secondary,
@@ -109,12 +107,8 @@ fun AwaraProfileRow(
         horizontalArrangement = Arrangement.spacedBy(PROFILE_ROW_CONTENT_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AwaraAvatar(
-            model = avatarModel,
-            displayName = avatarDisplayName,
-            size = PROFILE_AVATAR_SIZE,
-            useFilledPlaceholderIcon = true,
-        )
+        if (avatarModel == null) AwaraGuestAvatar(PROFILE_AVATAR_SIZE)
+        else AwaraAvatar(avatarModel, PROFILE_AVATAR_SIZE)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),

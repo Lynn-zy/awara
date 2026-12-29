@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraTabRow
+import me.rerere.awara.ui.component.awara.collapses
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.pager.VideoCommentPage
@@ -61,7 +62,7 @@ internal fun VideoPagePhoneLayout(
                 isListMoving = { page.isMoving(pager.currentPage) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { tab ->
-                val listModifier = Modifier.collapsesPlayer(page.collapse)
+                val listModifier = Modifier.collapses(page.collapse)
                 when (tab) {
                     VIDEO_INTRO_TAB ->
                         VideoIntroPage(vm, page.intro, Modifier.fillMaxSize(), listModifier)

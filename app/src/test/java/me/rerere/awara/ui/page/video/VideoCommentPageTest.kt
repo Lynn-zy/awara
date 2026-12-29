@@ -13,6 +13,7 @@ import androidx.compose.ui.text.AnnotatedString
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.ui.component.awara.AwaraFoldableTextTest
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.layout.VIDEO_COMMENT_TAB
 import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
@@ -295,6 +296,87 @@ class VideoCommentPageTest : VideoPageTestBase() {
             assertEquals("@名字a 哪个版本？", replies.getValue("c1").last().body)
             assertNotNull(screen.findText("@名字a 哪个版本？"))
             assertNull("发完就不再是回复了", screen.findText("回复 名字a"))
+        }
+    }
+
+    private fun ComposeTestScreen.tapBody(text: String) {
+        val bounds = requireNotNull(findUnmergedText(text)) { "没有「$text」" }.boundsInRoot
+        tap(bounds.left + 20f, bounds.center.y)
+    }
+
+    /** 不用瞄准「回复」两个字，点评论的文字就能回复 */
+    @Test
+    fun tappingACommentAnswersIt() {
+        seed(2)
+        replies["c2"] = listOf(comment("r1", "第一条回复", author = "a"))
+        logIn()
+        onComments { screen ->
+            screen.tapBody("评论 c1")
+            assertEquals("回复 名字c1", screen.replyBanner())
+            assertTrue(screen.isTyping())
+
+            screen.clickContentDescription("展开 1 条回复")
+            screen.settle()
+            screen.tapBody("第一条回复")
+            assertEquals("回复 名字a", screen.replyBanner())
+            assertEquals("@名字a ", screen.inputText())
+        }
+    }
+
+    /** 键盘开着时点列表是想收起它，不能顺手把回复对象换了 */
+    @Test
+    fun tappingACommentWhileTypingOnlyClosesTheKeyboard() {
+        seed(2)
+        logIn()
+        onComments { screen ->
+            screen.tapBody("评论 c2")
+            screen.showKeyboard(true)
+            screen.write("写到一半")
+            screen.tapBody("评论 c1")
+            assertFalse(screen.isTyping())
+            assertEquals("回复 名字c2", screen.replyBanner())
+            assertEquals("写到一半", screen.inputText())
+        }
+    }
+
+    /** 没登录时随手一点不该跳走，想回复可以点「回复」 */
+    @Test
+    fun tappingACommentAsAGuestDoesNothing() {
+        seed(1)
+        onComments { screen ->
+            screen.tapBody("评论 c1")
+            assertEquals("home", destination().first)
+            assertNull(screen.replyBanner())
+        }
+    }
+
+    @Test
+    @Config(shadows = [AwaraFoldableTextTest.NoOpMagnifierDismissShadow::class])
+    fun linksAndSelectingTextAreNotAnswers() {
+        comments = listOf(comment("c1", "https://example.com/a"), comment("c2", "可以选的字"))
+        logIn()
+        onComments { screen ->
+            // 网址显示成图标加网站名
+            val shown =
+                screen.accessibilityFocusNodes()
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .first { "example" in it.text }
+            screen.tapBody(shown.text)
+            assertNull("点网址", screen.replyBanner())
+
+            val text = requireNotNull(screen.findUnmergedText("可以选的字")).boundsInRoot
+            screen.press(text.left + 20f, text.center.y).run {
+                hold(800)
+                lift()
+            }
+            screen.settle()
+            assertNull("长按选字", screen.replyBanner())
+            screen.tapBody("可以选的字")
+            assertNull("再点一下是取消选字", screen.replyBanner())
+            // 隔开一会儿，免得两下被当成双击
+            screen.waitFor(1000)
+            screen.tapBody("可以选的字")
+            assertEquals("回复 名字someone", screen.replyBanner())
         }
     }
 

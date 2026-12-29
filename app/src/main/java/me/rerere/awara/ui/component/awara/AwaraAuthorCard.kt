@@ -105,7 +105,6 @@ fun AwaraAuthorCard(
     ) {
         AwaraAvatar(
             model = avatarModel,
-            displayName = name,
             size = AUTHOR_CARD_AVATAR_SIZE,
         )
 

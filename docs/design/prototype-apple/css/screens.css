@@ -342,7 +342,9 @@
 .cthread { position: relative; padding: 14px 16px 6px; }
 .author-tools { padding: 6px 16px 8px; }
 .cthread + .cthread::before, .comments + .comments > .cthread:first-child::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: var(--hair); background: var(--sep); }
-.cm { display: flex; gap: 10px; }
+.cm { position: relative; isolation: isolate; display: flex; gap: 10px; }
+.cm::before { content: ''; position: absolute; inset: -4px -8px; border-radius: 12px; z-index: -1; }
+.cm.is-pressed::before { background: var(--press); }
 .cm-avatar { flex: none; align-self: flex-start; border-radius: 50%; }
 .cm-body { flex: 1; min-width: 0; }
 .cm-head { display: flex; align-items: center; gap: 6px; min-height: 22px; }

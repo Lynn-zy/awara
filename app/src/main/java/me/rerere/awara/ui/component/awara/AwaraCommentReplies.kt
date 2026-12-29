@@ -40,6 +40,7 @@ private val REPLIES_TAIL_TOP_SPACING = 6.dp
  * @param onMoreClick 点击某条回复的「更多」按钮回调
  * @param moreMenu 锚定在某条回复「更多」按钮上的下拉菜单插槽
  * @param itemModifier 挂在某一条回复外面，例如用来量它在屏幕上的位置
+ * @param onItemClick 点某一条回复的文字和空白处
  */
 @Composable
 fun AwaraCommentReplies(
@@ -54,6 +55,7 @@ fun AwaraCommentReplies(
     onMoreClick: ((AwaraCommentItemData) -> Unit)? = null,
     moreMenu: (@Composable (AwaraCommentItemData) -> Unit)? = null,
     itemModifier: (AwaraCommentItemData) -> Modifier = { Modifier },
+    onItemClick: ((AwaraCommentItemData) -> Unit)? = null,
 ) {
     val lineColor = Awara.colors.separator
     val hasContent = replies.isNotEmpty() || tail !is AwaraCommentRepliesTail.None
@@ -98,6 +100,7 @@ fun AwaraCommentReplies(
                             onReplyClick = onReplyClick?.let { callback -> { callback(reply) } },
                             onMoreClick = onMoreClick?.let { callback -> { callback(reply) } },
                             moreMenu = moreMenu?.let { slot -> { slot(reply) } },
+                            onClick = onItemClick?.let { callback -> { callback(reply) } },
                         )
                     }
                 }
@@ -125,6 +128,7 @@ fun AwaraCommentReplies(
  * @param moreMenu 锚定在任意评论「更多」按钮上的菜单插槽
  * @param onToggleReplies 点击「展开 N 条回复 / 收起回复」回调
  * @param itemModifier 挂在某一条评论（一级或回复）外面，例如用来量它在屏幕上的位置
+ * @param onItemClick 点某一条评论（一级或回复）的文字和空白处
  */
 @Composable
 fun AwaraCommentThread(
@@ -143,6 +147,7 @@ fun AwaraCommentThread(
     moreMenu: (@Composable (AwaraCommentItemData) -> Unit)? = null,
     onToggleReplies: (() -> Unit)? = null,
     itemModifier: (AwaraCommentItemData) -> Modifier = { Modifier },
+    onItemClick: ((AwaraCommentItemData) -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (showTopDivider) {
@@ -171,6 +176,7 @@ fun AwaraCommentThread(
                 replyCount = replyCount,
                 repliesExpanded = repliesExpanded,
                 onToggleReplies = onToggleReplies,
+                onClick = onItemClick?.let { callback -> { callback(comment) } },
             )
 
             AwaraCommentReplies(
@@ -184,6 +190,7 @@ fun AwaraCommentThread(
                 onMoreClick = onMoreClick,
                 moreMenu = moreMenu,
                 itemModifier = itemModifier,
+                onItemClick = onItemClick,
             )
         }
     }

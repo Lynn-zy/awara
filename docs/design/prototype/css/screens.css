@@ -539,7 +539,9 @@
   height: var(--hair);
   background: var(--md-sys-color-outline-variant);
 }
-.cm { display: flex; gap: 10px; }
+.cm { position: relative; isolation: isolate; display: flex; gap: 10px; }
+.cm::before { content: ''; position: absolute; inset: -4px -8px; border-radius: 12px; z-index: -1; }
+.cm.is-pressed::before { background: var(--state-press); }
 .cm-avatar { flex: none; align-self: flex-start; border-radius: var(--md-sys-shape-corner-full); }
 .cm-body { flex: 1; min-width: 0; }
 .cm-head { display: flex; align-items: center; gap: 6px; min-height: 22px; }

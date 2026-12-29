@@ -233,7 +233,9 @@
 
     screen.addEventListener('pointerdown', (event) => {
       const input = focusedInput();
-      if (input && !event.target.closest(KEEP_OPEN) && !event.target.closest(TEXT_INPUT)) input.blur();
+      // 这一下已经用来收键盘了，松手时列表里的东西据此不再响应
+      Keyboard.closedByPress = !!input && !event.target.closest(KEEP_OPEN) && !event.target.closest(TEXT_INPUT);
+      if (Keyboard.closedByPress) input.blur();
     }, true);
     // 在保持键盘的区域里点按钮、行时，不让浏览器把焦点从输入框抢走（手机上点这些也不会收起键盘）
     screen.addEventListener('mousedown', (event) => {

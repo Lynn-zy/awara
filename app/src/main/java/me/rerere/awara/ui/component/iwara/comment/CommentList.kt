@@ -2,9 +2,12 @@ package me.rerere.awara.ui.component.iwara.comment
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -15,10 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -183,6 +188,7 @@ private class ListPadding(
     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun rememberCommentActions(
     threads: CommentThreads,
@@ -198,21 +204,29 @@ private fun rememberCommentActions(
     val unknownName = stringResource(R.string.user_unknown)
     val copyLabel = stringResource(R.string.video_tab_comments)
     val copied = stringResource(R.string.comment_copied)
+    val focus = LocalFocusManager.current
+    val isKeyboardOpen by rememberUpdatedState(WindowInsets.isImeVisible)
+    val reply = { root: Comment, target: Comment ->
+        account.run {
+            val name = resolveUserDisplayName(target.user) ?: unknownName
+            val mention = if (target.id == root.id) "" else "@$name "
+            typing.postedReply = null
+            threads.draft =
+                threads.draft.replyingTo(ReplyTarget(target.id, root.id, name, mention))
+            typing.focus.requestFocus()
+            // 刚用返回键收起键盘时光标还在，再要一次焦点不会弹出来
+            keyboard?.show()
+        }
+    }
     return CommentActions(
-        onReply =
+        onReply = reply.takeIf { canWrite },
+        onTap =
             { root: Comment, target: Comment ->
-                    account.run {
-                        val name = resolveUserDisplayName(target.user) ?: unknownName
-                        val mention = if (target.id == root.id) "" else "@$name "
-                        typing.postedReply = null
-                        threads.draft =
-                            threads.draft.replyingTo(ReplyTarget(target.id, root.id, name, mention))
-                        typing.focus.requestFocus()
-                        // 刚用返回键收起键盘时光标还在，再要一次焦点不会弹出来
-                        keyboard?.show()
-                    }
+                    // 键盘开着、选着字的时候，点列表是想收起它们，和点空白处一样
+                    if (isKeyboardOpen || typing.isSelectingText) focus.clearFocus()
+                    else reply(root, target)
                 }
-                .takeIf { canWrite },
+                .takeIf { canWrite && account.hasAccount },
         onCopy = {
             context.writeToClipboard(copyLabel, it.body)
             onNotice(copied)

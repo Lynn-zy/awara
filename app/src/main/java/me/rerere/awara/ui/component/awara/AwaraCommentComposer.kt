@@ -83,7 +83,7 @@ private const val REPLY_TARGET_PLACEHOLDER = "\u0000"
  * @param onLoginClick 未登录态点击登录引导按钮回调
  * @param loginPromptText 未登录态引导按钮文案，默认「登录后发表评论」
  * @param placeholder 输入框占位文案，默认「发表评论…」
- * @param avatar 可选左侧当前用户头像；私信对话传 `null` 不显示头像
+ * @param avatarModel 左侧自己的头像；为空时不显示，私信对话不传
  * @param replyTargetName 正在回复的对象名称；非空时在输入栏上方显示回复提示条
  * @param onCancelReply 点击回复提示条取消按钮回调
  * @param hasContent 有没有可以发的内容；[value] 里只有替用户填好的「@对方」时由调用方传 `false`
@@ -103,7 +103,7 @@ fun AwaraCommentComposer(
     onLoginClick: (() -> Unit)? = null,
     loginPromptText: String = stringResource(R.string.comment_login_to_post),
     placeholder: String = stringResource(R.string.comment_composer_placeholder),
-    avatar: AwaraComposerAvatar? = null,
+    avatarModel: Any? = null,
     replyTargetName: String? = null,
     onCancelReply: (() -> Unit)? = null,
     hasContent: Boolean = value.isNotBlank(),
@@ -167,18 +167,14 @@ fun AwaraCommentComposer(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (avatar != null) {
+            if (avatarModel != null) {
                 Box(
                     modifier =
                         Modifier.height(AwaraCommentDefaults.MinTouchTarget)
                             .padding(start = COMPOSER_AVATAR_START_PADDING),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AwaraAvatar(
-                        model = avatar.model,
-                        displayName = avatar.displayName,
-                        size = COMPOSER_AVATAR_SIZE,
-                    )
+                    AwaraAvatar(model = avatarModel, size = COMPOSER_AVATAR_SIZE)
                 }
             }
 

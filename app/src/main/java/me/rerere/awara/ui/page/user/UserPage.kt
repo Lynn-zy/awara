@@ -246,8 +246,9 @@ fun UserPage(vm: UserVM = koinViewModel()) {
                         },
                     )
                 },
-                pager = {
+                pager = { listModifier ->
                     UserProfileTabsPager(
+                        listModifier = listModifier,
                         isSearchActive =
                             vm.state.searchKeyword.isNotBlank() && targetUsername != null,
                         videoTab =

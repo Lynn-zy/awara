@@ -69,7 +69,7 @@
     const toggle = isTop && thread.replies.length
       ? `<button class="cm-toggle" data-act="comment.toggle">${thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${thread.replies.length} 条回复${icon('caret-down', 'bold')}`}</button>`
       : '';
-    return `<div class="cm" data-cid="${comment.id}">
+    return `<div class="cm" data-act="comment.tap" data-cid="${comment.id}">
       <button class="cm-avatar" data-act="openUser" data-id="${comment.user}">${avatar(comment.user, isTop ? 's' : 'xs')}</button>
       <div class="cm-body">
         <div class="cm-head"><b class="t-subhead semibold ellipsis">${esc(person.name)}</b>${UI.roleBadges(comment.user)}${badge}<span class="t-footnote c2">· ${esc(comment.time)}</span>
@@ -259,6 +259,11 @@
         }) });
       }
       UI.menu(element, items);
+    },
+    // 点评论的文字和空白处等于点「回复」。没登录时不跳走；键盘开着时这一下只收键盘
+    'comment.tap': (element, event, page) => {
+      if (!AW.loggedIn() || AW.Keyboard.closedByPress) return;
+      AW.actions['comment.reply'](element.querySelector('.cm-reply'), event, page);
     },
     'comment.reply': (element, event, page) => {
       if (!AW.loggedIn()) { AW.Nav.push('login'); return; }

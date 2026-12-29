@@ -555,7 +555,7 @@ private fun EmbeddedShelfInPagerShowcase(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AwaraAvatar(model = null, displayName = "Kuro", size = 32.dp)
+                        AwaraAvatar(model = null, size = 32.dp)
                         AwaraText(
                             text = "已翻到「评论」页，向右拖可返回「简介」",
                             style = Awara.typography.subhead,

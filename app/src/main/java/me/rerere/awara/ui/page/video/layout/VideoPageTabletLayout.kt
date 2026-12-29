@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import me.rerere.awara.ui.component.awara.collapses
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.pager.VideoCommentPage
@@ -52,7 +53,7 @@ internal fun VideoPageTabletLayout(
                     vm = vm,
                     gridState = page.intro,
                     modifier = Modifier.weight(1f),
-                    listModifier = Modifier.collapsesPlayer(page.collapse),
+                    listModifier = Modifier.collapses(page.collapse),
                 )
             }
         }

@@ -18,10 +18,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.ui.component.awara.AwaraCommentComposer
-import me.rerere.awara.ui.component.awara.AwaraComposerAvatar
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
@@ -85,8 +83,7 @@ internal fun CommentInput(
             onLoginClick = account.openLogin,
             loginPromptText = stringResource(wording.login),
             placeholder = closed?.reason ?: stringResource(wording.placeholder),
-            avatar =
-                me?.let { AwaraComposerAvatar(it.avatar?.toAvatarUrl(), resolveUserDisplayName(it)) },
+            avatarModel = me?.let { it.avatar.toAvatarUrl() },
             replyTargetName = draft.replyTo?.name,
             onCancelReply = { threads.draft = threads.draft.replyingTo(null) },
             hasContent = draft.hasContent,

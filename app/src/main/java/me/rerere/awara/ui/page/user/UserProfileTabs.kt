@@ -91,6 +91,7 @@ internal data class AuthorPlaylistTabBinding(
  *
  * 保持黑名单豁免规则，完整展示作者本人作品与留言，视频/图片标签支持多维排序、标签与日期筛选及作者内搜索。
  *
+ * @param listModifier 挂在每个列表外面、下拉刷新里面
  * @param isSearchActive 当前是否处于作者内搜索态，决定视频/图片排序选项集合
  * @param videoTab 视频标签页状态与回调绑定
  * @param imageTab 图片标签页状态与回调绑定
@@ -101,6 +102,7 @@ internal data class AuthorPlaylistTabBinding(
  */
 @Composable
 internal fun UserProfileTabsPager(
+    listModifier: Modifier,
     isSearchActive: Boolean,
     videoTab: AuthorMediaTabBinding<Video>,
     imageTab: AuthorMediaTabBinding<Image>,
@@ -158,9 +160,9 @@ internal fun UserProfileTabsPager(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
             when (page) {
-                0 -> UserMediaTabPage(binding = videoTab, sortOptions = mediaSortOptions)
+                0 -> UserMediaTabPage(videoTab, mediaSortOptions, listModifier)
 
-                1 -> UserMediaTabPage(binding = imageTab, sortOptions = mediaSortOptions)
+                1 -> UserMediaTabPage(imageTab, mediaSortOptions, listModifier)
 
                 2 ->
                     PagedStaggeredGridPage(
@@ -168,6 +170,7 @@ internal fun UserProfileTabsPager(
                         displayItems = playlistTab.feed.items,
                         displayUiState = playlistTab.feed.uiState,
                         itemKey = { it.id },
+                        gridModifier = listModifier,
                         onPageChange = playlistTab.onPageChange,
                         onErrorRetry = playlistTab.onRetry,
                         onRefresh = playlistTab.onRefresh,
@@ -185,6 +188,7 @@ internal fun UserProfileTabsPager(
                         authorId = authorId,
                         access = CommentAccess.Open,
                         isActive = pagerState.targetPage == COMMENT_TAB,
+                        listModifier = listModifier,
                         onStartTyping = onStartTyping,
                     )
             }
@@ -196,8 +200,10 @@ internal fun UserProfileTabsPager(
 private fun <T : Media> UserMediaTabPage(
     binding: AuthorMediaTabBinding<T>,
     sortOptions: List<WorkSortItem>,
+    listModifier: Modifier,
 ) {
     PagedStaggeredGridPage(
+        gridModifier = listModifier,
         feed = binding.feed,
         displayItems = binding.feed.items,
         displayUiState = binding.feed.uiState,

@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -45,6 +46,9 @@ internal class CommentTyping {
 
     /** 光标在输入框里 */
     var isTyping by mutableStateOf(false)
+
+    /** 焦点在列表里，也就是正选着某条评论里的字 */
+    var isSelectingText by mutableStateOf(false)
 
     /** 刚发出去、要滚到看得见的回复 */
     var postedReply by mutableStateOf<String?>(null)
@@ -136,11 +140,13 @@ private suspend fun LazyListState.follow(isInstant: Boolean, covered: () -> Floa
     }
 }
 
-/** 点列表的空白处，或者开始用手指滚动，都不再输入。点按钮和网址不算。 */
+/** 点列表的空白处，或者开始用手指滚动，都不再输入；点一下也会取消选字。点按钮和网址不算。 */
 internal fun Modifier.stopsTyping(typing: CommentTyping, stop: () -> Unit): Modifier =
-    nestedScroll(StopTypingConnection(typing, stop)).pointerInput(typing) {
-        detectTapGestures { if (typing.isTyping) stop() }
-    }
+    onFocusChanged { typing.isSelectingText = it.hasFocus }
+        .nestedScroll(StopTypingConnection(typing, stop))
+        .pointerInput(typing) {
+            detectTapGestures { if (typing.isTyping || typing.isSelectingText) stop() }
+        }
 
 private data class StopTypingConnection(val typing: CommentTyping, val stop: () -> Unit) :
     NestedScrollConnection {

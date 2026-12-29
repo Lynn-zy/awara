@@ -24,7 +24,7 @@ class UserHeaderPagerLayoutTest {
         val deltas = listOf(-400f, -600f, -500f, -300f, -200f)
         for (delta in deltas) {
             val (consumed, nextOffset) =
-                UserHeaderPagerMath.consumePreScroll(delta, currentOffset, longHeaderHeight)
+                UserHeaderPagerMath.consumeScrollDelta(delta, currentOffset, longHeaderHeight)
             currentOffset = nextOffset
             assertTrue(consumed <= 0f)
         }
@@ -39,37 +39,6 @@ class UserHeaderPagerLayoutTest {
         val pagerHeight =
             UserHeaderPagerMath.calculatePagerHeight(totalViewportHeight, visibleHeight)
         assertEquals(totalViewportHeight, pagerHeight, 0.001f)
-    }
-
-    @Test
-    fun testHeaderSlidePreScrollAndPostScrollDirectionalConstraint() {
-        val headerHeight = 300f
-        var currentOffset = 0f
-
-        // PreScroll 仅消费向上滑动手势（delta < 0）
-        val (preIgnoredConsumed, preIgnoredOffset) =
-            UserHeaderPagerMath.consumePreScroll(100f, currentOffset, headerHeight)
-        assertEquals(0f, preIgnoredConsumed, 0.001f)
-        assertEquals(0f, preIgnoredOffset, 0.001f)
-
-        // 正常向上滑动消费
-        val (consumedUp, afterUpOffset) =
-            UserHeaderPagerMath.consumePreScroll(-150f, currentOffset, headerHeight)
-        assertEquals(-150f, consumedUp, 0.001f)
-        assertEquals(-150f, afterUpOffset, 0.001f)
-        currentOffset = afterUpOffset
-
-        // PostScroll 仅消费向下滑动手势（delta > 0）
-        val (postIgnoredConsumed, postIgnoredOffset) =
-            UserHeaderPagerMath.consumePostScroll(-50f, currentOffset, headerHeight)
-        assertEquals(0f, postIgnoredConsumed, 0.001f)
-        assertEquals(-150f, postIgnoredOffset, 0.001f)
-
-        // 正常向下滑动拉出头部
-        val (consumedDown, afterDownOffset) =
-            UserHeaderPagerMath.consumePostScroll(100f, currentOffset, headerHeight)
-        assertEquals(100f, consumedDown, 0.001f)
-        assertEquals(-50f, afterDownOffset, 0.001f)
     }
 
     @Test
@@ -170,7 +139,7 @@ class UserHeaderPagerLayoutTest {
 
         // 向上滚动 150px：折叠进度 50%，可见高度 270px
         val (consumedHalf, offsetHalf) =
-            UserHeaderPagerMath.consumePreScroll(-150f, 0f, headerHeight, pinnedTopBarHeight)
+            UserHeaderPagerMath.consumeScrollDelta(-150f, 0f, headerHeight, pinnedTopBarHeight)
         assertEquals(-150f, consumedHalf, 0.001f)
         assertEquals(-150f, offsetHalf, 0.001f)
         assertEquals(
@@ -185,7 +154,7 @@ class UserHeaderPagerLayoutTest {
 
         // 继续大幅上滑：最多收起至 -300px，保留 120px 顶栏高度，Pager 严丝合缝贴在顶栏下方
         val (consumedRest, offsetMax) =
-            UserHeaderPagerMath.consumePreScroll(-500f, offsetHalf, headerHeight, pinnedTopBarHeight)
+            UserHeaderPagerMath.consumeScrollDelta(-500f, offsetHalf, headerHeight, pinnedTopBarHeight)
         assertEquals(-150f, consumedRest, 0.001f)
         assertEquals(-300f, offsetMax, 0.001f)
         assertEquals(

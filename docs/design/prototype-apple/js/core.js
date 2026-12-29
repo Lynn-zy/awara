@@ -187,13 +187,12 @@
     return hits;
   };
 
-  /** 头像：用色相生成渐变底和首字母，size 是 CSS 类名后缀（xs/s/m/l/xl） */
+  /** 头像：色块加人形，代替真实头像的图片；离线、未知作者是灰色的。应用里没设置头像的人一律用网站的默认头像，不用名字首字母 */
   AW.avatar = (userId, size = 'm') => {
     const user = userId && AW.user(userId);
     // 未知作者和站上已注销的作者没有头像，用灰色人形占位（应用里是默认头像）
     if (!user || user.offline) return `<span class="avatar avatar-${size} is-placeholder">${AW.icon('user', 'fill')}</span>`;
-    const initial = user.name.replace(/^[^A-Za-z0-9一-龥]+/, '').slice(0, 1).toUpperCase();
-    return `<span class="avatar avatar-${size}" style="--h:${user.hue}">${AW.esc(initial)}</span>`;
+    return `<span class="avatar avatar-${size}" style="--h:${user.hue}">${AW.icon('user', 'fill')}</span>`;
   };
 
   AW.coverStyle = (artSeed, variant) => `background:${AW.D.art(artSeed, variant)}`;

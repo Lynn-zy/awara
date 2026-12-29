@@ -30,11 +30,13 @@ import me.rerere.compose_setting.preference.rememberBooleanPreference
  * 每条评论上能做的事。
  *
  * @property onReply 回复 `target`，它挂在 `root` 下面，两个可能是同一条。现在不能写时为空，不显示「回复」
+ * @property onTap 点了 `target` 的文字或空白处。没登录、不能写时为空，那时随手一点不该跳去登录
  * @property onEdit 编辑自己的评论。现在不能写时为空
  * @property onDelete 删除自己的评论。现在不能写时为空
  */
 internal class CommentActions(
     val onReply: ((root: Comment, target: Comment) -> Unit)?,
+    val onTap: ((root: Comment, target: Comment) -> Unit)?,
     val onCopy: (Comment) -> Unit,
     val onEdit: ((Comment) -> Unit)?,
     val onDelete: ((Comment) -> Unit)?,
@@ -96,6 +98,7 @@ internal fun CommentThreadRow(
         },
         onToggleReplies = onToggleReplies,
         itemModifier = { itemModifier(it.id) },
+        onItemClick = actions.onTap?.let { tap -> { item -> tap(root, find(item.id)) } },
     )
 }
 

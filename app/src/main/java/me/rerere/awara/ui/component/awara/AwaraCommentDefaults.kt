@@ -107,7 +107,7 @@ enum class AwaraCommentAuthorRole {
  * @property id 评论唯一标识
  * @property authorName 作者显示名称；为空或空白时自动回退本地化占位文案
  * @property authorDeleted 作者账号是否已注销；为 `true` 时显示已注销占位并禁止点击头像和名字
- * @property avatarModel Coil 支持的头像数据，为 `null` 时按名称首字或中性图标占位
+ * @property avatarModel Coil 支持的头像数据，为 `null` 时用网站的默认头像
  * @property roleBadges 身份与账号状态徽标列表（来自 `rememberUserRoleLabelBadges`）
  * @property authorRole 相对当前作品或登录账号的标记（「作者」或「我」）
  * @property relativeTimeText 已格式化的相对时间文案（如「2 小时前」）
@@ -157,17 +157,3 @@ sealed interface AwaraCommentRepliesTail {
         val onLoadMore: () -> Unit,
     ) : AwaraCommentRepliesTail
 }
-
-/**
- * 底部输入栏左侧可选展示的当前用户头像信息。
- *
- * 视频评论与作者留言传入当前账号头像；私信对话传 `null` 不显示头像。
- *
- * @property model Coil 支持的头像数据
- * @property displayName 无图首字占位用的显示名
- */
-@Immutable
-data class AwaraComposerAvatar(
-    val model: Any?,
-    val displayName: String?,
-)
