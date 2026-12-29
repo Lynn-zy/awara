@@ -43,4 +43,11 @@
     <string name="download_storage_denied">沒有儲存權限，還不能下載</string>
     <string name="download_permission_allow">去允許</string>
     <string name="tag_detail_english">英文</string>
+    <string name="playlist_create_dialog_title">新增播單</string>
+    <string name="playlist_sheet_saved_none">未加入播單</string>
+    <string name="playlist_save_partial_failed">以下播單儲存失敗：%1$s</string>
+    <string name="playlist_save_failed_separator">、</string>
+    <string name="video_liked_users_self_subtitle">@%1$s · 我</string>
+    <string name="video_liked_users_self_only">我</string>
+    <string name="video_liked_users_page_failed">翻頁失敗：%1$s</string>
 </resources>

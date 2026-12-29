@@ -59,7 +59,7 @@ fun VideoPage(vm: VideoVM = koinViewModel()) {
         details = details,
         playerState = playerState,
     )
-    VideoEventMessages(vm.events, isPlaylistSheetOpen = { vm.isPlaylistSheetOpen })
+    VideoEventMessages(vm.events)
 
     PlayerScaffold(
         fullscreen = fullscreenController.fullscreen,

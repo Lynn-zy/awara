@@ -43,4 +43,11 @@
     <string name="download_storage_denied">ストレージが許可されていないためダウンロードできません</string>
     <string name="download_permission_allow">許可する</string>
     <string name="tag_detail_english">英語</string>
+    <string name="playlist_create_dialog_title">新しいプレイリスト</string>
+    <string name="playlist_sheet_saved_none">どのプレイリストにも入っていません</string>
+    <string name="playlist_save_partial_failed">保存できませんでした：%1$s</string>
+    <string name="playlist_save_failed_separator">、</string>
+    <string name="video_liked_users_self_subtitle">@%1$s · あなた</string>
+    <string name="video_liked_users_self_only">あなた</string>
+    <string name="video_liked_users_page_failed">ページを読み込めませんでした：%1$s</string>
 </resources>

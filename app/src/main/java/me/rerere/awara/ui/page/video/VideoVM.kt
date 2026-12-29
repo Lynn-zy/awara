@@ -33,7 +33,7 @@ import me.rerere.awara.ui.component.player.PlayerState
 
 class VideoVM(
     savedStateHandle: SavedStateHandle,
-    mediaRepo: MediaRepo,
+    internal val mediaRepo: MediaRepo,
     userRepo: UserRepo,
     commentRepo: CommentRepo,
     appDatabase: AppDatabase,
@@ -56,6 +56,12 @@ class VideoVM(
 
     val events = MutableSharedFlow<VideoEvent>()
 
+    /** 点赞列表抽屉内关注/取关失败通知，由抽屉自带的提示条展示。 */
+    internal val likesFollowFailures = MutableSharedFlow<LikesFollowFailure>(extraBufferCapacity = 4)
+
+    /** 点赞列表翻页失败的一次性通知，避免关闭重开时误弹旧错。 */
+    internal val likesPageFailures = MutableSharedFlow<LikesPageFailure>(extraBufferCapacity = 2)
+
     /** 视频下面的评论 */
     val comments =
         CommentThreads(
@@ -69,9 +75,6 @@ class VideoVM(
     /** 标签上的评论数。以评论接口的总数为准，视频信息里的可能过时；两边都还没到时为空 */
     val commentCount: Int?
         get() = comments.count ?: state.details.displayVideo?.numComments?.coerceAtLeast(0)
-
-    /** 记录播单抽屉是否处于打开态，用于避免抽屉内联提示与页面顶部消息重复弹出。 */
-    internal var isPlaylistSheetOpen: Boolean = false
 
     /** 简介已经显示过。进出全屏、切标签时页面会重新组合，要记在这里才不会丢 */
     internal var isIntroShown by mutableStateOf(false)
@@ -94,17 +97,19 @@ class VideoVM(
             },
         )
 
-    private val socialActions =
+    private val socialActions: VideoSocialActionDelegate =
         VideoSocialActionDelegate(
             videoId = id,
             mediaRepo = mediaRepo,
+            userRepo = userRepo,
             scope = viewModelScope,
             readState = { state },
             updateState = { transform -> state = transform(state) },
-            emitEvent = { event -> events.emit(event) },
+            onLikesFollowFailed = { failure -> likesFollowFailures.emit(failure) },
+            onLikesPageFailed = { failure -> likesPageFailures.emit(failure) },
         )
 
-    private val reactions =
+    private val reactions: VideoReactionDelegate =
         VideoReactionDelegate(
             videoId = id,
             mediaRepo = mediaRepo,
@@ -126,7 +131,12 @@ class VideoVM(
         )
 
     init {
-        viewModelScope.launch { userBlocker.unfollowed.collect(reactions::onUnfollowed) }
+        viewModelScope.launch {
+            userBlocker.unfollowed.collect { userId ->
+                reactions.onUnfollowed(userId)
+                socialActions.syncUserFollowing(userId, following = false, clearPending = true)
+            }
+        }
         viewModelScope.launch {
             downloadManager.observeVideoStatus(id).collect { state = state.copy(download = it) }
         }
@@ -206,9 +216,8 @@ class VideoVM(
         }
     }
 
-    /** 创建新的播放列表，默认同时将当前视频加入新播单。 */
-    suspend fun createPlaylist(title: String, addCurrentVideo: Boolean = true): Boolean =
-        socialActions.createPlaylist(title = title, addCurrentVideo = addCurrentVideo)
+    /** 抽屉内保存或新建播单后同步最新播单归属，及时更新详情页「播单」按钮状态。 */
+    fun onPlaylistsUpdated(playlists: List<Playlist>) = socialActions.onPlaylistsUpdated(playlists)
 
     /** 加载当前视频所属的轻量播放列表信息。 */
     fun loadPlaylistForVideo() = socialActions.loadPlaylistForVideo()
@@ -216,20 +225,35 @@ class VideoVM(
     /** 喜欢或取消喜欢，[VideoState.shownVideo] 立刻变。 */
     fun likeOrUnlike() = reactions.likeOrUnlike()
 
+    /** 打开点赞列表抽屉时从第 1 页刷新，若上次停在后面页则先复位避免闪烁旧页。 */
+    fun openVideoLikes() = socialActions.openVideoLikes()
+
     /** 分页加载点赞当前视频的用户列表。 */
     fun loadVideoLikes(page: Int = 1, force: Boolean = false) =
         socialActions.loadVideoLikes(page = page, force = force)
 
+    /**
+     * 在点赞列表抽屉中切换指定用户的关注状态。
+     * 若该用户即当前视频作者，复用作者唯一的 [OptimisticSwitch]，避免点赞列表与作者卡片并发竞态。
+     */
+    fun toggleLikedUserFollow(user: User) {
+        if (user.id == state.details.followableAuthor?.id) {
+            reactions.followOrUnfollow()
+        } else {
+            socialActions.toggleLikedUserFollow(user)
+        }
+    }
+
+    /** 点赞列表中指定用户当前应显示的关注态（若是当前视频作者则直接共享作者实时状态）。 */
+    internal fun isLikedUserFollowing(user: User): Boolean =
+        if (user.id == state.details.followableAuthor?.id) {
+            state.isFollowing
+        } else {
+            state.videoLikes.isFollowing(user)
+        }
+
     /** 关注或取消关注作者，[VideoState.isFollowing] 立刻变。 */
     fun followOrUnfollow() = reactions.followOrUnfollow()
-
-    /** 将当前视频添加到指定播放列表。 */
-    fun addVideoToPlaylist(playlistId: String) =
-        socialActions.updatePlaylistMembership(playlistId, add = true)
-
-    /** 将当前视频从指定播放列表中移除。 */
-    fun removeVideoFromPlaylist(playlistId: String) =
-        socialActions.updatePlaylistMembership(playlistId, add = false)
 
     /** 传输层鉴权失败时只刷新相同文件和画质，不更新 urls 以免重建媒体、丢失已有缓冲。 */
     internal suspend fun refreshPlaybackSource(oldUrl: String): String? =
@@ -460,14 +484,20 @@ class VideoVM(
         val users: List<User> = emptyList(),
         val page: Int = 1,
         val loadedPage: Int? = null,
+        val pageRevision: Int = 0,
         val totalCount: Int = 0,
         val pageSize: Int = VIDEO_LIKES_PAGE_LIMIT,
         val loading: Boolean = false,
         val error: String? = null,
+        val failedPage: Int? = null,
+        val wantedFollowByUserId: Map<String, Boolean> = emptyMap(),
     ) {
         /** 结合总数与每页条数计算总页数，最小为 1。 */
         val totalPages: Int
             get() = if (totalCount <= 0) 1 else ((totalCount - 1) / pageSize) + 1
+
+        /** 返回用户在点赞列表界面上应显示的关注状态（优先反映未决点击意图）。 */
+        fun isFollowing(user: User): Boolean = wantedFollowByUserId[user.id] ?: user.following
     }
 
     data class VideoState(
@@ -483,10 +513,6 @@ class VideoVM(
         val videoLikes: VideoLikesState = VideoLikesState(),
         val download: VideoDownloadStatus = VideoDownloadStatus(),
         val playlist: List<Playlist> = emptyList(),
-        val playlistInitialLoading: Boolean = false,
-        val playlistLoadError: String? = null,
-        val playlistPendingIds: Set<String> = emptySet(),
-        val playlistCreating: Boolean = false,
     ) {
         /** 界面上的视频信息，喜欢按用户刚点的算 */
         val shownVideo: Video?
@@ -520,14 +546,6 @@ class VideoVM(
 
         /** 在播放器里换画质时没拿到播放地址 */
         data class SourceFailed(val reason: String) : VideoEvent()
-
-        data class PlaylistToggleFailed(val title: String, val added: Boolean) : VideoEvent()
-
-        data class PlaylistCreated(val title: String, val addedCurrentVideo: Boolean) : VideoEvent()
-
-        data class PlaylistCreatedButAddFailed(val title: String) : VideoEvent()
-
-        data class PlaylistCreateFailed(val reason: String?) : VideoEvent()
     }
 
     companion object {

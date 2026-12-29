@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
+import me.rerere.awara.ui.theme.AwaraFonts
 
 private val MATERIAL_CHOICE_ROW_MIN_HEIGHT = 52.dp
 private val APPLE_CHOICE_ROW_MIN_HEIGHT = 50.dp
@@ -82,6 +85,54 @@ fun AwaraSheetSectionTitle(
         maxLines = 1,
         modifier = modifier,
     )
+}
+
+/**
+ * 抽屉标题旁展示的圆角数字胶囊（例如点赞列表总数），使用等宽数字排版避免数字变化抖动。
+ *
+ * @param text 已格式化的数量文字
+ */
+@Composable
+fun AwaraCountPill(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Awara.colors
+    val isMaterial = Awara.style == AwaraStyle.Material3
+    val containerColor = if (isMaterial) colors.accentSoft else colors.fillTertiary
+    val contentColor = if (isMaterial) colors.onAccentSoft else colors.labelSecondary
+    val textStyle =
+        if (isMaterial) {
+            Awara.typography.caption.copy(
+                fontFamily = AwaraFonts.Brand,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            )
+        } else {
+            Awara.typography.footnote.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            )
+        }
+
+    Box(
+        modifier =
+            modifier
+                .clip(CircleShape)
+                .background(containerColor)
+                .padding(
+                    horizontal = if (isMaterial) 10.dp else 9.dp,
+                    vertical = if (isMaterial) 2.dp else 1.dp,
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        AwaraText(
+            text = text,
+            style = textStyle,
+            color = contentColor,
+            maxLines = 1,
+        )
+    }
 }
 
 /**

@@ -125,6 +125,7 @@ class VideoLikesTest {
                 VideoSocialActionDelegate(
                     videoId = "vid-123",
                     mediaRepo = MediaRepo(client, api),
+                    userRepo = UserRepo(api),
                     scope = scope,
                     readState = { currentState },
                     updateState = { transform -> currentState = transform(currentState) },

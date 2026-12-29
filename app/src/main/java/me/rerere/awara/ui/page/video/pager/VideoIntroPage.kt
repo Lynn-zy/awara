@@ -81,7 +81,7 @@ internal fun VideoIntroPage(
                     !isReady -> IntroSkeleton()
                     video != null ->
                         VideoDownloadHost(vm, video, snackbar) { onDownloadClick ->
-                            VideoIntroList(vm, video, gridState, onDownloadClick)
+                            VideoIntroList(vm, video, gridState, snackbar, onDownloadClick)
                         }
                     details is VideoDetailsState.Local -> LocalFileNotice(vm, details)
                 }

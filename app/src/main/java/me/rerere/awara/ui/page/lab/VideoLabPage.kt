@@ -32,11 +32,14 @@ import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.dto.CommentUpdateDto
+import me.rerere.awara.data.dto.PlaylistCreationDto
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
+import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.entity.VideoLike
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
@@ -188,6 +191,38 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
     var videoRequests = 0
     val failed = mutableSetOf<String>()
     val comments = LabComments(isFlaky = scene == VideoLabScene.PartsFail)
+    val playlists =
+        mutableListOf(
+            Playlist("pl_1", 12, "稍后再看", null, added = true),
+            Playlist("pl_2", 42, "精选 MMD 4K", null, added = false),
+            Playlist("pl_3", 8, "舞蹈动作参考", null, added = false),
+            Playlist("pl_4", 19, "晚间收藏", null, added = false),
+        )
+    val likers =
+        List(26) { idx ->
+            val role =
+                when (idx) {
+                    1 -> "admin"
+                    2 -> "officer"
+                    else -> "user"
+                }
+            labUser("liker_$idx")
+                .copy(
+                    id = "liker_$idx",
+                    username = "liker_$idx",
+                    name =
+                        when (idx) {
+                            0 -> "测试观众一号"
+                            1 -> "站务管理员"
+                            2 -> "非常非常长名字的高级版主用户测试省略"
+                            else -> "喜欢者 ${idx + 1}"
+                        },
+                    role = role,
+                    premium = idx % 3 == 0,
+                    following = idx % 4 == 0,
+                )
+        }
+    val followedIds = likers.filter { it.following }.mapTo(mutableSetOf()) { it.id }
 
     /** 只在 [VideoLabScene.PartsFail] 里第一次失败 */
     fun failOnce(method: String) {
@@ -232,15 +267,66 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
             }
             "getUserFollowers" -> Pager<Any>(1999, 1, 0, emptyList())
             "likeVideo",
-            "unlikeVideo",
-            "followUser",
-            "unfollowUser" -> react()
+            "unlikeVideo" -> react()
+            "followUser" -> {
+                if (scene == VideoLabScene.PartsFail) throw IOException("连接超时")
+                followedIds += arguments[0] as String
+                Response.success(Unit)
+            }
+            "unfollowUser" -> {
+                if (scene == VideoLabScene.PartsFail) throw IOException("连接超时")
+                followedIds -= arguments[0] as String
+                Response.success(Unit)
+            }
             "getVideoComments" -> comments.page(arguments[1] as Map<*, *>)
             "postVideoComment" -> comments.post(arguments[1] as CommentCreationDto)
             "updateComment" ->
                 comments.edit(arguments[0] as String, (arguments[1] as CommentUpdateDto).body)
             "deleteComment" -> comments.delete(arguments[0] as String)
-            "getLightPlaylists" -> emptyList<Any>()
+            "getLightPlaylists" -> playlists.toList()
+            "addVideoToPlaylist" -> {
+                val id = arguments[0] as String
+                if (scene == VideoLabScene.PartsFail && id == "pl_2") throw IOException("连接超时")
+                val idx = playlists.indexOfFirst { it.id == id }
+                if (idx >= 0) {
+                    val item = playlists[idx]
+                    playlists[idx] =
+                        item.copy(
+                            added = true,
+                            numVideos = item.numVideos + if (item.added == true) 0 else 1,
+                        )
+                }
+                Response.success(Unit)
+            }
+            "removeVideoFromPlaylist" -> {
+                val id = arguments[0] as String
+                if (scene == VideoLabScene.PartsFail && id == "pl_1") throw IOException("连接超时")
+                val idx = playlists.indexOfFirst { it.id == id }
+                if (idx >= 0) {
+                    val item = playlists[idx]
+                    playlists[idx] =
+                        item.copy(
+                            added = false,
+                            numVideos = (item.numVideos - if (item.added == true) 1 else 0).coerceAtLeast(0),
+                        )
+                }
+                Response.success(Unit)
+            }
+            "createPlaylist" -> {
+                val dto = arguments[0] as PlaylistCreationDto
+                val created = Playlist("pl_${playlists.size + 1}", 0, dto.title, null, added = false)
+                playlists.add(0, created)
+                created
+            }
+            "getVideoLikes" -> {
+                val page = arguments[1] as Int
+                val limit = arguments[2] as Int
+                val slice =
+                    likers.drop(page * limit).take(limit).map { user ->
+                        VideoLike(user = user.copy(following = user.id in followedIds))
+                    }
+                Pager(likers.size, limit, page, slice)
+            }
             else -> throw IOException("实验页没有这个接口：$method")
         }
     }

@@ -2,37 +2,19 @@ package me.rerere.awara.ui.page.video
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.Flow
 import me.rerere.awara.R
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
-import me.rerere.awara.ui.page.video.pager.PlaylistNoticeSeverity
-import me.rerere.awara.ui.page.video.pager.resolvePlaylistEventNotice
 
-/** 喜欢、关注、换画质和播单的结果，弹出提示，全屏时浮在播放器上面。 */
+/** 喜欢、关注和换画质的结果，弹出提示，全屏时浮在播放器上面。 */
 @Composable
-internal fun VideoEventMessages(events: Flow<VideoEvent>, isPlaylistSheetOpen: () -> Boolean) {
+internal fun VideoEventMessages(events: Flow<VideoEvent>) {
     val message = LocalMessageProvider.current
-    val context = LocalContext.current
     LaunchedEffect(events) {
         events.collect { event ->
-            val playlistNotice = resolvePlaylistEventNotice(context, event)
-            if (playlistNotice != null) {
-                if (!isPlaylistSheetOpen()) {
-                    when (playlistNotice.severity) {
-                        PlaylistNoticeSeverity.SUCCESS ->
-                            message.success { AwaraText(playlistNotice.message) }
-                        PlaylistNoticeSeverity.WARNING ->
-                            message.warning { AwaraText(playlistNotice.message) }
-                        PlaylistNoticeSeverity.ERROR ->
-                            message.error { AwaraText(playlistNotice.message) }
-                    }
-                }
-                return@collect
-            }
             when (event) {
                 is VideoEvent.LikeFailed ->
                     message.error {
@@ -52,7 +34,6 @@ internal fun VideoEventMessages(events: Flow<VideoEvent>, isPlaylistSheetOpen: (
                     message.error {
                         AwaraText(stringResource(R.string.video_source_load_failed, event.reason))
                     }
-                else -> Unit
             }
         }
     }

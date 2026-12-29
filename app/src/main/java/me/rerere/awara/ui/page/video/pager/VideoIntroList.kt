@@ -34,6 +34,7 @@ import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonSize
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraMediaCardDefaults
+import me.rerere.awara.ui.component.awara.AwaraSnackbarState
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraVideoCardSkeleton
 import me.rerere.awara.ui.component.awara.AwaraVideoRowSkeleton
@@ -67,6 +68,7 @@ internal fun VideoIntroList(
     vm: VideoVM,
     video: Video,
     gridState: LazyGridState,
+    snackbar: AwaraSnackbarState,
     onDownloadClick: () -> Unit,
 ) {
     val state = vm.state
@@ -96,7 +98,7 @@ internal fun VideoIntroList(
                     if (isCards) AwaraMediaCardDefaults.GridColumnSpacing else 0.dp
                 ),
         ) {
-            fullRow("info", edge) { VideoInfo(vm, video, onDownloadClick) }
+            fullRow("info", edge) { VideoInfo(vm, video, snackbar, onDownloadClick) }
             if (shelfAuthor != null) {
                 authorSection(authorVideos, shelfAuthor, edge, onRetry = vm::loadAuthor)
             }

@@ -40,6 +40,7 @@ import me.rerere.awara.ui.component.awara.AwaraFoldableText
 import me.rerere.awara.ui.component.awara.AwaraFollowState
 import me.rerere.awara.ui.component.awara.AwaraItemTone
 import me.rerere.awara.ui.component.awara.AwaraListGroup
+import me.rerere.awara.ui.component.awara.AwaraSnackbarState
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraVideoActionRow
 import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
@@ -65,12 +66,14 @@ import me.rerere.awara.util.shareLink
  * 间距和文字样式取自 [AwaraVideoIntroDefaults]，和骨架屏一致，加载完不跳。
  *
  * @param video 界面上的视频信息，来自 [VideoVM.VideoState.shownVideo]
+ * @param snackbar 页面级提示条，供播单保存与点赞关注失败兜底展示
  * @param onDownloadClick 点「下载」时做什么，来自 [VideoDownloadHost]
  */
 @Composable
 internal fun VideoInfo(
     vm: VideoVM,
     video: Video,
+    snackbar: AwaraSnackbarState,
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -87,7 +90,7 @@ internal fun VideoInfo(
     ) {
         AwaraText(text = video.title.trim(), style = AwaraVideoIntroDefaults.TitleStyle)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.StatTopSpacing))
-        VideoStats(vm, video)
+        VideoStats(vm, video, snackbar)
         val description = video.body.orEmpty().trim()
         if (description.isNotEmpty()) {
             Spacer(Modifier.height(AwaraVideoIntroDefaults.DescriptionTopSpacing))
@@ -101,7 +104,7 @@ internal fun VideoInfo(
             )
         }
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
-        VideoActions(vm, video, onDownloadClick)
+        VideoActions(vm, video, snackbar, onDownloadClick)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowBottomSpacing))
         val author = video.user
         if (author == null || author.deletedAt != null) {
@@ -118,7 +121,7 @@ internal fun VideoInfo(
 
 /** 播放次数、发布时间和点赞数。点「N 人喜欢」看是谁，没登录时看不了。 */
 @Composable
-private fun VideoStats(vm: VideoVM, video: Video) {
+private fun VideoStats(vm: VideoVM, video: Video, snackbar: AwaraSnackbarState) {
     var showsLikers by remember { mutableStateOf(false) }
     val views = formatCompactCount(video.numViews)
     val stats = stringResource(R.string.video_stats, views, formatPublishedAgo(video.createdAt))
@@ -142,13 +145,13 @@ private fun VideoStats(vm: VideoVM, video: Video) {
             )
         }
     }
-    if (showsLikers) {
-        VideoLikesSheet(
-            vm = vm,
-            fallbackTotalCount = video.numLikes,
-            onDismissRequest = { showsLikers = false },
-        )
-    }
+    VideoLikesSheet(
+        visible = showsLikers,
+        vm = vm,
+        fallbackTotalCount = video.numLikes,
+        snackbar = snackbar,
+        onDismissRequest = { showsLikers = false },
+    )
 }
 
 /** 只有一行字高，点按范围靠平台自动扩到 48dp，上下都没有别的可点的东西。 */
@@ -189,7 +192,12 @@ private fun LikersLink(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit) {
+private fun VideoActions(
+    vm: VideoVM,
+    video: Video,
+    snackbar: AwaraSnackbarState,
+    onDownloadClick: () -> Unit,
+) {
     val state = vm.state
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -215,7 +223,12 @@ private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit)
         onDownloadClick = onDownloadClick,
         onShareClick = { context.shareLink("https://www.iwara.tv/video/${vm.id}") },
     )
-    if (showsPlaylists) PlaylistSheet(vm = vm, onDismissRequest = { showsPlaylists = false })
+    PlaylistSheet(
+        visible = showsPlaylists,
+        vm = vm,
+        snackbar = snackbar,
+        onDismissRequest = { showsPlaylists = false },
+    )
 }
 
 @Composable
