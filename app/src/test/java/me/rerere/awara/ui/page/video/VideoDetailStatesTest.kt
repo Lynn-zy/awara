@@ -220,6 +220,24 @@ class VideoDetailStatesTest : VideoPageTestBase() {
         }
     }
 
+    /** 点了喜欢还没答复，刷新发现视频已经被删了：答复回来就到此为止，不能一直重发 */
+    @Test
+    fun likingAVideoThatDisappearsMeanwhileStopsThere() {
+        downloaded()
+        logIn()
+        val vm = viewModel()
+        vm.settled()
+        held += "likeVideo"
+        vm.likeOrUnlike()
+        video = { throw httpError(404, """{"message":"errors.notFound"}""") }
+        runBlocking { vm.refreshDetails() }
+        assertNull("$vm", vm.state.details.interactiveVideo)
+
+        answer("likeVideo", retrofit2.Response.success(Unit))
+        assertEquals(1, calls.count { it == "likeVideo" })
+        assertNull(vm.state.wantedLike)
+    }
+
     /** 手机横过来时播放器占满高度，文件信息要在旁边，放在下面就看不到了 */
     @Test
     fun aRemovedVideoShowsItsFileBesideThePlayerInTheWideLayout() {

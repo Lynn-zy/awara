@@ -143,7 +143,7 @@ class VideoVM(
 
     /** 下拉刷新简介：视频信息、作者的其他视频、类似视频和所在播单都换新的，播放不中断。 */
     suspend fun refreshDetails(): RefreshResult {
-        val result = playbackSession.refreshDetails()
+        val result = reactions.keepDuring(playbackSession::refreshDetails)
         if (result == RefreshResult.Success) loadAroundVideo()
         return result
     }

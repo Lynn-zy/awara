@@ -1,5 +1,6 @@
 package me.rerere.awara.ui.page.video.pager
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -170,10 +171,10 @@ private fun LikersLink(text: String, onClick: () -> Unit) {
             color = Awara.colors.accent,
         )
         if (!isMaterial) {
-            Icon(
+            Image(
                 imageVector = Awara.icons.chevronRight,
                 contentDescription = null,
-                tint = Awara.colors.accent,
+                colorFilter = ColorFilter.tint(Awara.colors.accent),
                 modifier = Modifier.size(12.dp),
             )
         }

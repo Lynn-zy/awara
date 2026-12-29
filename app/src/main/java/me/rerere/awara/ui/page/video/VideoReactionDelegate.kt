@@ -16,9 +16,15 @@ internal class VideoReactionDelegate(
     userRepo: UserRepo,
     scope: CoroutineScope,
     readState: () -> VideoState,
-    updateState: ((VideoState) -> VideoState) -> Unit,
+    private val updateState: ((VideoState) -> VideoState) -> Unit,
     emitEvent: suspend (VideoEvent) -> Unit,
 ) {
+    /** 一次已经办成的改动。每次都是新的对象，比较是不是同一个就知道后来有没有再改过 */
+    private class Change(val on: Boolean)
+
+    private var lastLike: Change? = null
+    private var lastFollow: Change? = null
+
     private val like =
         OptimisticSwitch(
             scope = scope,
@@ -27,13 +33,10 @@ internal class VideoReactionDelegate(
             setWanted = { wanted -> updateState { it.copy(wantedLike = wanted) } },
             send = { if (it) mediaRepo.likeVideo(videoId) else mediaRepo.unlikeVideo(videoId) },
             onConfirmed = { liked ->
-                updateState { state ->
-                    state.copy(
-                        details = state.details.withUpdatedVideo { it.withLiked(liked) },
-                        // 点赞的人变了，点赞列表下次打开要从第一页重新加载
-                        videoLikes = state.videoLikes.copy(page = 1, loadedPage = null),
-                    )
-                }
+                lastLike = Change(liked)
+                setLiked(liked)
+                // 点赞的人变了，点赞列表下次打开要从第一页重新加载
+                updateState { it.copy(videoLikes = it.videoLikes.copy(page = 1, loadedPage = null)) }
             },
             onFailed = { liked, reason -> emitEvent(VideoEvent.LikeFailed(liked, reason)) },
         )
@@ -49,11 +52,10 @@ internal class VideoReactionDelegate(
                 if (following) userRepo.followUser(authorId) else userRepo.unfollowUser(authorId)
             },
             onConfirmed = { following ->
-                updateState { state ->
-                    state.copy(
-                        details = state.details.withAuthorFollowing(following),
-                        followers = state.followers?.changedBy(if (following) 1 else -1),
-                    )
+                lastFollow = Change(following)
+                setFollowing(following)
+                updateState {
+                    it.copy(followers = it.followers?.changedBy(if (following) 1 else -1))
                 }
             },
             onFailed = { following, reason ->
@@ -64,6 +66,28 @@ internal class VideoReactionDelegate(
     fun likeOrUnlike() = like.flip()
 
     fun followOrUnfollow() = follow.flip()
+
+    /**
+     * 执行 [refresh] 重新拿视频信息，期间办成的喜欢和关注都留着：拿回来的可能还是点之前的样子。
+     *
+     * @return [refresh] 的结果
+     */
+    suspend fun <T> keepDuring(refresh: suspend () -> T): T {
+        val likeBefore = lastLike
+        val followBefore = lastFollow
+        val result = refresh()
+        lastLike?.takeIf { it !== likeBefore }?.let { setLiked(it.on) }
+        lastFollow?.takeIf { it !== followBefore }?.let { setFollowing(it.on) }
+        return result
+    }
+
+    private fun setLiked(liked: Boolean) = updateState { state ->
+        state.copy(details = state.details.withUpdatedVideo { it.withLiked(liked) })
+    }
+
+    private fun setFollowing(following: Boolean) = updateState {
+        it.copy(details = it.details.withAuthorFollowing(following))
+    }
 }
 
 /** 可以关注的作者：账号还在的，包括视频已删除、只剩本地文件时的作者。 */

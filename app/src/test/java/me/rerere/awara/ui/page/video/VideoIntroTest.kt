@@ -185,6 +185,40 @@ class VideoIntroTest : VideoPageTestBase() {
         }
     }
 
+    /** 点了喜欢又取消，第一下的请求失败了：界面已经是他要的样子，不用再提示 */
+    @Test
+    fun aFailureTheUserNoLongerCaresAboutStaysQuiet() {
+        logIn()
+        onPage { screen ->
+            held += "likeVideo"
+            screen.clickLike()
+            screen.clickLike()
+            answer("likeVideo", Unit, failure = IOException("断网"))
+            screen.frames(5)
+            assertNotNull(screen.findContentDescription("喜欢，10"))
+            assertNull(screen.findText("喜欢失败：断网"))
+        }
+    }
+
+    /** 登录回来会自动刷新一次，用户马上去点喜欢和关注。刷新拿到的是点之前的样子，不能盖回去 */
+    @Test
+    fun aRefreshDoesNotUndoWhatWasTappedMeanwhile() {
+        val vm = viewModel()
+        vm.syncLogin(hasAccount = false, isLoggedIn = false)
+        logIn()
+        onPage(vm) { screen ->
+            held += "getVideo"
+            vm.syncLogin(hasAccount = true, isLoggedIn = true)
+            screen.clickLike()
+            screen.clickFollow()
+            answer("getVideo", onlineVideo("刷新后的标题"))
+            screen.settle()
+            assertNotNull("刷新照常生效", screen.findText("刷新后的标题"))
+            assertEquals("已喜欢", screen.stateOf("喜欢，11"))
+            assertEquals("已关注", screen.stateOf("关注"))
+        }
+    }
+
     @Test
     fun followingShowsAtOnceAndCountsTheNewFollower() {
         followers = 42

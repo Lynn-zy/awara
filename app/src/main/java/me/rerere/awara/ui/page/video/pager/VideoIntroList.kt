@@ -65,11 +65,11 @@ private val LIST_BOTTOM_GAP = 8.dp
 @Composable
 internal fun VideoIntroList(vm: VideoVM, video: Video, gridState: LazyGridState) {
     val state = vm.state
-    val author = video.user?.takeIf { it.deletedAt == null }
-    val showsAuthorVideos = author != null && !rememberIsBlocked(author.id)
+    val isAuthorBlocked = rememberIsBlocked(video.user?.id)
+    val shelfAuthor = video.user?.takeIf { it.deletedAt == null && !isAuthorBlocked }
     val authorVideos = state.authorVideos
     // 作者那段还没定下来就先不放类似视频，否则放出来以后又会往下跳
-    val isRelatedWaiting = showsAuthorVideos && authorVideos is VideoSection.Waiting
+    val isRelatedWaiting = shelfAuthor != null && authorVideos is VideoSection.Waiting
     val related = if (isRelatedWaiting) VideoSection.Waiting else state.relatedVideos
     val relatedVideos =
         rememberUnblockedWorks((related as? VideoSection.Loaded)?.videos.orEmpty()) { it.user?.id }
@@ -92,8 +92,8 @@ internal fun VideoIntroList(vm: VideoVM, video: Video, gridState: LazyGridState)
                 ),
         ) {
             fullRow("info", edge) { VideoInfo(vm, video) }
-            if (author != null && showsAuthorVideos) {
-                authorSection(authorVideos, author, edge, onRetry = vm::loadAuthor)
+            if (shelfAuthor != null) {
+                authorSection(authorVideos, shelfAuthor, edge, onRetry = vm::loadAuthor)
             }
             val worksModifier = Modifier.padding(bottom = rowGap)
             when (related) {

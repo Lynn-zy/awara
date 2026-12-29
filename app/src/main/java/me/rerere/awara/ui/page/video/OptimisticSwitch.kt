@@ -44,7 +44,9 @@ internal class OptimisticSwitch(
     private suspend fun sendUntilSettled() {
         while (true) {
             val target = wanted()
-            if (target == null || target == confirmed()) break
+            val current = confirmed()
+            // 中途视频没了也停下，没有可以改的对象了
+            if (target == null || current == null || target == current) break
             val result = runAPICatching { send(target) }
             currentCoroutineContext().ensureActive()
             val reason =
