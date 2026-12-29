@@ -20,6 +20,7 @@ import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.repo.VideoComments
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
@@ -35,6 +36,7 @@ class VideoVM(
     appDatabase: AppDatabase,
     downloadStorage: DownloadStorage,
     browseMode: BrowseModeStore,
+    userBlocker: UserBlocker,
 ) : ViewModel() {
     val id = checkNotNull(savedStateHandle.get<String>("id"))
 
@@ -52,7 +54,13 @@ class VideoVM(
 
     /** 视频下面的评论 */
     val comments =
-        CommentThreads(viewModelScope, VideoComments(commentRepo, id), browseMode, savedStateHandle)
+        CommentThreads(
+            scope = viewModelScope,
+            source = VideoComments(commentRepo, id),
+            browseMode = browseMode,
+            blocklist = userBlocker.blocklist,
+            savedState = savedStateHandle,
+        )
 
     /** 标签上的评论数。以评论接口的总数为准，视频信息里的可能过时；两边都还没到时为空 */
     val commentCount: Int?
@@ -114,6 +122,7 @@ class VideoVM(
         )
 
     init {
+        viewModelScope.launch { userBlocker.unfollowed.collect(reactions::onUnfollowed) }
         getVideo()
         comments.load()
         loadPlaylistForVideo()

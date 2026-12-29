@@ -13,45 +13,49 @@ import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.resolveUserDisplayName
-import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.user.BlockUserResult
-import me.rerere.awara.data.user.UserBlocklist
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.ui.component.awara.AwaraAlertDialog
 import me.rerere.awara.ui.component.awara.AwaraDialogAction
 import me.rerere.awara.ui.component.awara.AwaraDialogActionRole
 import org.koin.compose.koinInject
 
+/** 要拉黑 [user]，[unblocks] 时是解除拉黑。 */
+internal data class BlockRequest(val user: User, val unblocks: Boolean)
+
 /**
- * 拉黑或解除拉黑之前问一句，确认后执行。拉黑先在本机生效，关注过的再去取消关注。
+ * 拉黑或解除拉黑之前问一句，确认后执行。
  *
- * @param user 要拉黑的人，已经在黑名单里时是解除。为空时关上
+ * @param request 为空时关上
+ * @param onConfirm 点了确认，还没开始做
  * @param onNotice 做完以后的提示
  */
 @Composable
 internal fun BlockUserDialog(
-    user: User?,
+    request: BlockRequest?,
     onDismiss: () -> Unit,
+    onConfirm: (BlockRequest) -> Unit,
     onNotice: (String) -> Unit,
-    blocklist: UserBlocklist = koinInject(),
-    userRepo: UserRepo = koinInject(),
+    blocker: UserBlocker = koinInject(),
 ) {
     // 关上的动画里还要显示原来的内容
-    var shown by remember { mutableStateOf(user) }
-    if (user != null) shown = user
-    val target = shown ?: return
-    val unblocks = remember(target.id, user != null) { blocklist.isBlocked(target.id) }
+    var shown by remember { mutableStateOf(request) }
+    if (request != null) shown = request
+    val current = shown ?: return
+    val (target, unblocks) = current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val confirm: () -> Unit = {
         onDismiss()
+        onConfirm(current)
         scope.launch {
             val result =
                 try {
                     if (unblocks) {
-                        blocklist.unblock(target.id)
+                        blocker.blocklist.unblock(target.id)
                         R.string.blocklist_unblocked
                     } else {
-                        when (blocklist.blockAndUnfollow(target) { userRepo.unfollowUser(it) }) {
+                        when (blocker.block(target)) {
                             BlockUserResult.Blocked -> R.string.blocklist_blocked
                             is BlockUserResult.UnfollowFailed -> R.string.blocklist_unfollow_failed
                         }
@@ -66,7 +70,7 @@ internal fun BlockUserDialog(
     }
     val name = resolveUserDisplayName(target) ?: stringResource(R.string.user_unknown)
     AwaraAlertDialog(
-        visible = user != null,
+        visible = request != null,
         onDismissRequest = onDismiss,
         title = stringResource(if (unblocks) R.string.user_unblock else R.string.user_block),
         message =

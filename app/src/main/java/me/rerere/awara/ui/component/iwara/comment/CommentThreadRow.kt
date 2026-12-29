@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import me.rerere.awara.R
 import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.entity.Comment
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.ui.LocalRouterProvider
@@ -23,6 +24,7 @@ import me.rerere.awara.ui.component.awara.AwaraCommentThread
 import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
 import me.rerere.awara.ui.hooks.BlockedDisplay
+import me.rerere.awara.ui.hooks.rememberIsBlocked
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatPublishedAgo
 import me.rerere.awara.util.openUrl
@@ -43,7 +45,7 @@ internal class CommentActions(
     val onCopy: (Comment) -> Unit,
     val onEdit: ((Comment) -> Unit)?,
     val onDelete: ((Comment) -> Unit)?,
-    val onBlock: (Comment) -> Unit,
+    val onBlock: (User, unblocks: Boolean) -> Unit,
 )
 
 /**
@@ -111,7 +113,6 @@ internal fun CommentThreadRow(
             CommentMenu(
                 comment = comment,
                 isMine = myId != null && comment.user?.id == myId,
-                isBlocked = displayOf(comment.user?.id) != BlockedDisplay.Shown,
                 actions = actions,
                 isOpen = menuFor == item.id,
                 onDismiss = { menuFor = null },
@@ -128,7 +129,6 @@ internal fun CommentThreadRow(
 private fun CommentMenu(
     comment: Comment,
     isMine: Boolean,
-    isBlocked: Boolean,
     actions: CommentActions,
     isOpen: Boolean,
     onDismiss: () -> Unit,
@@ -137,8 +137,9 @@ private fun CommentMenu(
     val editLabel = stringResource(R.string.comment_action_edit)
     val copyLabel = stringResource(R.string.copy)
     val deleteLabel = stringResource(R.string.comment_action_delete)
+    val isBlocked = rememberIsBlocked(comment.user?.id)
     val blockLabel = stringResource(if (isBlocked) R.string.user_unblock else R.string.user_block)
-    val canBlock = !isMine && comment.user != null && comment.user.deletedAt == null
+    val blockable = comment.user?.takeIf { !isMine && it.deletedAt == null }
     AwaraDropdownMenu(expanded = isOpen, onDismissRequest = onDismiss) {
         val onEdit = actions.onEdit.takeIf { isMine }
         val onDelete = actions.onDelete.takeIf { isMine }
@@ -153,11 +154,11 @@ private fun CommentMenu(
                 destructive = true,
             )
         }
-        if (canBlock) {
+        if (blockable != null) {
             divider()
             item(
                 blockLabel,
-                onClick = { actions.onBlock(comment) },
+                onClick = { actions.onBlock(blockable, isBlocked) },
                 icon = icons.block,
                 destructive = !isBlocked,
             )

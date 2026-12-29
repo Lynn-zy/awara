@@ -40,7 +40,10 @@ fun AwaraBlockedWorkCard(
 ) {
     val cardStyle = currentMediaCardStyle()
     Column(modifier.mediaCardPress(onClick)) {
-        BlockedCover(Awara.shapes.large, Modifier.fillMaxWidth().aspectRatio(coverAspectRatio))
+        BlockedCover(
+            Awara.shapes.large,
+            Modifier.fillMaxWidth().aspectRatio(imageCardRatio(coverAspectRatio)),
+        )
         Spacer(Modifier.height(cardStyle.gridTitleTopSpacing))
         AwaraText(
             text = text,

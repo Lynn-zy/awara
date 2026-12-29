@@ -242,18 +242,12 @@ fun AwaraImageCard(
     isPrivate: Boolean = false,
     workMode: Boolean = LocalWorkMode.current,
 ) {
-    val safeRatio =
-        if (coverAspectRatio.isFinite() && coverAspectRatio > 0f) {
-            coverAspectRatio.coerceIn(MIN_IMAGE_CARD_ASPECT_RATIO, MAX_IMAGE_CARD_ASPECT_RATIO)
-        } else {
-            AwaraMediaCardDefaults.GridCoverAspectRatio
-        }
     MediaGridCardFrame(
         data =
             GridCardContent(
                 title = title,
                 coverModel = coverModel,
-                coverAspectRatio = safeRatio,
+                coverAspectRatio = imageCardRatio(coverAspectRatio),
                 bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, relativeTime),
                 imageCount = imageCount,
                 isPrivate = isPrivate,
@@ -357,6 +351,14 @@ fun AwaraVideoRow(
         }
     }
 }
+
+/** 图片卡片的封面宽高比，太长太扁的收进合理范围，免得一张图占满几屏。 */
+internal fun imageCardRatio(ratio: Float): Float =
+    if (ratio.isFinite() && ratio > 0f) {
+        ratio.coerceIn(MIN_IMAGE_CARD_ASPECT_RATIO, MAX_IMAGE_CARD_ASPECT_RATIO)
+    } else {
+        AwaraMediaCardDefaults.GridCoverAspectRatio
+    }
 
 private data class GridCardContent(
     val title: String,

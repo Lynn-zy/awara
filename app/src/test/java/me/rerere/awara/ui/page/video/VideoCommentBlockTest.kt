@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.getOrNull
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.ui.component.awara.OverlayTestScreen
 import me.rerere.awara.ui.component.awara.runOverlayCompose
+import me.rerere.awara.ui.component.iwara.comment.CommentDraft
+import me.rerere.awara.ui.component.iwara.comment.ReplyTarget
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.layout.VIDEO_COMMENT_TAB
 import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
@@ -41,8 +43,7 @@ class VideoCommentBlockTest : VideoPageTestBase() {
         replies["c2"] = listOf(comment("r1", "甲的回复", author = "a"), comment("r2", "丙的回复", author = "c"))
     }
 
-    private fun onComments(check: (OverlayTestScreen) -> Unit) {
-        val vm = viewModel()
+    private fun onComments(vm: VideoVM = viewModel(), check: (OverlayTestScreen) -> Unit) {
         vm.settled()
         lateinit var page: VideoPageState
         runOverlayCompose(
@@ -152,6 +153,55 @@ class VideoCommentBlockTest : VideoPageTestBase() {
             assertEquals(1, calls.count { it == "unfollowUser" })
             assertTrue(blocklist.isBlocked("a"))
             assertNotNull(screen.findText("已本地拉黑，但取消关注失败，可在用户主页重试。"))
+        }
+    }
+
+    /** 取消关注成功后，简介里的「已关注」也要跟着变 */
+    @Test
+    fun blockingTheAuthorUpdatesTheFollowButton() {
+        val author = requireNotNull(onlineVideo().user).copy(following = true)
+        video = { onlineVideo().copy(user = author) }
+        comments = listOf(comment("c1", "作者说的").copy(user = author))
+        logIn()
+        val vm = viewModel()
+        onComments(vm) { screen ->
+            assertTrue(vm.state.isFollowing)
+            screen.openMenuOf("作者说的")
+            screen.choose("拉黑用户")
+            screen.choose("拉黑用户")
+            assertFalse(vm.state.isFollowing)
+        }
+    }
+
+    /** 正在回复他，写到一半把他拉黑：字留着，不再回复他，否则发出去的落在看不到的那一组里 */
+    @Test
+    fun blockingWhoIAmAnsweringKeepsMyText() {
+        logIn()
+        val vm = viewModel()
+        onComments(vm) { screen ->
+            vm.comments.draft = CommentDraft("写到一半", ReplyTarget("c1", "c1", "名字a", mention = ""))
+            screen.openMenuOf("甲说的")
+            screen.choose("拉黑用户")
+            screen.choose("拉黑用户")
+            assertEquals(CommentDraft("写到一半"), vm.comments.draft)
+        }
+    }
+
+    /** 点开看过再解除、又拉黑，还是要收起来 */
+    @Test
+    fun blockingAgainFoldsAgain() {
+        blocklist.setHidesContent(false)
+        blocklist.block(requireNotNull(comments[0].user))
+        onComments { screen ->
+            screen.choose("已拉黑用户的评论")
+            repeat(2) { round ->
+                val action = if (round == 0) "解除拉黑" else "拉黑用户"
+                screen.openMenuOf("甲说的")
+                screen.choose(action)
+                screen.choose(action)
+            }
+            assertNull(screen.findText("甲说的"))
+            assertNotNull(screen.findText("已拉黑用户的评论"))
         }
     }
 

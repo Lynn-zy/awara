@@ -38,6 +38,7 @@ import me.rerere.awara.ui.component.awara.AwaraFeedTail
 import me.rerere.awara.ui.component.awara.LoadNextPageEffect
 import me.rerere.awara.ui.component.awara.RowFeedScroll
 import me.rerere.awara.ui.component.awara.isNearEnd
+import me.rerere.awara.ui.component.iwara.BlockRequest
 import me.rerere.awara.ui.component.iwara.BlockUserDialog
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.FeedFrame
@@ -75,7 +76,7 @@ internal fun CommentList(
     val list = scroll.rows
     val myId = currentAccountGate().userId
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    var blocking by remember { mutableStateOf<User?>(null) }
+    var blocking by remember { mutableStateOf<BlockRequest?>(null) }
     val unfolded = remember { mutableStateSetOf<String>() }
     val actions =
         rememberCommentActions(
@@ -85,7 +86,7 @@ internal fun CommentList(
             onNotice = onNotice,
             onEdit = { threads.editing = CommentEdit(it.id, it.body) },
             onDelete = { deleting = it.id },
-            onBlock = { blocking = it.user },
+            onBlock = { user, unblocks -> blocking = BlockRequest(user, unblocks) },
         )
     val replyTo = threads.draft.replyTo
     val revealedId = typing.postedReply ?: replyTo?.commentId?.takeIf { typing.isTyping }
@@ -103,8 +104,7 @@ internal fun CommentList(
     val insets = composerInsets().asPaddingValues()
     val padding =
         remember(insets, topPadding, bottomPadding) { ListPadding(topPadding, insets, bottomPadding) }
-    val hiddenCount = feed.items.size - roots.size
-    val isRearranging = rememberIsRearranging(threads.changes to (feed.batch to hiddenCount))
+    val isRearranging = rememberIsRearranging(threads.changes to displayOf)
     val moving = Awara.motion.layout
     val fading = Awara.motion.fade
     FeedFrame(
@@ -166,7 +166,22 @@ internal fun CommentList(
         onDismiss = { threads.editing = null },
         onSave = { threads.edit(it.id, it.text) },
     )
-    BlockUserDialog(user = blocking, onDismiss = { blocking = null }, onNotice = onNotice)
+    BlockUserDialog(
+        request = blocking,
+        onDismiss = { blocking = null },
+        onConfirm = { request ->
+            if (!request.unblocks) {
+                val theirs = threads.idsBy(request.user.id)
+                // 点开过的重新收起来；正在回复他时改成发一级评论，写的字留着
+                unfolded -= theirs
+                val target = threads.draft.replyTo
+                if (target != null && (target.commentId in theirs || target.rootId in theirs)) {
+                    threads.draft = threads.draft.replyingTo(null)
+                }
+            }
+        },
+        onNotice = onNotice,
+    )
     val deletedNotice = stringResource(R.string.comment_deleted)
     CommentDeleteDialog(
         id = deleting,
@@ -175,7 +190,7 @@ internal fun CommentList(
     )
 }
 
-/** 刚多出或删掉一条，其余的正在滑着让开或补位。 */
+/** 刚多出或删掉一条，或者拉黑、解除了一个人，其余的正在滑着让开或补位。 */
 @Composable
 private fun rememberIsRearranging(changes: Any): Boolean {
     val seen = remember { mutableStateOf(changes) }
@@ -212,7 +227,7 @@ private fun rememberCommentActions(
     onNotice: (String) -> Unit,
     onEdit: (Comment) -> Unit,
     onDelete: (Comment) -> Unit,
-    onBlock: (Comment) -> Unit,
+    onBlock: (User, unblocks: Boolean) -> Unit,
 ): CommentActions {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current

@@ -17,6 +17,7 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import okhttp3.OkHttpClient
@@ -145,7 +146,7 @@ class UserVMBlocklistTest {
                 UserRepo(api),
                 MediaRepo(OkHttpClient(), api),
                 CommentRepo(api),
-                blocklist,
+                UserBlocker(blocklist, UserRepo(api)),
                 BrowseModeStore(readValue = { 0 }, writeValue = {}),
             )
         models.put("profile", vm)

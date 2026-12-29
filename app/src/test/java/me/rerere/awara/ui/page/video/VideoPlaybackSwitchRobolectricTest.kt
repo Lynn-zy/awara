@@ -39,6 +39,8 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.data.user.UserBlocker
+import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.player.PlayerState
@@ -501,6 +503,8 @@ class VideoPlaybackSwitchRobolectricTest {
                 appDatabase = db,
                 downloadStorage = DownloadStorage(context),
                 browseMode = BrowseModeStore(readValue = { 0 }, writeValue = {}),
+                userBlocker =
+                    UserBlocker(UserBlocklist(readText = { "" }, writeText = {}), UserRepo(api)),
             )
         try {
             waitUntil({

@@ -9,6 +9,7 @@ import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdatePreferences
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
@@ -73,6 +74,7 @@ val repoModule = module {
     single<PlaybackPositionRepository> { PlaybackPositionStore.default }
 
     single { UserRepo(get()) }
+    single { UserBlocker(get(), get()) }
 
     single { MediaRepo(get(), get()) }
 

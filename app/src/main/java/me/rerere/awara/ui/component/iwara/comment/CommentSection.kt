@@ -115,7 +115,15 @@ fun CommentSection(
     val snackbar = rememberAwaraSnackbarState()
     var composerHeight by remember { mutableIntStateOf(0) }
     val composerClearance = with(LocalDensity.current) { composerHeight.toDp() }
-    val displayOf = rememberBlockedDisplay()
+    val blockedDisplay = rememberBlockedDisplay()
+    val displayOf =
+        remember(blockedDisplay, wording, authorId) {
+            { userId: String? ->
+                // 主动进到他的主页来看，他自己写的照常显示
+                val isHost = wording == CommentWording.Guestbook && userId == authorId
+                if (isHost) BlockedDisplay.Shown else blockedDisplay(userId)
+            }
+        }
     val roots =
         remember(feed.items, displayOf) {
             feed.items.filter { displayOf(it.user?.id) != BlockedDisplay.Hidden }

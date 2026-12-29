@@ -167,7 +167,13 @@ fun <T> VideoFeed(
                     contentType = { entries[it]::class },
                 ) { index ->
                     FeedRow(entries[index], insertion, feed.tail, onLoadNext) { item ->
-                        VideoWork(videoOf(item), isCards, blocklist = blocklist, coverOf = coverOf, onOpen = onOpen)
+                        VideoWork(
+                            videoOf(item),
+                            isCards,
+                            blocklist = blocklist,
+                            coverOf = coverOf,
+                            onOpen = onOpen,
+                        )
                     }
                 }
             }
@@ -401,6 +407,7 @@ private fun ImageWork(
         AwaraBlockedWorkCard(
             text = stringResource(R.string.blocked_image),
             onClick = { onOpen(image) },
+            coverAspectRatio = image.coverRatio ?: AwaraMediaCardDefaults.GridCoverAspectRatio,
         )
         return
     }

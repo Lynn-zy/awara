@@ -38,6 +38,7 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraPage
@@ -99,6 +100,7 @@ fun videoLabViewModel(
     context: Context,
     scene: VideoLabScene,
     browseMode: BrowseModeStore,
+    userBlocker: UserBlocker,
 ): VideoVM {
     val api = labApi(scene)
     val http = OkHttpClient.Builder().addInterceptor { throw IOException("实验页不联网") }.build()
@@ -120,6 +122,7 @@ fun videoLabViewModel(
         appDatabase = database,
         downloadStorage = DownloadStorage(context),
         browseMode = browseMode,
+        userBlocker = userBlocker,
     )
 }
 
