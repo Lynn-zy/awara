@@ -19,6 +19,7 @@ import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.ProfileDto
+import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.File as IwaraFile
@@ -251,7 +252,7 @@ class DownloadVMTest {
         assertEquals(unknownId, updatedUnknown.id)
         assertEquals("mmd_star", updatedUnknown.authorId)
         assertEquals("MMD Star", updatedUnknown.authorName)
-        assertEquals(DEFAULT_IWARA_AVATAR_URL, updatedUnknown.authorAvatar)
+        assertEquals(DEFAULT_AVATAR_URL, updatedUnknown.authorAvatar)
         assertTrue(updatedUnknown.manualAuthor)
 
         assertEquals(manualId, updatedManual.id)
@@ -356,7 +357,7 @@ class DownloadVMTest {
         val savedGhost = database.downloadDao().getDownloadItem("vid_h2")!!
         assertEquals("ghost_user", savedGhost.authorId)
         assertEquals("ghost_user", savedGhost.authorName)
-        assertEquals(DEFAULT_IWARA_AVATAR_URL, savedGhost.authorAvatar)
+        assertEquals(DEFAULT_AVATAR_URL, savedGhost.authorAvatar)
     }
 
     /** 通过 ViewModelProvider 创建 [DownloadVM]，确保测试结束后能清理 `viewModelScope`。 */

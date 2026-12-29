@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.download.LocalVideoThumbnailGenerator
 import me.rerere.awara.data.download.SafTreeWriteTarget
+import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.canLinkAuthor
 import me.rerere.awara.data.repo.MediaRepo
@@ -155,7 +156,7 @@ class DownloadVM(
             items = items,
             authorId = group.authorId,
             authorName = group.authorName.ifBlank { group.authorId },
-            authorAvatar = group.avatar.ifBlank { DEFAULT_IWARA_AVATAR_URL },
+            authorAvatar = group.avatar.ifBlank { DEFAULT_AVATAR_URL },
             onSuccess = onSuccess,
             onError = onError,
         )
@@ -201,7 +202,7 @@ class DownloadVM(
             items = items,
             authorId = author.authorId,
             authorName = author.authorName.ifBlank { author.authorId },
-            authorAvatar = author.authorAvatar.ifBlank { DEFAULT_IWARA_AVATAR_URL },
+            authorAvatar = author.authorAvatar.ifBlank { DEFAULT_AVATAR_URL },
             onSuccess = { updated -> onSuccess(author, updated) },
             onError = onError,
         )

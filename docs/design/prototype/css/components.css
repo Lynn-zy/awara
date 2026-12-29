@@ -470,7 +470,7 @@
   background: var(--md-sys-color-surface-container-highest);
   color: var(--md-sys-color-on-surface-variant);
 }
-.avatar.is-placeholder i { font-size: 1.15em; }
+.avatar i { font-size: 1.15em; }
 .avatar-xs { width: 18px; height: 18px; font-size: 9px; }
 .avatar-s { width: 32px; height: 32px; font-size: 13px; }
 .avatar-m { width: 44px; height: 44px; font-size: 17px; }

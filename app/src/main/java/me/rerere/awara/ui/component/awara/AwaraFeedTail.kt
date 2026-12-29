@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
@@ -167,6 +168,15 @@ fun <T> LoadNextPageEffect(
             }
     }
 }
+
+internal fun LazyListState.isNearEnd(): Boolean =
+    with(layoutInfo) {
+        isNearListEnd(
+            lastVisibleIndex = visibleItemsInfo.lastOrNull()?.index,
+            visibleCount = visibleItemsInfo.size,
+            totalCount = totalItemsCount,
+        )
+    }
 
 internal fun LazyGridState.isNearEnd(): Boolean =
     with(layoutInfo) {

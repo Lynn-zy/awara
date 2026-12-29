@@ -29,7 +29,7 @@ import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraTopBar
-import me.rerere.awara.ui.component.awara.FeedScroll
+import me.rerere.awara.ui.component.awara.WorkFeedScroll
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBarDefaults
@@ -98,7 +98,7 @@ internal fun IndexSubscriptionPage(
 private fun SubscriptionList(
     vm: IndexVM,
     index: IndexVM.IndexState,
-    scroll: FeedScroll,
+    scroll: WorkFeedScroll,
     innerPadding: PaddingValues,
 ) {
     val feed = index.subscriptions

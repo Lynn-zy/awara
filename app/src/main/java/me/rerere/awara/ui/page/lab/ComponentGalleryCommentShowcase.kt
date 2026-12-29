@@ -38,6 +38,7 @@ import coil.memory.MemoryCache
 import java.time.Instant
 import kotlinx.coroutines.delay
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.ui.component.awara.AwaraCommentAuthorRole
 import me.rerere.awara.ui.component.awara.AwaraCommentComposer
@@ -45,7 +46,6 @@ import me.rerere.awara.ui.component.awara.AwaraCommentItemData
 import me.rerere.awara.ui.component.awara.AwaraCommentListSkeleton
 import me.rerere.awara.ui.component.awara.AwaraCommentRepliesTail
 import me.rerere.awara.ui.component.awara.AwaraCommentThread
-import me.rerere.awara.ui.component.awara.AwaraComposerAvatar
 import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraSegmentedControl
@@ -459,8 +459,8 @@ internal fun CommentControlsShowcase(
                 loggedIn = true
                 snackbarState.show("已模拟登录")
             },
-            avatar =
-                if (showComposerAvatar) AwaraComposerAvatar(model = null, displayName = "我")
+            avatarModel =
+                if (showComposerAvatar) DEFAULT_AVATAR_URL
                 else null,
             replyTargetName = replyTargetName,
             onCancelReply = { replyTargetName = null },

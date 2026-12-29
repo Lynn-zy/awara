@@ -4,12 +4,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import me.rerere.awara.data.dto.ProfileDto
+import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.source.Pager
-
-/** Iwara 官方默认头像 URL（供已销号或无头像作者统一使用） */
-internal val DEFAULT_IWARA_AVATAR_URL: String = null.toAvatarUrl()
 
 private val PROFILE_URL_PREFIX_REGEX =
     Regex("^https?://(?:www\\.)?iwara\\.tv/(?:profile|user)/([^/?#]+).*$", RegexOption.IGNORE_CASE)
@@ -245,11 +243,11 @@ internal fun buildFallbackManualAuthor(
         }
     if (matchedGroup != null) {
         val hasLocalAvatar =
-            matchedGroup.avatar.isNotBlank() && matchedGroup.avatar != DEFAULT_IWARA_AVATAR_URL
+            matchedGroup.avatar.isNotBlank() && matchedGroup.avatar != DEFAULT_AVATAR_URL
         return ResolvedManualAuthor(
             authorId = matchedGroup.authorId,
             authorName = matchedGroup.authorName.ifBlank { matchedGroup.authorId },
-            authorAvatar = if (hasLocalAvatar) matchedGroup.avatar else DEFAULT_IWARA_AVATAR_URL,
+            authorAvatar = if (hasLocalAvatar) matchedGroup.avatar else DEFAULT_AVATAR_URL,
             resolvedOnline = false,
             usesDefaultAvatar = !hasLocalAvatar,
         )
@@ -257,7 +255,7 @@ internal fun buildFallbackManualAuthor(
     return ResolvedManualAuthor(
         authorId = handle,
         authorName = handle,
-        authorAvatar = DEFAULT_IWARA_AVATAR_URL,
+        authorAvatar = DEFAULT_AVATAR_URL,
         resolvedOnline = false,
         usesDefaultAvatar = true,
     )

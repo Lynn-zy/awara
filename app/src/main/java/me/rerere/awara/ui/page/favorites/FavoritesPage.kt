@@ -66,7 +66,7 @@ fun FavoritesPage(vm: FavoritesVM = koinViewModel()) {
                             onPageChange = { vm.jumpToVideoPage(it) },
                             onErrorRetry = { vm.loadVideo(force = true) },
                             onRefresh = { vm.loadVideo(refresh = true)?.await() ?: RefreshResult.Ignored },
-                            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+                            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
                             paginationPadding = innerPadding.onlyBottom(),
                         )
 
@@ -81,7 +81,7 @@ fun FavoritesPage(vm: FavoritesVM = koinViewModel()) {
                             onRefresh = {
                                 vm.loadImages(refresh = true)?.await() ?: RefreshResult.Ignored
                             },
-                            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+                            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
                             paginationPadding = innerPadding.onlyBottom(),
                         )
                 }

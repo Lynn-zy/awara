@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import me.rerere.awara.data.entity.DownloadItem
+import me.rerere.awara.ui.component.awara.collapses
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.LocalOfflineStatus
 import me.rerere.awara.ui.page.video.VideoVM
@@ -65,7 +66,7 @@ internal fun VideoPageLocalLayout(
     ) { playerHeight ->
         Column(Modifier.fillMaxSize()) {
             VideoPlayerSlot(playerHeight, Modifier.background(Color.Black).statusBarsPadding(), player)
-            info(Modifier.weight(1f), Modifier.collapsesPlayer(page.collapse))
+            info(Modifier.weight(1f), Modifier.collapses(page.collapse))
         }
     }
 }

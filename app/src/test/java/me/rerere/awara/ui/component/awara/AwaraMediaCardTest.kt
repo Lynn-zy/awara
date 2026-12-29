@@ -676,6 +676,7 @@ class AwaraMediaCardTest {
                     .eventListener(
                         object : EventListener {
                             override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+                                if (request.data != tempFile) return
                                 capturedScale = request.scale
                                 lastDataSource = result.dataSource
                                 val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
@@ -685,7 +686,8 @@ class AwaraMediaCardTest {
                             }
 
                             override fun onError(request: ImageRequest, result: ErrorResult) {
-                                lastError = result.throwable
+                                // 作者没有头像，另外会去要网站的默认头像，和封面无关
+                                if (request.data == tempFile) lastError = result.throwable
                             }
                         }
                     )

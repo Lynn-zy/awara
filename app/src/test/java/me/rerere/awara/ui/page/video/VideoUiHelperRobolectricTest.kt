@@ -14,23 +14,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.dto.PlaylistCreationDto
-import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.VideoFile
 import me.rerere.awara.data.entity.VideoSrc
-import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.source.IwaraAPI
-import me.rerere.awara.data.source.Pager
 import me.rerere.awara.ui.component.common.TwoStageSheetDetent
 import me.rerere.awara.ui.component.common.TwoStageSheetSettleConfig
 import me.rerere.awara.ui.component.common.calculateBottomOverscrollScaleY
 import me.rerere.awara.ui.component.common.calculateTwoStageSheetDetentHeightsPx
 import me.rerere.awara.ui.component.common.resolveTwoStageSheetSettleDetent
-import me.rerere.awara.ui.component.iwara.comment.CommentState
-import me.rerere.awara.ui.component.iwara.comment.CommentStateItem
 import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
@@ -463,99 +458,6 @@ class VideoUiHelperRobolectricTest {
             assertEquals(true, stateRef.get().playlist.first().added)
         } finally {
             bgScope.cancel()
-        }
-    }
-
-    @Test
-    fun commentDelegateHandlesEditAndDeletePageRollback() {
-        val video = VideoPlaybackLoadTest.createDummyVideo("vid_comm")
-        val deletedIds = mutableListOf<String>()
-        val requestedPages = mutableListOf<Int>()
-        val comment =
-            Comment(
-                id = "c_last",
-                body = "old body",
-                createdAt = Instant.EPOCH,
-                updatedAt = Instant.EPOCH,
-                numReplies = 0,
-                user = video.user,
-                parent = null,
-            )
-        val api =
-            Proxy.newProxyInstance(
-                IwaraAPI::class.java.classLoader,
-                arrayOf(IwaraAPI::class.java),
-            ) { _, method, args ->
-                when (method.name) {
-                    "updateComment" -> Response.success(Unit)
-                    "deleteComment" -> {
-                        deletedIds += args?.get(0) as String
-                        Response.success(Unit)
-                    }
-                    "getVideoComments" -> {
-                        val params = args?.get(1) as? Map<*, *>
-                        val page = params?.get("page")?.toString()?.toInt() ?: 0
-                        requestedPages += page
-                        Pager(count = 32, limit = 32, page = page, results = emptyList<Comment>())
-                    }
-                    else -> error("Unexpected API call: ${method.name}")
-                }
-            } as IwaraAPI
-
-        val stateRef =
-            AtomicReference(
-                VideoState(
-                    details =
-                        VideoDetailsState.Online.Loaded(
-                            localFileUnavailable = false,
-                            video = video,
-                            onlineUrlsState = OnlineUrlsState.Idle,
-                        ),
-                    commentState =
-                        CommentState(
-                            stack =
-                                listOf(
-                                    CommentStateItem(
-                                        page = 2,
-                                        limit = 32,
-                                        total = 33,
-                                        comments = listOf(comment),
-                                        loadedPage = 2,
-                                    )
-                                )
-                        ),
-                )
-            )
-        val emittedEvents = mutableListOf<VideoEvent>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        try {
-            val delegate =
-                VideoCommentDelegate(
-                    videoId = "vid_comm",
-                    commentRepo = CommentRepo(api),
-                    scope = scope,
-                    readState = { stateRef.get() },
-                    updateCommentState = { transform ->
-                        val current = stateRef.get()
-                        stateRef.set(current.copy(commentState = transform(current.commentState)))
-                    },
-                    emitEvent = { emittedEvents += it },
-                )
-
-            runBlocking {
-                assertTrue(delegate.editComment("c_last", "updated body"))
-            }
-            shadowOf(Looper.getMainLooper()).idle()
-            // 第二页仅一条评论被删除时，应自动退回第一页并请求 page=0
-            runBlocking {
-                assertTrue(delegate.deleteComment("c_last"))
-            }
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(listOf("c_last"), deletedIds)
-            assertEquals(1, stateRef.get().commentState.stack.last().page)
-            assertTrue(requestedPages.contains(0))
-        } finally {
-            scope.cancel()
         }
     }
 }

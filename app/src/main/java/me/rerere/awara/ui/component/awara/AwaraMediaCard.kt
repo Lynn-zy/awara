@@ -471,18 +471,15 @@ private fun MediaAuthorLine(
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    val trimmed = authorName?.trim()?.takeIf { it.isNotEmpty() }
-    val displayName = trimmed ?: stringResource(R.string.download_unknown_author)
+    val displayName =
+        authorName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: stringResource(R.string.download_unknown_author)
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AwaraAvatar(
-            model = avatarModel,
-            displayName = trimmed,
-            size = CARD_AUTHOR_AVATAR_SIZE,
-        )
+        AwaraAvatar(model = avatarModel, size = CARD_AUTHOR_AVATAR_SIZE)
         AwaraText(
             text = displayName,
             style = textStyle,

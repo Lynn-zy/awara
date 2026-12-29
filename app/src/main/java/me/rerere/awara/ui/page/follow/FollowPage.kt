@@ -69,7 +69,7 @@ fun FollowPage(vm: FollowVM = koinViewModel()) {
                             onRefresh = {
                                 vm.loadFollowing(refresh = true)?.await() ?: RefreshResult.Ignored
                             },
-                            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+                            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
                             paginationPadding = innerPadding.onlyBottom(),
                         ) { following ->
                             UserCard(user = following.user)
@@ -86,7 +86,7 @@ fun FollowPage(vm: FollowVM = koinViewModel()) {
                             onRefresh = {
                                 vm.loadFollower(refresh = true)?.await() ?: RefreshResult.Ignored
                             },
-                            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+                            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
                             paginationPadding = innerPadding.onlyBottom(),
                         ) { follower ->
                             UserCard(user = follower.follower)

@@ -312,14 +312,14 @@ class VideoDetailStatesTest : VideoPageTestBase() {
             isOffline = true
             val vm = viewModel()
             vm.settled()
-            assertNull(vm.state.commentState.stack.last().loadedPage)
+            assertNull(vm.comments.feed.loadedPage)
             assertNotNull(vm.state.playlistLoadError)
 
             isOffline = false
             vm.retryDetails()
             vm.settled()
             val case = if (hasLocalFile) "有本地文件" else "只能在线看"
-            assertEquals("$case，评论", 30, vm.state.commentState.stack.last().comments.size)
+            assertEquals("$case，评论", 30, vm.comments.feed.items.size)
             assertNull("$case，播单", vm.state.playlistLoadError)
 
             calls.clear()
@@ -340,7 +340,7 @@ class VideoDetailStatesTest : VideoPageTestBase() {
         isOffline = false
         assertSame(RefreshResult.Success, runBlocking { vm.refreshDetails() })
         vm.settled()
-        assertEquals(30, vm.state.commentState.stack.last().comments.size)
+        assertEquals(30, vm.comments.feed.items.size)
 
         calls.clear()
         runBlocking { vm.refreshDetails() }

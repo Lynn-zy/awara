@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.runCompose
@@ -55,7 +56,7 @@ class AwaraCommentComposerTest {
                             value = value,
                             onValueChange = { value = it },
                             onSend = { sendCount++ },
-                            avatar = AwaraComposerAvatar(model = null, displayName = "我"),
+                            avatarModel = DEFAULT_AVATAR_URL,
                             sending = sending,
                             staysAboveImagePreview = false,
                         )
@@ -144,7 +145,7 @@ class AwaraCommentComposerTest {
                             value = text,
                             onValueChange = { text = it },
                             onSend = {},
-                            avatar = AwaraComposerAvatar(model = null, displayName = "我"),
+                            avatarModel = DEFAULT_AVATAR_URL,
                             staysAboveImagePreview = false,
                             modifier = Modifier.onSizeChanged { measuredHeight = it.height },
                         )
@@ -279,7 +280,6 @@ class AwaraCommentComposerTest {
                                 value = value,
                                 onValueChange = { value = it },
                                 onSend = {},
-                                avatar = null,
                                 maxLength = 5,
                                 placeholder = "输入消息",
                                 staysAboveImagePreview = false,
@@ -309,7 +309,7 @@ class AwaraCommentComposerTest {
                                 value = "",
                                 onValueChange = {},
                                 onSend = {},
-                                avatar = AwaraComposerAvatar(model = null, displayName = "我"),
+                                avatarModel = DEFAULT_AVATAR_URL,
                                 staysAboveImagePreview = false,
                                 modifier = Modifier.onSizeChanged { heightWithAvatar = it.height },
                             )

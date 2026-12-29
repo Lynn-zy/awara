@@ -169,7 +169,6 @@ internal fun LargeTitleAndAccountShowcase() {
                 AwaraProfileRow(
                     title = "KuroStudio_Official",
                     avatarModel = null,
-                    avatarDisplayName = "KuroStudio_Official",
                     subtitle = "@kurostudio",
                     onClick = {},
                 )
@@ -177,7 +176,6 @@ internal fun LargeTitleAndAccountShowcase() {
                 AwaraProfileRow(
                     title = "正在恢复登录…",
                     avatarModel = null,
-                    avatarDisplayName = null,
                     loading = true,
                     onClick = null,
                 )
@@ -185,7 +183,6 @@ internal fun LargeTitleAndAccountShowcase() {
                 AwaraProfileRow(
                     title = "登录状态暂未恢复",
                     avatarModel = null,
-                    avatarDisplayName = null,
                     subtitle = "点击重试",
                     subtitleTone = AwaraProfileSubtitleTone.Warning,
                     onClick = {},
@@ -194,7 +191,6 @@ internal fun LargeTitleAndAccountShowcase() {
                 AwaraProfileRow(
                     title = "登录已过期",
                     avatarModel = null,
-                    avatarDisplayName = null,
                     subtitle = "点击重新登录",
                     subtitleTone = AwaraProfileSubtitleTone.Danger,
                     onClick = {},
@@ -203,7 +199,6 @@ internal fun LargeTitleAndAccountShowcase() {
                 AwaraProfileRow(
                     title = "未登录",
                     avatarModel = null,
-                    avatarDisplayName = null,
                     subtitle = "点击登录",
                     onClick = {},
                 )

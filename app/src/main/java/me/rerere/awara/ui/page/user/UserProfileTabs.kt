@@ -19,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Deferred
 import me.rerere.awara.R
-import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Media
 import me.rerere.awara.data.entity.Playlist
@@ -27,6 +26,7 @@ import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.repo.SearchType
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.rememberRowFeedScroll
 import me.rerere.awara.ui.component.common.BetterTabBar
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.common.rememberPagerTabController
@@ -38,10 +38,14 @@ import me.rerere.awara.ui.component.iwara.PagedStaggeredGridPage
 import me.rerere.awara.ui.component.iwara.PlaylistCard
 import me.rerere.awara.ui.component.iwara.WorkSortAndFilterControls
 import me.rerere.awara.ui.component.iwara.WorkSortItem
-import me.rerere.awara.ui.component.iwara.comment.CommentList
-import me.rerere.awara.ui.component.iwara.comment.CommentState
+import me.rerere.awara.ui.component.iwara.comment.CommentAccess
+import me.rerere.awara.ui.component.iwara.comment.CommentSection
+import me.rerere.awara.ui.component.iwara.comment.CommentThreads
+import me.rerere.awara.ui.component.iwara.comment.CommentWording
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.toWorkSortItem
+
+private const val COMMENT_TAB = 3
 
 /**
  * 作者主页视频或图片作品标签页的状态与交互回调绑定。
@@ -83,44 +87,29 @@ internal data class AuthorPlaylistTabBinding(
 )
 
 /**
- * 作者主页留言标签页的状态与交互回调绑定。
- *
- * @property state 留言分页与回复栈状态
- * @property onPageChange 切换留言页码回调
- * @property onBack 返回上一级评论层级回调
- * @property onPush 进入二级回复层级回调
- * @property onPost 发表留言或回复挂起回调
- * @property onEdit 编辑留言挂起回调
- * @property onDelete 删除留言挂起回调
- */
-internal data class AuthorCommentTabBinding(
-    val state: CommentState,
-    val onPageChange: (Int) -> Unit,
-    val onBack: () -> Unit,
-    val onPush: (String) -> Unit,
-    val onPost: suspend (CommentCreationDto) -> Boolean,
-    val onEdit: suspend (String, String) -> Boolean,
-    val onDelete: suspend (String) -> Boolean,
-)
-
-/**
  * 用户主页视频、图片、播单与留言四标签分页容器。
  *
  * 保持黑名单豁免规则，完整展示作者本人作品与留言，视频/图片标签支持多维排序、标签与日期筛选及作者内搜索。
  *
+ * @param listModifier 挂在每个列表外面、下拉刷新里面
  * @param isSearchActive 当前是否处于作者内搜索态，决定视频/图片排序选项集合
  * @param videoTab 视频标签页状态与回调绑定
  * @param imageTab 图片标签页状态与回调绑定
  * @param playlistTab 播单标签页状态与回调绑定
- * @param commentTab 留言标签页状态与回调绑定
+ * @param comments 留言
+ * @param authorId 主页是谁的
+ * @param onStartTyping 开始写留言，这时要把头图和资料收起来
  */
 @Composable
 internal fun UserProfileTabsPager(
+    listModifier: Modifier,
     isSearchActive: Boolean,
     videoTab: AuthorMediaTabBinding<Video>,
     imageTab: AuthorMediaTabBinding<Image>,
     playlistTab: AuthorPlaylistTabBinding,
-    commentTab: AuthorCommentTabBinding,
+    comments: CommentThreads,
+    authorId: String?,
+    onStartTyping: () -> Unit,
 ) {
     val router = LocalRouterProvider.current
     val mediaSortOptions: List<WorkSortItem> =
@@ -136,6 +125,7 @@ internal fun UserProfileTabsPager(
 
     Column(modifier = Modifier.fillMaxSize()) {
         val pagerState = rememberPagerState { 4 }
+        val commentScroll = rememberRowFeedScroll()
         val tabController = rememberPagerTabController(pagerState)
         BetterTabBar(selectedTabIndex = tabController.selectedPage) {
             Tab(
@@ -154,8 +144,8 @@ internal fun UserProfileTabsPager(
                 text = { Text(stringResource(R.string.playlist)) },
             )
             Tab(
-                selected = tabController.selectedPage == 3,
-                onClick = { tabController.selectPage(3) },
+                selected = tabController.selectedPage == COMMENT_TAB,
+                onClick = { tabController.selectPage(COMMENT_TAB) },
                 text = { Text(stringResource(R.string.comments)) },
             )
         }
@@ -170,9 +160,9 @@ internal fun UserProfileTabsPager(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
             when (page) {
-                0 -> UserMediaTabPage(binding = videoTab, sortOptions = mediaSortOptions)
+                0 -> UserMediaTabPage(videoTab, mediaSortOptions, listModifier)
 
-                1 -> UserMediaTabPage(binding = imageTab, sortOptions = mediaSortOptions)
+                1 -> UserMediaTabPage(imageTab, mediaSortOptions, listModifier)
 
                 2 ->
                     PagedStaggeredGridPage(
@@ -180,6 +170,7 @@ internal fun UserProfileTabsPager(
                         displayItems = playlistTab.feed.items,
                         displayUiState = playlistTab.feed.uiState,
                         itemKey = { it.id },
+                        listModifier = listModifier,
                         onPageChange = playlistTab.onPageChange,
                         onErrorRetry = playlistTab.onRetry,
                         onRefresh = playlistTab.onRefresh,
@@ -189,19 +180,16 @@ internal fun UserProfileTabsPager(
                         PlaylistCard(playlist) { router.navigate("playlist/${playlist.id}") }
                     }
 
-                3 ->
-                    CommentList(
-                        modifier = Modifier.fillMaxSize(),
-                        state = commentTab.state,
-                        contentPadding = WindowInsets.navigationBars.asPaddingValues(),
-                        onPageChange = commentTab.onPageChange,
-                        onBack = commentTab.onBack,
-                        onPush = commentTab.onPush,
-                        onPostReply = commentTab.onPost,
-                        onEditComment = commentTab.onEdit,
-                        onDeleteComment = commentTab.onDelete,
-                        canPostReply = true,
-                        isLocalFallback = false,
+                COMMENT_TAB ->
+                    CommentSection(
+                        threads = comments,
+                        scroll = commentScroll,
+                        wording = CommentWording.Guestbook,
+                        authorId = authorId,
+                        access = CommentAccess.Open,
+                        isActive = pagerState.targetPage == COMMENT_TAB,
+                        listModifier = listModifier,
+                        onStartTyping = onStartTyping,
                     )
             }
         }
@@ -212,8 +200,10 @@ internal fun UserProfileTabsPager(
 private fun <T : Media> UserMediaTabPage(
     binding: AuthorMediaTabBinding<T>,
     sortOptions: List<WorkSortItem>,
+    listModifier: Modifier,
 ) {
     PagedStaggeredGridPage(
+        listModifier = listModifier,
         feed = binding.feed,
         displayItems = binding.feed.items,
         displayUiState = binding.feed.uiState,

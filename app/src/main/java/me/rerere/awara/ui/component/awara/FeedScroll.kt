@@ -5,9 +5,14 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import me.rerere.awara.ui.style.AwaraSpring
 
 /** 回顶时离得太远就先跳到这一项附近，不用把中间的内容全滚一遍。 */
@@ -16,7 +21,7 @@ private const val RETURN_TO_START_FROM = 12
 /** 剩下的距离不到原来的千分之一就算到了。 */
 private const val RETURN_THRESHOLD = 0.001f
 
-/** 作品列表滚到了哪里。视频用网格、图片用瀑布流，页面用同一种方式读位置和回顶。 */
+/** 列表滚到了哪里。视频用网格、图片用瀑布流、评论用普通列表，页面用同一种方式读位置和回顶。 */
 @Stable
 sealed class FeedScroll(val list: ScrollableState, val overscroll: OverscrollEffect?) {
     /** 列表还在滑，或者滑到头以后拉伸还没弹回来。这时手指一碰，整个手势都会被它拿走。 */
@@ -70,9 +75,13 @@ sealed class FeedScroll(val list: ScrollableState, val overscroll: OverscrollEff
         }
 }
 
+/** 作品列表的位置，只有视频和图片两种排法。 */
+sealed class WorkFeedScroll(list: ScrollableState, overscroll: OverscrollEffect?) :
+    FeedScroll(list, overscroll)
+
 /** 视频列表的位置。 */
 class GridFeedScroll(val grid: LazyGridState, overscroll: OverscrollEffect?) :
-    FeedScroll(grid, overscroll) {
+    WorkFeedScroll(grid, overscroll) {
     override val distanceFromStart: Float?
         get() {
             val items = grid.layoutInfo.visibleItemsInfo
@@ -103,7 +112,7 @@ class GridFeedScroll(val grid: LazyGridState, overscroll: OverscrollEffect?) :
 
 /** 图片瀑布流的位置。 */
 class MasonryFeedScroll(val grid: LazyStaggeredGridState, overscroll: OverscrollEffect?) :
-    FeedScroll(grid, overscroll) {
+    WorkFeedScroll(grid, overscroll) {
     override val distanceFromStart: Float?
         get() {
             val items = grid.layoutInfo.visibleItemsInfo
@@ -129,4 +138,45 @@ class MasonryFeedScroll(val grid: LazyStaggeredGridState, overscroll: Overscroll
     override suspend fun jumpTo(index: Int) = grid.scrollToItem(index)
 
     override fun requestStart() = grid.requestScrollToItem(0)
+}
+
+/** 放在整个页面里，布局换了、翻到别的标签时位置都还在。 */
+@Composable
+internal fun rememberRowFeedScroll(): RowFeedScroll {
+    val rows = rememberLazyListState()
+    val overscroll = rememberOverscrollEffect()
+    return remember(rows, overscroll) { RowFeedScroll(rows, overscroll) }
+}
+
+/** 评论这类一行一条的列表的位置。 */
+class RowFeedScroll(val rows: LazyListState, overscroll: OverscrollEffect?) :
+    FeedScroll(rows, overscroll) {
+    val isAtStart: Boolean
+        get() = rows.firstVisibleItemIndex == 0 && rows.firstVisibleItemScrollOffset == 0
+
+    override val distanceFromStart: Float?
+        get() {
+            val items = rows.layoutInfo.visibleItemsInfo
+            val first = items.firstOrNull() ?: return null
+            if (first.index == 0) return -first.offset.toFloat()
+            val last = items.last()
+            val height = last.offset + last.size - first.offset
+            return first.index * (height.toFloat() / items.size) - first.offset
+        }
+
+    override val visibleKeys: List<Any>
+        get() = rows.layoutInfo.visibleItemsInfo.map { it.key }
+
+    override val screenHeight: Int
+        get() =
+            with(rows.layoutInfo) {
+                viewportSize.height - beforeContentPadding - afterContentPadding
+            }
+
+    override val firstVisibleIndex: Int
+        get() = rows.firstVisibleItemIndex
+
+    override suspend fun jumpTo(index: Int) = rows.scrollToItem(index)
+
+    override fun requestStart() = rows.requestScrollToItem(0)
 }

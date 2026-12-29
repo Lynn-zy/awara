@@ -95,6 +95,7 @@ fun AwaraCommentDivider(modifier: Modifier = Modifier) {
  * @param replyCount 该评论下的回复总数（大于 0 且非回复项时展示展开/收起按钮）
  * @param repliesExpanded 回复区当前是否已展开
  * @param onToggleReplies 点击「展开 N 条回复 / 收起回复」回调
+ * @param onClick 点这条评论的文字和空白处，效果和「回复」一样；点头像、网址、图片和按钮不算。为空时不可点
  */
 @Composable
 fun AwaraCommentItem(
@@ -110,6 +111,7 @@ fun AwaraCommentItem(
     replyCount: Int = 0,
     repliesExpanded: Boolean = false,
     onToggleReplies: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val colors = Awara.colors
     val avatarSize =
@@ -122,8 +124,6 @@ fun AwaraCommentItem(
             !item.authorName.isNullOrBlank() -> item.authorName
             else -> stringResource(R.string.user_unknown)
         }
-    val avatarDisplayName =
-        if (item.authorDeleted) null else item.authorName?.takeIf { it.isNotBlank() }
     val canClickAuthor = !item.authorDeleted && item.canOpenAuthorProfile && onAuthorClick != null
     val authorProfileA11y = stringResource(R.string.comment_open_author_profile_a11y, displayName)
 
@@ -149,61 +149,62 @@ fun AwaraCommentItem(
     val showToggleReplies = !isReply && replyCount > 0 && onToggleReplies != null
     val showActionRow = onReplyClick != null || showToggleReplies
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AwaraCommentDefaults.AvatarToBodyGap),
-        verticalAlignment = Alignment.Top,
-    ) {
-        CommentAuthorAvatar(
-            model = if (item.authorDeleted) null else item.avatarModel,
-            displayName = avatarDisplayName,
-            size = avatarSize,
-            contentDescription = authorProfileA11y,
-            onClick = if (canClickAuthor) onAuthorClick else null,
-        )
+    CommentPressArea(onClick, modifier.fillMaxWidth()) { pressModifier ->
+        Row(
+            modifier = pressModifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AwaraCommentDefaults.AvatarToBodyGap),
+            verticalAlignment = Alignment.Top,
+        ) {
+            CommentAuthorAvatar(
+                model = if (item.authorDeleted) null else item.avatarModel,
+                size = avatarSize,
+                contentDescription = authorProfileA11y,
+                onClick = if (canClickAuthor) onAuthorClick else null,
+            )
 
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                CommentHeaderMeta(
-                    displayName = displayName,
-                    nameColor = if (item.authorDeleted) colors.labelSecondary else colors.label,
-                    badges = allBadges,
-                    relativeTimeText = item.relativeTimeText,
-                    authorProfileA11y = authorProfileA11y,
-                    onAuthorClick = if (canClickAuthor) onAuthorClick else null,
-                    modifier = Modifier.weight(1f),
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CommentHeaderMeta(
+                        displayName = displayName,
+                        nameColor = if (item.authorDeleted) colors.labelSecondary else colors.label,
+                        badges = allBadges,
+                        relativeTimeText = item.relativeTimeText,
+                        authorProfileA11y = authorProfileA11y,
+                        onAuthorClick = if (canClickAuthor) onAuthorClick else null,
+                        modifier = Modifier.weight(1f),
+                    )
 
-                if (onMoreClick != null) {
-                    Box {
-                        CommentMoreButton(onClick = onMoreClick)
-                        moreMenu?.invoke()
+                    if (onMoreClick != null) {
+                        Box {
+                            CommentMoreButton(onClick = onMoreClick)
+                            moreMenu?.invoke()
+                        }
                     }
                 }
-            }
 
-            if (item.body.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(AwaraCommentDefaults.BodyTopSpacing))
-                AwaraCommentBody(
-                    body = item.body,
-                    onLinkClick = onLinkClick,
-                    autoLoadImages = autoLoadImages,
-                )
-            }
+                if (item.body.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(AwaraCommentDefaults.BodyTopSpacing))
+                    AwaraCommentBody(
+                        body = item.body,
+                        onLinkClick = onLinkClick,
+                        autoLoadImages = autoLoadImages,
+                    )
+                }
 
-            if (showActionRow) {
-                Spacer(modifier = Modifier.height(AwaraCommentDefaults.ActionRowTopSpacing))
-                CommentActionRow(
-                    onReplyClick = onReplyClick,
-                    showToggleReplies = showToggleReplies,
-                    replyCount = replyCount,
-                    repliesExpanded = repliesExpanded,
-                    onToggleReplies = onToggleReplies,
-                )
+                if (showActionRow) {
+                    Spacer(modifier = Modifier.height(AwaraCommentDefaults.ActionRowTopSpacing))
+                    CommentActionRow(
+                        onReplyClick = onReplyClick,
+                        showToggleReplies = showToggleReplies,
+                        replyCount = replyCount,
+                        repliesExpanded = repliesExpanded,
+                        onToggleReplies = onToggleReplies,
+                    )
+                }
             }
         }
     }
@@ -212,13 +213,12 @@ fun AwaraCommentItem(
 @Composable
 private fun CommentAuthorAvatar(
     model: Any?,
-    displayName: String?,
     size: Dp,
     contentDescription: String,
     onClick: (() -> Unit)?,
 ) {
     if (onClick == null) {
-        AwaraAvatar(model = model, displayName = displayName, size = size)
+        AwaraAvatar(model = model, size = size)
         return
     }
     val interactionSource = remember { MutableInteractionSource() }
@@ -248,7 +248,6 @@ private fun CommentAuthorAvatar(
         ) {
             AwaraAvatar(
                 model = model,
-                displayName = displayName,
                 size = size,
                 modifier =
                     Modifier.padding(top = visualTopPadding)

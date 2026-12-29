@@ -338,10 +338,6 @@
     <string name="comment_action_delete">コメントを削除</string>
     <string name="comment_body_hint">コメントを入力</string>
     <string name="comment_save">保存</string>
-    <string name="comment_edit_failed">コメントを更新できませんでした。再試行してください</string>
-    <string name="comment_delete_confirm">このコメントを削除しますか？この操作は取り消せません。</string>
-    <string name="comment_delete_failed">コメントを削除できませんでした。再試行してください</string>
-    <string name="comment_post_failed">コメントを送信できませんでした。再試行してください</string>
     <string name="image_preview">画像プレビュー</string>
     <string name="comment_image_load">画像を読み込む</string>
     <string name="setting_comment_image_auto_load_title">コメント画像を自動で読み込む</string>
@@ -374,7 +370,6 @@
     <string name="search_sort_relevance">関連度</string>
     <string name="search_sort_date">最新</string>
     <string name="comment_failed">コメント失敗：%1$s</string>
-    <string name="comment_success">コメントしました</string>
     <string name="conversations">会話</string>
     <string name="messages">メッセージ</string>
     <string name="unread">未読</string>
@@ -385,7 +380,6 @@
     <string name="download_show_directory">ダウンロード先を開く</string>
     <string name="download_delete">動画を削除</string>
     <string name="download_restore">カードを復元</string>
-    <string name="comment_load_failed">コメントの読み込みに失敗しました：%1$s</string>
     <string name="notification_new_reply">%1$s さんがあなたのコメントに返信しました</string>
     <string name="notification_new_comment">%1$s さんがプロフィールにコメントしました</string>
     <string name="notification_video_comment">%1$s さんがあなたの動画にコメントしました</string>
@@ -460,8 +454,6 @@
     <string name="pagination_prev_page">前のページ</string>
     <string name="pagination_next_page">次のページ</string>
     <string name="comment_me_badge">自分</string>
-    <string name="comment_replies_count">%1$d 件の返信</string>
-    <string name="comment_detail_title">コメント詳細</string>
     <string name="comments">コメント</string>
     <string name="video_tab_overview">概要</string>
     <string name="video_tab_comments">コメント</string>

@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +43,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
@@ -156,6 +159,22 @@ fun AwaraTextField(
     }
 }
 
+/** 输入框里的文字连同光标，外面只存文字。 */
+internal class FieldText(val shown: TextFieldValue, val onChange: (TextFieldValue) -> Unit)
+
+/** 刚打开、或者外面换掉了文字（清空、替用户填好一段）时光标在末尾，接着就能写。 */
+@Composable
+internal fun rememberFieldText(value: String, onValueChange: (String) -> Unit): FieldText {
+    val atEnd = TextFieldValue(value, TextRange(value.length))
+    var field by remember { mutableStateOf(atEnd) }
+    val shown = if (field.text == value) field else atEnd
+    SideEffect { field = shown }
+    return FieldText(shown) { next ->
+        field = next
+        if (next.text != value) onValueChange(next.text)
+    }
+}
+
 /** 软键盘弹出、横竖屏切换让可视高度变小时，正在输入的框自动滚进可见区域。 */
 @Composable
 internal fun Modifier.staysInViewWhileFocused(): Modifier {
@@ -205,9 +224,10 @@ private fun MaterialTextField(
     val disabledOutline = colors.outline.copy(alpha = DISABLED_CONTENT_ALPHA)
     val placeholderColor = colors.labelTertiary
 
+    val field = rememberFieldText(value, onValueChange)
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = field.shown,
+        onValueChange = field.onChange,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
         readOnly = readOnly,
@@ -325,6 +345,7 @@ private fun AppleTextField(
 ) {
     val colors = Awara.colors
     val shape = RoundedCornerShape(Awara.shapes.medium)
+    val field = rememberFieldText(value, onValueChange)
     Column(
         modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -358,8 +379,8 @@ private fun AppleTextField(
                 )
             }
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = field.shown,
+                onValueChange = field.onChange,
                 modifier = Modifier.weight(1f).heightIn(min = FIELD_MIN_HEIGHT),
                 enabled = enabled,
                 readOnly = readOnly,

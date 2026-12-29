@@ -133,7 +133,7 @@ internal fun AuthorRow(name: String, avatar: Any?, trailing: @Composable () -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AwaraAvatar(model = avatar, displayName = name, size = 40.dp)
+        AwaraAvatar(model = avatar, size = 40.dp)
         AwaraText(
             text = name,
             style = Awara.typography.headline,

@@ -405,14 +405,12 @@ class AwaraLargeTitleTopBarTest {
                         AwaraProfileRow(
                             title = "雪乃",
                             avatarModel = null,
-                            avatarDisplayName = "雪乃",
                             subtitle = "@yukino",
                             onClick = { profileClicked++ },
                         )
                         AwaraProfileRow(
                             title = "正在恢复登录…",
                             avatarModel = null,
-                            avatarDisplayName = null,
                             loading = true,
                             onClick = null,
                         )
@@ -580,7 +578,6 @@ class AwaraLargeTitleTopBarTest {
                             AwaraProfileRow(
                                 title = "正在恢复登录…",
                                 avatarModel = null,
-                                avatarDisplayName = null,
                                 loading = true,
                                 onClick = null,
                             )

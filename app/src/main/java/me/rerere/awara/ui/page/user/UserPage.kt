@@ -246,8 +246,9 @@ fun UserPage(vm: UserVM = koinViewModel()) {
                         },
                     )
                 },
-                pager = {
+                pager = { listModifier ->
                     UserProfileTabsPager(
+                        listModifier = listModifier,
                         isSearchActive =
                             vm.state.searchKeyword.isNotBlank() && targetUsername != null,
                         videoTab =
@@ -288,20 +289,9 @@ fun UserPage(vm: UserVM = koinViewModel()) {
                                         ?: RefreshResult.Ignored
                                 },
                             ),
-                        commentTab =
-                            AuthorCommentTabBinding(
-                                state =
-                                    resolveCommentDisplayState(
-                                        commentState = vm.state.commentState,
-                                        commentPosting = vm.state.commentPosting,
-                                    ),
-                                onPageChange = { vm.jumpCommentPage(it) },
-                                onBack = { vm.popComment() },
-                                onPush = { vm.pushComment(it) },
-                                onPost = { vm.postComment(it) },
-                                onEdit = { id, content -> vm.editComment(id, content) },
-                                onDelete = { id -> vm.deleteComment(id) },
-                            ),
+                        comments = vm.comments,
+                        authorId = targetUser?.id,
+                        onStartTyping = { collapseHeaderTrigger++ },
                     )
                 },
             )
@@ -336,46 +326,6 @@ private fun UserPageEventEffect(
                 }
                 is UserVM.UserVMEvent.BlocklistException -> {
                     message.error { Text(stringResource(R.string.blocklist_save_failed)) }
-                }
-                is UserVM.UserVMEvent.CommentPosted -> {
-                    message.success { Text(stringResource(R.string.comment_success)) }
-                }
-                is UserVM.UserVMEvent.CommentLoadFailed -> {
-                    message.error {
-                        Text(
-                            stringResource(
-                                R.string.comment_load_failed,
-                                apiStringResource(event.error),
-                            )
-                        )
-                    }
-                }
-                is UserVM.UserVMEvent.CommentLoadException -> {
-                    message.error {
-                        Text(
-                            stringResource(
-                                R.string.comment_load_failed,
-                                event.throwable.localizedMessage.orEmpty(),
-                            )
-                        )
-                    }
-                }
-                is UserVM.UserVMEvent.CommentPostFailed -> {
-                    message.error {
-                        Text(
-                            stringResource(R.string.comment_failed, apiStringResource(event.error))
-                        )
-                    }
-                }
-                is UserVM.UserVMEvent.CommentPostException -> {
-                    message.error {
-                        Text(
-                            stringResource(
-                                R.string.comment_failed,
-                                event.throwable.fallbackDisplayMessage(),
-                            )
-                        )
-                    }
                 }
                 is UserVM.UserVMEvent.ConversationCreated -> {
                     currentOnConversationCreated()

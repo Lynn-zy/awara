@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +31,9 @@ import kotlin.math.abs
 import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraTabRow
+import me.rerere.awara.ui.component.awara.FingerSpeed
+import me.rerere.awara.ui.component.awara.collapses
+import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.common.MessageProvider
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.player.PlayerState
@@ -117,7 +120,7 @@ class VideoPlayerCollapseTest {
         ) {
             LazyVerticalGrid(
                 GridCells.Fixed(1),
-                Modifier.fillMaxSize().collapsesPlayer(page.collapse).nestedScroll(listProbe),
+                Modifier.fillMaxSize().collapses(page.collapse).nestedScroll(listProbe),
                 page.intro,
             ) {
                 items(60) { Text("简介 $it", Modifier.fillMaxWidth().height(60.dp)) }
@@ -128,8 +131,8 @@ class VideoPlayerCollapseTest {
     @Composable
     private fun Comments() {
         LazyColumn(
-            Modifier.fillMaxSize().collapsesPlayer(page.collapse),
-            page.comments.listFor(null),
+            Modifier.fillMaxSize().collapses(page.collapse),
+            page.comments.rows,
         ) {
             items(60) { Text("评论 $it", Modifier.fillMaxWidth().height(60.dp)) }
         }
@@ -267,7 +270,7 @@ class VideoPlayerCollapseTest {
 
         screen.dragVertically(1600f, 700f)
         screen.settle()
-        val commentAt = page.comments.listFor(null).firstVisibleItemIndex
+        val commentAt = page.comments.rows.firstVisibleItemIndex
         assertTrue(commentAt > 0)
 
         screen.selectTab("简介")
@@ -277,7 +280,7 @@ class VideoPlayerCollapseTest {
 
         screen.selectTab("评论")
         assertNear("评论已经往下滚过，切过去收到底", LANDSCAPE_HEIGHT, screen.playerHeight())
-        assertEquals("评论的位置没丢", commentAt, page.comments.listFor(null).firstVisibleItemIndex)
+        assertEquals("评论的位置没丢", commentAt, page.comments.rows.firstVisibleItemIndex)
     }
 
     /** 内容跟着手指一起移动时，手指相对内容没动，速度很容易被当成 0，一松手就停死 */

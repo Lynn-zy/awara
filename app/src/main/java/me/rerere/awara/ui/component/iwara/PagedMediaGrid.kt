@@ -51,7 +51,7 @@ fun <Item> PagedStaggeredGridPage(
     onErrorRetry: () -> Unit,
     onRefresh: (suspend () -> RefreshResult)? = null,
     modifier: Modifier = Modifier,
-    gridModifier: Modifier = Modifier,
+    listModifier: Modifier = Modifier,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     columns: StaggeredGridCells = DynamicStaggeredGridCells(),
     showPaginationBar: Boolean = true,
@@ -69,7 +69,8 @@ fun <Item> PagedStaggeredGridPage(
         val body: @Composable () -> Unit = {
             UiStateBox(
                 state = displayUiState,
-                modifier = Modifier.fillMaxSize(),
+                // 空、加载失败时换成别的滚动容器，所以挂在几种状态的外面
+                modifier = Modifier.fillMaxSize().then(listModifier),
                 emptyStatus = emptyStatus,
                 onErrorRetry = onErrorRetry,
             ) {
@@ -79,7 +80,7 @@ fun <Item> PagedStaggeredGridPage(
                     contentPadding = PaddingValues(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalItemSpacing = 8.dp,
-                    modifier = Modifier.fillMaxSize().then(gridModifier),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     items(displayItems, key = itemKey) { item -> itemContent(item) }
                 }
@@ -148,7 +149,7 @@ fun <Item> OnlineMediaPagedGrid(
     onErrorRetry: () -> Unit,
     onRefresh: (suspend () -> RefreshResult)?,
     modifier: Modifier = Modifier,
-    gridModifier: Modifier = Modifier,
+    listModifier: Modifier = Modifier,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     showPaginationBar: Boolean = true,
     paginationPadding: PaddingValues = PaddingValues(0.dp),
@@ -166,7 +167,7 @@ fun <Item> OnlineMediaPagedGrid(
         onErrorRetry = onErrorRetry,
         onRefresh = onRefresh,
         modifier = modifier,
-        gridModifier = gridModifier,
+        listModifier = listModifier,
         gridState = gridState,
         showPaginationBar = showPaginationBar,
         paginationPadding = paginationPadding,

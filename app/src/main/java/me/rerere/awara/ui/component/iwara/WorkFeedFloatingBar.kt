@@ -45,10 +45,32 @@ fun WorkFeedFloatingBar(
     onPageChange: (Int) -> Deferred<RefreshResult>?,
     onReturnToTop: () -> Unit,
 ) {
+    FeedFloatingBar(
+        feed = feed,
+        scroll = scroll,
+        showsList = showsWorkList(feed),
+        onPageChange = onPageChange,
+        onReturnToTop = onReturnToTop,
+        modifier = Modifier.padding(end = Awara.spacing.pageEdge, bottom = Awara.spacing.content),
+    )
+}
+
+/**
+ * [WorkFeedFloatingBar] 用的控件，不限于作品，位置由外面放。
+ *
+ * @param showsList 屏幕上是不是可以滚的列表，不是时没有顶可回
+ */
+@Composable
+internal fun FeedFloatingBar(
+    feed: PagedFeedState<*>,
+    scroll: FeedScroll,
+    showsList: Boolean,
+    onPageChange: (Int) -> Deferred<RefreshResult>?,
+    onReturnToTop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val message = LocalMessageProvider.current
-    val modifier =
-        Modifier.padding(end = Awara.spacing.pageEdge, bottom = Awara.spacing.content)
     if (feed.mode == BrowseMode.Paged && feed.maxPage > 1) {
         val turnPage: (Int) -> Unit = { page ->
             val isProbe = feed.allowProbeBeyondMaxPage && page > feed.maxPage
@@ -76,7 +98,7 @@ fun WorkFeedFloatingBar(
     } else {
         val isPastFirstScreen by remember(scroll) { derivedStateOf { scroll.isPastFirstScreen } }
         AwaraScrollToTopButton(
-            visible = isPastFirstScreen && showsWorkList(feed),
+            visible = isPastFirstScreen && showsList,
             onClick = onReturnToTop,
             modifier = modifier,
         )

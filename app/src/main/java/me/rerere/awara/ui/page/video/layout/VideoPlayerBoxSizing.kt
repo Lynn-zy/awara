@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
+import me.rerere.awara.ui.component.awara.FingerSpeed
+import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.style.Awara
 

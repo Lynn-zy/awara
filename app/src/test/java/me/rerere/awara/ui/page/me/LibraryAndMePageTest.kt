@@ -519,7 +519,8 @@ class LibraryAndMePageTest {
         }
 
         val own = File(id = "a1", mime = "image/jpeg", name = "me.jpg", path = "", type = "image")
-        assertEquals(listOf("https://i.iwara.tv/image/avatar/a1/me.jpg"), imagesFor(own))
+        // 测试里图片都加载不出来，随后会再要一次默认头像
+        assertEquals("https://i.iwara.tv/image/avatar/a1/me.jpg", imagesFor(own).first())
         assertEquals(
             "没设置头像时和作者主页一样用网站的默认头像",
             listOf("https://iwara.tv/images/default-avatar.jpg"),

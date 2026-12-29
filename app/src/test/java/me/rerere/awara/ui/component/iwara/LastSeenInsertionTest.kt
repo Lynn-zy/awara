@@ -35,9 +35,9 @@ import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.lastseen.LastSeenList
 import me.rerere.awara.data.lastseen.LastSeenStore
 import me.rerere.awara.data.user.UserBlocklist
-import me.rerere.awara.ui.component.awara.FeedScroll
 import me.rerere.awara.ui.component.awara.GridFeedScroll
 import me.rerere.awara.ui.component.awara.MasonryFeedScroll
+import me.rerere.awara.ui.component.awara.WorkFeedScroll
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
@@ -105,7 +105,7 @@ class LastSeenInsertionTest {
     private var conditions by mutableStateOf("全部")
     private var isShown by mutableStateOf(true)
     private var isOnPage by mutableStateOf(true)
-    private lateinit var scroll: FeedScroll
+    private lateinit var scroll: WorkFeedScroll
 
     @Before
     fun setUp() {

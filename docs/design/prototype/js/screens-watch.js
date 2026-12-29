@@ -69,7 +69,7 @@
     const toggle = isTop && thread.replies.length
       ? `<button class="cm-toggle" data-act="comment.toggle">${thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${thread.replies.length} 条回复${icon('caret-down', 'bold')}`}</button>`
       : '';
-    return `<div class="cm" data-cid="${comment.id}">
+    return `<div class="cm" data-act="comment.tap" data-cid="${comment.id}">
       <button class="cm-avatar" data-act="openUser" data-id="${comment.user}">${avatar(comment.user, isTop ? 's' : 'xs')}</button>
       <div class="cm-body">
         <div class="cm-head"><b class="t-subhead semibold ellipsis">${esc(person.name)}</b>${UI.roleBadges(comment.user)}${badge}<span class="t-footnote c2">· ${esc(comment.time)}</span>
@@ -77,7 +77,7 @@
         <p class="cm-text t-subhead">${esc(comment.text)}</p>
         ${image}
         <div class="cm-actions">
-          <button class="cm-reply" data-act="comment.reply" data-key="${key}" data-thread="${thread.id}" data-name="${esc(person.name)}">${icon('arrow-bend-up-left')}回复</button>
+          <button class="cm-reply" data-act="comment.reply" data-key="${key}" data-thread="${thread.id}" data-name="${esc(person.name)}" data-mention="${isTop ? '' : `@${esc(person.name)} `}">${icon('arrow-bend-up-left')}回复</button>
           <span class="nav-spacer"></span>${toggle}
         </div>
       </div>
@@ -169,14 +169,29 @@
       </div>`
     : `<div class="composer"><div class="composer-row"><button class="btn btn-tinted btn-block" data-act="go" data-to="login">登录后发表评论</button></div></div>`);
 
+  /** 开头替用户填好的「@对方 」之后，用户自己写的字 */
+  const writtenIn = (composer) => {
+    const { value } = composer.querySelector('input');
+    const mention = (composer.dataset.mention || '').trimEnd();
+    return (value.startsWith(mention) ? value.slice(mention.length) : value).trim();
+  };
+
+  /** 换掉开头的「@对方 」，用户写的字留着。只有两层，回复别人的回复时要靠它说明回的是谁 */
+  const setMention = (composer, mention) => {
+    const written = writtenIn(composer);
+    composer.dataset.mention = mention;
+    composer.querySelector('input').value = mention + written;
+    composer.querySelector('.composer-send').disabled = !written;
+  };
+
   /** 给评论输入栏绑上输入与回复目标 */
   const bindComposer = (page) => {
     const composer = page.el.querySelector('[data-composer]');
     if (!composer) return;
     const input = composer.querySelector('input');
     const send = composer.querySelector('.composer-send');
-    input.addEventListener('input', () => { send.disabled = !input.value.trim(); });
-    input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && input.value.trim()) AW.actions['composer.send'](send, event, page); });
+    input.addEventListener('input', () => { send.disabled = !writtenIn(composer); });
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && writtenIn(composer)) AW.actions['composer.send'](send, event, page); });
     // 写新评论、新留言：键盘一弹就把评论列表的开头滚到吸顶栏下面，免得输入栏上方只剩头图和资料（作者主页的留言）；
     // 已经往下翻到评论里的不动。回复某一条时由「回复」负责露出那一条（Keyboard.keepAbove）
     input.addEventListener('focus', () => {
@@ -245,6 +260,11 @@
       }
       UI.menu(element, items);
     },
+    // 点评论的文字和空白处等于点「回复」。没登录时不跳走；键盘开着时这一下只收键盘
+    'comment.tap': (element, event, page) => {
+      if (!AW.loggedIn() || AW.Keyboard.closedByPress) return;
+      AW.actions['comment.reply'](element.querySelector('.cm-reply'), event, page);
+    },
     'comment.reply': (element, event, page) => {
       if (!AW.loggedIn()) { AW.Nav.push('login'); return; }
       const composer = page.el.querySelector(`[data-composer="${baseKeyOf(element.dataset.key)}"]`);
@@ -255,6 +275,7 @@
       composer.classList.add('replying');
       composer.querySelector('.composer-reply b').textContent = element.dataset.name;
       composer.querySelector('input').placeholder = `回复 ${element.dataset.name}`;
+      setMention(composer, element.dataset.mention);
       // 键盘弹出后，被回复的那一条要露在输入栏上方
       AW.Keyboard.keepAbove(element.closest('.cm'), composer);
       composer.querySelector('input').focus();
@@ -265,12 +286,13 @@
       delete composer.dataset.threadPage;
       composer.classList.remove('replying');
       composer.querySelector('input').placeholder = '发表评论…';
+      setMention(composer, '');
     },
     'composer.send': (element, event, page) => {
       const composer = element.closest('[data-composer]');
       const input = composer.querySelector('input');
+      if (!writtenIn(composer)) return;
       const text = input.value.trim();
-      if (!text) return;
       const key = composer.dataset.composer;
       const comment = { id: `n${Date.now()}`, user: 'me', time: '刚刚', text, replies: [] };
       const threadId = composer.dataset.thread;

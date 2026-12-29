@@ -26,6 +26,7 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
+import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.data.entity.DownloadItem
@@ -43,6 +44,8 @@ import me.rerere.awara.di.TagI18NResolver
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.DialogProvider
 import me.rerere.awara.ui.component.common.MessageProvider
+import me.rerere.awara.ui.component.image.ImagePreviewHost
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserSessionStatus
@@ -93,7 +96,12 @@ abstract class VideoPageTestBase {
 
     /** 断网：所有接口都连不上 */
     protected var isOffline = false
+
+    /** 一级评论，最早的在前，和真的网站一样 */
     protected var comments = emptyList<Comment>()
+
+    /** 每条一级评论下面的回复，最早的在前 */
+    protected val replies = mutableMapOf<String, List<Comment>>()
     protected var relatedVideos = emptyList<Video>()
     protected var authorVideos = emptyList<Video>()
     protected var playlists = emptyList<Playlist>()
@@ -136,10 +144,13 @@ abstract class VideoPageTestBase {
                 }
                 when (method.name) {
                     "getVideo" -> video()
-                    "getVideoComments" -> Pager(comments.size, 32, 0, comments)
+                    "getVideoComments" -> commentPage(arguments[1] as Map<*, *>)
+                    "postVideoComment" -> postComment(arguments[1] as CommentCreationDto)
                     "getRelatedVideo" -> Pager(relatedVideos.size, 32, 0, relatedVideos)
                     "getVideoList" -> Pager(authorVideos.size, 32, 0, authorVideos)
                     "getUserFollowers" -> Pager<Any>(followers, 1, 0, emptyList())
+                    "updateComment",
+                    "deleteComment",
                     "likeVideo",
                     "unlikeVideo",
                     "followUser",
@@ -155,7 +166,37 @@ abstract class VideoPageTestBase {
             }
         } as IwaraAPI
 
+    private fun commentPage(query: Map<*, *>): Pager<Comment> {
+        val parent = query["parent"]
+        val page = query["page"].toString().toInt()
+        val all =
+            if (parent != null) replies[parent].orEmpty()
+            else comments.map { it.copy(numReplies = replies[it.id].orEmpty().size) }
+        return Pager(all.size, 32, page, all.drop(page * 32).take(32))
+    }
+
+    /** 返回的新评论不带作者 */
+    private fun postComment(dto: CommentCreationDto): Comment {
+        val created =
+            Comment(dto.body, Instant.now(), Instant.now(), "new${calls.size}", 0, user = null)
+        val parent = dto.parentId
+        if (parent == null) comments = comments + created
+        else replies[parent] = replies[parent].orEmpty() + created
+        return created
+    }
+
+    protected fun comment(id: String, body: String, author: String = "someone") =
+        Comment(
+            body = body,
+            createdAt = Instant.EPOCH,
+            updatedAt = Instant.EPOCH,
+            id = id,
+            numReplies = 0,
+            user = onlineVideo().user?.copy(id = author, username = author, name = "名字$author"),
+        )
+
     protected val blocklist = UserBlocklist(readText = { "" }, writeText = {})
+    protected val browseMode = BrowseModeStore(readValue = { 0 }, writeValue = {})
 
     @Before
     fun setUp() {
@@ -218,6 +259,7 @@ abstract class VideoPageTestBase {
             commentRepo = CommentRepo(api),
             appDatabase = db,
             downloadStorage = DownloadStorage(app),
+            browseMode = browseMode,
         )
 
     protected fun VideoVM.settled(): VideoDetailsState {
@@ -279,7 +321,7 @@ abstract class VideoPageTestBase {
 
     @OptIn(KoinInternalApi::class)
     @Composable
-    protected fun Themed(content: @Composable () -> Unit) {
+    protected fun Themed(reducedMotion: Boolean = true, content: @Composable () -> Unit) {
         router = rememberNavController()
         if (router.currentDestination == null) {
             router.graph =
@@ -295,9 +337,9 @@ abstract class VideoPageTestBase {
             LocalUserStore provides userStore,
             LocalHapticFeedback provides haptics,
         ) {
-            AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = true) {
+            AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion) {
                 DialogProvider {
-                    MessageProvider { content() }
+                    MessageProvider { ImagePreviewHost(content = content) }
                 }
             }
         }

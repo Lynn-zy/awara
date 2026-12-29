@@ -1,133 +1,237 @@
 package me.rerere.awara.ui.component.iwara.comment
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
-import me.rerere.awara.data.dto.CommentCreationDto
-import me.rerere.awara.ui.component.awara.HandlePageBack
-import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.stores.LocalUserStore
-import me.rerere.awara.ui.stores.collectAsState
+import me.rerere.awara.data.entity.Comment
+import me.rerere.awara.data.entity.resolveUserDisplayName
+import me.rerere.awara.ui.component.awara.AwaraCommentListSkeleton
+import me.rerere.awara.ui.component.awara.AwaraFeedTail
+import me.rerere.awara.ui.component.awara.LoadNextPageEffect
+import me.rerere.awara.ui.component.awara.RowFeedScroll
+import me.rerere.awara.ui.component.awara.isNearEnd
+import me.rerere.awara.ui.component.iwara.BrowseMode
+import me.rerere.awara.ui.component.iwara.FeedFrame
+import me.rerere.awara.ui.component.iwara.ReturnToStartEffect
+import me.rerere.awara.ui.hooks.currentAccountGate
+import me.rerere.awara.ui.style.Awara
+import me.rerere.awara.util.writeToClipboard
+
+private const val CHANGE_THRESHOLD = 0.004f
 
 /**
- * 通用评论列表组件，支持多级嵌套回复栈、分页跳转、发表/编辑/删除及可选下拉刷新。
+ * 评论列表，连同没有列表可显示时的样子、编辑和删除的弹窗。
  *
- * 保持完整评论展示（不受本机列表黑名单过滤影响），并在离线回退态禁用一切写操作。
- *
- * @param modifier 容器修饰符
- * @param state 评论栈与加载状态
- * @param contentPadding 底部栏额外内边距（通常用于避让系统导航栏）
- * @param onPageChange 页码切换回调
- * @param onBack 退出当前二级回复层回调
- * @param onPush 进入指定评论二级回复层回调
- * @param onPostReply 发表评论或回复挂起回调
- * @param onEditComment 编辑评论挂起回调
- * @param onDeleteComment 删除评论挂起回调
- * @param canPostReply 宿主页面是否允许发评
- * @param isLocalFallback 是否处于离线回退展示模式
- * @param currentUserId 当前登录用户 ID，用于作者本人写权限判定与“我”徽标展示
- * @param videoAuthorId 视频作者真实 ID，用于标识“作者”徽标
- * @param listModifier 挂在列表外面、下拉刷新里面
- * @param scroll 各层列表的滚动位置，会换布局的页面放在布局外面
- * @param onRefresh 下拉刷新挂起回调，为 `null` 时不启用下拉刷新
+ * @param topPadding 开头给固定在上面的那一行留多高
+ * @param bottomPadding 末尾给输入栏和页码条留多高，不含导航条和键盘
+ * @param onNotice 复制、删除之后的提示
  */
 @Composable
-fun CommentList(
-    modifier: Modifier = Modifier,
-    state: CommentState,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    onPageChange: (Int) -> Unit,
-    onBack: () -> Unit,
-    onPush: (String) -> Unit,
-    onPostReply: suspend (CommentCreationDto) -> Boolean,
-    onEditComment: suspend (id: String, content: String) -> Boolean,
-    onDeleteComment: suspend (id: String) -> Boolean,
-    canPostReply: Boolean = true,
-    isLocalFallback: Boolean = false,
-    currentUserId: String? = LocalUserStore.current.collectAsState().user?.id,
-    videoAuthorId: String? = null,
-    listModifier: Modifier = Modifier,
-    scroll: CommentScrollState = rememberCommentScrollState(),
-    onRefresh: (suspend () -> RefreshResult)? = null,
+internal fun CommentList(
+    threads: CommentThreads,
+    scroll: RowFeedScroll,
+    typing: CommentTyping,
+    wording: CommentWording,
+    authorId: String?,
+    canWrite: Boolean,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    onNotice: (String) -> Unit,
 ) {
-    val currentComment = state.stack.last()
-    val listStateHolder = rememberSaveableStateHolder()
-    val canReply = CommentActionPolicy.canReply(canPostReply, currentUserId, isLocalFallback)
-    val unknownUserName = stringResource(R.string.user_unknown)
+    val feed = threads.feed
+    val list = scroll.rows
+    val myId = currentAccountGate().userId
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    val actions =
+        rememberCommentActions(
+            threads = threads,
+            typing = typing,
+            canWrite = canWrite,
+            onNotice = onNotice,
+            onEdit = { threads.editing = CommentEdit(it.id, it.body) },
+            onDelete = { deleting = it.id },
+        )
+    val replyTo = threads.draft.replyTo
+    val revealedId = typing.postedReply ?: replyTo?.commentId?.takeIf { typing.isTyping }
+    val revealedRootId = replyTo?.rootId ?: revealedId?.let(threads::rootOf)
+    RevealEffect(
+        typing = typing,
+        id = revealedId,
+        list = list,
+        rootIndex = { feed.items.indexOfFirst { it.id == revealedRootId }.takeIf { it >= 0 } },
+        isLoadingReplies = { threads.replies[revealedRootId]?.load == ReplyLoad.Loading },
+    )
+    ReturnToStartEffect(feed.batch) { scroll.requestStart() }
+    LoadNextPageEffect(feed, isNearEnd = list::isNearEnd, onLoadNext = threads::loadNext)
 
-    val replyState = rememberCommentReplyState()
-    val editState = rememberCommentEditState()
-    val deleteState = rememberCommentDeleteState()
-
-    val handleBack: () -> Unit = {
-        onBack()
-        replyState.resetTargetOnBack(unknownUserName)
+    val insets = composerInsets().asPaddingValues()
+    val padding =
+        remember(insets, topPadding, bottomPadding) { ListPadding(topPadding, insets, bottomPadding) }
+    val isRearranging = rememberIsRearranging(threads.changes)
+    val moving = Awara.motion.layout
+    val fading = Awara.motion.fade
+    FeedFrame(
+        feed = feed,
+        hasVisibleItems = true,
+        emptyIcon = Awara.icons.comment,
+        topPadding = topPadding,
+        bottomPadding = bottomPadding,
+        onRetry = threads::load,
+        skeleton = { AwaraCommentListSkeleton() },
+        emptyText = stringResource(wording.empty),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = padding,
+            overscrollEffect = scroll.overscroll,
+        ) {
+            itemsIndexed(feed.items, key = { _, root -> root.id }) { index, root ->
+                CommentThreadRow(
+                    root = root,
+                    replies = threads.replies[root.id],
+                    authorId = authorId,
+                    myId = myId,
+                    actions = actions,
+                    isFirst = index == 0,
+                    onToggleReplies = { threads.toggleReplies(root) },
+                    onLoadReplies = { threads.loadReplies(root.id) },
+                    // 平时不能开：上面那一组展开时，下面的会慢半拍才跟上
+                    modifier =
+                        Modifier.animateItem(
+                                fadeInSpec = if (isRearranging) fading.spec() else null,
+                                placementSpec = if (isRearranging) moving.spec() else null,
+                                // 三个都为空时列表不记位置，下次增删会当成从屏幕外进来的
+                                fadeOutSpec = if (isRearranging) fading.spec() else snap(),
+                            )
+                            .then(
+                                if (root.id != revealedRootId) Modifier
+                                else with(typing) { Modifier.holdsRevealed() }
+                            ),
+                    itemModifier = { id ->
+                        if (id == revealedId) with(typing) { Modifier.reveals() } else Modifier
+                    },
+                )
+            }
+            if (feed.mode == BrowseMode.Waterfall) {
+                item(key = "tail") { AwaraFeedTail(feed.tail, onLoadNext = threads::loadNext) }
+            }
+        }
     }
-
-    HandlePageBack(state.stack.size > 1, onBack = handleBack)
 
     CommentEditDialog(
-        state = editState,
-        comments = currentComment.comments,
-        onEditComment = onEditComment,
+        edit = threads.editing,
+        onChange = { threads.editing = it },
+        onDismiss = { threads.editing = null },
+        onSave = { threads.edit(it.id, it.text) },
     )
-
+    val deletedNotice = stringResource(R.string.comment_deleted)
     CommentDeleteDialog(
-        state = deleteState,
-        onDeleteComment = onDeleteComment,
+        id = deleting,
+        onDismiss = { deleting = null },
+        onDelete = { id -> threads.delete(id).also { if (it == null) onNotice(deletedNotice) } },
     )
+}
 
-    Column(modifier = modifier) {
-        CommentThreadHeader(
-            visible = state.stack.size > 1,
-            onBack = handleBack,
-        )
-
-        CommentThreadList(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            currentComment = currentComment,
-            loading = state.loading,
-            listModifier = listModifier,
-            scroll = scroll,
-            listStateHolder = listStateHolder,
-            canReply = canReply,
-            isLocalFallback = isLocalFallback,
-            currentUserId = currentUserId,
-            videoAuthorId = videoAuthorId,
-            swipeEnabled =
-                isCommentSwipeRefreshEnabled(
-                    stateLoading = state.loading,
-                    replySubmitting = replyState.submitting,
-                    editSubmitting = editState.submitting,
-                    deleteSubmitting = deleteState.submitting,
-                ),
-            onRefresh = onRefresh,
-            onLoadReplies = { comment ->
-                onPush(comment.id)
-                replyState.prepareTargetOnPush(comment, unknownUserName)
-            },
-            onReply = { comment ->
-                if (canReply) {
-                    replyState.startReplyToComment(comment, unknownUserName)
-                }
-            },
-            onEdit = { comment -> editState.open(comment) },
-            onDelete = { comment -> deleteState.open(comment) },
-        )
-
-        CommentBottomBar(
-            replyState = replyState,
-            currentComment = currentComment,
-            contentPadding = contentPadding,
-            canReply = canReply,
-            onPageChange = onPageChange,
-            onPostReply = onPostReply,
-        )
+/** 刚多出或删掉一条，其余的正在滑着让开或补位。 */
+@Composable
+private fun rememberIsRearranging(changes: Int): Boolean {
+    val seen = remember { mutableIntStateOf(changes) }
+    val spec = Awara.motion.layout.spec<Float>(CHANGE_THRESHOLD)
+    LaunchedEffect(changes) {
+        Animatable(0f).animateTo(1f, spec)
+        seen.intValue = changes
     }
+    val isMoving by remember(changes) { derivedStateOf { seen.intValue != changes } }
+    return isMoving
+}
+
+/** 键盘弹起时每一帧都在变，只在排版时读，不让整个评论区跟着重组。 */
+private class ListPadding(
+    private val top: Dp,
+    private val insets: PaddingValues,
+    private val bottom: Dp,
+) : PaddingValues {
+    override fun calculateTopPadding(): Dp = top
+
+    override fun calculateBottomPadding(): Dp = insets.calculateBottomPadding() + bottom
+
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun rememberCommentActions(
+    threads: CommentThreads,
+    typing: CommentTyping,
+    canWrite: Boolean,
+    onNotice: (String) -> Unit,
+    onEdit: (Comment) -> Unit,
+    onDelete: (Comment) -> Unit,
+): CommentActions {
+    val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val account = currentAccountGate()
+    val unknownName = stringResource(R.string.user_unknown)
+    val copyLabel = stringResource(R.string.video_tab_comments)
+    val copied = stringResource(R.string.comment_copied)
+    val focus = LocalFocusManager.current
+    val isKeyboardOpen by rememberUpdatedState(WindowInsets.isImeVisible)
+    val reply = { root: Comment, target: Comment ->
+        account.run {
+            val name = resolveUserDisplayName(target.user) ?: unknownName
+            val mention = if (target.id == root.id) "" else "@$name "
+            typing.postedReply = null
+            threads.draft =
+                threads.draft.replyingTo(ReplyTarget(target.id, root.id, name, mention))
+            typing.focus.requestFocus()
+            // 刚用返回键收起键盘时光标还在，再要一次焦点不会弹出来
+            keyboard?.show()
+        }
+    }
+    return CommentActions(
+        onReply = reply.takeIf { canWrite },
+        onTap =
+            { root: Comment, target: Comment ->
+                    // 键盘开着、选着字的时候，点列表是想收起它们，和点空白处一样
+                    if (isKeyboardOpen || typing.isSelectingText) focus.clearFocus()
+                    else reply(root, target)
+                }
+                .takeIf { canWrite && account.hasAccount },
+        onCopy = {
+            context.writeToClipboard(copyLabel, it.body)
+            onNotice(copied)
+        },
+        onEdit = onEdit.takeIf { canWrite },
+        onDelete = onDelete.takeIf { canWrite },
+    )
 }

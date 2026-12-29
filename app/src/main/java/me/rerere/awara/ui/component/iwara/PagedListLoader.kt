@@ -227,6 +227,7 @@ private const val MAX_HIDDEN_PAGES_IN_ROW = 3
  *
  * @param fetchPage 请求某一页，页码从 1 开始
  * @param onSuccess 每次请求成功并更新列表后调用
+ * @param onRefreshFailed 下拉刷新失败、恢复成旧列表后调用，给要自己提示的页面用
  * @param waterfall 支持瀑布的列表传入；不传时固定为分页
  */
 class PagedListLoader<T>(
@@ -236,6 +237,7 @@ class PagedListLoader<T>(
     private val updateState: (PagedFeedState<T>) -> Unit,
     private val fetchPage: suspend (page: Int) -> Pager<T>,
     private val onSuccess: ((Pager<T>) -> Unit)? = null,
+    private val onRefreshFailed: ((UiText) -> Unit)? = null,
     private val waterfall: WaterfallOptions<T>? = null,
 ) {
     private val runner = RefreshRunner<Pager<T>>(scope, fallbackErrorResId)
@@ -401,6 +403,7 @@ class PagedListLoader<T>(
                         )
                     }
                 )
+                if (isRefresh) onRefreshFailed?.invoke(uiText)
             },
         )
     }

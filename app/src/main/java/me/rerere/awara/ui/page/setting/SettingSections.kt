@@ -67,7 +67,6 @@ import me.rerere.awara.ui.component.common.rememberAppUpdateDownloader
 import me.rerere.awara.ui.component.iwara.DownloadDirectoryDialog
 import me.rerere.awara.ui.component.iwara.DownloadNameTemplateDialog
 import me.rerere.awara.ui.component.iwara.VideoListLayout
-import me.rerere.awara.ui.component.iwara.comment.PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_PLAYER_MINIMAL_PROGRESS
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_SEEK_PREVIEW_POSITION
 import me.rerere.awara.ui.component.player.PREFERENCE_KEY_SEEK_THUMBNAIL_ENABLED
@@ -559,7 +558,7 @@ private fun BrowseSection() {
         )
 
         val autoLoadImages =
-            rememberBooleanPreference(key = PREFERENCE_KEY_COMMENT_IMAGE_AUTO_LOAD, default = false)
+            rememberBooleanPreference(key = SettingKeys.COMMENT_IMAGE_AUTO_LOAD, default = false)
         SettingBooleanItem(
             state = autoLoadImages,
             title = { Text(stringResource(R.string.setting_comment_image_auto_load_title)) },

@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.page.user
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
-import me.rerere.awara.data.dto.CommentCreationDto
 import me.rerere.awara.data.dto.FriendStatus
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.Image
@@ -22,6 +20,7 @@ import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
+import me.rerere.awara.data.repo.ProfileComments
 import me.rerere.awara.data.repo.SearchSort
 import me.rerere.awara.data.repo.SearchType
 import me.rerere.awara.data.repo.UserRepo
@@ -36,24 +35,15 @@ import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.data.user.BlockUserResult
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
+import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.PagedListLoader
 import me.rerere.awara.ui.component.iwara.UiText
-import me.rerere.awara.ui.component.iwara.comment.CommentActionPolicy
-import me.rerere.awara.ui.component.iwara.comment.CommentState
-import me.rerere.awara.ui.component.iwara.comment.markCommentsChanged
-import me.rerere.awara.ui.component.iwara.comment.pop
-import me.rerere.awara.ui.component.iwara.comment.push
-import me.rerere.awara.ui.component.iwara.comment.removeComment
-import me.rerere.awara.ui.component.iwara.comment.updateCommentBody
-import me.rerere.awara.ui.component.iwara.comment.updatePage
-import me.rerere.awara.ui.component.iwara.comment.updateTopStack
+import me.rerere.awara.ui.component.iwara.comment.CommentThreads
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.component.iwara.param.normalizedFilters
 import me.rerere.awara.ui.component.iwara.param.toParams
-
-private const val TAG = "UserVM"
 
 /**
  * 清洗并归一化作者主页筛选条件，移除服务端携带 `user=` 时会忽略的评级项。
@@ -140,8 +130,9 @@ class UserVM(
     savedStateHandle: SavedStateHandle,
     private val userRepo: UserRepo,
     private val mediaRepo: MediaRepo,
-    private val commentRepo: CommentRepo,
+    commentRepo: CommentRepo,
     private val userBlocklist: UserBlocklist,
+    browseMode: BrowseModeStore,
 ) : ViewModel() {
     val id = checkNotNull(savedStateHandle.get<String>("id"))
     var state by mutableStateOf(UserVMState())
@@ -154,8 +145,15 @@ class UserVM(
     private var profileJob: Job? = null
     private var followerCountJob: Job? = null
     private var followingCountJob: Job? = null
-    // 层级或页码改变时取消旧请求，避免旧响应覆盖新栈顶。
-    private var commentLoadJob: Job? = null
+
+    /** 主页的留言 */
+    val comments =
+        CommentThreads(
+            scope = viewModelScope,
+            source = ProfileComments(commentRepo) { requireNotNull(state.profile?.user).id },
+            browseMode = browseMode,
+            savedState = savedStateHandle,
+        )
 
     private suspend fun <T> fetchAuthorWorks(
         searchBlock: suspend (username: String, keyword: String) -> Pager<T>,
@@ -274,7 +272,7 @@ class UserVM(
                             loadVideoList()
                             loadImageList()
                             loadPlaylistList()
-                            loadComments()
+                            comments.load()
                             loadFollowCounts()
                             loadFriendsStatus()
                         }
@@ -620,217 +618,6 @@ class UserVM(
     }
 
     /**
-     * 切换主页留言的分页页码。
-     *
-     * @param page 目标页码（从 1 开始）
-     */
-    fun jumpCommentPage(page: Int) {
-        state = state.copy(commentState = state.commentState.updatePage(page))
-        loadComments()
-    }
-
-    /**
-     * 进入指定评论的二级回复列表层级。
-     *
-     * @param commentId 目标父评论 ID
-     */
-    fun pushComment(commentId: String) {
-        state = state.copy(commentState = state.commentState.push(commentId))
-        loadComments()
-    }
-
-    /** 退出当前二级回复层级，返回上一级评论列表。 */
-    fun popComment() {
-        commentLoadJob?.cancel()
-        state = state.copy(commentState = state.commentState.pop())
-        if (state.commentState.stack.last().needsRefresh) loadComments()
-    }
-
-    /** 加载当前层级的评论或回复列表。 仅在 profile 加载成功获取到真实 user.id 后执行。 */
-    fun loadComments() {
-        val targetUserId = state.profile?.user?.id ?: return
-        commentLoadJob?.cancel()
-        state = state.copy(commentState = state.commentState.copy(loading = true))
-        val currentCommentState = state.commentState.stack.last()
-        commentLoadJob =
-            viewModelScope.launch {
-                try {
-                    runAPICatching {
-                            if (currentCommentState.parent != null) {
-                                commentRepo.getProfileComments(
-                                    id = targetUserId,
-                                    page = currentCommentState.page - 1,
-                                    parent = currentCommentState.parent,
-                                )
-                            } else {
-                                commentRepo.getProfileComments(
-                                    id = targetUserId,
-                                    page = currentCommentState.page - 1,
-                                )
-                            }
-                        }
-                        .onSuccess { pager ->
-                            // 仅在当前栈顶层级仍与发出请求时匹配时提交更新，避免旧结果污染新栈
-                            if (
-                                state.commentState.stack.lastOrNull()?.parent ==
-                                    currentCommentState.parent
-                            ) {
-                                state =
-                                    state.copy(
-                                        commentState =
-                                            state.commentState.updateTopStack(
-                                                currentCommentState.copy(
-                                                    comments = pager.results,
-                                                    limit = pager.limit,
-                                                    total = pager.count,
-                                                    loadedPage = currentCommentState.page,
-                                                    needsRefresh = false,
-                                                )
-                                            )
-                                    )
-                            }
-                            Log.i(TAG, "loadComments: $pager")
-                        }
-                        .onError { error ->
-                            events.emit(UserVMEvent.CommentLoadFailed(error))
-                            Log.w(TAG, "loadComments(error): $error")
-                        }
-                        .onException { exception ->
-                            // 协程取消异常必须继续向外抛出，保证结构化并发正常工作
-                            if (exception.exception is CancellationException) {
-                                throw exception.exception
-                            }
-                            events.emit(UserVMEvent.CommentLoadException(exception.exception))
-                            Log.w(TAG, "loadComments(exception)", exception.exception)
-                        }
-                } finally {
-                    // 被新请求替换的旧任务不能清除新任务的 loading。
-                    if (isActive)
-                        state = state.copy(commentState = state.commentState.copy(loading = false))
-                }
-            }
-    }
-
-    /**
-     * 在当前用户主页发表留言或回复某条评论。
-     *
-     * @param dto 评论创建参数，包含正文及可选的父评论 ID
-     * @return 是否发表成功
-     */
-    suspend fun postComment(dto: CommentCreationDto): Boolean {
-        val targetUserId = state.profile?.user?.id ?: return false
-        if (state.commentPosting) return false
-        state = state.copy(commentPosting = true)
-        var success = false
-        try {
-            runAPICatching {
-                    commentRepo.postProfileComment(
-                        id = targetUserId,
-                        content = dto.body,
-                        parent = dto.parentId,
-                    )
-                }
-                .onSuccess {
-                    events.emit(UserVMEvent.CommentPosted)
-                    Log.i(TAG, "postComment: $it")
-                    state = state.copy(commentState = state.commentState.markCommentsChanged())
-                    loadComments()
-                    success = true
-                }
-                .onError {
-                    events.emit(UserVMEvent.CommentPostFailed(it))
-                    Log.w(TAG, "postComment(error): $it")
-                }
-                .onException {
-                    // 协程取消异常必须继续向外抛出
-                    if (it.exception is CancellationException) {
-                        throw it.exception
-                    }
-                    events.emit(UserVMEvent.CommentPostException(it.exception))
-                    Log.w(TAG, "postComment(exception)", it.exception)
-                }
-        } finally {
-            state = state.copy(commentPosting = false)
-        }
-        return success
-    }
-
-    /**
-     * 编辑指定评论的正文。
-     *
-     * @param commentId 待修改的评论 ID
-     * @param content 修改后的评论正文
-     * @return 是否修改成功
-     */
-    suspend fun editComment(commentId: String, content: String): Boolean {
-        if (state.commentPosting) return false
-        state = state.copy(commentPosting = true)
-        var success = false
-        try {
-            runAPICatching { commentRepo.updateComment(commentId, content) }
-                .onSuccess {
-                    Log.i(TAG, "editComment: success")
-                    state =
-                        state.copy(
-                            commentState = state.commentState.updateCommentBody(commentId, content)
-                        )
-                    loadComments()
-                    success = true
-                }
-                .onError { Log.w(TAG, "editComment(error): $it") }
-                .onException {
-                    if (it.exception is CancellationException) {
-                        throw it.exception
-                    }
-                    Log.w(TAG, "editComment(exception)", it.exception)
-                }
-        } finally {
-            state = state.copy(commentPosting = false)
-        }
-        return success
-    }
-
-    /**
-     * 删除指定评论。 若删除的是当前页最后一条且当前页码大于 1，则自动回退到上一页刷新。
-     *
-     * @param commentId 待删除的评论 ID
-     * @return 是否删除成功
-     */
-    suspend fun deleteComment(commentId: String): Boolean {
-        if (state.commentPosting) return false
-        state = state.copy(commentPosting = true)
-        var success = false
-        try {
-            runAPICatching { commentRepo.deleteComment(commentId) }
-                .onSuccess {
-                    Log.i(TAG, "deleteComment: success")
-                    val currentCommentState = state.commentState.stack.last()
-                    val targetPage =
-                        CommentActionPolicy.calculatePageAfterDeletion(
-                            currentPage = currentCommentState.page,
-                            currentCount = currentCommentState.comments.size,
-                        )
-                    state = state.copy(commentState = state.commentState.removeComment(commentId))
-                    if (targetPage != currentCommentState.page) {
-                        state = state.copy(commentState = state.commentState.updatePage(targetPage))
-                    }
-                    loadComments()
-                    success = true
-                }
-                .onError { Log.w(TAG, "deleteComment(error): $it") }
-                .onException {
-                    if (it.exception is CancellationException) {
-                        throw it.exception
-                    }
-                    Log.w(TAG, "deleteComment(exception)", it.exception)
-                }
-        } finally {
-            state = state.copy(commentPosting = false)
-        }
-        return success
-    }
-
-    /**
      * 向主页用户发起新会话（发送私信）。
      *
      * @param title 会话标题
@@ -874,16 +661,6 @@ class UserVM(
 
         class BlocklistException(val throwable: Throwable) : UserVMEvent()
 
-        object CommentPosted : UserVMEvent()
-
-        class CommentLoadFailed(val error: APIResult.Error) : UserVMEvent()
-
-        class CommentLoadException(val throwable: Throwable) : UserVMEvent()
-
-        class CommentPostFailed(val error: APIResult.Error) : UserVMEvent()
-
-        class CommentPostException(val throwable: Throwable) : UserVMEvent()
-
         class ConversationCreated(val conversationId: String) : UserVMEvent()
 
         class ConversationCreateFailed(val error: APIResult.Error) : UserVMEvent()
@@ -914,8 +691,6 @@ class UserVM(
         val videos: PagedFeedState<Video> = PagedFeedState(allowProbeBeyondMaxPage = true),
         val images: PagedFeedState<Image> = PagedFeedState(allowProbeBeyondMaxPage = true),
         val playlists: PagedFeedState<Playlist> = PagedFeedState(),
-        val commentState: CommentState = CommentState(),
-        val commentPosting: Boolean = false,
         val conversationCreating: Boolean = false,
     )
 }

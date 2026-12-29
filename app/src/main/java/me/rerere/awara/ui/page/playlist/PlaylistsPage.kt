@@ -50,7 +50,7 @@ fun PlaylistsPage(vm: PlaylistsVM = koinViewModel()) {
             onErrorRetry = { vm.loadPlaylist(force = true) },
             onRefresh = { vm.loadPlaylist(refresh = true)?.await() ?: RefreshResult.Ignored },
             modifier = Modifier.padding(innerPadding.excludeBottom()),
-            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
             paginationPadding = innerPadding.onlyBottom(),
         ) { playlist ->
             PlaylistCard(playlist) { router.navigate("playlist/${playlist.id}") }
