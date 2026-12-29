@@ -571,9 +571,11 @@
   };
 
   AW.defineActions({
-    'downloaded.play': (element) => {
+    'downloaded.play': (element, event, page) => {
       if (AW.S.downloadPlayer === 'external') { UI.snack('使用系统播放器播放', { iconName: 'arrow-square-out' }); return; }
-      AW.Nav.push('video', { id: element.dataset.id });
+      const { id } = element.dataset;
+      const queue = [...page.el.querySelectorAll('[data-act="downloaded.play"]')].map((row) => row.dataset.id);
+      AW.Nav.push('video', { id, queue });
     },
     'downloaded.more': (element, event, page) => {
       const entry = AW.D.downloaded.find((item) => item.video === element.dataset.id);
@@ -1008,7 +1010,7 @@
         ? { progress: entry.progress, stripText: entry.done ? '看完' : `看到 ${entry.watched}` }
         : { progress: entry.progress, progressLine: true, meta: `${entry.done ? '看完' : `看到 ${entry.watched}`} · ${esc(entry.at)}` });
       const body = groups.length
-        ? groups.map(([name, list]) => `<div class="list-section t-headline">${name}</div>${UI.works(list.map((entry) => entry.video), { everyone: true, extra: (id) => extra(list.find((entry) => entry.video === id)) })}`).join('')
+        ? groups.map(([name, list]) => `<div class="list-section t-headline">${name}</div>${UI.works(list.map((entry) => entry.video), { everyone: true, flow: false, extra: (id) => extra(list.find((entry) => entry.video === id)) })}`).join('')
         : UI.empty('clock-counter-clockwise', state.query ? '没有匹配的记录' : '没有观看记录');
       const search = UI.inlineSearchHtml(state, '搜索标题');
       return UI.secondaryPage({

@@ -343,15 +343,21 @@
     const navbar = page.el.querySelector('.navbar');
     const title = page.el.querySelector('.large-title');
     if (!scroller || !navbar) return;
-    // 一级页的大标题贴着状态栏、本身就在导航栏范围里：等它快卷走了材质才出现，否则一滚动就被模糊盖住
-    const root = scroller.firstElementChild.classList.contains('pad-root');
+    const navTitle = navbar.querySelector('.nav-title');
+    // 一级页的大标题贴着状态栏，和栏内小标题交接：大标题淡出，小标题从下面 12px 处上来，随后材质出现。
+    // 区间和应用一致：矮一点的手机上「我的」滚不了多远，要在滚到底之前交接完，停在哪里都有一个标题看得清
     const update = () => {
       const top = scroller.scrollTop;
-      const titleHeight = title ? title.offsetHeight : 0;
-      const materialStart = root ? titleHeight * 0.6 : 0;
-      navbar.style.setProperty('--bar-o', M.clamp((top - materialStart) / 10, 0, 1).toFixed(3));
-      const titleProgress = title ? M.clamp((top - titleHeight * 0.45) / (titleHeight * 0.4), 0, 1) : 1;
-      navbar.style.setProperty('--title-o', titleProgress.toFixed(3));
+      if (!title) {
+        navbar.style.setProperty('--bar-o', M.clamp(top / 10, 0, 1).toFixed(3));
+        return;
+      }
+      const ratio = top / title.offsetHeight;
+      const shown = M.clamp((ratio - 0.44) / 0.1, 0, 1);
+      navbar.style.setProperty('--title-o', shown.toFixed(3));
+      navbar.style.setProperty('--bar-o', M.clamp((ratio - 0.49) / 0.09, 0, 1).toFixed(3));
+      navTitle.style.transform = `translateY(${((1 - shown) * 12).toFixed(1)}px)`;
+      title.style.opacity = (1 - shown).toFixed(3);
     };
     scroller.addEventListener('scroll', update, { passive: true });
     if (title) {

@@ -54,7 +54,7 @@
 
   /**
    * 抽屉里带候选面板的搜索区块（筛选里的标签）：从这一节的标题（「标签」）到候选面板（[data-search-results]）。
-   * 输入时整块露在抽屉里：候选面板限高（.search-panel），候选多了只在面板里滑，抽屉本身不补空白、不滑进空白。
+   * 输入时整块露在抽屉里：候选面板占满剩下的高度（.search-panel），候选多少搜索框都不动，多了只在面板里滑。
    * @param {HTMLElement} input 聚焦的输入框
    * @returns {?{body: HTMLElement, field: HTMLElement, results: HTMLElement, top: HTMLElement}} top 是区块上沿（标题，没有就是搜索框）
    */
@@ -69,7 +69,7 @@
     return { body, field, results, top: top || field };
   };
 
-  /** 进入搜索：候选面板最高 = 键盘完全弹出后抽屉内容区的高度 − 标题到搜索框这一段 − 上下留白，正好让整块放进抽屉 */
+  /** 进入搜索：候选面板的高度 = 键盘完全弹出后抽屉内容区的高度 − 标题到搜索框这一段 − 上下留白，正好让整块放进抽屉 */
   const openSearchPanel = ({ body, field, results, top }) => {
     const sheet = body.closest('.sheet');
     // 抽屉此刻最高能有多高：max-height 是带百分比和 --ime 的 calc，读计算样式拿不到像素值，临时撑满量一下
@@ -80,12 +80,18 @@
     const finalSheetMax = sheetMax - (KEYBOARD_H - Keyboard.height);
     const finalBody = finalSheetMax - (sheet.offsetHeight - body.offsetHeight);
     const head = (field.getBoundingClientRect().bottom - top.getBoundingClientRect().top) / AW.Device.scale;
-    results.style.setProperty('--search-panel-max', `${Math.max(120, finalBody - head - 2 * REVEAL_GAP)}px`);
+    results.style.setProperty('--search-panel-h', `${Math.max(120, finalBody - head - 2 * REVEAL_GAP)}px`);
     results.classList.add('search-panel');
+  };
+  /** 搜索框上面的已选标签多了或少了一行：候选面板让出或收回这一行，抽屉的高度和搜索框以下都不跳 */
+  Keyboard.refitSearch = () => {
+    const input = focusedInput();
+    const block = input && searchBlockOf(input);
+    if (block && block.results.classList.contains('search-panel')) openSearchPanel(block);
   };
   const closeSearchPanels = () => screen.querySelectorAll('.search-panel').forEach((panel) => {
     panel.classList.remove('search-panel');
-    panel.style.removeProperty('--search-panel-max');
+    panel.style.removeProperty('--search-panel-h');
   });
 
   /**

@@ -101,6 +101,7 @@
   });
 
   // ================= 黑名单 =================
+  const hideBlockedNote = () => (AW.S.hideBlocked ? '作品和评论都不显示' : '作品换成占位卡片，评论收成一行，点开能看');
   screens.blocklist = {
     render() {
       const rows = AW.D.blocklist.map((id) => UI.userRow(id, `<button class="btn btn-gray" data-act="block.remove" data-id="${id}">解除拉黑</button>`)).join('');
@@ -108,14 +109,21 @@
         title: '黑名单',
         body: UI.group(UI.cell({
           title: '完全隐藏他们的内容',
-          sub: AW.S.hideBlocked ? '作品和评论都不显示' : '作品换成占位卡片，评论收成一行，点开能看',
+          sub: hideBlockedNote(),
           trail: UI.switchHtml('hideBlocked', AW.S.hideBlocked),
         })) + (rows
           ? `<div class="plain-list">${rows}</div>`
           : UI.empty('prohibit', '黑名单为空')),
       });
     },
-    mount(page) { AW.Scroll.bindLargeTitle(page); },
+    mount(page) {
+      AW.Scroll.bindLargeTitle(page);
+      // 这一页不重绘，滑块的动画才不会断；说明跟着换
+      UI.bindSwitches(page.el, (key, value) => {
+        AW.setS({ [key]: value }, { except: page });
+        page.el.querySelector('.cell-sub').textContent = hideBlockedNote();
+      });
+    },
   };
 
   AW.defineActions({

@@ -56,9 +56,11 @@
   };
 
   const isBlockedUser = (id) => id !== 'me' && AW.D.blocklist.includes(id);
+  /** 作者主页是主动进去看的，他在自己主页写的留言照常显示 */
+  const isBlockedComment = (key, comment) => isBlockedUser(comment.user) && baseKeyOf(key) !== `author:${comment.user}`;
   /** 完全隐藏时黑名单里的人的评论连同下面的回复都不显示 */
-  const isHiddenComment = (comment) => AW.S.hideBlocked && isBlockedUser(comment.user);
-  const shownReplies = (thread) => thread.replies.filter((reply) => !isHiddenComment(reply));
+  const isHiddenComment = (key, comment) => AW.S.hideBlocked && isBlockedComment(key, comment);
+  const shownReplies = (key, thread) => thread.replies.filter((reply) => !isHiddenComment(key, reply));
   /** 黑名单里的人的评论收成一行，点开才看得到是谁、写了什么 */
   const foldedCommentHtml = (key, comment, isTop, toggle) => `<div class="cm cm-folded" data-act="comment.unfold" data-key="${key}" data-cid="${comment.id}">
       <span class="avatar avatar-${isTop ? 's' : 'xs'} is-placeholder">${icon('prohibit')}</span>
@@ -76,11 +78,11 @@
         ? `<button class="cm-image" data-act="comment.image" data-art="${comment.image.join(',')}">${UI.coverArt([comment.image[0], comment.image[1], comment.image[1] + 20])}</button>`
         : `<button class="btn btn-gray cm-load" data-act="comment.loadImage" data-key="${key}" data-cid="${comment.id}">${icon('image', 'bold')}加载图片</button>`
       : '';
-    const replyCount = shownReplies(thread).length;
+    const replyCount = shownReplies(key, thread).length;
     const toggle = isTop && replyCount
       ? `<button class="cm-toggle" data-act="comment.toggle">${thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${replyCount} 条回复${icon('caret-down', 'bold')}`}</button>`
       : '';
-    if (isBlockedUser(comment.user) && !comment.unfolded) return foldedCommentHtml(key, comment, isTop, toggle);
+    if (isBlockedComment(key, comment) && !comment.unfolded) return foldedCommentHtml(key, comment, isTop, toggle);
     return `<div class="cm" data-act="comment.tap" data-cid="${comment.id}">
       <button class="cm-avatar" data-act="openUser" data-id="${comment.user}">${avatar(comment.user, isTop ? 's' : 'xs')}</button>
       <div class="cm-body">
@@ -89,7 +91,7 @@
         <p class="cm-text t-subhead">${esc(comment.text)}</p>
         ${image}
         <div class="cm-actions">
-          <button class="cm-reply" data-act="comment.reply" data-key="${key}" data-thread="${thread.id}" data-name="${esc(person.name)}" data-mention="${isTop ? '' : `@${esc(person.name)} `}">${icon('arrow-bend-up-left')}回复</button>
+          <button class="cm-reply" data-act="comment.reply" data-key="${key}" data-thread="${thread.id}" data-user="${comment.user}" data-name="${esc(person.name)}" data-mention="${isTop ? '' : `@${esc(person.name)} `}">${icon('arrow-bend-up-left')}回复</button>
           <span class="nav-spacer"></span>${toggle}
         </div>
       </div>
@@ -99,13 +101,12 @@
   const threadHtml = (key, thread) => `
     <div class="cthread" data-thread="${thread.id}">
       ${commentHtml(key, thread, true, thread)}
-      <div class="creplies${thread.open ? '' : ' closed'}">${shownReplies(thread).map((reply) => commentHtml(key, reply, false, thread)).join('')}</div>
+      <div class="creplies${thread.open ? '' : ' closed'}">${shownReplies(key, thread).map((reply) => commentHtml(key, reply, false, thread)).join('')}</div>
     </div>`;
 
-  const FLOW_COMMENT_PAGES = 3;
   /**
    * 评论列表：顶部一行「N 条评论 … 瀑布 | 分页」（和作品列表共用浏览方式），下面是评论。
-   * 瀑布模式先加载前 3 页、不分页；分页模式只有当前页，页码条浮在输入栏上方（commentFloatHtml）。
+   * 瀑布模式先加载第 1 页，滑到接近末尾接着加载；分页模式只有当前页，页码条浮在输入栏上方（commentFloatHtml）。
    * @param {string} key 视频 ID，或 author:作者 ID（作者主页的留言）
    * @param {number} pageNo 分页模式的当前页码，从 1 开始
    */
@@ -114,11 +115,14 @@
     const author = key.startsWith('author:');
     if (!threadsOf(key).length) return UI.empty('chat-circle', author ? '还没有留言' : '还没有评论，来说点什么');
     const flow = AW.S.feedMode === 'flow';
-    const pageNos = flow ? Array.from({ length: Math.min(commentPages(key), FLOW_COMMENT_PAGES) }, (_, i) => i + 1) : [pageNo];
-    const lists = pageNos.map((no) => {
+    const pageNos = flow ? Array.from({ length: commentPages(key) }, (_, i) => i + 1) : [pageNo];
+    const pagesHtml = pageNos.map((no) => {
       const pageKey = pageKeyOf(key, no);
-      return `<div class="comments" data-comments="${pageKey}">${threadsOf(pageKey).filter((thread) => !isHiddenComment(thread)).map((thread) => threadHtml(pageKey, thread)).join('')}</div>`;
-    }).join('');
+      const threads = threadsOf(pageKey).filter((thread) => !isHiddenComment(pageKey, thread));
+      return threads.length ? `<div class="comments" data-comments="${pageKey}">${threads.map((thread) => threadHtml(pageKey, thread)).join('')}</div>` : '';
+    }).filter(Boolean);
+    let lists = flow ? UI.flowList(pagesHtml, (pages) => `<div>${pages.join('')}</div>`, 1) : pagesHtml.join('');
+    if (!pagesHtml.length) lists = UI.empty('eye-slash', `这一页都是已拉黑用户的${author ? '留言' : '评论'}`);
     return `
       <div class="tools-row comment-tools"><span class="t-footnote c2 num">${commentCount(key)} 条${author ? '留言' : '评论'}</span><span class="nav-spacer"></span>${UI.segHtml(['瀑布', '分页'], flow ? 0 : 1, `data-mode-seg data-comment-mode="${key}"`)}</div>
       <div class="comment-lists">${lists}</div>`;
@@ -171,14 +175,14 @@
   };
 
   UI.composer = (key, placeholder = '发表评论…') => (AW.loggedIn()
-    ? `<div class="composer float-glass" data-composer="${key}">
+    ? `<div class="composer float-glass" data-composer="${key}" data-placeholder="${placeholder}">
         <div class="composer-reply"><span>回复 <b></b></span><button data-act="composer.clearReply" aria-label="取消回复">${icon('x-circle', 'fill')}</button></div>
         <div class="composer-row">${avatar('me', 's')}
           <label class="field composer-field"><input placeholder="${placeholder}" maxlength="500" enterkeyhint="send" /></label>
           <button class="composer-send" data-act="composer.send" aria-label="发送评论" disabled>${icon('arrow-up', 'bold')}</button>
         </div>
       </div>`
-    : `<div class="composer float-glass"><div class="composer-row"><button class="btn btn-tinted btn-block" data-act="go" data-to="login">登录后发表评论</button></div></div>`);
+    : `<div class="composer float-glass"><div class="composer-row"><button class="btn btn-tinted btn-block" data-act="go" data-to="login">登录后${key.startsWith('author:') ? '留言' : '发表评论'}</button></div></div>`);
 
   /** 开头替用户填好的「@对方 」之后，用户自己写的字 */
   const writtenIn = (composer) => {
@@ -195,6 +199,17 @@
     composer.querySelector('.composer-send').disabled = !written;
   };
 
+  /**
+   * 输入栏换成回复某一条的样子。
+   * @param {{thread: string, threadPage: string, replyUser: string, replyName: string}} target 一级评论的 ID、它所在的页（可能在第 2 页以后）、回复的是谁
+   */
+  const showReplyTarget = (composer, target) => {
+    Object.assign(composer.dataset, target);
+    composer.classList.add('replying');
+    composer.querySelector('.composer-reply b').textContent = target.replyName;
+    composer.querySelector('input').placeholder = `回复 ${target.replyName}`;
+  };
+
   /** 给评论输入栏绑上输入与回复目标 */
   const bindComposer = (page) => {
     const composer = page.el.querySelector('[data-composer]');
@@ -202,6 +217,18 @@
     const input = composer.querySelector('input');
     const send = composer.querySelector('.composer-send');
     input.addEventListener('input', () => { send.disabled = !writtenIn(composer); });
+    // 页面重绘后，写到一半的字和回复的是谁都还在
+    const { state } = page;
+    if (state.draft) {
+      const { text, reply } = state.draft;
+      if (reply) showReplyTarget(composer, reply);
+      input.value = text;
+      send.disabled = !writtenIn(composer);
+    }
+    page.cleanup.push(() => {
+      const { thread, threadPage, replyUser, replyName, mention } = composer.dataset;
+      state.draft = { text: input.value, reply: thread && { thread, threadPage, replyUser, replyName, mention } };
+    });
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && writtenIn(composer)) AW.actions['composer.send'](send, event, page); });
     // 写新评论、新留言：键盘一弹就把评论列表的开头滚到吸顶栏下面，免得输入栏上方只剩头图和资料（作者主页的留言）；
     // 已经往下翻到评论里的不动。回复某一条时由「回复」负责露出那一条（Keyboard.keepAbove）
@@ -230,7 +257,7 @@
       // 先按当前高度起步（收着时是 0），再去掉收起的类：之后高度由内联样式接管
       UI.springHeight(replies, thread.open);
       replies.classList.remove('closed');
-      element.innerHTML = thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${shownReplies(thread).length} 条回复${icon('caret-down', 'bold')}`;
+      element.innerHTML = thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${shownReplies(key, thread).length} 条回复${icon('caret-down', 'bold')}`;
     },
     'comment.unfold': (element, event, page) => {
       const { key, cid } = element.dataset;
@@ -277,7 +304,13 @@
       }
       if (!mine) {
         const author = found.comment.user;
-        const done = () => AW.Nav.render(page);
+        const done = () => {
+          // 正在回复的这一组要被收起或隐藏了，改成发一级评论，写好的字留着
+          const composer = page.el.querySelector('[data-composer]');
+          const isAnswering = composer && composer.dataset.thread && (composer.dataset.replyUser === author || composer.dataset.thread === found.thread.id && found.thread.user === author);
+          if (isAnswering) AW.actions['composer.clearReply'](composer.querySelector('[data-act="composer.clearReply"]'));
+          AW.Nav.render(page);
+        };
         items.push({ separator: true }, AW.D.blocklist.includes(author)
           ? { label: '解除拉黑', icon: 'prohibit', handler: () => UI.confirmUnblock(author, done) }
           : { label: '拉黑用户', icon: 'prohibit', destructive: true, handler: () => UI.confirmBlock(author, done) });
@@ -293,12 +326,8 @@
       if (!AW.loggedIn()) { AW.Nav.push('login'); return; }
       const composer = page.el.querySelector(`[data-composer="${baseKeyOf(element.dataset.key)}"]`);
       if (!composer) return;
-      composer.dataset.thread = element.dataset.thread;
-      // 回复的那条评论可能在第 2 页以后，记下它所在的页
-      composer.dataset.threadPage = element.dataset.key;
-      composer.classList.add('replying');
-      composer.querySelector('.composer-reply b').textContent = element.dataset.name;
-      composer.querySelector('input').placeholder = `回复 ${element.dataset.name}`;
+      const { thread, key, user: replyUser, name: replyName } = element.dataset;
+      showReplyTarget(composer, { thread, threadPage: key, replyUser, replyName });
       setMention(composer, element.dataset.mention);
       // 键盘弹出后，被回复的那一条要露在输入栏上方
       AW.Keyboard.keepAbove(element.closest('.cm'), composer);
@@ -309,7 +338,7 @@
       delete composer.dataset.thread;
       delete composer.dataset.threadPage;
       composer.classList.remove('replying');
-      composer.querySelector('input').placeholder = '发表评论…';
+      composer.querySelector('input').placeholder = composer.dataset.placeholder;
       setMention(composer, '');
     },
     'composer.send': (element, event, page) => {
@@ -317,6 +346,8 @@
       const input = composer.querySelector('input');
       if (!writtenIn(composer)) return;
       const text = input.value.trim();
+      input.value = '';
+      element.disabled = true;
       const key = composer.dataset.composer;
       const comment = { id: `n${Date.now()}`, user: 'me', time: '刚刚', text, replies: [] };
       const threadId = composer.dataset.thread;
@@ -341,8 +372,6 @@
           AW.Nav.render(page);
         }
       }
-      input.value = '';
-      element.disabled = true;
       M.haptic();
     },
     'comment.loadImage': (element, event, page) => {
@@ -370,6 +399,76 @@
       load: (target, direction) => enterComments(showCommentPage(page, key, target), direction),
     };
   });
+
+  const MAX_ZOOM = 5;
+  const DOUBLE_TAP_ZOOM = 2.5;
+  const DOUBLE_TAP_MS = 300;
+  /**
+   * 看图的缩放和平移，图片详情和大图预览共用。view 的 x、y 是图片中心离可视区中心多远，s 是倍数；
+   * 下面的 focus 是手指离可视区中心多远。
+   * @param {object} options stage() 可视区的大小；image() 没放大时图片的大小；draw() 画一帧；onZoom(zoomed) 放大或复原时调用
+   */
+  const createZoom = ({ stage, image, draw, onZoom = () => {} }) => {
+    const view = { x: 0, y: 0, s: 1 };
+    const springOf = (key, precision) => new M.Spring({ value: view[key], ...M.SPRINGS.page, precision, onUpdate: (value) => { view[key] = value; draw(); } });
+    const x = springOf('x', 0.2);
+    const y = springOf('y', 0.2);
+    const s = springOf('s', 0.002);
+    const limitOf = (scale) => ({ x: Math.max(0, (image().w * scale - stage().w) / 2), y: Math.max(0, (image().h * scale - stage().h) / 2) });
+    const inside = (scale, to) => {
+      const limit = limitOf(scale);
+      return { x: M.clamp(to.x, -limit.x, limit.x), y: M.clamp(to.y, -limit.y, limit.y) };
+    };
+    const isZoomed = () => view.s > 1.01;
+    return {
+      view,
+      isZoomed,
+      /** 双击：在点按处放大，再双击复原 */
+      toggle(focus) {
+        const scale = isZoomed() ? 1 : DOUBLE_TAP_ZOOM;
+        const to = inside(scale, { x: -focus.x * (scale - 1), y: -focus.y * (scale - 1) });
+        x.to(to.x);
+        y.to(to.y);
+        s.to(scale);
+        onZoom(scale > 1);
+      },
+      /** 滚轮代替双指：以指针那一点为准 */
+      pinch(factor, focus) {
+        const scale = M.clamp(view.s * factor, 1, MAX_ZOOM);
+        const k = scale / view.s;
+        const to = inside(scale, { x: focus.x - (focus.x - view.x) * k, y: focus.y - (focus.y - view.y) * k });
+        x.set(to.x);
+        y.set(to.y);
+        s.set(scale);
+        onZoom(isZoomed());
+      },
+      /** 按住放大的图：跟手平移，过边有阻力，松手有惯性 */
+      grab() {
+        x.stop();
+        y.stop();
+        const from = { x: view.x, y: view.y };
+        const limit = limitOf(view.s);
+        const held = (value, max) => (Math.abs(value) > max ? Math.sign(value) * (max + M.rubberband(Math.abs(value) - max, stage().w)) : value);
+        return {
+          move(dx, dy) { x.set(held(from.x + dx, limit.x)); y.set(held(from.y + dy, limit.y)); },
+          release(velocity) {
+            const to = inside(view.s, { x: view.x + M.project(velocity.x, 0.995), y: view.y + M.project(velocity.y, 0.995) });
+            x.to(to.x, { velocity: velocity.x });
+            y.to(to.y, { velocity: velocity.y });
+          },
+        };
+      },
+      reset() { x.set(0); y.set(0); s.set(1); onZoom(false); },
+    };
+  };
+  const focusIn = (element, event) => {
+    const rect = element.getBoundingClientRect();
+    return { x: (event.clientX - rect.left - rect.width / 2) / AW.Device.scale, y: (event.clientY - rect.top - rect.height / 2) / AW.Device.scale };
+  };
+  const bindWheelZoom = (element, zoom) => element.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    zoom.pinch(Math.exp(-event.deltaY * 0.002), focusIn(element, event));
+  }, { passive: false });
 
   /**
    * 量被点的图在页面上的位置（相对页面层，CSS 像素）。
@@ -403,6 +502,7 @@
    * 预览放在图所在的页面层里，不放全局浮层：收回途中又返回一次，它跟着这个页面一起退走，不会飞到下一页上。
    * 页面上压着原图的东西（头图上的头像和顶栏按钮、评论上的输入栏和页码条）在大图上方复制一份，随放大淡出、随收回淡入，
    * 图就一直在它们后面。
+   * 双击或滚轮放大，放大后拖动平移；没放大时往下拖关闭，点一下也关闭。
    * @param {HTMLElement} source 被点的那张图本身：起点的位置、大小和圆角取它的（头像是圆的，放大时连续变成直角）
    * @param {{content: string, ratio?: number}} options content 大图内容的 HTML，尺寸要随容器缩放；带 data-ip-fade 的部分只属于
    *   页面上的小图（头图的暗角），放大时淡出；ratio 大图的宽高比（宽 / 高），不给就和起点一样。头图在页面上是裁过的，预览按原图比例显示完整的图
@@ -417,7 +517,7 @@
     element.className = 'image-preview';
     // 大图预览永远是黑底：按钮用深色主题的配色，不随应用的浅色主题变
     element.innerHTML = `<div class="ip-bg"></div><div class="ip-img">${content}</div><div class="ip-over"></div>
-      <div class="ip-bar theme-dark"><button class="nav-btn" data-ip="close" aria-label="关闭">${icon('x', 'bold')}</button><span class="nav-spacer"></span><button class="btn btn-gray" data-ip="save">${icon('download-simple', 'bold')}保存图片</button></div>`;
+      <div class="ip-bar theme-dark"><button class="nav-btn" data-ip="close" aria-label="关闭">${icon('x', 'bold')}</button><span class="nav-spacer"></span><button class="nav-btn" data-ip="link" aria-label="复制图片链接">${icon('link', 'bold')}</button><button class="btn btn-gray" data-ip="save">${icon('download-simple', 'bold')}保存图片</button></div>`;
     const img = element.querySelector('.ip-img');
     const bg = element.querySelector('.ip-bg');
     const bar = element.querySelector('.ip-bar');
@@ -440,23 +540,41 @@
     page.layer.append(element);
     let settled = 0;
     let progress = 0;
+    // 没放大时往下拖：图跟着手指、越往下越小，黑底变淡，按钮先消失。from 是手指按着的那一点，缩小时它不动
+    const drag = { x: 0, y: 0, from: { x: 0, y: 0 } };
+    const dragged = () => M.clamp(drag.y / (844 * 0.6), 0, 1);
+    /** 完全放大时图片在哪里，算上缩放、平移和往下拖 */
+    const openRect = () => {
+      const { x, y, s } = zoom.view;
+      const w = target.w * s;
+      const h = target.h * s;
+      const k = 1 - 0.3 * dragged();
+      const left = target.x + (target.w - w) / 2 + x;
+      const top = target.y + (target.h - h) / 2 + y;
+      return { x: drag.from.x + (left - drag.from.x) * k + drag.x, y: drag.from.y + (top - drag.from.y) * k + drag.y, w: w * k, h: h * k };
+    };
     const draw = () => {
       const t = progress;
-      const mix = (key) => M.lerp(M.lerp(slot.live[key], slot.rest[key], settled), target[key], t);
+      const open = openRect();
+      const mix = (key) => M.lerp(M.lerp(slot.live[key], slot.rest[key], settled), open[key], t);
       const hidden = 1 - M.clamp(t, 0, 1);
       img.style.transform = `translate3d(${mix('x')}px,${mix('y')}px,0)`;
       img.style.width = `${mix('w')}px`;
       img.style.height = `${mix('h')}px`;
       img.style.borderRadius = `${Math.max(0, M.lerp(slot.radius, 0, t))}px`;
       img.style.clipPath = slot.clip.top || slot.clip.bottom ? `inset(${slot.clip.top * hidden}px 0 ${slot.clip.bottom * hidden}px)` : '';
-      bg.style.opacity = M.clamp(t, 0, 1);
-      bar.style.opacity = M.clamp(t * 2 - 1, 0, 1);
+      bg.style.opacity = M.clamp(t, 0, 1) * (1 - dragged());
+      bar.style.opacity = M.clamp(t * 2 - 1, 0, 1) * M.clamp(1 - dragged() * 3, 0, 1);
       for (const copy of over.children) copy.style.opacity = M.clamp(1 - t * 2, 0, 1);
       if (shade) shade.style.opacity = hidden;
     };
     const spring = new M.Spring({ value: 0, ...M.SPRINGS.page, precision: 0.002, onUpdate: (value) => { progress = value; draw(); } });
     // 点下去时图还缩着：从看到的大小飞起，路上把按下的缩小放开，不会一开始跳大一圈
     const release = new M.Spring({ value: 0, ...M.SPRINGS.control, precision: 0.004, onUpdate: (value) => { settled = value; draw(); } });
+    const zoom = createZoom({ stage: () => ({ w: 390, h: 844 }), image: () => target, draw });
+    bindWheelZoom(element, zoom);
+    const backX = new M.Spring({ ...M.SPRINGS.page, precision: 0.2, onUpdate: (value) => { drag.x = value; draw(); } });
+    const backY = new M.Spring({ ...M.SPRINGS.page, precision: 0.2, onUpdate: (value) => { drag.y = value; draw(); } });
     const reduced = M.reduced();
     // 放大的就是被点的那张：飞行期间原处的图藏起来，不会同时看到两张；减少动态效果时整块淡入淡出，原图不用藏
     if (reduced) {
@@ -472,23 +590,83 @@
     const setStatusBar = (light) => { page.darkCover = light; AW.Nav.updateChrome(); };
     setStatusBar(true);
     const done = () => { element.remove(); source.style.visibility = ''; };
-    const close = () => {
+    /** @param {{x: number, y: number}} [thrown] 往下拖着松手时的速度，图片接着这个速度飞回去 */
+    const close = (thrown) => {
       element.style.pointerEvents = 'none';
       setStatusBar(false);
       if (reduced) M.fade(element, 1, 0, { onRest: done });
       else {
         slot = measureSlot(source, page);
         copyCovering();
-        spring.to(0, { onRest: done });
+        const open = openRect();
+        const path = { x: open.x + open.w / 2 - slot.rest.x - slot.rest.w / 2, y: open.y + open.h / 2 - slot.rest.y - slot.rest.h / 2 };
+        const length = path.x ** 2 + path.y ** 2;
+        const velocity = thrown && length > 1 ? M.clamp((thrown.x * path.x + thrown.y * path.y) / length, -10, 10) : undefined;
+        spring.to(0, { velocity, onRest: done });
       }
       UI.closeExternal(entry);
     };
-    const entry = { close, destroy: () => { page.darkCover = false; done(); } };
+    const entry = { close: () => close(), destroy: () => { page.darkCover = false; done(); } };
     UI.registerExternal(entry);
+    element.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || event.target.closest('.ip-bar') || AW.Nav.isEdgePoint(event)) return;
+      const from = { x: drag.x, y: drag.y };
+      const pan = zoom.isZoomed() && zoom.grab();
+      if (!pan) {
+        backX.stop();
+        backY.stop();
+        // 弹回到一半又按住时还用上次按着的那一点，换了会跳
+        if (!drag.y) {
+          const focus = focusIn(element, event);
+          drag.from = { x: focus.x + 195, y: focus.y + 422 };
+        }
+      }
+      const tracker = new M.VelocityTracker();
+      let mode = drag.y ? 'drag' : '';
+      const onMove = (moveEvent) => {
+        const dx = (moveEvent.clientX - event.clientX) / AW.Device.scale;
+        const dy = (moveEvent.clientY - event.clientY) / AW.Device.scale;
+        tracker.add(dx, dy);
+        if (!mode && Math.hypot(dx, dy) > M.GESTURE.slop) mode = pan ? 'pan' : dy > Math.abs(dx) ? 'drag' : 'none';
+        if (mode === 'pan') pan.move(dx, dy);
+        if (mode === 'drag') {
+          const y = from.y + dy;
+          Object.assign(drag, { x: from.x + dx, y: y < 0 ? -M.rubberband(-y, 422) : y });
+          draw();
+        }
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        const velocity = tracker.velocity();
+        if (mode === 'pan') pan.release(velocity);
+        if (mode !== 'drag') return;
+        if (drag.y + M.project(velocity.y) > 844 * 0.15) { close(velocity); return; }
+        for (const [back, key] of [[backX, 'x'], [backY, 'y']]) {
+          back.value = drag[key];
+          back.to(0, { velocity: velocity[key] });
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    // 点一下关闭，要先等一会儿看是不是双击
+    let pendingTap = 0;
     element.addEventListener('click', (event) => {
-      const action = event.target.closest('[data-ip]');
-      if (action && action.dataset.ip === 'save') { UI.snack('图片已保存', { iconName: 'check-circle' }); return; }
-      close();
+      const action = event.target.closest('[data-ip]')?.dataset.ip;
+      if (action === 'close') { close(); return; }
+      if (action === 'save') { UI.snack('图片已保存', { iconName: 'check-circle' }); return; }
+      if (action === 'link') { UI.snack('已复制到剪贴板', { iconName: 'link' }); return; }
+      if (event.target.closest('.ip-bar')) return;
+      if (pendingTap) {
+        clearTimeout(pendingTap);
+        pendingTap = 0;
+        zoom.toggle(focusIn(element, event));
+        return;
+      }
+      pendingTap = setTimeout(() => { pendingTap = 0; if (element.isConnected) close(); }, DOUBLE_TAP_MS);
     });
   };
 
@@ -499,7 +677,7 @@
           <div class="cell" data-act="openUser" data-id="${author.id}">
             ${avatar(author.id, 'm')}
             <div class="cell-body">${UI.nameLine(author.id, author.name, 't-headline')}<div class="cell-sub">${esc(author.followers)}关注者 · ${author.works} 个作品</div></div>
-            ${AW.loggedIn() ? UI.followButton(author.id) : ''}
+            ${UI.followButton(author.id)}
           </div>
         </div>`;
   };
@@ -584,11 +762,11 @@
         <div class="album-row hscroll">${ids.map((other) => UI.albumCard(other)).join('')}</div>
       </section>`;
   };
-  // 类似视频：别的作者的作品，跳过黑名单里的作者；用和发现页一样的列表，跟随作品列表布局设置
+  // 类似视频：别的作者的作品，黑名单里的人按设置隐藏或换成占位；用和发现页一样的列表，跟随作品列表布局设置
   const SIMILAR_COUNT = 8;
   const similarHtml = (id) => {
     const item = video(id);
-    const pool = Object.values(AW.D.videos).filter((other) => !other.deleted && other.id !== id && other.author !== item.author && !AW.D.blocklist.includes(other.author));
+    const pool = Object.values(AW.D.videos).filter((other) => !other.deleted && other.id !== id && other.author !== item.author && !(AW.S.hideBlocked && AW.D.blocklist.includes(other.author)));
     // 原型里按当前视频在列表里的位置轮换着取，每个视频看到的类似视频不一样，同一个视频每次一样
     const start = Object.keys(AW.D.videos).indexOf(id) % Math.max(1, pool.length);
     const ids = [...pool.slice(start), ...pool.slice(0, start)].slice(0, SIMILAR_COUNT).map((other) => other.id);
@@ -596,7 +774,7 @@
     return `
       <section class="video-section">
         <div class="video-section-title t-headline">类似视频</div>
-        ${UI.works(ids)}
+        ${UI.works(ids, { flow: false })}
       </section>`;
   };
 
@@ -742,7 +920,7 @@
       }
       // 新打开的详情页按设置重新载入；同一页面因设置变化重绘时保留播放状态
       if (!page.state.loaded || P.videoId !== id) {
-        P.load(id, { resume: page.state.time });
+        P.load(id, { resume: page.state.time, queue: page.params.queue });
         page.state.loaded = true;
       }
       const view = P.mountView(page.el.querySelector('.video-player'), 'inline');
@@ -1320,6 +1498,8 @@
       { label: '拉黑用户', role: 'destructive', handler: () => {
         AW.D.blocklist.push(id);
         AW.R.followedUsers.delete(id);
+        // 以前点开看过的重新收起
+        for (const thread of Object.values(AW.D.comments).flat()) for (const comment of [thread, ...thread.replies]) if (comment.user === id) comment.unfolded = false;
         done && done();
         UI.snack('已加入本地黑名单');
       } },
@@ -1461,74 +1641,46 @@
       // ---- 每页图片：单击切换界面，双击在点按处放大，放大后拖动平移 ----
       pagerEl.querySelectorAll('.zoomable').forEach((zoomable) => {
         const inner = zoomable.querySelector('.zoom-inner');
-        const view = { x: 0, y: 0, s: 1 };
-        const draw = () => { inner.style.transform = `translate3d(${view.x}px,${view.y}px,0) scale(${view.s})`; };
-        const sx = new M.Spring({ ...M.SPRINGS.page, precision: 0.2, onUpdate: (value) => { view.x = value; draw(); } });
-        const sy = new M.Spring({ ...M.SPRINGS.page, precision: 0.2, onUpdate: (value) => { view.y = value; draw(); } });
-        const ss = new M.Spring({ value: 1, ...M.SPRINGS.page, precision: 0.002, onUpdate: (value) => { view.s = value; draw(); } });
-        const bounds = (scale) => {
-          const width = inner.offsetWidth * scale;
-          const height = inner.offsetHeight * scale;
-          return { x: Math.max(0, (width - zoomable.offsetWidth) / 2), y: Math.max(0, (height - zoomable.offsetHeight) / 2) };
-        };
-        const zoomTo = (scale, focusX = 0, focusY = 0) => {
-          const target = bounds(scale);
-          const tx = M.clamp(-focusX * (scale - 1), -target.x, target.x);
-          const ty = M.clamp(-focusY * (scale - 1), -target.y, target.y);
-          sx.value = view.x; sy.value = view.y; ss.value = view.s;
-          sx.to(scale === 1 ? 0 : tx);
-          sy.to(scale === 1 ? 0 : ty);
-          ss.to(scale);
-          pager.locked = scale > 1;
-        };
-        zoomable.zoomReset = () => { sx.set(0); sy.set(0); ss.set(1); pager.locked = false; };
+        const zoom = createZoom({
+          stage: () => ({ w: zoomable.offsetWidth, h: zoomable.offsetHeight }),
+          image: () => ({ w: inner.offsetWidth, h: inner.offsetHeight }),
+          draw: () => { inner.style.transform = `translate3d(${zoom.view.x}px,${zoom.view.y}px,0) scale(${zoom.view.s})`; },
+          onZoom: (zoomed) => { pager.locked = zoomed; },
+        });
+        zoomable.zoomReset = zoom.reset;
+        bindWheelZoom(zoomable, zoom);
         let lastTap = 0;
         zoomable.addEventListener('pointerdown', (event) => {
           if (event.button !== 0 || AW.Nav.isEdgePoint(event)) return;
-          const rect = zoomable.getBoundingClientRect();
           const startX = event.clientX;
           const startY = event.clientY;
-          const zoomed = view.s > 1.01;
-          if (zoomed) {
+          const pan = zoom.isZoomed() && zoom.grab();
+          if (pan) {
             event.stopPropagation();
             zoomable.setPointerCapture(event.pointerId);
-            sx.stop(); sy.stop();
           }
-          const origin = { x: view.x, y: view.y };
           const tracker = new M.VelocityTracker();
           let moved = false;
           const onMove = (moveEvent) => {
             const dx = (moveEvent.clientX - startX) / AW.Device.scale;
             const dy = (moveEvent.clientY - startY) / AW.Device.scale;
             if (Math.hypot(dx, dy) > 8) moved = true;
-            if (!zoomed) return;
+            if (!pan) return;
             tracker.add(dx, dy);
-            const limit = bounds(view.s);
-            const rubber = (value, max) => (value > max ? max + M.rubberband(value - max, 390) : value < -max ? -max - M.rubberband(-max - value, 390) : value);
-            sx.set(rubber(origin.x + dx, limit.x));
-            sy.set(rubber(origin.y + dy, limit.y));
+            pan.move(dx, dy);
           };
           const onUp = (upEvent) => {
             if (upEvent.pointerId !== event.pointerId) return;
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
             window.removeEventListener('pointercancel', onUp);
-            if (zoomed && moved) {
-              const velocity = tracker.velocity();
-              const limit = bounds(view.s);
-              sx.to(M.clamp(view.x + M.project(velocity.x, 0.995), -limit.x, limit.x), { velocity: velocity.x });
-              sy.to(M.clamp(view.y + M.project(velocity.y, 0.995), -limit.y, limit.y), { velocity: velocity.y });
-              return;
-            }
+            if (pan && moved) { pan.release(tracker.velocity()); return; }
             if (moved || upEvent.type === 'pointercancel') return;
             const now = performance.now();
-            if (now - lastTap < 300) {
+            if (now - lastTap < DOUBLE_TAP_MS) {
               lastTap = 0;
               setUi(!uiShown); // 撤销第一下的界面切换
-              const focusX = (upEvent.clientX - rect.left) / AW.Device.scale - zoomable.offsetWidth / 2;
-              const focusY = (upEvent.clientY - rect.top) / AW.Device.scale - zoomable.offsetHeight / 2;
-              zoomTo(view.s > 1.01 ? 1 : 2.5, focusX, focusY);
-              M.haptic();
+              zoom.toggle(focusIn(zoomable, upEvent));
               return;
             }
             lastTap = now;

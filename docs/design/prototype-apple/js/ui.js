@@ -94,6 +94,41 @@
 
   UI.seenMark = (text) => `<div class="seen-mark">${text}</div>`;
 
+  // 瀑布模式一次加载多少个作品
+  const FLOW_BATCH = 8;
+  /**
+   * 瀑布列表：先放第一批，滑到接近末尾自动放下一批，放完写「已经到底了」。
+   * @param {string[]} items 每一项的 HTML
+   * @param {(items: string[]) => string} wrap 把这些项包成列表
+   * @param {number} [batch] 一批几项
+   */
+  UI.flowList = (items, wrap, batch = FLOW_BATCH) => {
+    let count = 0;
+    // 第二批起先藏着（data-flow 是第几批）；「上次看到这里」跟着它后面那一项走，不占数
+    const marked = items.map((html) => {
+      const at = Math.floor(count / batch);
+      if (!html.startsWith('<div class="seen-mark"')) count += 1;
+      return at ? html.replace('class="', `data-flow="${at}" class="`) : html;
+    });
+    return `${wrap(marked)}<div class="feed-tail t-footnote c2">${count > batch ? '' : '已经到底了'}</div>`;
+  };
+  const loadNearEnd = (scroller) => {
+    const box = scroller.getBoundingClientRect();
+    const tail = [...scroller.querySelectorAll('.feed-tail:empty')].find((item) => item.offsetParent && item.getBoundingClientRect().top < box.bottom + 600 * AW.Device.scale);
+    if (!tail) return;
+    tail.innerHTML = '<span class="spinner"></span>正在加载…';
+    setTimeout(() => {
+      const waiting = [...tail.previousElementSibling.querySelectorAll('[data-flow]')];
+      const next = Math.min(...waiting.map((item) => Number(item.dataset.flow)));
+      const batch = waiting.filter((item) => Number(item.dataset.flow) === next);
+      batch.forEach((item) => { item.removeAttribute('data-flow'); M.fade(item, 0, 1); });
+      tail.innerHTML = batch.length < waiting.length ? '' : '已经到底了';
+      if (scroller.isConnected) loadNearEnd(scroller);
+    }, AW.simDelay('request'));
+  };
+  document.addEventListener('scroll', (event) => { if (event.target.matches?.('.scroller')) loadNearEnd(event.target); }, { capture: true, passive: true });
+
+  const allHiddenHtml = () => UI.empty('eye-slash', '本页没有可显示的作品');
   /**
    * 作品列表：按「作品列表布局」设置输出双列卡片或单列列表。
    * @param {string[]} ids 视频 ID
@@ -129,9 +164,16 @@
     fold.classList.toggle('clamped', body.scrollHeight > body.clientHeight + 1);
   });
 
-  UI.works = (ids, { divider, extra, layout, everyone } = {}) => {
+  /**
+   * 作品列表：按「作品列表布局」设置输出双列卡片或单列列表。
+   * @param {string[]} ids 视频 ID
+   * @param {object} options divider {after, text} 分隔线；extra(id) 返回每项的附加显示；layout 覆盖设置；
+   *   everyone 黑名单里的人也照常显示，作者主页和历史用；flow 跟着「瀑布 | 分页」设置，不分页的列表（历史、类似视频）传 false
+   */
+  UI.works = (ids, { divider, extra, layout, everyone, flow = AW.S.feedMode === 'flow' } = {}) => {
     const mode = layout || AW.S.layout;
     const parts = [];
+    if (ids.length && !everyone && AW.S.hideBlocked && ids.every((id) => isBlocked(video(id).author))) return allHiddenHtml();
     ids.forEach((id, index) => {
       if (divider && index === divider.after) parts.push(UI.seenMark(divider.text));
       if (!everyone && isBlocked(video(id).author)) {
@@ -141,7 +183,8 @@
       const more = extra ? extra(id) : {};
       parts.push(mode === 'grid' ? UI.vcard(id, more) : UI.vrow(id, { ...more, progressLine: more.progressLine }));
     });
-    return mode === 'grid' ? `<div class="vgrid">${parts.join('')}</div>` : `<div class="vlist">${parts.join('')}</div>`;
+    const wrap = (items) => `<div class="${mode === 'grid' ? 'vgrid' : 'vlist'}">${items.join('')}</div>`;
+    return flow ? UI.flowList(parts, wrap) : wrap(parts);
   };
 
   UI.icard = (id) => {
@@ -156,18 +199,28 @@
     </article>`;
   };
 
-  /** 图片固定用双列瀑布流：按累计高度把卡片分到较矮的一列 */
-  UI.masonry = (ids, { everyone } = {}) => {
-    const columns = [[], []];
-    const heights = [0, 0];
-    for (const id of ids) {
-      const column = heights[0] <= heights[1] ? 0 : 1;
-      const blocked = !everyone && isBlocked(AW.D.images[id].author);
-      if (blocked && AW.S.hideBlocked) continue;
-      columns[column].push(blocked ? blockedWork(id, 'image') : UI.icard(id));
-      heights[column] += 1 / AW.D.images[id].ratio + 0.32;
-    }
-    return `<div class="masonry">${columns.map((cards) => `<div class="masonry-col">${cards.join('')}</div>`).join('')}</div>`;
+  /**
+   * 图片固定用双列瀑布流：按累计高度把卡片分到较矮的一列。
+   * @param {string[]} ids 图片 ID
+   * @param {object} options divider、everyone、flow 和 UI.works 的一样
+   */
+  UI.masonry = (ids, { everyone, divider, flow = AW.S.feedMode === 'flow' } = {}) => {
+    if (ids.length && !everyone && AW.S.hideBlocked && ids.every((id) => isBlocked(AW.D.images[id].author))) return allHiddenHtml();
+    if (divider) return UI.masonry(ids.slice(0, divider.after), { everyone, flow: false }) + UI.seenMark(divider.text) + UI.masonry(ids.slice(divider.after), { everyone, flow });
+    const isFolded = (id) => !everyone && isBlocked(AW.D.images[id].author);
+    const shown = ids.filter((id) => !(isFolded(id) && AW.S.hideBlocked));
+    const wrap = (cards) => {
+      const columns = [[], []];
+      const heights = [0, 0];
+      cards.forEach((card, index) => {
+        const column = heights[0] <= heights[1] ? 0 : 1;
+        columns[column].push(card);
+        heights[column] += 1 / AW.D.images[shown[index]].ratio + 0.32;
+      });
+      return `<div class="masonry">${columns.map((column) => `<div class="masonry-col">${column.join('')}</div>`).join('')}</div>`;
+    };
+    const cards = shown.map((id) => (isFolded(id) ? blockedWork(id, 'image') : UI.icard(id)));
+    return flow ? UI.flowList(cards, wrap) : wrap(cards);
   };
 
   /**
@@ -303,7 +356,7 @@
   };
 
   UI.followButton = (userId) => {
-    const followed = AW.R.followedUsers.has(userId);
+    const followed = AW.loggedIn() && AW.R.followedUsers.has(userId);
     return `<button class="btn ${followed ? 'btn-gray' : 'btn-filled'}" data-act="toggleFollow" data-id="${userId}" style="min-width:76px">${followed ? '已关注' : '关注'}</button>`;
   };
 
@@ -345,6 +398,10 @@
         if (changed) { M.haptic('select'); onChange(element.dataset.switch, on, element); }
       };
       element.switchSet = (value) => { on = value; element.setAttribute('aria-checked', String(on)); position.to(on ? metrics().travel : 0); };
+      // 整行都能点；滑块自己管按下和拖动
+      const row = element.closest('.cell');
+      row.removeAttribute('data-nopress');
+      row.addEventListener('click', (event) => { if (!event.target.closest('.switch')) commit(!on); });
       element.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return;
         event.stopPropagation();
@@ -934,12 +991,67 @@
       { label: '跳转', preferred: true, handler: (box) => {
         const text = box.querySelector('textarea').value.trim();
         const target = Number(text);
-        if (!Number.isInteger(target) || target < 1 || target > pages) { UI.snack(`无效页码：${text || '空'}`); return true; }
+        const error = !text ? '请输入页码'
+          : !Number.isInteger(target) ? '请输入有效的整数页码'
+            : target < 1 ? '页码不能小于 1'
+              : target > pages ? `页码不能超过总页数（${pages}）` : '';
+        if (error) {
+          box.querySelector('.alert-field-error').textContent = error;
+          M.haptic('error');
+          return false;
+        }
         onJump(target);
         return true;
       } },
     ],
   });
+
+  /**
+   * 一排会换行的条目增减时的过渡：去掉的原地淡出，新加的淡入，留下的滑到新位置，容器高度跟着变。
+   * 连着点时从此刻看到的位置接着走。
+   * @param {HTMLElement} box 容器，条目带 data-key
+   * @param {string} html 增减以后的内容
+   * @param {() => void} [onFrame] 高度变化的每一帧调用
+   */
+  UI.reflow = (box, html, onFrame = () => {}) => {
+    const scale = AW.Device.scale;
+    const keyed = () => [...box.querySelectorAll('[data-key]')];
+    const before = new Map(keyed().map((item) => [item.dataset.key, { item, rect: item.getBoundingClientRect() }]));
+    const origin = box.getBoundingClientRect();
+    const from = box.offsetHeight;
+    box.style.height = '';
+    box.innerHTML = html;
+    const to = box.offsetHeight;
+    const moves = keyed().map((item) => {
+      const old = before.get(item.dataset.key);
+      before.delete(item.dataset.key);
+      const rect = item.getBoundingClientRect();
+      return { item, isNew: !old, dx: old ? (old.rect.left - rect.left) / scale : 0, dy: old ? (old.rect.top - rect.top) / scale : 0 };
+    });
+    const leaving = [...before.values()].map(({ item, rect }) => {
+      item.removeAttribute('data-key');
+      Object.assign(item.style, { position: 'absolute', left: `${(rect.left - origin.left) / scale}px`, top: `${(rect.top - origin.top) / scale}px`, margin: '0', transform: '', pointerEvents: 'none' });
+      (box.firstElementChild || box).append(item);
+      return item;
+    });
+    const draw = (t) => {
+      box.style.height = `${M.lerp(from, to, t).toFixed(1)}px`;
+      for (const { item, isNew, dx, dy } of moves) {
+        item.style.transform = t === 1 ? '' : `translate3d(${(dx * (1 - t)).toFixed(1)}px,${(dy * (1 - t)).toFixed(1)}px,0)`;
+        item.style.opacity = isNew ? M.clamp(t, 0, 1) : '';
+      }
+      for (const item of leaving) item.style.opacity = M.clamp(1 - t * 2, 0, 1);
+      onFrame();
+    };
+    box._reflow ??= new M.Spring({ ...M.SPRINGS.layout, precision: 0.004 });
+    box._reflow.onUpdate = draw;
+    box._reflow.set(0);
+    box._reflow.to(1, { onRest: () => {
+      leaving.forEach((item) => item.remove());
+      box.style.height = '';
+      onFrame();
+    } });
+  };
 
   /**
    * 换了一批内容后让列表入场：整块一起动，不逐项错开。翻页、换排序一天要做很多次，规范要求高频界面一个容器只入场一次、不错落。
@@ -1286,7 +1398,7 @@
       ? `<div class="alert-item"><div class="thumb">${item.thumb || UI.coverArt(item.art)}</div><div style="min-width:0"><div class="t-footnote semibold clamp2">${esc(item.title)}</div>${item.sub ? `<div class="t-caption c2">${esc(item.sub)}</div>` : ''}</div></div>`
       : '';
     const bodyHtml = body ? `<div class="alert-scroll"><div class="alert-scroll-content">${body}</div></div>` : '';
-    const fieldHtml = field ? `<div class="alert-field"><textarea enterkeyhint="done" placeholder="${esc(field.placeholder || '')}"${field.numeric ? ' inputmode="numeric" rows="1"' : ''}>${esc(field.value || '')}</textarea></div>` : '';
+    const fieldHtml = field ? `<div class="alert-field"><textarea enterkeyhint="done" placeholder="${esc(field.placeholder || '')}"${field.numeric ? ' inputmode="numeric" rows="1"' : ''}>${esc(field.value || '')}</textarea><div class="alert-field-error t-footnote" role="alert"></div></div>` : '';
     const checkHtml = check ? `<div class="alert-check" data-alert-check><span class="check${check.on ? ' on' : ''}">${icon('check', 'bold')}</span><span>${esc(check.label)}</span></div>` : '';
     const element = createOverlay('ov-alert', `<div class="scrim"></div>
       <div class="alert" role="alertdialog" aria-label="${esc(title)}">
@@ -1339,6 +1451,7 @@
         event.preventDefault();
         (element.querySelector('[data-alert-action].preferred') || element.querySelector('[data-alert-action]:last-child')).click();
       });
+      textarea.addEventListener('input', () => { box.querySelector('.alert-field-error').textContent = ''; });
       textarea.focus({ preventScroll: true });
     }
     onMount && onMount(box);
@@ -1540,6 +1653,7 @@
     openSearch: () => AW.Nav.push('search', {}),
     go: (element) => AW.Nav.push(element.dataset.to, element.dataset.params ? JSON.parse(element.dataset.params) : {}),
     toggleFollow: (element) => {
+      if (!AW.loggedIn()) { AW.Nav.push('login'); return; }
       const id = element.dataset.id;
       const followed = AW.R.followedUsers.has(id);
       if (followed) AW.R.followedUsers.delete(id); else AW.R.followedUsers.add(id);
