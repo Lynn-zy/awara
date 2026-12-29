@@ -65,7 +65,7 @@ class IndexVM(
         WaterfallOptions<Media>(
             mode = browseMode.mode,
             keyOf = { it.id },
-            isVisible = { !blocklist.isBlocked(it.user?.id) },
+            isVisible = { !blocklist.hides(it.user?.id) },
         )
 
     var videoSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)

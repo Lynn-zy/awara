@@ -259,6 +259,7 @@
 | `AwaraCommentThread`、`AwaraCommentItem`、`AwaraCommentReplies`、`AwaraCommentDivider`、`AwaraCommentBody`、`AwaraCommentImage` | 视频评论与作者主页留言共用的评论条目、缩进回复展开区、正文与内嵌图片 | `component/awara/AwaraCommentItem.kt`、`AwaraCommentReplies.kt`、`AwaraCommentBody.kt`、`AwaraCommentDefaults.kt` | 正文沿用 `RichText` Markdown 与安全网址点击；评论图片关闭自动加载时显示「加载图片」按钮，加载中按 5:3 占位，失败可重试，成功态可点开大图预览；传 `onItemClick` 时点文字和空白处有反应，按下垫一块圆角底色；回复展开与收起连续过渡、中途可反向且下方评论不跳动 |
 | `AwaraCommentComposer` | 视频评论、作者留言与私信对话共用的底部输入栏 | `component/awara/AwaraCommentComposer.kt` | 1–4 行自动增高，超 4 行框内滚动；支持回复提示条与取消、发送中进度、未登录态切换「登录后发表评论」；输入框里有替用户填好的字时用 `hasContent` 说明能不能发；默认 `staysAboveImagePreview()` |
 | `CommentSection`、`CommentThreads`、`CommentSource` | 整个评论区：列表、回复、输入栏、编辑和删除。视频评论和作者留言已接 | `component/iwara/comment/` | `CommentThreads` 放在 ViewModel 里，加载、翻页、发表和草稿都归它；新的来源实现 `CommentSource`，按网站的顺序（最早的在前）给就行；页面传 `RowFeedScroll`，`listModifier` 挂在下拉刷新里面；现在能不能写、为什么不能写用 `CommentAccess` 说明 |
+| `AwaraBlockedWorkCard`、`AwaraBlockedWorkRow` | 在线列表里黑名单作者的作品换成的占位 | `component/awara/AwaraBlockedWork.kt` | 不露封面、标题和作者，点了照样进详情；评论收成一行用 `AwaraCommentItemData.foldedText` |
 | `AwaraCommentItemSkeleton`、`AwaraCommentListSkeleton` | 评论列表骨架屏 | `component/awara/AwaraCommentSkeleton.kt` | 与 `AwaraCommentItem` 共享 `AwaraCommentDefaults` 全部尺寸与字阶，替换后不跳高 |
 
 ### 列表分组与一级页模块
@@ -339,7 +340,7 @@
 以下公共组件与工具没有新替代品，重做页面时继续沿用：
 - `RichText`（`ui/component/iwara/RichText.kt`）：简介、评论、私信的 Markdown 渲染。
 - `WorkModeCoverBox`（`ui/component/common/WorkModeMask.kt`）：工作模式封面遮罩（不经 `AwaraVideoCard`/`AwaraImageCard`/`AwaraVideoRow` 画封面时直接包裹）。
-- `rememberUnblockedWorks`（`ui/hooks/OnlineBlocklist.kt`）：不走 `VideoFeed` / `ImageFeed` 的在线列表过滤本地黑名单。
+- `rememberBlockedDisplay`、`rememberListedWorks`（`ui/hooks/OnlineBlocklist.kt`）：黑名单里的人的内容该照常显示、换成占位还是不显示。不走 `VideoFeed` / `ImageFeed` 的在线列表用后者去掉完全隐藏的，再用 `ListedMediaCard` 画。
 - `Context.openUrl`（`util/ContextUtil.kt`）：打开链接，非 Iwara 外部网页自动先弹外链确认。
 
 ## 和原型不一致的地方及原因

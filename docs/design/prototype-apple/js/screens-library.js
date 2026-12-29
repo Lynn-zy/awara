@@ -1008,7 +1008,7 @@
         ? { progress: entry.progress, stripText: entry.done ? '看完' : `看到 ${entry.watched}` }
         : { progress: entry.progress, progressLine: true, meta: `${entry.done ? '看完' : `看到 ${entry.watched}`} · ${esc(entry.at)}` });
       const body = groups.length
-        ? groups.map(([name, list]) => `<div class="list-section t-headline">${name}</div>${UI.works(list.map((entry) => entry.video), { extra: (id) => extra(list.find((entry) => entry.video === id)) })}`).join('')
+        ? groups.map(([name, list]) => `<div class="list-section t-headline">${name}</div>${UI.works(list.map((entry) => entry.video), { everyone: true, extra: (id) => extra(list.find((entry) => entry.video === id)) })}`).join('')
         : UI.empty('clock-counter-clockwise', state.query ? '没有匹配的记录' : '没有观看记录');
       const search = UI.inlineSearchHtml(state, '搜索标题');
       return UI.secondaryPage({

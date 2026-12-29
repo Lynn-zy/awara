@@ -908,3 +908,8 @@
 /* 抽屉里的搜索区块（筛选里的标签）：输入时候选面板限高，候选多了在面板里滑，抽屉本身不跟着滑（js/keyboard.js 的 searchBlockOf） */
 .search-panel { max-height: var(--search-panel-max); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .search-panel::-webkit-scrollbar { display: none; }
+
+/* 黑名单里的人的作品换成的占位 */
+.blocked-cover { display: grid; place-items: center; background: var(--fill); color: var(--label3); font-size: 28px; }
+.blocked-row { justify-content: center; }
+.cm-show { margin-left: auto; color: var(--tint); font-size: 12px; font-weight: 600; }

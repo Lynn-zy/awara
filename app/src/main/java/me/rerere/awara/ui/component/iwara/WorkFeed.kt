@@ -23,8 +23,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.rerere.awara.R
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Media
 import me.rerere.awara.data.entity.Video
@@ -35,6 +37,8 @@ import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.entity.toImageLarge
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.AwaraBlockedWorkCard
+import me.rerere.awara.ui.component.awara.AwaraBlockedWorkRow
 import me.rerere.awara.ui.component.awara.AwaraFeedTail
 import me.rerere.awara.ui.component.awara.AwaraImageCard
 import me.rerere.awara.ui.component.awara.AwaraImageMasonrySkeleton
@@ -46,7 +50,9 @@ import me.rerere.awara.ui.component.awara.AwaraVideoRow
 import me.rerere.awara.ui.component.awara.LoadNextPageEffect
 import me.rerere.awara.ui.component.awara.isNearEnd
 import me.rerere.awara.ui.detailRoute
-import me.rerere.awara.ui.hooks.rememberUnblockedWorks
+import me.rerere.awara.ui.hooks.BlockedDisplay
+import me.rerere.awara.ui.hooks.rememberBlockedDisplay
+import me.rerere.awara.ui.hooks.rememberListedWorks
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.formatPublishedAgo
@@ -102,7 +108,7 @@ fun <T> VideoFeed(
     coverOf: (Video) -> Any? = Video::listCover,
     onOpen: (Video) -> Unit = openWork(Video::detailRoute),
 ) {
-    val videos = rememberUnblockedWorks(feed.items, blocklist) { videoOf(it).user?.id }
+    val videos = rememberListedWorks(feed.items, blocklist) { videoOf(it).user?.id }
     val entries =
         remember(feed, videos, insertion) {
             feedEntries(feed, videos, insertion) { videoOf(it).id }
@@ -161,7 +167,7 @@ fun <T> VideoFeed(
                     contentType = { entries[it]::class },
                 ) { index ->
                     FeedRow(entries[index], insertion, feed.tail, onLoadNext) { item ->
-                        VideoWork(videoOf(item), isCards, coverOf = coverOf, onOpen = onOpen)
+                        VideoWork(videoOf(item), isCards, blocklist = blocklist, coverOf = coverOf, onOpen = onOpen)
                     }
                 }
             }
@@ -190,7 +196,7 @@ fun <T> ImageFeed(
     coverOf: (Image) -> Any? = Image::listCover,
     onOpen: (Image) -> Unit = openWork { "image/${it.id}" },
 ) {
-    val images = rememberUnblockedWorks(feed.items, blocklist) { imageOf(it).user.id }
+    val images = rememberListedWorks(feed.items, blocklist) { imageOf(it).user.id }
     val entries =
         remember(feed, images, insertion) {
             feedEntries(feed, images, insertion) { imageOf(it).id }
@@ -237,7 +243,7 @@ fun <T> ImageFeed(
                     contentType = { entries[it]::class },
                 ) { index ->
                     FeedRow(entries[index], insertion, feed.tail, onLoadNext) { item ->
-                        ImageWork(imageOf(item), coverOf, onOpen)
+                        ImageWork(imageOf(item), blocklist, coverOf, onOpen)
                     }
                 }
             }
@@ -323,7 +329,7 @@ private fun RevealTopInsertionEffect(
 /** 屏幕上是不是可以滚的列表，而不是骨架、空状态或加载失败。拉黑作者后会跟着变。 */
 @Composable
 fun showsWorkList(feed: PagedFeedState<out Media>): Boolean {
-    val visible = rememberUnblockedWorks(feed.items) { it.user?.id }
+    val visible = rememberListedWorks(feed.items) { it.user?.id }
     return feed.display(visible.isNotEmpty()) == FeedDisplay.Items
 }
 
@@ -334,7 +340,7 @@ private fun <T> openWork(route: (T) -> String): (T) -> Unit {
 }
 
 /**
- * 列表里的一部视频，按「作品列表布局」设置画成卡片或一行。
+ * 列表里的一部视频，按「作品列表布局」设置画成卡片或一行。作者在黑名单里时画成占位，点了照样能看。
  *
  * @param isCard 双列卡片，否则是单列里的一行
  */
@@ -343,9 +349,16 @@ internal fun VideoWork(
     video: Video,
     isCard: Boolean,
     modifier: Modifier = Modifier,
+    blocklist: UserBlocklist = koinInject(),
     coverOf: (Video) -> Any? = Video::listCover,
     onOpen: (Video) -> Unit = openWork(Video::detailRoute),
 ) {
+    if (rememberBlockedDisplay(blocklist)(video.user?.id) == BlockedDisplay.Folded) {
+        val text = stringResource(R.string.blocked_video)
+        if (isCard) AwaraBlockedWorkCard(text, onClick = { onOpen(video) }, modifier)
+        else AwaraBlockedWorkRow(text, onClick = { onOpen(video) }, modifier)
+        return
+    }
     val likes = formatCompactCount(video.numLikes)
     val time = formatPublishedAgo(video.createdAt)
     if (isCard) {
@@ -378,7 +391,19 @@ internal fun VideoWork(
 }
 
 @Composable
-private fun ImageWork(image: Image, coverOf: (Image) -> Any?, onOpen: (Image) -> Unit) {
+private fun ImageWork(
+    image: Image,
+    blocklist: UserBlocklist,
+    coverOf: (Image) -> Any?,
+    onOpen: (Image) -> Unit,
+) {
+    if (rememberBlockedDisplay(blocklist)(image.user.id) == BlockedDisplay.Folded) {
+        AwaraBlockedWorkCard(
+            text = stringResource(R.string.blocked_image),
+            onClick = { onOpen(image) },
+        )
+        return
+    }
     AwaraImageCard(
         title = image.title.trim(),
         coverModel = coverOf(image),

@@ -1559,3 +1559,8 @@
 }
 .search-panel { max-height: var(--search-panel-max); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .search-panel::-webkit-scrollbar { display: none; }
+
+/* 黑名单里的人的作品换成的占位 */
+.blocked-cover { display: grid; place-items: center; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); font-size: 28px; }
+.blocked-row { justify-content: center; }
+.cm-show { margin-left: auto; color: var(--md-sys-color-primary); font-size: 12px; font-weight: 600; }

@@ -15,8 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,15 +31,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Comment
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.ui.component.awara.AwaraCommentListSkeleton
 import me.rerere.awara.ui.component.awara.AwaraFeedTail
 import me.rerere.awara.ui.component.awara.LoadNextPageEffect
 import me.rerere.awara.ui.component.awara.RowFeedScroll
 import me.rerere.awara.ui.component.awara.isNearEnd
+import me.rerere.awara.ui.component.iwara.BlockUserDialog
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.FeedFrame
 import me.rerere.awara.ui.component.iwara.ReturnToStartEffect
+import me.rerere.awara.ui.hooks.BlockedDisplay
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.writeToClipboard
@@ -49,6 +52,7 @@ private const val CHANGE_THRESHOLD = 0.004f
 /**
  * 评论列表，连同没有列表可显示时的样子、编辑和删除的弹窗。
  *
+ * @param roots 要显示的一级评论，已经去掉完全隐藏的
  * @param topPadding 开头给固定在上面的那一行留多高
  * @param bottomPadding 末尾给输入栏和页码条留多高，不含导航条和键盘
  * @param onNotice 复制、删除之后的提示
@@ -56,6 +60,8 @@ private const val CHANGE_THRESHOLD = 0.004f
 @Composable
 internal fun CommentList(
     threads: CommentThreads,
+    roots: List<Comment>,
+    displayOf: (userId: String?) -> BlockedDisplay,
     scroll: RowFeedScroll,
     typing: CommentTyping,
     wording: CommentWording,
@@ -69,6 +75,8 @@ internal fun CommentList(
     val list = scroll.rows
     val myId = currentAccountGate().userId
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var blocking by remember { mutableStateOf<User?>(null) }
+    val unfolded = remember { mutableStateSetOf<String>() }
     val actions =
         rememberCommentActions(
             threads = threads,
@@ -77,6 +85,7 @@ internal fun CommentList(
             onNotice = onNotice,
             onEdit = { threads.editing = CommentEdit(it.id, it.body) },
             onDelete = { deleting = it.id },
+            onBlock = { blocking = it.user },
         )
     val replyTo = threads.draft.replyTo
     val revealedId = typing.postedReply ?: replyTo?.commentId?.takeIf { typing.isTyping }
@@ -85,7 +94,7 @@ internal fun CommentList(
         typing = typing,
         id = revealedId,
         list = list,
-        rootIndex = { feed.items.indexOfFirst { it.id == revealedRootId }.takeIf { it >= 0 } },
+        rootIndex = { roots.indexOfFirst { it.id == revealedRootId }.takeIf { it >= 0 } },
         isLoadingReplies = { threads.replies[revealedRootId]?.load == ReplyLoad.Loading },
     )
     ReturnToStartEffect(feed.batch) { scroll.requestStart() }
@@ -94,18 +103,20 @@ internal fun CommentList(
     val insets = composerInsets().asPaddingValues()
     val padding =
         remember(insets, topPadding, bottomPadding) { ListPadding(topPadding, insets, bottomPadding) }
-    val isRearranging = rememberIsRearranging(threads.changes)
+    val hiddenCount = feed.items.size - roots.size
+    val isRearranging = rememberIsRearranging(threads.changes to (feed.batch to hiddenCount))
     val moving = Awara.motion.layout
     val fading = Awara.motion.fade
     FeedFrame(
         feed = feed,
-        hasVisibleItems = true,
+        hasVisibleItems = roots.isNotEmpty(),
         emptyIcon = Awara.icons.comment,
         topPadding = topPadding,
         bottomPadding = bottomPadding,
         onRetry = threads::load,
         skeleton = { AwaraCommentListSkeleton() },
         emptyText = stringResource(wording.empty),
+        allHiddenText = stringResource(wording.allHidden),
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -113,7 +124,7 @@ internal fun CommentList(
             contentPadding = padding,
             overscrollEffect = scroll.overscroll,
         ) {
-            itemsIndexed(feed.items, key = { _, root -> root.id }) { index, root ->
+            itemsIndexed(roots, key = { _, root -> root.id }) { index, root ->
                 CommentThreadRow(
                     root = root,
                     replies = threads.replies[root.id],
@@ -121,6 +132,9 @@ internal fun CommentList(
                     myId = myId,
                     actions = actions,
                     isFirst = index == 0,
+                    displayOf = displayOf,
+                    foldedText = stringResource(wording.folded),
+                    unfolded = unfolded,
                     onToggleReplies = { threads.toggleReplies(root) },
                     onLoadReplies = { threads.loadReplies(root.id) },
                     // 平时不能开：上面那一组展开时，下面的会慢半拍才跟上
@@ -152,6 +166,7 @@ internal fun CommentList(
         onDismiss = { threads.editing = null },
         onSave = { threads.edit(it.id, it.text) },
     )
+    BlockUserDialog(user = blocking, onDismiss = { blocking = null }, onNotice = onNotice)
     val deletedNotice = stringResource(R.string.comment_deleted)
     CommentDeleteDialog(
         id = deleting,
@@ -162,14 +177,14 @@ internal fun CommentList(
 
 /** 刚多出或删掉一条，其余的正在滑着让开或补位。 */
 @Composable
-private fun rememberIsRearranging(changes: Int): Boolean {
-    val seen = remember { mutableIntStateOf(changes) }
+private fun rememberIsRearranging(changes: Any): Boolean {
+    val seen = remember { mutableStateOf(changes) }
     val spec = Awara.motion.layout.spec<Float>(CHANGE_THRESHOLD)
     LaunchedEffect(changes) {
         Animatable(0f).animateTo(1f, spec)
-        seen.intValue = changes
+        seen.value = changes
     }
-    val isMoving by remember(changes) { derivedStateOf { seen.intValue != changes } }
+    val isMoving by remember(changes) { derivedStateOf { seen.value != changes } }
     return isMoving
 }
 
@@ -197,6 +212,7 @@ private fun rememberCommentActions(
     onNotice: (String) -> Unit,
     onEdit: (Comment) -> Unit,
     onDelete: (Comment) -> Unit,
+    onBlock: (Comment) -> Unit,
 ): CommentActions {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -233,5 +249,6 @@ private fun rememberCommentActions(
         },
         onEdit = onEdit.takeIf { canWrite },
         onDelete = onDelete.takeIf { canWrite },
+        onBlock = onBlock,
     )
 }

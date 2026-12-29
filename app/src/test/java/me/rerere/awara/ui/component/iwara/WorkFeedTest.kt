@@ -339,6 +339,25 @@ class WorkFeedTest {
         }
     }
 
+    /** 不完全隐藏时原位换成占位，看不出是谁的什么作品，点了照样能进去 */
+    @Test
+    fun blockedWorksCanBecomePlaceholdersInstead() {
+        blocklist.setHidesContent(false)
+        forEachKind { each, screen ->
+            feed = loaded(works(1..1, "乙") + works(2..3, "甲"))
+            blocklist.block(user("乙"))
+            screen.settle()
+            assertEquals("$each", listOf(2, 3), screen.shown(1..3))
+            val placeholder = if (each == Kind.Images) "已拉黑用户的图片" else "已拉黑用户的视频"
+            opened = ""
+            screen.clickText(placeholder)
+            assertEquals("$each 点了能进去", "1", opened)
+            blocklist.unblock("乙")
+            screen.settle()
+            assertEquals("$each", listOf(1, 2, 3), screen.shown(1..3))
+        }
+    }
+
     @Test
     fun appendingAPageMovesNothing() {
         forEachKind { each, screen ->

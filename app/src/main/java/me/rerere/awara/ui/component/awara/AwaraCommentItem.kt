@@ -95,6 +95,7 @@ fun AwaraCommentDivider(modifier: Modifier = Modifier) {
  * @param replyCount 该评论下的回复总数（大于 0 且非回复项时展示展开/收起按钮）
  * @param repliesExpanded 回复区当前是否已展开
  * @param onToggleReplies 点击「展开 N 条回复 / 收起回复」回调
+ * @param onUnfold 收成一行时点开
  * @param onClick 点这条评论的文字和空白处，效果和「回复」一样；点头像、网址、图片和按钮不算。为空时不可点
  */
 @Composable
@@ -111,6 +112,7 @@ fun AwaraCommentItem(
     replyCount: Int = 0,
     repliesExpanded: Boolean = false,
     onToggleReplies: (() -> Unit)? = null,
+    onUnfold: () -> Unit = {},
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Awara.colors
@@ -148,6 +150,15 @@ fun AwaraCommentItem(
 
     val showToggleReplies = !isReply && replyCount > 0 && onToggleReplies != null
     val showActionRow = onReplyClick != null || showToggleReplies
+
+    if (item.foldedText != null) {
+        FoldedComment(item.foldedText, avatarSize, onUnfold, modifier) {
+            if (showToggleReplies) {
+                CommentActionRow(null, true, replyCount, repliesExpanded, onToggleReplies)
+            }
+        }
+        return
+    }
 
     CommentPressArea(onClick, modifier.fillMaxWidth()) { pressModifier ->
         Row(

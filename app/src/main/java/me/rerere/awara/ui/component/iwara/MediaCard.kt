@@ -47,9 +47,12 @@ import me.rerere.awara.data.entity.formattedDuration
 import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.AwaraBlockedWorkCard
 import me.rerere.awara.ui.component.common.SkeletonBox
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.detailRoute
+import me.rerere.awara.ui.hooks.BlockedDisplay
+import me.rerere.awara.ui.hooks.rememberBlockedDisplay
 import me.rerere.awara.util.formatRelativeTimeText
 
 /**
@@ -77,6 +80,22 @@ internal fun TextStyle.withUniformLineHeight(lineHeight: TextUnit): TextStyle =
 internal val MEDIA_CARD_TITLE_LINE_HEIGHT = 21.sp
 internal val MEDIA_CARD_AUTHOR_LINE_HEIGHT = 18.sp
 internal val MEDIA_CARD_TIME_LINE_HEIGHT = 17.sp
+
+/** 在线列表里的一张作品卡片。作者在黑名单里时换成占位，点了照样能看。 */
+@Composable
+internal fun ListedMediaCard(media: Media) {
+    if (rememberBlockedDisplay()(media.user?.id) != BlockedDisplay.Folded) {
+        MediaCard(media = media)
+        return
+    }
+    val router = LocalRouterProvider.current
+    val (text, route) =
+        when (media) {
+            is Video -> stringResource(R.string.blocked_video) to media.detailRoute()
+            is Image -> stringResource(R.string.blocked_image) to "image/${media.id}"
+        }
+    AwaraBlockedWorkCard(text, onClick = { router.navigate(route) })
+}
 
 @Composable
 fun MediaCard(modifier: Modifier = Modifier, media: Media) {

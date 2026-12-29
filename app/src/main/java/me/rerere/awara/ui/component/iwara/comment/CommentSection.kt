@@ -52,6 +52,8 @@ import me.rerere.awara.ui.component.iwara.FeedDisplay
 import me.rerere.awara.ui.component.iwara.FeedFloatingBar
 import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBarDefaults
 import me.rerere.awara.ui.component.iwara.display
+import me.rerere.awara.ui.hooks.BlockedDisplay
+import me.rerere.awara.ui.hooks.rememberBlockedDisplay
 import me.rerere.awara.ui.style.Awara
 
 private val TOOL_ROW_HEIGHT = 48.dp
@@ -62,18 +64,24 @@ enum class CommentWording(
     @param:StringRes val empty: Int,
     @param:StringRes val placeholder: Int,
     @param:StringRes val login: Int,
+    @param:StringRes val folded: Int,
+    @param:StringRes val allHidden: Int,
 ) {
     Comments(
         R.plurals.comment_count,
         R.string.comment_empty,
         R.string.comment_composer_placeholder,
         R.string.comment_login_to_post,
+        R.string.blocked_comment,
+        R.string.blocked_comments_only,
     ),
     Guestbook(
         R.plurals.guestbook_count,
         R.string.guestbook_empty,
         R.string.guestbook_composer_placeholder,
         R.string.guestbook_login_to_post,
+        R.string.blocked_guestbook,
+        R.string.blocked_guestbook_only,
     ),
 }
 
@@ -107,7 +115,12 @@ fun CommentSection(
     val snackbar = rememberAwaraSnackbarState()
     var composerHeight by remember { mutableIntStateOf(0) }
     val composerClearance = with(LocalDensity.current) { composerHeight.toDp() }
-    val showsList = feed.display(hasVisibleItems = true) == FeedDisplay.Items
+    val displayOf = rememberBlockedDisplay()
+    val roots =
+        remember(feed.items, displayOf) {
+            feed.items.filter { displayOf(it.user?.id) != BlockedDisplay.Hidden }
+        }
+    val showsList = feed.display(hasVisibleItems = roots.isNotEmpty()) == FeedDisplay.Items
     val hasPageBar = feed.mode == BrowseMode.Paged && feed.maxPage > 1
     val returning = Awara.motion.page
     val barGap = Awara.spacing.content
@@ -136,6 +149,8 @@ fun CommentSection(
                 CompositionLocalProvider(LocalClipboard provides rememberSelectionClipboard()) {
                     CommentList(
                         threads = threads,
+                        roots = roots,
+                        displayOf = displayOf,
                         scroll = scroll,
                         typing = typing,
                         wording = wording,

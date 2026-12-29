@@ -26,11 +26,12 @@ import me.rerere.awara.ui.style.AwaraStyle
 private val PRESS_OUTSET_HORIZONTAL = 8.dp
 private val PRESS_OUTSET_VERTICAL = 4.dp
 
-/** 整条评论可以点，按下时垫一块圆角底色。[onClick] 为空时不可点。 */
+/** 整条评论可以点，按下时垫一块圆角底色。[onClick] 为空时不可点，[onClickLabel] 是读屏念的动作。 */
 @Composable
 internal fun CommentPressArea(
     onClick: (() -> Unit)?,
     modifier: Modifier,
+    onClickLabel: String = stringResource(R.string.comment_reply),
     content: @Composable (pressModifier: Modifier) -> Unit,
 ) {
     if (onClick == null) {
@@ -44,7 +45,7 @@ internal fun CommentPressArea(
             Modifier.clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClickLabel = stringResource(R.string.comment_reply),
+                onClickLabel = onClickLabel,
                 onClick = onClick,
             )
         )

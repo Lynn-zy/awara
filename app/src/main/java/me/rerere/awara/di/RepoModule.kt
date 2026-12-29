@@ -23,6 +23,10 @@ val repoModule = module {
         UserBlocklist(
             readText = { mmkvPreference.getString("local.user_blocklist", "").orEmpty() },
             writeText = { mmkvPreference.putString("local.user_blocklist", it) },
+            readHidesContent = {
+                mmkvPreference.getBoolean(SettingKeys.HIDES_BLOCKED_CONTENT, true)
+            },
+            writeHidesContent = { mmkvPreference.putBoolean(SettingKeys.HIDES_BLOCKED_CONTENT, it) },
         )
     }
 

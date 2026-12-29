@@ -107,9 +107,13 @@
       const rows = AW.D.blocklist.map((id) => UI.userRow(id, `<button class="btn btn-gray" data-act="block.remove" data-id="${id}">解除拉黑</button>`)).join('');
       return UI.secondaryPage({
         title: '黑名单',
-        body: rows
+        body: UI.group(UI.cell({
+          title: '完全隐藏他们的内容',
+          sub: AW.S.hideBlocked ? '作品和评论都不显示' : '作品换成占位卡片，评论收成一行，点开能看',
+          trail: UI.switchHtml('hideBlocked', AW.S.hideBlocked),
+        })) + (rows
           ? `<div class="plain-list">${rows}</div>`
-          : UI.empty('prohibit', '黑名单为空'),
+          : UI.empty('prohibit', '黑名单为空')),
       });
     },
     mount(page) { AW.Scroll.bindLargeTitle(page); },

@@ -113,6 +113,7 @@ enum class AwaraCommentAuthorRole {
  * @property relativeTimeText 已格式化的相对时间文案（如「2 小时前」）
  * @property body 原始 Markdown 评论正文（可含内嵌图片语法与网址）
  * @property canOpenAuthorProfile 是否允许点击头像或名字进入作者主页
+ * @property foldedText 不为空时收成一行，只显示这句话，点开才看得到是谁、写了什么。黑名单里的人用
  */
 @Immutable
 data class AwaraCommentItemData(
@@ -125,6 +126,7 @@ data class AwaraCommentItemData(
     val relativeTimeText: String = "",
     val body: String = "",
     val canOpenAuthorProfile: Boolean = !authorDeleted,
+    val foldedText: String? = null,
 )
 
 /** 回复展开区末尾的加载与分页状态。 */

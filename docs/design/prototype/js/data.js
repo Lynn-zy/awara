@@ -229,7 +229,7 @@
   // 好友请求：收到的（别人发给我）和发出的（我发给别人、对方还没同意）
   const friendRequests = ['tsuki', 'kaede'];
   const friendRequestsSent = ['mina'];
-  const blocklist = ['hoshi', 'lumen', 'yuki'];
+  const blocklist = ['hoshi', 'lumen'];
   // 「服务器」上已经有、本机还没拿到的新数据：接口没有长连接，刷新时才取到（AW.fetchNew，每次各取一条）
   const incoming = {
     notifications: [

@@ -301,29 +301,12 @@ fun AwaraVideoRow(
 ) {
     val colors = Awara.colors
     val cardStyle = currentMediaCardStyle()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
     val durationOverlay =
         duration?.takeIf { it.isNotBlank() }?.let { CoverBottomOverlay.DurationBadge(it) }
             ?: CoverBottomOverlay.None
 
     Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(
-                    if (!cardStyle.useRipple && pressed) colors.pressed else Color.Transparent
-                )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = if (cardStyle.useRipple) ripple(bounded = true) else null,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .padding(
-                    horizontal = AwaraMediaCardDefaults.RowHorizontalPadding,
-                    vertical = cardStyle.rowVerticalPadding,
-                ),
+        modifier = modifier.mediaRowPress(onClick),
         horizontalArrangement = Arrangement.spacedBy(AwaraMediaCardDefaults.RowContentGap),
         verticalAlignment = Alignment.Top,
     ) {
@@ -388,6 +371,52 @@ private data class GridCardContent(
     val workMode: Boolean,
 )
 
+/** 双列卡片整张可点，按下时轻轻缩小。 */
+@Composable
+internal fun Modifier.mediaCardPress(onClick: () -> Unit): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // 外层下沿用 small 圆角包容左下角 18dp 头像，避免 16dp 大圆角斜切头像边沿
+    val shape =
+        RoundedCornerShape(
+            topStart = Awara.shapes.large,
+            topEnd = Awara.shapes.large,
+            bottomStart = Awara.shapes.small,
+            bottomEnd = Awara.shapes.small,
+        )
+    return fillMaxWidth()
+        .awaraPressScale(pressed, Awara.press.cardScale)
+        .clip(shape)
+        .clickable(
+            interactionSource = interactionSource,
+            indication = if (currentMediaCardStyle().useRipple) ripple(bounded = true) else null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+}
+
+/** 单列作品行整行可点，留好左右和上下的边距。 */
+@Composable
+internal fun Modifier.mediaRowPress(onClick: () -> Unit): Modifier {
+    val cardStyle = currentMediaCardStyle()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    return fillMaxWidth()
+        .background(
+            if (!cardStyle.useRipple && pressed) Awara.colors.pressed else Color.Transparent
+        )
+        .clickable(
+            interactionSource = interactionSource,
+            indication = if (cardStyle.useRipple) ripple(bounded = true) else null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+        .padding(
+            horizontal = AwaraMediaCardDefaults.RowHorizontalPadding,
+            vertical = cardStyle.rowVerticalPadding,
+        )
+}
+
 @Composable
 private fun MediaGridCardFrame(
     data: GridCardContent,
@@ -395,41 +424,9 @@ private fun MediaGridCardFrame(
     modifier: Modifier,
 ) {
     val cardStyle = currentMediaCardStyle()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
     val coverShape = RoundedCornerShape(Awara.shapes.large)
-    // 外层下沿用 small 圆角包容左下角 18dp 头像，避免 16dp 大圆角斜切头像边沿
-    val cardClipShape =
-        RoundedCornerShape(
-            topStart = Awara.shapes.large,
-            topEnd = Awara.shapes.large,
-            bottomStart = Awara.shapes.small,
-            bottomEnd = Awara.shapes.small,
-        )
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .awaraPressScale(pressed, Awara.press.cardScale)
-                .clip(cardClipShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .then(
-                    if (cardStyle.useRipple) {
-                        Modifier.indication(
-                            interactionSource = interactionSource,
-                            indication = ripple(bounded = true),
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-    ) {
+    Column(modifier.mediaCardPress(onClick)) {
         AwaraMediaCover(
             coverModel = data.coverModel,
             shape = coverShape,

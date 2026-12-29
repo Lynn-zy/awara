@@ -49,7 +49,7 @@ import me.rerere.awara.ui.component.iwara.rememberVideoListLayout
 import me.rerere.awara.ui.component.iwara.rowColumns
 import me.rerere.awara.ui.detailRoute
 import me.rerere.awara.ui.hooks.rememberIsBlocked
-import me.rerere.awara.ui.hooks.rememberUnblockedWorks
+import me.rerere.awara.ui.hooks.rememberListedWorks
 import me.rerere.awara.ui.page.video.VideoSection
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.style.Awara
@@ -72,7 +72,7 @@ internal fun VideoIntroList(vm: VideoVM, video: Video, gridState: LazyGridState)
     val isRelatedWaiting = shelfAuthor != null && authorVideos is VideoSection.Waiting
     val related = if (isRelatedWaiting) VideoSection.Waiting else state.relatedVideos
     val relatedVideos =
-        rememberUnblockedWorks((related as? VideoSection.Loaded)?.videos.orEmpty()) { it.user?.id }
+        rememberListedWorks((related as? VideoSection.Loaded)?.videos.orEmpty()) { it.user?.id }
     val isCards = rememberVideoListLayout() == VideoListLayout.Cards
     val edge = if (isCards) AwaraMediaCardDefaults.GridHorizontalPadding else 0.dp
     val rowGap = if (isCards) AwaraMediaCardDefaults.GridRowSpacing else 0.dp

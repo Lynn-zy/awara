@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocked_video">已封鎖使用者的影片</string>
+    <string name="blocked_image">已封鎖使用者的圖片</string>
+    <string name="blocked_comment">已封鎖使用者的評論</string>
+    <string name="blocked_guestbook">已封鎖使用者的留言</string>
+    <string name="blocked_comments_only">這一頁都是已封鎖使用者的評論</string>
+    <string name="blocked_guestbook_only">這一頁都是已封鎖使用者的留言</string>
+    <string name="blocked_show">顯示</string>
+    <string name="blocklist_hide_title">完全隱藏他們的內容</string>
+    <string name="blocklist_hide_on">作品和評論都不顯示</string>
+    <string name="blocklist_hide_off">作品換成佔位卡片，評論收成一行，點開能看</string>
+</resources>

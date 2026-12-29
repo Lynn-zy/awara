@@ -211,6 +211,7 @@ abstract class VideoPageTestBase {
             modules(
                 module {
                     single { blocklist }
+                    single { UserRepo(api) }
                     single { storage }
                     single { DownloadManager(app, db, storage, mediaRepo, { false }, { false }) }
                     single { TagI18NResolver(app) }

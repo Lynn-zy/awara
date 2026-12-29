@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocked_video">ブロックしたユーザーの動画</string>
+    <string name="blocked_image">ブロックしたユーザーの画像</string>
+    <string name="blocked_comment">ブロックしたユーザーのコメント</string>
+    <string name="blocked_guestbook">ブロックしたユーザーの書き込み</string>
+    <string name="blocked_comments_only">このページはブロックしたユーザーのコメントだけです</string>
+    <string name="blocked_guestbook_only">このページはブロックしたユーザーの書き込みだけです</string>
+    <string name="blocked_show">表示</string>
+    <string name="blocklist_hide_title">ブロックした人の内容を完全に隠す</string>
+    <string name="blocklist_hide_on">作品もコメントも表示しません</string>
+    <string name="blocklist_hide_off">作品は仮のカード、コメントは 1 行に折りたたみます。タップで表示</string>
+</resources>

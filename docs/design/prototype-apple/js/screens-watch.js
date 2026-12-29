@@ -55,6 +55,19 @@
     return key.startsWith('author:') ? key.slice(7) : video(key).author;
   };
 
+  const isBlockedUser = (id) => id !== 'me' && AW.D.blocklist.includes(id);
+  /** 完全隐藏时黑名单里的人的评论连同下面的回复都不显示 */
+  const isHiddenComment = (comment) => AW.S.hideBlocked && isBlockedUser(comment.user);
+  const shownReplies = (thread) => thread.replies.filter((reply) => !isHiddenComment(reply));
+  /** 黑名单里的人的评论收成一行，点开才看得到是谁、写了什么 */
+  const foldedCommentHtml = (key, comment, isTop, toggle) => `<div class="cm cm-folded" data-act="comment.unfold" data-key="${key}" data-cid="${comment.id}">
+      <span class="avatar avatar-${isTop ? 's' : 'xs'} is-placeholder">${icon('prohibit')}</span>
+      <div class="cm-body">
+        <div class="cm-head"><span class="t-subhead c2">已拉黑用户的${key.startsWith('author:') ? '留言' : '评论'}</span><span class="cm-show">显示</span></div>
+        ${toggle ? `<div class="cm-actions"><span class="nav-spacer"></span>${toggle}</div>` : ''}
+      </div>
+    </div>`;
+
   const commentHtml = (key, comment, isTop, thread) => {
     const person = user(comment.user);
     const badge = comment.user === authorOfKey(key) ? '<span class="label-tag tint">作者</span>' : comment.user === 'me' ? '<span class="label-tag">我</span>' : '';
@@ -63,9 +76,11 @@
         ? `<button class="cm-image" data-act="comment.image" data-art="${comment.image.join(',')}">${UI.coverArt([comment.image[0], comment.image[1], comment.image[1] + 20])}</button>`
         : `<button class="btn btn-gray cm-load" data-act="comment.loadImage" data-key="${key}" data-cid="${comment.id}">${icon('image', 'bold')}加载图片</button>`
       : '';
-    const toggle = isTop && thread.replies.length
-      ? `<button class="cm-toggle" data-act="comment.toggle">${thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${thread.replies.length} 条回复${icon('caret-down', 'bold')}`}</button>`
+    const replyCount = shownReplies(thread).length;
+    const toggle = isTop && replyCount
+      ? `<button class="cm-toggle" data-act="comment.toggle">${thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${replyCount} 条回复${icon('caret-down', 'bold')}`}</button>`
       : '';
+    if (isBlockedUser(comment.user) && !comment.unfolded) return foldedCommentHtml(key, comment, isTop, toggle);
     return `<div class="cm" data-act="comment.tap" data-cid="${comment.id}">
       <button class="cm-avatar" data-act="openUser" data-id="${comment.user}">${avatar(comment.user, isTop ? 's' : 'xs')}</button>
       <div class="cm-body">
@@ -84,7 +99,7 @@
   const threadHtml = (key, thread) => `
     <div class="cthread" data-thread="${thread.id}">
       ${commentHtml(key, thread, true, thread)}
-      <div class="creplies${thread.open ? '' : ' closed'}">${thread.replies.map((reply) => commentHtml(key, reply, false, thread)).join('')}</div>
+      <div class="creplies${thread.open ? '' : ' closed'}">${shownReplies(thread).map((reply) => commentHtml(key, reply, false, thread)).join('')}</div>
     </div>`;
 
   const FLOW_COMMENT_PAGES = 3;
@@ -102,7 +117,7 @@
     const pageNos = flow ? Array.from({ length: Math.min(commentPages(key), FLOW_COMMENT_PAGES) }, (_, i) => i + 1) : [pageNo];
     const lists = pageNos.map((no) => {
       const pageKey = pageKeyOf(key, no);
-      return `<div class="comments" data-comments="${pageKey}">${threadsOf(pageKey).map((thread) => threadHtml(pageKey, thread)).join('')}</div>`;
+      return `<div class="comments" data-comments="${pageKey}">${threadsOf(pageKey).filter((thread) => !isHiddenComment(thread)).map((thread) => threadHtml(pageKey, thread)).join('')}</div>`;
     }).join('');
     return `
       <div class="tools-row comment-tools"><span class="t-footnote c2 num">${commentCount(key)} 条${author ? '留言' : '评论'}</span><span class="nav-spacer"></span>${UI.segHtml(['瀑布', '分页'], flow ? 0 : 1, `data-mode-seg data-comment-mode="${key}"`)}</div>
@@ -215,7 +230,13 @@
       // 先按当前高度起步（收着时是 0），再去掉收起的类：之后高度由内联样式接管
       UI.springHeight(replies, thread.open);
       replies.classList.remove('closed');
-      element.innerHTML = thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${thread.replies.length} 条回复${icon('caret-down', 'bold')}`;
+      element.innerHTML = thread.open ? `收起回复${icon('caret-up', 'bold')}` : `展开 ${shownReplies(thread).length} 条回复${icon('caret-down', 'bold')}`;
+    },
+    'comment.unfold': (element, event, page) => {
+      const { key, cid } = element.dataset;
+      const found = findComment(key, cid);
+      found.comment.unfolded = true;
+      rerenderThread(key, found.thread.id, page.el);
     },
     'comment.more': (element, event, page) => {
       const { key, cid } = element.dataset;
@@ -253,6 +274,13 @@
             } },
           ],
         }) });
+      }
+      if (!mine) {
+        const author = found.comment.user;
+        const done = () => AW.Nav.render(page);
+        items.push({ separator: true }, AW.D.blocklist.includes(author)
+          ? { label: '解除拉黑', icon: 'prohibit', handler: () => UI.confirmUnblock(author, done) }
+          : { label: '拉黑用户', icon: 'prohibit', destructive: true, handler: () => UI.confirmBlock(author, done) });
       }
       UI.menu(element, items);
     },
@@ -1028,7 +1056,7 @@
     const flow = AW.S.feedMode === 'flow';
     const shown = UI.pageIds(matched, works.pageNo, WORK_SORTS.indexOf(works.sort));
     const list = UI.remote(tab === 0 ? 'works' : 'masonry', () => (!shown.length ? UI.empty('funnel', '没有符合条件的作品')
-      : tab === 0 ? UI.works(shown, { extra: () => ({ noAuthor: true }) }) : UI.masonry(shown)));
+      : tab === 0 ? UI.works(shown, { everyone: true, extra: () => ({ noAuthor: true }) }) : UI.masonry(shown, { everyone: true })));
     return `
       <div class="tools-row author-tools">
         <button class="chip" data-act="authorWorks.sort" data-tab="${tab}">${icon('sort-ascending')}${esc(works.sort)}</button>
@@ -1271,35 +1299,37 @@
     },
     'author.more': (element, event, page) => {
       const id = element.dataset.id;
-      const person = user(id);
       const blocked = AW.D.blocklist.includes(id);
       const items = [{ label: '分享作者主页', icon: 'export', handler: () => UI.snack('主页链接已复制', { iconName: 'link' }) }];
       if (id !== 'me') {
         items.push({ separator: true });
         items.push(blocked
           ? { label: '解除拉黑', icon: 'prohibit', handler: () => confirmUnblock(id, () => AW.Nav.render(page)) }
-          : { label: '加入黑名单', icon: 'prohibit', destructive: true, handler: () => UI.alert({
-            title: `将 ${person.name} 加入本地黑名单？`,
-            message: '同时取消关注。在线列表将隐藏其作品，仍可进入其主页查看，历史和已下载内容不受影响。',
-            actions: [
-              { label: '取消', role: 'cancel', preferred: true },
-              { label: '加入黑名单', role: 'destructive', handler: () => {
-                AW.D.blocklist.push(id);
-                AW.R.followedUsers.delete(id);
-                AW.Nav.render(page);
-                UI.snack('已加入本地黑名单');
-              } },
-            ],
-          }) });
+          : { label: '拉黑用户', icon: 'prohibit', destructive: true, handler: () => UI.confirmBlock(id, () => AW.Nav.render(page)) });
       }
       UI.menu(element, items);
     },
   });
 
+  /** 拉黑前问一句，作者主页和评论的「更多」共用 */
+  UI.confirmBlock = (id, done) => UI.alert({
+    title: `将 ${user(id).name} 加入本地黑名单？`,
+    message: '同时取消关注。其作品和评论会隐藏或折叠，可以在「黑名单」里改。仍可进入其主页查看，历史和已下载内容不受影响。',
+    actions: [
+      { label: '取消', role: 'cancel', preferred: true },
+      { label: '拉黑用户', role: 'destructive', handler: () => {
+        AW.D.blocklist.push(id);
+        AW.R.followedUsers.delete(id);
+        done && done();
+        UI.snack('已加入本地黑名单');
+      } },
+    ],
+  });
+
   /** 解除拉黑的确认：文案沿用现有字符串 */
   const confirmUnblock = (id, done) => UI.alert({
     title: `解除对 ${user(id).name} 的拉黑？`,
-    message: '在线列表将重新显示其作品，但不会自动重新关注。',
+    message: '其作品和评论将重新显示，但不会自动重新关注。',
     actions: [
       { label: '取消', role: 'cancel', preferred: true },
       { label: '解除拉黑', handler: () => {

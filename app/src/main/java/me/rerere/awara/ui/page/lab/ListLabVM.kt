@@ -142,7 +142,7 @@ class ListLabVM(private val browseMode: BrowseModeStore) : ViewModel() {
                 WaterfallOptions(
                     mode = browseMode.mode,
                     keyOf = LabWork::id,
-                    isVisible = { !blocklist.isBlocked(it.author.id) },
+                    isVisible = { !blocklist.hides(it.author.id) },
                 ),
         )
 
