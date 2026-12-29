@@ -1,4 +1,4 @@
-package me.rerere.awara.ui.page.video
+package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -14,15 +14,20 @@ internal fun canChangeFollowing(author: User, isFollowing: Boolean): Boolean {
     return author.id != currentAccountGate().userId && (isFollowing || !isBlocked)
 }
 
-/** 点「关注」时做的事，没有账号时去登录页。 */
+/**
+ * 点「喜欢」「关注」时做的事，没有账号时去登录页。
+ *
+ * @param isOn 现在是不是已经喜欢、已经关注
+ * @param flip 换成相反的样子
+ */
 @Composable
-internal fun followClick(vm: VideoVM): () -> Unit {
+internal fun reactionClick(isOn: Boolean, flip: () -> Unit): () -> Unit {
     val account = currentAccountGate()
     val haptics = LocalHapticFeedback.current
     return {
         account.run {
-            haptics.performToggle(!vm.state.isFollowing)
-            vm.followOrUnfollow()
+            haptics.performToggle(!isOn)
+            flip()
         }
     }
 }

@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -44,14 +43,13 @@ import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraVideoActionRow
 import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
-import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.iwara.WorkTags
+import me.rerere.awara.ui.component.iwara.canChangeFollowing
+import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.page.video.VideoSection
 import me.rerere.awara.ui.page.video.VideoVM
-import me.rerere.awara.ui.page.video.canChangeFollowing
-import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.util.formatCompactCount
@@ -192,7 +190,6 @@ private fun LikersLink(text: String, onClick: () -> Unit) {
 private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit) {
     val state = vm.state
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
     val account = currentAccountGate()
     var showsPlaylists by remember { mutableStateOf(false) }
     AwaraVideoActionRow(
@@ -205,12 +202,7 @@ private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit)
                 state.download.downloadedQuality != null -> AwaraVideoDownloadState.Downloaded
                 else -> AwaraVideoDownloadState.NotDownloaded
             },
-        onLikeClick = {
-            account.run {
-                haptics.performToggle(!video.liked)
-                vm.likeOrUnlike()
-            }
-        },
+        onLikeClick = reactionClick(video.liked, vm::likeOrUnlike),
         onPlaylistClick = { account.run { showsPlaylists = true } },
         onDownloadClick = onDownloadClick,
         onShareClick = { context.shareLink("https://www.iwara.tv/video/${vm.id}") },
@@ -235,7 +227,7 @@ private fun VideoAuthor(vm: VideoVM, author: User) {
                 state.isFollowing -> AwaraFollowState.Following
                 else -> AwaraFollowState.NotFollowing
             },
-        onFollowClick = followClick(vm),
+        onFollowClick = reactionClick(state.isFollowing, vm::followOrUnfollow),
         onClick = author.profileIdentifier?.let { { router.navigate("user/$it") } },
     )
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_info">Image info</string>
+    <string name="image_deleted">Image deleted or not found</string>
+    <string name="image_views">%1$s views</string>
+    <string name="image_no_description">The author left no description</string>
+    <string name="image_follow_author">Follow author</string>
+    <string name="image_page_description">%1$s, image %2$d of %3$d</string>
+    <string name="image_toggle_info">Show or hide buttons and info</string>
+    <string name="image_copy_page_link">Copy link</string>
+    <string name="image_previous">Previous image</string>
+    <string name="image_next">Next image</string>
+</resources>

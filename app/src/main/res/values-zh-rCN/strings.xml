@@ -91,10 +91,7 @@
     <string name="playlist_num_videos">共 %d 个视频</string>
     <string name="search">搜索</string>
     <string name="favorites">最爱</string>
-    <string name="follow">订阅</string>
-    <string name="unfollow">取消订阅</string>
     <string name="like">喜欢</string>
-    <string name="dislike">取消喜欢</string>
     <string name="private_badge">私享</string>
     <string name="errors_private_video">这是一个私人视频</string>
     <string name="update_dialog_title">发现新版本</string>
@@ -126,8 +123,6 @@
     <string name="offline">离线</string>
     <string name="premium">会员</string>
     <string name="user">用户</string>
-    <string name="num_likes">喜欢：%d</string>
-    <string name="num_views">播放: %d</string>
     <string name="sort_date">日期</string>
     <string name="sort_trending">趋势</string>
     <string name="sort_popularity">流行</string>

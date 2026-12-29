@@ -51,10 +51,7 @@
     <string name="playlist_num_videos">合計%dビデオ</string>
     <string name="search">検索</string>
     <string name="favorites">お気に入り</string>
-    <string name="follow">フォロー</string>
-    <string name="unfollow">フォローを解除</string>
     <string name="like">好き</string>
-    <string name="dislike">好きを解除</string>
     <string name="private_badge">プライベート</string>
     <string name="errors_private_video">この動画はプライベートです。</string>
     <string name="update_dialog_title">新しいバージョンがあります</string>
@@ -86,8 +83,6 @@
     <string name="offline">オフライン</string>
     <string name="premium">プレミアム</string>
     <string name="user">ユーザー</string>
-    <string name="num_likes">好き：%d</string>
-    <string name="num_views">ビュー：%s</string>
     <string name="sort_date">日にち</string>
     <string name="sort_trending">トレンド</string>
     <string name="sort_popularity">人気</string>

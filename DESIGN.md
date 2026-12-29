@@ -227,7 +227,7 @@
 | `AwaraFeedTopBar`、`AwaraTitleTabs`、`AwaraFeedToolRow`、`AwaraBrowseModeControl`、`AwaraFeedHeaderState` | 发现页、订阅页两段顶栏与工具行 | `component/awara/AwaraFeedHeader.kt`、`AwaraFeedHeaderState.kt` | 列表顶部按 `AwaraFeedTopBarDefaults.expandedHeight` 留白且收起时不要改，避免列表跳动 |
 | `AwaraBottomBar`、`AwaraBottomBarItem` | 手机竖屏底部主导航 | `component/awara/AwaraBottomBar.kt` | 点已选中的项仍触发 `onSelect`（用于回顶），拖回原处不触发 |
 | `AwaraNavigationRail`、`Modifier.besideNavigationRail` | 宽屏代替底栏的侧边导航 | `component/awara/AwaraNavigationRail.kt` | 复用 `AwaraBottomBarItem`；侧栏旁内容必须加 `besideNavigationRail()`，避免刘海双重留白 |
-| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹；页内 `AwaraWorkShelfRow` 横滑时优先滚货架，滚到尽头继续拖才翻页 |
+| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹；页内 `AwaraWorkShelfRow` 横滑时优先滚货架，滚到尽头继续拖才翻页；相邻的页要提前准备好（例如看图）时传 `preloadedPages` |
 | `AwaraTabRow` | 内容分区标签栏（简介\|评论、关注\|粉丝、扫描结果等） | `component/awara/AwaraTabRow.kt` | 占满页面宽度放，左右边距自带；内容在分页器里时用接 `PagerState` 的重载；标签多时传 `scrollable = true` |
 | `HandlePageBack`、`rememberPageBack` | 页面级返回拦截与顶栏返回按钮 | `component/awara/PageBack.kt` | 固定顺序：收键盘 → 关页内浮层 → 退全屏 → 退多选 → 关行内搜索 → 离开页面；弹窗、菜单和抽屉自带窗口不需传入 |
 | `PageNavHost` | 应用根导航容器（页面只注册 `page()`） | `PageNavHost.kt` | 提供转场、预测性返回预览与 `LocalIsCurrentPage` |
@@ -237,7 +237,7 @@
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
 | `AwaraText` | 页面内所有文本 | `component/awara/AwaraText.kt` | 配合 `Awara.typography` 与 `Awara.colors` |
-| `AwaraButton`、`AwaraButtonVariant`、`AwaraButtonSize` | 常规操作按钮 | `component/awara/AwaraButton.kt` | 五变体（`Primary` / `Secondary` / `Subtle` / `Text` / `Destructive`）三尺寸，触控不小于 `48.dp` |
+| `AwaraButton`、`AwaraButtonVariant`、`AwaraButtonSize` | 常规操作按钮 | `component/awara/AwaraButton.kt` | 六变体（`Primary` / `Secondary` / `Subtle` / `Liked` / `Text` / `Destructive`）三尺寸，触控不小于 `48.dp`；`Liked` 是已经喜欢的浅粉底，没喜欢时用 `Subtle`；没加载出来时用 `AwaraButtonSkeleton` 占位 |
 | `AwaraIconButton` | 顶栏与工具区纯图标按钮 | `component/awara/AwaraIconButton.kt` | 触控 `48.dp`，必须提供 `contentDescription`，支持 `selected` 态 |
 | `AwaraSegmentedControl` | 互斥显示方式或短选项切换 | `component/awara/AwaraSegmentedControl.kt` | 默认包裹文字，占满一行传 `Modifier.fillMaxWidth()`；工具行传 `compact = true` |
 | `AwaraFilterChip`、`AwaraCompactChoiceChip` | 排序与筛选触发按钮、年份/月份/作品 Tag 筛选条目 | `component/awara/AwaraFilterChip.kt` | 打开菜单或删标签等动作项传 `role = Role.Button`，筛选开关用默认 `Role.Checkbox`；等宽网格用 `AwaraCompactChoiceChip` |
@@ -255,6 +255,7 @@
 | `AwaraAuthorCard` | 视频简介区作者卡片 | `component/awara/AwaraAuthorCard.kt` | 44dp 头像、名字与 `badges`、粉丝与作品数、关注按钮；`isStatsLoading` 时两个数字用等高骨架占位，到达后高度不跳；拿不到的数字显示 `—` |
 | `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |
 | `WorkTags`、`TagInfoSheet` | 视频和图片详情共用的标签区：译名、点按搜索、长按看标签信息 | `component/iwara/WorkTags.kt`、`TagInfoSheet.kt` | 传作品的 `tags` 就行，译名和跳转搜索已内置，不用再接 `AwaraTagFlow` |
+| `OptimisticSwitch`、`reactionClick`、`canChangeFollowing` | 点一下就变、失败再变回来的开关：喜欢、关注 | `component/iwara/OptimisticSwitch.kt`、`Reactions.kt` | `OptimisticSwitch` 放在 ViewModel 里，连点只发最后要的样子；`reactionClick` 管没登录去登录页和震动；`canChangeFollowing` 为假时不显示关注按钮 |
 | `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem`、`AwaraWorkShelfSkeleton` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页；货架还在滑时竖着滑，页面立刻跟手（`ShelfFling.kt`） |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
 | `AwaraCommentThread`、`AwaraCommentItem`、`AwaraCommentReplies`、`AwaraCommentDivider`、`AwaraCommentBody`、`AwaraCommentImage` | 视频评论与作者主页留言共用的评论条目、缩进回复展开区、正文与内嵌图片 | `component/awara/AwaraCommentItem.kt`、`AwaraCommentReplies.kt`、`AwaraCommentBody.kt`、`AwaraCommentDefaults.kt` | 正文沿用 `RichText` Markdown 与安全网址点击；评论图片关闭自动加载时显示「加载图片」按钮，加载中按 5:3 占位，失败可重试，成功态可点开大图预览；传 `onItemClick` 时点文字和空白处有反应，按下垫一块圆角底色；回复展开与收起连续过渡、中途可反向且下方评论不跳动 |
@@ -308,6 +309,8 @@
 | `LocalImagePreview`、`rememberImagePreviewSource`、`Modifier.imagePreviewSource` | 点小图放大到全屏（评论图片、头像、头图） | `component/image/ImagePreviewState.kt`、`ImagePreviewSource.kt` | 每个页面由 `PageNavHost` 包好了 `ImagePreviewHost`；`imagePreviewSource` 标在图片本身上，不要标在带边框的容器上；抽屉和弹窗里要自己再包一层 |
 | `Modifier.staysAboveImagePreview` | 压在小图上面的悬浮条、输入栏 | `component/image/ImagePreviewSource.kt` | 图从它下面飞出、飞回它下面 |
 | `Modifier.zoomable`、`rememberZoomableState` | 页面里直接看大图，可以放进 `AwaraPager` | `component/image/ZoomGestures.kt`、`ZoomableState.kt` | 图片加载出来后把它的大小传给 `rememberZoomableState`，否则按铺满算边界 |
+| `OnBlackBackdrop`、`rememberFullImagePainter`、`FullImageStatus` | 黑底看大图：固定深色配色、解码到放大也清楚的大小、加载圈和单张重试 | `component/image/FullImage.kt` | 大图预览和图片详情共用 |
+| `AwaraMediaIconButton` | 压在图片上的图标按钮（返回、分享、更多） | `component/awara/AwaraMediaIconButton.kt` | 自带深色圆底，图片再亮也看得清；触控 `48.dp` |
 | `rememberImageSaver` | 把图片存进相册 | `component/image/ImageSaver.kt` | 自带旧系统的权限申请和结果提示，保存中 `isSaving` 为真 |
 
 ### 共用手势、动效与排版辅助
