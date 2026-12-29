@@ -53,6 +53,10 @@ private val MORE_PRESS_PILL_HEIGHT = 28.dp
 private val MORE_ICON_SIZE = 20.dp
 private val ACTION_ICON_SIZE = 16.dp
 private val ACTION_HORIZONTAL_PADDING = 8.dp
+// 两条回复之间空 10dp；头像和名字热区向上最多伸 8dp，保留 2dp 缓冲不压住上一条「回复」看得见的下边缘
+private val AUTHOR_TOUCH_MAX_TOP_OVERHANG = 8.dp
+// 操作行距正文与「加载图片」按钮 4dp，按钮热区向上最多伸 4dp，避免反压上方可见下边缘
+private val ACTION_BUTTON_MAX_TOP_OVERHANG = 4.dp
 
 /**
  * 评论组之间的细分隔线：Material 3 两端各缩进 16dp，Apple 左侧缩进 16dp、右侧贴边。
@@ -223,7 +227,8 @@ private fun CommentAuthorAvatar(
     ExpandedTouchContainer(
         visualWidth = size,
         visualHeight = size,
-    ) {
+        maxTopOverhang = AUTHOR_TOUCH_MAX_TOP_OVERHANG,
+    ) { visualTopPadding ->
         Box(
             modifier =
                 Modifier.defaultMinSize(
@@ -239,17 +244,18 @@ private fun CommentAuthorAvatar(
                         role = Role.Button,
                         onClick = onClick,
                     ),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.TopCenter,
         ) {
             AwaraAvatar(
                 model = model,
                 displayName = displayName,
                 size = size,
                 modifier =
-                    Modifier.awaraPressScale(
-                        pressed = pressed,
-                        targetScale = Awara.press.iconScale,
-                    ),
+                    Modifier.padding(top = visualTopPadding)
+                        .awaraPressScale(
+                            pressed = pressed,
+                            targetScale = Awara.press.iconScale,
+                        ),
             )
         }
     }
@@ -434,6 +440,13 @@ private fun CommentAuthorNameButton(
         val minTouchPx = AwaraCommentDefaults.MinTouchTarget.roundToPx()
         val touchWidth = maxOf(measuredText.width, minTouchPx)
         val touchHeight = maxOf(measuredText.height, minTouchPx)
+        val topOverhangPx =
+            computeTouchTopOverhangPx(
+                visualHeightPx = measuredText.height,
+                touchHeightPx = touchHeight,
+                maxTopOverhangPx = AUTHOR_TOUCH_MAX_TOP_OVERHANG.roundToPx(),
+            )
+        val visualTopPaddingDp = topOverhangPx.toDp()
 
         val touchPlaceable =
             subcompose(NameButtonSlot.Touch) {
@@ -450,7 +463,7 @@ private fun CommentAuthorNameButton(
                                     role = Role.Button,
                                     onClick = onClick,
                                 ),
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = Alignment.TopStart,
                     ) {
                         AwaraText(
                             text = displayName,
@@ -458,7 +471,8 @@ private fun CommentAuthorNameButton(
                             color = nameColor,
                             maxLines = 1,
                             modifier =
-                                Modifier.widthIn(max = textWidthDp)
+                                Modifier.padding(top = visualTopPaddingDp)
+                                    .widthIn(max = textWidthDp)
                                     .alpha(if (pressed) Awara.press.dimAlpha else 1f),
                         )
                     }
@@ -467,7 +481,7 @@ private fun CommentAuthorNameButton(
                 .measure(Constraints.fixed(touchWidth, touchHeight))
 
         layout(measuredText.width, measuredText.height) {
-            touchPlaceable.placeRelative(0, (measuredText.height - touchHeight) / 2)
+            touchPlaceable.placeRelative(0, -topOverhangPx)
         }
     }
 }
@@ -588,6 +602,12 @@ internal fun CommentInlineActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
+    val topOverhang =
+        computeTouchTopOverhang(
+            visualHeight = AwaraCommentDefaults.ActionRowVisualHeight,
+            maxTopOverhang = ACTION_BUTTON_MAX_TOP_OVERHANG,
+        )
+
     Layout(
         modifier = modifier,
         content = {
@@ -604,11 +624,12 @@ internal fun CommentInlineActionButton(
                             role = Role.Button,
                             onClick = onClick,
                         ),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Row(
                     modifier =
-                        Modifier.height(AwaraCommentDefaults.ActionRowVisualHeight)
+                        Modifier.padding(top = topOverhang)
+                            .height(AwaraCommentDefaults.ActionRowVisualHeight)
                             .clip(shape)
                             .then(if (pressed) Modifier.background(colors.pressed) else Modifier)
                             .padding(horizontal = ACTION_HORIZONTAL_PADDING),
@@ -650,8 +671,7 @@ internal fun CommentInlineActionButton(
         val reportedWidth = (touchPlaceable.width - insetPx).coerceAtLeast(0)
         layout(reportedWidth, visualHeight) {
             val x = if (alignVisualStartToEdge) -insetPx else 0
-            val y = (visualHeight - touchPlaceable.height) / 2
-            touchPlaceable.placeRelative(x, y)
+            touchPlaceable.placeRelative(x, -topOverhang.roundToPx())
         }
     }
 }

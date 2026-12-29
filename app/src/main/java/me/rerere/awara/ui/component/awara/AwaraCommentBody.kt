@@ -56,6 +56,7 @@ import me.rerere.awara.ui.style.Awara
 
 private val COMMENT_BODY_SEGMENT_GAP = 8.dp
 private val COMMENT_IMAGE_ERROR_ICON_SIZE = 24.dp
+private val COMMENT_LOAD_IMAGE_VISUAL_HEIGHT = 32.dp
 
 /**
  * 评论正文与内嵌图片组合渲染：
@@ -157,14 +158,19 @@ fun AwaraCommentImage(
     // 仅持久化用户针对该 URL 的手动授权，关闭自动加载设置后不会把之前自动加载过的图错记为手动授权
     var manuallyRequested by rememberSaveable(url) { mutableStateOf(false) }
     if (!autoLoad && !manuallyRequested) {
-        AwaraButton(
-            text = stringResource(R.string.comment_image_load),
-            onClick = { manuallyRequested = true },
-            variant = AwaraButtonVariant.Subtle,
-            size = AwaraButtonSize.Small,
-            icon = Awara.icons.image,
+        // 保留 AwaraButton 内部 48dp 触控热区，对外仅上报 32dp 视觉高度，使上下视觉间距对齐原型的 8dp / 4dp
+        ExpandedTouchContainer(
+            visualHeight = COMMENT_LOAD_IMAGE_VISUAL_HEIGHT,
             modifier = modifier,
-        )
+        ) {
+            AwaraButton(
+                text = stringResource(R.string.comment_image_load),
+                onClick = { manuallyRequested = true },
+                variant = AwaraButtonVariant.Subtle,
+                size = AwaraButtonSize.Small,
+                icon = Awara.icons.image,
+            )
+        }
         return
     }
 

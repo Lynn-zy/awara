@@ -88,7 +88,7 @@ private const val REPLY_TARGET_PLACEHOLDER = "\u0000"
  * @param onCancelReply 点击回复提示条取消按钮回调
  * @param sending 是否正在发送中；为 `true` 时锁定输入与重复提交并在发送按钮内展示进度
  * @param enabled 是否允许输入与发送（如离线播放本地文件时传 `false`）
- * @param maxLength 最大可输入字符数，超过时不再追加
+ * @param maxLength 最大可输入字符数，超过时截断到上限
  * @param focusRequester 可选焦点控制器，供外部在点击「回复」时聚焦输入框弹键盘
  * @param staysAboveImagePreview 是否登记为大图预览的上方遮挡层
  */
@@ -134,8 +134,7 @@ fun AwaraCommentComposer(
         return
     }
 
-    val editable = enabled && !sending
-    val canSend = editable && value.isNotBlank()
+    val canSend = enabled && !sending && value.isNotBlank()
     val hasReplyTarget = !replyTargetName.isNullOrBlank()
     var lastTarget by remember { mutableStateOf("") }
     SideEffect {
@@ -184,12 +183,16 @@ fun AwaraCommentComposer(
             ComposerMultilineField(
                 value = value,
                 onValueChange = { next ->
-                    if (next.length <= maxLength || next.length < value.length) {
-                        onValueChange(next)
+                    if (sending) return@ComposerMultilineField
+                    val clamped =
+                        clampComposerInput(current = value, next = next, maxLength = maxLength)
+                    if (clamped != value) {
+                        onValueChange(clamped)
                     }
                 },
                 placeholder = placeholder,
-                enabled = editable,
+                // 输入框可用状态仅随外部 enabled 切换，发送中保持可聚焦避免收起键盘
+                enabled = enabled,
                 canSend = canSend,
                 onSend = onSend,
                 focusRequester = focusRequester,
@@ -203,6 +206,18 @@ fun AwaraCommentComposer(
             )
         }
     }
+}
+
+/**
+ * 按 [maxLength] 裁剪输入变更：允许删除已超长内容，输入或粘贴超长时截断到上限且不劈开 UTF-16 代理对。
+ */
+internal fun clampComposerInput(current: String, next: String, maxLength: Int): String {
+    if (maxLength <= 0) return ""
+    if (next.length <= maxLength || next.length < current.length) return next
+    val end =
+        if (Character.isHighSurrogate(next[maxLength - 1])) maxLength - 1
+        else maxLength
+    return next.substring(0, end)
 }
 
 /** 按当前语言的 `comment_reply_to` 模板拼装回复目标提示，确保日文等前置语序同样高亮用户名。 */

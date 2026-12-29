@@ -6,6 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import me.rerere.awara.ui.style.Awara
 
 /**
@@ -75,11 +76,11 @@ object AwaraCommentDefaults {
         @ReadOnlyComposable
         get() = Awara.typography.footnote
 
-    /** 评论正文字阶 */
+    /** 评论正文字阶（行高 1.5 对齐两版原型 `.cm-text`） */
     val BodyStyle: TextStyle
         @Composable
         @ReadOnlyComposable
-        get() = Awara.typography.subhead
+        get() = Awara.typography.subhead.copy(lineHeight = 1.5.em)
 
     /** 底部「回复」「展开回复」操作文字字阶 */
     val ActionStyle: TextStyle

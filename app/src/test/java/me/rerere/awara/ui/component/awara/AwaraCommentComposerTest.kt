@@ -25,6 +25,7 @@ import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -293,10 +294,10 @@ class AwaraCommentComposerTest {
             assertTrue("深色主题无头像输入栏应正常测量", heightWithoutAvatar > 0)
             screen.typeText("123456789")
             screen.settle()
-            assertEquals("超出 maxLength 的输入应被拒绝", "abc", value)
-            screen.typeText("12345")
+            assertEquals("超出 maxLength 的粘贴应截断到上限", "12345", value)
+            screen.typeText("123")
             screen.settle()
-            assertEquals("长度在 maxLength 以内应正常更新", "12345", value)
+            assertEquals("长度在 maxLength 以内应正常更新", "123", value)
         }
 
         runCompose(
@@ -320,6 +321,74 @@ class AwaraCommentComposerTest {
             screen.settle()
             assertEquals("有无头像单行输入栏高度应保持一致", heightWithoutAvatar, heightWithAvatar)
         }
+    }
+
+    @Test
+    fun composerKeepsFocusDuringAndAfterSendingWhileIgnoringEdits() {
+        var value by mutableStateOf("准备发送的内容")
+        var sending by mutableStateOf(false)
+        var sendCount = 0
+
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    Box(modifier = Modifier.width(336.dp)) {
+                        AwaraCommentComposer(
+                            value = value,
+                            onValueChange = { value = it },
+                            onSend = {
+                                sendCount++
+                                sending = true
+                            },
+                            sending = sending,
+                            staysAboveImagePreview = false,
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            fun fieldNode() =
+                screen.accessibilityFocusNodes().first {
+                    SemanticsProperties.EditableText in it.config
+                }
+
+            val initialField = fieldNode()
+            screen.tap(initialField.boundsInRoot.center.x, initialField.boundsInRoot.center.y)
+            screen.settle()
+            assertEquals("点进输入框后应获得焦点", true, fieldNode().config.getOrNull(SemanticsProperties.Focused))
+
+            // 点击发送进入发送中：焦点不丢失，键盘不收起，且发送中忽略输入改动与重复提交
+            val sendDesc = screen.activity.getString(R.string.comment_send)
+            screen.clickContentDescription(sendDesc)
+            screen.settle()
+            assertEquals(1, sendCount)
+            assertEquals("发送中输入框仍应保持焦点", true, fieldNode().config.getOrNull(SemanticsProperties.Focused))
+
+            screen.typeText("发送期间改动")
+            screen.settle()
+            assertEquals("发送中应忽略输入改动", "准备发送的内容", value)
+            fieldNode().config[SemanticsActions.OnImeAction].action?.invoke()
+            assertEquals("发送中按键盘发送键不应重复提交", 1, sendCount)
+
+            // 模拟发送失败结束：焦点仍在输入框内，可直接继续修改
+            sending = false
+            screen.settle()
+            assertEquals("发送结束后输入框仍应保持焦点", true, fieldNode().config.getOrNull(SemanticsProperties.Focused))
+            screen.typeText("修改后再发")
+            screen.settle()
+            assertEquals("发送结束后应恢复正常输入", "修改后再发", value)
+        }
+    }
+
+    @Test
+    fun clampComposerInputPreservesSurrogatePairsAndAllowsShrinkingOversizedText() {
+        assertEquals("12345", clampComposerInput(current = "abc", next = "123456789", maxLength = 5))
+        // 索引 4 为 emoji 高代理，不能把代理对截成半个字符
+        assertEquals("abcd", clampComposerInput(current = "abcd", next = "abcd\uD83D\uDE00", maxLength = 5))
+        assertEquals("abcd\uD83D\uDE00", clampComposerInput(current = "", next = "abcd\uD83D\uDE00", maxLength = 6))
+        // 初始已超长时允许用户退格删减
+        assertEquals("123456", clampComposerInput(current = "1234567", next = "123456", maxLength = 5))
+        assertFalse(clampComposerInput(current = "", next = "a\uD83D\uDE00", maxLength = 2).last().isHighSurrogate())
     }
 
     @Test

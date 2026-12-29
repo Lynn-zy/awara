@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -53,6 +55,7 @@ fun AwaraCommentReplies(
 ) {
     val lineColor = Awara.colors.separator
     val hasContent = replies.isNotEmpty() || tail !is AwaraCommentRepliesTail.None
+    val replyStateHolder = rememberSaveableStateHolder()
 
     SmoothExpandableBox(
         expanded = expanded && hasContent,
@@ -80,17 +83,21 @@ fun AwaraCommentReplies(
                 Modifier.fillMaxWidth().padding(start = AwaraCommentDefaults.ReplyIndent),
         ) {
             replies.forEach { reply ->
-                Spacer(modifier = Modifier.height(AwaraCommentDefaults.ReplyTopSpacing))
-                AwaraCommentItem(
-                    item = reply,
-                    onLinkClick = onLinkClick,
-                    isReply = true,
-                    autoLoadImages = autoLoadImages,
-                    onAuthorClick = onAuthorClick?.let { callback -> { callback(reply) } },
-                    onReplyClick = onReplyClick?.let { callback -> { callback(reply) } },
-                    onMoreClick = onMoreClick?.let { callback -> { callback(reply) } },
-                    moreMenu = moreMenu?.let { slot -> { slot(reply) } },
-                )
+                key(reply.id) {
+                    replyStateHolder.SaveableStateProvider(reply.id) {
+                        Spacer(modifier = Modifier.height(AwaraCommentDefaults.ReplyTopSpacing))
+                        AwaraCommentItem(
+                            item = reply,
+                            onLinkClick = onLinkClick,
+                            isReply = true,
+                            autoLoadImages = autoLoadImages,
+                            onAuthorClick = onAuthorClick?.let { callback -> { callback(reply) } },
+                            onReplyClick = onReplyClick?.let { callback -> { callback(reply) } },
+                            onMoreClick = onMoreClick?.let { callback -> { callback(reply) } },
+                            moreMenu = moreMenu?.let { slot -> { slot(reply) } },
+                        )
+                    }
+                }
             }
 
             CommentRepliesTailContent(tail = tail)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import coil.Coil
 import coil.ImageLoader
 import coil.decode.DataSource
@@ -814,6 +816,431 @@ class AwaraCommentItemTest {
             screen.settle()
             assertEquals("收缩落定后应精确回到一条回复高度", oneReplyTop, secondThreadTopPx, 1f)
         }
+    }
+
+    @Test
+    fun growingRepliesClipsFirstFrameAndPreservesVelocityWhenReversedMidFlight() {
+        val loadedReplies =
+            (1..4).map { index ->
+                AwaraCommentItemData(
+                    id = "r$index",
+                    authorName = "回复者 $index",
+                    relativeTimeText = "$index 分钟前",
+                    body = "第 $index 条展开回复正文，撑起足够高度以验证首帧裁剪与打断速度衔接。",
+                )
+            }
+        var expanded by mutableStateOf(true)
+        var replies by mutableStateOf<List<AwaraCommentItemData>>(emptyList())
+        var tail by mutableStateOf<AwaraCommentRepliesTail>(AwaraCommentRepliesTail.Loading)
+        var belowMarkerTopPx = -1f
+
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3, reducedMotion = false) {
+                    Column(modifier = Modifier.fillMaxWidth().background(Color.White)) {
+                        AwaraCommentThread(
+                            comment =
+                                AwaraCommentItemData(
+                                    id = "c1",
+                                    authorName = "一楼",
+                                    relativeTimeText = "10 分钟前",
+                                    body = "主楼正文",
+                                ),
+                            onLinkClick = {},
+                            replies = replies,
+                            replyCount = loadedReplies.size,
+                            repliesExpanded = expanded,
+                            repliesTail = tail,
+                            onToggleReplies = {},
+                        )
+                        // 纯白哨兵区域代表下一组评论占据的画面：动画首帧及中途绝不能有回复像素溢出覆盖到这里
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .height(220.dp)
+                                    .background(Color.White)
+                                    .onGloballyPositioned {
+                                        belowMarkerTopPx = it.positionInRoot().y
+                                    }
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            // 从已落定的「加载中」切换为 4 条回复：第 1 帧及增高过程逐帧检查下方纯白哨兵区零溢出
+            replies = loadedReplies
+            tail = AwaraCommentRepliesTail.None
+            repeat(6) { frameIndex ->
+                screen.frames(1)
+                val bitmap = screen.renderToBitmap()
+                val startY = (belowMarkerTopPx + 2f).toInt().coerceAtLeast(0)
+                val endY = (belowMarkerTopPx + 200f * screen.density()).toInt().coerceAtMost(bitmap.height - 1)
+                var overflowPixels = 0
+                for (y in startY..endY step 4) {
+                    for (x in 0 until bitmap.width step 8) {
+                        if (bitmap.getPixel(x, y) != android.graphics.Color.WHITE) {
+                            overflowPixels++
+                        }
+                    }
+                }
+                assertEquals(
+                    "第 ${frameIndex + 1} 帧回复增高不应溢出覆盖到下方评论区域（top=$belowMarkerTopPx）",
+                    0,
+                    overflowPixels,
+                )
+            }
+            screen.settle()
+            assertNotNull(screen.findText("回复者 4"))
+
+            // 完全收起后重新展开，在高速展开中途点收起：速度应连续减速折返而非清零停顿
+            expanded = false
+            screen.settle()
+            val collapsedTop = belowMarkerTopPx
+
+            expanded = true
+            val openPositions = mutableListOf(collapsedTop)
+            repeat(5) {
+                screen.frames(1)
+                openPositions += belowMarkerTopPx
+            }
+            val openSteps = openPositions.zipWithNext { prev, next -> next - prev }
+            val lastOpenStep = openSteps.last()
+            assertTrue(
+                "展开 5 帧后应处于高速展开段：positions=$openPositions steps=$openSteps",
+                lastOpenStep > 30f,
+            )
+
+            expanded = false
+            val reversePositions = mutableListOf(openPositions.last())
+            repeat(8) {
+                screen.frames(1)
+                reversePositions += belowMarkerTopPx
+            }
+            val reverseSteps = reversePositions.zipWithNext { prev, next -> next - prev }
+            // 反向后应先顺着原正向惯性减速过顶（存在 0 < step < lastOpenStep），再连续转负回缩，而非速度清零急停
+            val firstNegativeIndex = reverseSteps.indexOfFirst { it < -5f }
+            assertTrue(
+                "反向后应在数帧内转入回缩：openSteps=$openSteps reverseSteps=$reverseSteps",
+                firstNegativeIndex in 1..reverseSteps.lastIndex,
+            )
+            val preTurnSteps = reverseSteps.take(firstNegativeIndex)
+            assertTrue(
+                "转入回缩前应承接原展开速度平滑减速，而不是速度清零骤停为 0：" +
+                    "lastOpenStep=$lastOpenStep reverseSteps=$reverseSteps",
+                preTurnSteps.any { it > 2f && it < lastOpenStep * 0.85f } &&
+                    preTurnSteps.none { abs(it) < 0.5f },
+            )
+            screen.settle()
+            assertEquals("收起落定后应精确回到原位", collapsedTop, belowMarkerTopPx, 1f)
+        }
+    }
+
+    @Test
+    fun replyManualImageStateSurvivesCollapseExpandAndPrecedingReplyRemoval() {
+        val url1 = "https://example.com/reply-shot-1.png"
+        val url2 = "https://example.com/reply-shot-2.png"
+        val reply1 =
+            AwaraCommentItemData(
+                id = "r1",
+                authorName = "回复一",
+                relativeTimeText = "5 分钟前",
+                body = "第一条图\n![回复一图]($url1)",
+            )
+        val reply2 =
+            AwaraCommentItemData(
+                id = "r2",
+                authorName = "回复二",
+                relativeTimeText = "3 分钟前",
+                body = "第二条图\n![回复二图]($url2)",
+            )
+        var expanded by mutableStateOf(true)
+        var replies by mutableStateOf(listOf(reply1, reply2))
+
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    ImagePreviewHost {
+                        AwaraCommentThread(
+                            comment =
+                                AwaraCommentItemData(
+                                    id = "c1",
+                                    authorName = "主楼",
+                                    relativeTimeText = "10 分钟前",
+                                    body = "测试回复图片状态保留",
+                                ),
+                            onLinkClick = {},
+                            replies = replies,
+                            replyCount = replies.size,
+                            repliesExpanded = expanded,
+                            autoLoadImages = false,
+                            onToggleReplies = { expanded = !expanded },
+                        )
+                    }
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            val loadBtnText = screen.activity.getString(R.string.comment_image_load)
+            val loadButtons =
+                screen.accessibilityFocusNodes().filter { node ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == loadBtnText } ==
+                        true
+                }
+            assertEquals("初始两条带图回复都应显示加载图片按钮", 2, loadButtons.size)
+
+            // 点击第二条回复的「加载图片」按钮
+            val secondLoadBtn = loadButtons.maxBy { it.boundsInRoot.top }
+            screen.tap(secondLoadBtn.boundsInRoot.center.x, secondLoadBtn.boundsInRoot.center.y)
+            screen.settle()
+            assertNotNull("点击后第二条回复应显示图片", screen.findContentDescription("回复二图"))
+            assertNull("第一条回复尚未点击不应显示图片", screen.findContentDescription("回复一图"))
+
+            // 1. 收起回复（彻底卸载子树）再展开，第二条已加载状态不丢，第一条仍未加载
+            expanded = false
+            screen.settle()
+            assertNull("收起后回复内容应已卸载", screen.findContentDescription("回复二图"))
+            screen.frames(2)
+            assertNull("收起卸载清零高度后不应多余重挂子树一帧", screen.findContentDescription("回复二图"))
+            expanded = true
+            screen.settle()
+            assertNotNull("收起再展开后第二条已加载图片不能变回按钮", screen.findContentDescription("回复二图"))
+            assertNull("收起再展开后第一条仍应保持未加载", screen.findContentDescription("回复一图"))
+
+            // 2. 删除前面的第一条回复，第二条已加载状态仍不丢失
+            replies = listOf(reply2)
+            screen.settle()
+            assertNotNull("删除前一条回复后第二条已加载图片不能丢失", screen.findContentDescription("回复二图"))
+
+            // 3. 反向验证不串台：把已加载的 reply2 排在前面、未加载的 reply1 排在后面，再删掉 reply2，reply1 不能继承已加载状态
+            replies = listOf(reply2, reply1)
+            screen.settle()
+            assertNotNull(screen.findContentDescription("回复二图"))
+            assertNull(screen.findContentDescription("回复一图"))
+            replies = listOf(reply1)
+            screen.settle()
+            assertNull("删除已加载的前一条后，后一条未加载回复不能错误继承其已加载状态", screen.findContentDescription("回复一图"))
+            assertNotNull("后一条未加载回复应继续展示加载图片按钮", screen.findText(loadBtnText))
+        }
+    }
+
+    @Test
+    fun replyLowerEdgeDoesNotHitNextAuthorAndLoadImageButtonMatchesPrototypeSpacing() {
+        val clickedReplies = mutableListOf<String>()
+        val clickedAuthors = mutableListOf<String>()
+        var m3BodyLineHeight = 0f
+        var appleBodyLineHeight = 0f
+        val reply1 =
+            AwaraCommentItemData(
+                id = "r1",
+                authorName = "回复甲",
+                relativeTimeText = "5 分钟前",
+                body = "先看文字\n![附图]($COMMENT_IMAGE_URL)",
+            )
+        val reply2 =
+            AwaraCommentItemData(
+                id = "r2",
+                authorName = "回复乙",
+                relativeTimeText = "2 分钟前",
+                body = "下一条回复",
+            )
+
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    m3BodyLineHeight = AwaraCommentDefaults.BodyStyle.lineHeight.value
+                    ImagePreviewHost {
+                        Box(modifier = Modifier.fillMaxSize().background(Color.White)) {
+                            Column(modifier = Modifier.width(360.dp)) {
+                                AwaraCommentThread(
+                                    comment =
+                                        AwaraCommentItemData(
+                                            id = "c1",
+                                            authorName = "主楼作者",
+                                            relativeTimeText = "10 分钟前",
+                                            body = "主楼正文",
+                                        ),
+                                    onLinkClick = {},
+                                    replies = listOf(reply1, reply2),
+                                    replyCount = 2,
+                                    repliesExpanded = true,
+                                    autoLoadImages = false,
+                                    onAuthorClick = { clickedAuthors += it.id },
+                                    onReplyClick = { clickedReplies += it.id },
+                                    onToggleReplies = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            val density = screen.density()
+            val bitmap = screen.renderToBitmap()
+            val bgPixel = android.graphics.Color.WHITE
+            val replyLabel = screen.activity.getString(R.string.comment_reply)
+            val loadBtnLabel = screen.activity.getString(R.string.comment_image_load)
+
+            // 辅助函数：在指定矩形内扫描真实绘制出的非背景像素上下边界，直接锁定视觉位置不靠公式反推
+            fun scanVerticalInkBounds(leftPx: Int, rightPx: Int, topPx: Int, bottomPx: Int): Pair<Int, Int> {
+                var minY = Int.MAX_VALUE
+                var maxY = Int.MIN_VALUE
+                val xStart = leftPx.coerceIn(0, bitmap.width - 1)
+                val xEnd = rightPx.coerceIn(0, bitmap.width - 1)
+                val yStart = topPx.coerceIn(0, bitmap.height - 1)
+                val yEnd = bottomPx.coerceIn(0, bitmap.height - 1)
+                for (y in yStart..yEnd) {
+                    for (x in xStart..xEnd) {
+                        if (bitmap.getPixel(x, y) != bgPixel) {
+                            if (y < minY) minY = y
+                            if (y > maxY) maxY = y
+                        }
+                    }
+                }
+                assertTrue("区域 [$xStart..$xEnd, $yStart..$yEnd] 内应存在真实绘制像素", minY <= maxY)
+                return minY to maxY
+            }
+
+            // 1. 实测「加载图片」按钮的真实视觉胶囊高度（32dp）与距正文间距（8dp），同时确认触控高 >= 48dp
+            val bodyTextBounds = requireNotNull(screen.findText("先看文字")).boundsInRoot
+            val loadBtnNode =
+                screen.accessibilityFocusNodes().first { node ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == loadBtnLabel } ==
+                        true
+                }
+            assertTrue(
+                "加载图片按钮触控高度仍应 >= 48dp：${loadBtnNode.boundsInRoot}",
+                loadBtnNode.boundsInRoot.height >= 48f * density - 1f,
+            )
+            val (loadVisualTopPx, loadVisualBottomPx) =
+                scanVerticalInkBounds(
+                    leftPx = loadBtnNode.boundsInRoot.left.toInt() + 2,
+                    rightPx = loadBtnNode.boundsInRoot.right.toInt() - 2,
+                    topPx = loadBtnNode.boundsInRoot.top.toInt(),
+                    bottomPx = loadBtnNode.boundsInRoot.bottom.toInt(),
+                )
+            assertEquals(
+                "「加载图片」真实视觉胶囊高度应为 32dp",
+                32f * density,
+                (loadVisualBottomPx - loadVisualTopPx + 1).toFloat(),
+                2f * density,
+            )
+            assertEquals(
+                "「加载图片」真实视觉顶边距正文应为 8dp",
+                8f * density,
+                loadVisualTopPx - bodyTextBounds.bottom,
+                2.5f * density,
+            )
+
+            // 2. 实测「回复」按钮真实视觉位置：距上方「加载图片」底边 4dp，且无下偏
+            val replyNodes =
+                screen.accessibilityFocusNodes()
+                    .filter { node ->
+                        node.config
+                            .getOrNull(SemanticsProperties.ContentDescription)
+                            ?.contains(replyLabel) == true
+                    }
+                    .sortedBy { it.boundsInRoot.top }
+            assertEquals(3, replyNodes.size)
+            val topLevelReplyBtn = replyNodes[0]
+            val r1ReplyBtn = replyNodes[1]
+            // 在 r1「回复」触控区内扫描图标与文字墨迹，视觉 32dp 行应位于 [top+4dp, top+36dp]（中心在 top+20dp）
+            val (r1InkTopPx, r1InkBottomPx) =
+                scanVerticalInkBounds(
+                    leftPx = r1ReplyBtn.boundsInRoot.left.toInt() + (6f * density).toInt(),
+                    rightPx = r1ReplyBtn.boundsInRoot.right.toInt() - (6f * density).toInt(),
+                    topPx = r1ReplyBtn.boundsInRoot.top.toInt(),
+                    bottomPx = (r1ReplyBtn.boundsInRoot.top + 36f * density).toInt(),
+                )
+            val r1ReplyInkCenterY = (r1InkTopPx + r1InkBottomPx) / 2f
+            val r1ReplyVisualTop = r1ReplyInkCenterY - 16f * density
+            val r1ReplyVisualBottom = r1ReplyInkCenterY + 16f * density
+            assertEquals(
+                "「回复」真实视觉中心应位于 48dp 触控区 top + 20dp（不因下移热区而偏移）",
+                r1ReplyBtn.boundsInRoot.top + 20f * density,
+                r1ReplyInkCenterY,
+                2f * density,
+            )
+            assertEquals(
+                "「加载图片」真实视觉底边距下方「回复」真实视觉顶边应为 4dp",
+                4f * density,
+                r1ReplyVisualTop - loadVisualBottomPx,
+                2.5f * density,
+            )
+
+            // 3. 实测 r2 头像与名字没有下偏：头像真实顶边距 r1「回复」真实视觉底边 10dp，名字墨迹与时间同行垂直居中
+            val r2AuthorDesc =
+                screen.activity.getString(R.string.comment_open_author_profile_a11y, "回复乙")
+            val r2Avatar = requireNotNull(screen.findContentDescription(r2AuthorDesc))
+            val r2Name = requireNotNull(screen.findText("回复乙"))
+            val r2TimeBounds = requireNotNull(screen.findText("· 2 分钟前")).boundsInRoot
+            val (r2AvatarTopPx, r2AvatarBottomPx) =
+                scanVerticalInkBounds(
+                    leftPx = (r2Avatar.boundsInRoot.center.x - 10f * density).toInt(),
+                    rightPx = (r2Avatar.boundsInRoot.center.x + 10f * density).toInt(),
+                    topPx = r2Avatar.boundsInRoot.top.toInt(),
+                    bottomPx = r2Avatar.boundsInRoot.bottom.toInt(),
+                )
+            assertEquals(
+                "二级回复头像真实直径应为 24dp",
+                24f * density,
+                (r2AvatarBottomPx - r2AvatarTopPx + 1).toFloat(),
+                2f * density,
+            )
+            assertEquals(
+                "二级回复头像真实顶边距上一条「回复」真实视觉底边应为 10dp（无视觉下偏）",
+                10f * density,
+                r2AvatarTopPx - r1ReplyVisualBottom,
+                2.5f * density,
+            )
+            val (r2NameInkTopPx, r2NameInkBottomPx) =
+                scanVerticalInkBounds(
+                    leftPx = r2Name.boundsInRoot.left.toInt(),
+                    rightPx = (r2TimeBounds.left - 4f * density).toInt(),
+                    topPx = r2Name.boundsInRoot.top.toInt(),
+                    bottomPx = (r2AvatarBottomPx + 4f * density).toInt(),
+                )
+            val r2NameInkCenterY = (r2NameInkTopPx + r2NameInkBottomPx) / 2f
+            assertEquals(
+                "作者名真实文字中心应与同行的相对时间垂直居中对齐（无下偏）",
+                r2TimeBounds.center.y,
+                r2NameInkCenterY,
+                2.5f * density,
+            )
+
+            // 4. 实测点击一级评论与 r1「回复」真正看得见的下边缘（视觉底边往内 1dp）：均命中回复而非下一条作者主页
+            val topVisualBottom = topLevelReplyBtn.boundsInRoot.top + 36f * density
+            screen.tap(topLevelReplyBtn.boundsInRoot.center.x, topVisualBottom - 1f * density)
+            screen.tap(r1ReplyBtn.boundsInRoot.center.x, r1ReplyVisualBottom - 1f * density)
+            assertEquals("点在「回复」真实视觉下边缘不应误点下一条作者主页", emptyList<String>(), clickedAuthors)
+            assertEquals(listOf("c1", "r1"), clickedReplies)
+
+            // 5. 实测点击「加载图片」真正看得见的下边缘（视觉底边往内 1dp）：应触发加载而非被下方「回复」截胡
+            screen.tap(loadBtnNode.boundsInRoot.center.x, loadVisualBottomPx - 1f * density)
+            screen.settle()
+            assertEquals("点在「加载图片」真实视觉下边缘不应误触「回复」", listOf("c1", "r1"), clickedReplies)
+            assertNotNull("点击下边缘应成功触发图片加载", screen.findContentDescription("附图"))
+
+            // 6. 图片加载把 r2 推下去后，r2 最新位置的头像与名字触控区仍 >= 48dp 且正常命中作者主页
+            val movedR2Avatar = requireNotNull(screen.findContentDescription(r2AuthorDesc))
+            val movedR2Name = requireNotNull(screen.findText("回复乙"))
+            assertTrue(movedR2Avatar.boundsInRoot.height >= 48f * density - 1f)
+            assertTrue(movedR2Name.boundsInRoot.height >= 48f * density - 1f)
+            screen.tap(movedR2Avatar.boundsInRoot.center.x, movedR2Avatar.boundsInRoot.center.y)
+            screen.tap(movedR2Name.boundsInRoot.center.x, movedR2Name.boundsInRoot.center.y)
+            assertEquals(listOf("r2", "r2"), clickedAuthors)
+        }
+
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Apple) {
+                    appleBodyLineHeight = AwaraCommentDefaults.BodyStyle.lineHeight.value
+                }
+            }
+        ) {}
+        assertEquals("M3 评论正文行高应为 1.5em", 1.5.em.value, m3BodyLineHeight, 0.001f)
+        assertEquals("Apple 评论正文行高应为 1.5em", 1.5.em.value, appleBodyLineHeight, 0.001f)
     }
 
     @Test
