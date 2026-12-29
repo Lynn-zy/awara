@@ -63,7 +63,12 @@ private val LIST_BOTTOM_GAP = 8.dp
  * 类似视频和发现页一样，按「作品列表布局」设置排成双列卡片或单列列表。
  */
 @Composable
-internal fun VideoIntroList(vm: VideoVM, video: Video, gridState: LazyGridState) {
+internal fun VideoIntroList(
+    vm: VideoVM,
+    video: Video,
+    gridState: LazyGridState,
+    onDownloadClick: () -> Unit,
+) {
     val state = vm.state
     val isAuthorBlocked = rememberIsBlocked(video.user?.id)
     val shelfAuthor = video.user?.takeIf { it.deletedAt == null && !isAuthorBlocked }
@@ -91,7 +96,7 @@ internal fun VideoIntroList(vm: VideoVM, video: Video, gridState: LazyGridState)
                     if (isCards) AwaraMediaCardDefaults.GridColumnSpacing else 0.dp
                 ),
         ) {
-            fullRow("info", edge) { VideoInfo(vm, video) }
+            fullRow("info", edge) { VideoInfo(vm, video, onDownloadClick) }
             if (shelfAuthor != null) {
                 authorSection(authorVideos, shelfAuthor, edge, onRetry = vm::loadAuthor)
             }

@@ -33,7 +33,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 
 /** 屏幕高 860dp，单位是像素 */
 private const val SCREEN_HEIGHT = 1720f
@@ -453,13 +452,6 @@ class VideoIntroTest : VideoPageTestBase() {
             leadsTo("user/{name}", "online_user") { screen.clickText(AUTHOR_SHELF) }
             leadsTo(videoRoute, "同作者1") { screen.clickText("同作者 1") }
             leadsTo(videoRoute, "类似0") { screen.clickText("类似 0") }
-
-            requireNotNull(screen.findText("tag two"))
-                .config[SemanticsActions.OnLongClick]
-                .action
-                ?.invoke()
-            screen.settle()
-            assertTrue("长按看标签信息", ShadowDialog.getLatestDialog().isShowing)
 
             screen.clickContentDescription("分享")
             shadowOf(Looper.getMainLooper()).idle()

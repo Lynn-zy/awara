@@ -12,7 +12,7 @@ import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.pager.PlaylistNoticeSeverity
 import me.rerere.awara.ui.page.video.pager.resolvePlaylistEventNotice
 
-/** 喜欢、关注和播单的结果，在页面上弹出提示。 */
+/** 喜欢、关注、换画质和播单的结果，弹出提示，全屏时浮在播放器上面。 */
 @Composable
 internal fun VideoEventMessages(events: Flow<VideoEvent>, isPlaylistSheetOpen: () -> Boolean) {
     val message = LocalMessageProvider.current
@@ -47,6 +47,10 @@ internal fun VideoEventMessages(events: Flow<VideoEvent>, isPlaylistSheetOpen: (
                             if (event.following) R.string.video_follow_failed
                             else R.string.video_unfollow_failed
                         AwaraText(stringResource(text, event.reason.asString()))
+                    }
+                is VideoEvent.SourceFailed ->
+                    message.error {
+                        AwaraText(stringResource(R.string.video_source_load_failed, event.reason))
                     }
                 else -> Unit
             }

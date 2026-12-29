@@ -26,9 +26,12 @@ fun List<VideoFile>.availableVideoFiles(): List<VideoFile> =
         .distinctBy { it.qualityKey }
         .sortedByDescending { videoQualityRank(it.qualityKey) }
 
+/** 原画，站上最高的一档 */
+const val SOURCE_QUALITY = "source"
+
 fun videoQualityRank(quality: String): Int {
     val key = quality.trim().lowercase(Locale.ROOT)
-    return if (key == "source") Int.MAX_VALUE else key.removeSuffix("p").toIntOrNull() ?: 0
+    return if (key == SOURCE_QUALITY) Int.MAX_VALUE else key.removeSuffix("p").toIntOrNull() ?: 0
 }
 
 fun List<VideoFile>.playableVideoFiles(): List<VideoFile> =

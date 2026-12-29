@@ -18,6 +18,8 @@
 .form-sheet { top: calc(var(--status-h) + 10px); max-height: none; }
 .overlays.landscape { width: 844px; height: 390px; transform: translate(390px, 0) rotate(90deg); transform-origin: 0 0; }
 .overlays.landscape .sheet { left: 50%; right: auto; width: 520px; margin-left: -260px; }
+/* 抽屉底部上下排两个按钮 */
+.sheet-foot-stack { flex: 1; display: grid; gap: 4px; }
 .sheet-note { padding: 0 34px 12px; margin-top: -12px; }
 .sheet-chips { padding: 0 16px 18px; }
 /* 发现页筛选的标签：已选在上，搜索框，结果是带勾选的列表 */

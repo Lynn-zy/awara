@@ -26,4 +26,21 @@
     <string name="video_follow_failed">关注失败：%1$s</string>
     <string name="video_unfollow_failed">取消关注失败：%1$s</string>
     <string name="video_section_failed">加载失败：%1$s</string>
+    <string name="video_download_better_title">下载更高画质</string>
+    <string name="video_download_save_as">保存为 %1$s</string>
+    <string name="video_download_replace_quality">下载并替换 %1$s 版本</string>
+    <string name="video_download_replace">下载并替换</string>
+    <string name="video_download_open_in_browser">用浏览器打开</string>
+    <string name="video_download_added">已加入下载任务</string>
+    <string name="video_download_view_tasks">查看</string>
+    <string name="video_download_paused">下载已暂停</string>
+    <string name="video_download_failed">下载失败了</string>
+    <string name="download_notification_title">需要通知权限</string>
+    <string name="download_notification_reason">下载在后台进行，靠通知显示进度。允许以后接着下载。</string>
+    <string name="download_notification_denied">没有通知权限，还不能下载</string>
+    <string name="download_storage_title">需要存储权限</string>
+    <string name="download_storage_reason">视频要保存到手机的下载文件夹。允许以后接着下载。</string>
+    <string name="download_storage_denied">没有存储权限，还不能下载</string>
+    <string name="download_permission_allow">去允许</string>
+    <string name="tag_detail_english">英文</string>
 </resources>

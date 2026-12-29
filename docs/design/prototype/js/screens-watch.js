@@ -936,8 +936,11 @@
   };
 
   const openDownloadSheet = (id) => {
-    if (activeTask(id)) { UI.snack('已经在下载中', { iconName: 'arrow-circle-down', action: { label: '查看', handler: () => AW.Nav.push('tasks') } }); return; }
-    const options = [['Source', '1080p · 原画 · 约 980 MB'], ['540', '540p · 约 260 MB'], ['360', '360p · 约 120 MB']];
+    const notice = { paused: '下载已暂停', failed: '下载失败了' }[activeTask(id)?.state] || '已经在下载中';
+    if (activeTask(id)) { UI.snack(notice, { iconName: 'arrow-circle-down', action: { label: '查看', handler: () => AW.Nav.push('tasks') } }); return; }
+    // 站上只给原画的大小
+    const options = [['Source', '1080p · 980 MB'], ['540', ''], ['360', '']];
+    const qualityName = (quality) => (quality === 'Source' ? '原画' : `${quality}p`);
     const entry = downloadedEntry(id);
     const floor = entry ? QUALITY_RANK.indexOf(entry.quality) : -1;
     const allowed = (quality) => QUALITY_RANK.indexOf(quality) > floor;
@@ -946,7 +949,7 @@
     // 已下载过：只能换更高的画质，下完替换原文件（应用的 DownloadTaskFinalizer 入库时替换记录、提交后删旧文件）。
     // 已下载的画质和更低的画质不能选，已下载的那一档在右侧写明
     const rows = () => options.map(([quality, sub]) => UI.cell({
-      title: quality === 'Source' ? '原画 Source' : quality,
+      title: qualityName(quality),
       sub,
       tappable: allowed(quality),
       attrs: allowed(quality) ? `data-q="${quality}" role="radio"` : 'aria-disabled="true"',
@@ -956,12 +959,21 @@
     UI.sheet({
       title: entry ? '下载更高画质' : '选择下载清晰度',
       body: `<div class="sheet-list">${rows()}</div><div class="sheet-note t-footnote c2">保存为 ${esc(AW.S.namingTemplate.replace('{title}', video(id).title).replace('{id}', 'k3J9xQ').replace('{quality}', choice))}.mp4</div>`,
-      foot: `<button class="btn btn-filled btn-large btn-block" data-dl="ok">${entry ? `下载并替换 ${entry.quality} 版本` : '确认'}</button>`,
+      foot: `<div class="sheet-foot-stack">
+        <button class="btn btn-filled btn-large btn-block" data-dl="ok">${entry ? `下载并替换 ${qualityName(entry.quality)} 版本` : '下载'}</button>
+        <button class="btn btn-plain btn-block" data-dl="browser">用浏览器打开</button>
+      </div>`,
       onMount: (sheet, api) => {
         sheet.addEventListener('click', (event) => {
           const cell = event.target.closest('[data-q]');
           if (cell) { choice = cell.dataset.q; sheet.querySelector('.sheet-list').innerHTML = rows(); return; }
-          if (event.target.closest('[data-dl]')) {
+          const button = event.target.closest('[data-dl]');
+          if (button?.dataset.dl === 'browser') {
+            api.close();
+            UI.snack(`用浏览器打开 ${qualityName(choice)} 的下载链接`, { iconName: 'arrow-square-out' });
+            return;
+          }
+          if (button) {
             api.close();
             AW.Tasks.add(id, choice);
             UI.snack('已加入下载任务', { iconName: 'download-simple', action: { label: '查看', handler: () => AW.Nav.push('tasks') } });
@@ -976,15 +988,28 @@
   /** 长按标签打开；点一下直接搜索（12-28 定） */
   const openTagSheet = (tagId) => {
     const tag = tagOf(tagId);
+    const copyRow = (label, value) => UI.cell({
+      title: esc(value), sub: label, tappable: true, attrs: 'data-copy role="button"', trail: icon('copy'),
+    });
     UI.sheet({
       title: '标签信息',
       body: `<div class="sheet-list">${[
-        UI.cell({ title: '译名', trail: `<span>${esc(tag.zh)}${tag.alias ? ` · ${esc(tag.alias)}` : ''}</span>` }),
-        UI.cell({ title: '英文', trail: `<span>${esc(tag.en)}</span>` }),
-        UI.cell({ title: '原始标签', trail: `<span class="num">${esc(tag.id)}</span>` }),
+        copyRow('译名', `${tag.zh}${tag.alias ? ` · ${tag.alias}` : ''}`),
+        copyRow('英文', tag.en),
+        copyRow('原始标签', tag.id),
       ].join('')}</div>`,
       foot: `<button class="btn btn-filled btn-large btn-block" data-tag-search>${icon('magnifying-glass', 'bold')}搜索此标签</button>`,
       onMount: (sheet, api) => {
+        sheet.querySelectorAll('[data-copy]').forEach((row) => {
+          // 图标变成对勾，一秒半后变回来。用提示条会盖住下面的按钮
+          const trail = row.querySelector('.cell-trail');
+          let timer = 0;
+          row.addEventListener('click', () => {
+            trail.innerHTML = `<span class="tint">${icon('check', 'bold')}</span>`;
+            clearTimeout(timer);
+            timer = setTimeout(() => { trail.innerHTML = icon('copy'); }, 1500);
+          });
+        });
         sheet.querySelector('[data-tag-search]').addEventListener('click', () => {
           api.close();
           searchTag(tagId);
