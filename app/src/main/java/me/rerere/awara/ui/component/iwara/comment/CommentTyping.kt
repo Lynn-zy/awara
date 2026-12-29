@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -24,7 +25,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import kotlin.math.exp
 import kotlinx.coroutines.flow.first
@@ -147,6 +152,21 @@ internal fun Modifier.stopsTyping(typing: CommentTyping, stop: () -> Unit): Modi
         .pointerInput(typing) {
             detectTapGestures { if (typing.isTyping || typing.isSelectingText) stop() }
         }
+
+/** 复制选中的字以后选区没了，焦点却还留在列表里，会让下一次点评论没反应，这里一起放掉。 */
+@Composable
+internal fun rememberSelectionClipboard(): Clipboard {
+    val system = LocalClipboard.current
+    val focus = LocalFocusManager.current
+    return remember(system, focus) {
+        object : Clipboard by system {
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                system.setClipEntry(clipEntry)
+                focus.clearFocus()
+            }
+        }
+    }
+}
 
 private data class StopTypingConnection(val typing: CommentTyping, val stop: () -> Unit) :
     NestedScrollConnection {

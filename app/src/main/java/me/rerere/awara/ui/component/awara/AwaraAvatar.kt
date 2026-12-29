@@ -44,8 +44,8 @@ fun AwaraAvatar(model: Any?, size: Dp, modifier: Modifier = Modifier) {
 
 /** 没登录、正在恢复登录时的头像，这时还不知道是谁。 */
 @Composable
-internal fun AwaraGuestAvatar(size: Dp, modifier: Modifier = Modifier) =
-    PersonIcon(Awara.icons.userFilled, size, modifier.size(size).clip(CircleShape))
+internal fun AwaraGuestAvatar(size: Dp) =
+    PersonIcon(Awara.icons.userFilled, size, Modifier.size(size).clip(CircleShape))
 
 @Composable
 private fun DefaultAvatar(size: Dp, modifier: Modifier) =

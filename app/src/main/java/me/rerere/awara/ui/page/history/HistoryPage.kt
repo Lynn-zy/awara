@@ -60,13 +60,10 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import coil.compose.AsyncImage
 import me.rerere.awara.R
 import me.rerere.awara.data.SearchCategory
+import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.data.entity.HistoryItem
 import me.rerere.awara.data.entity.HistoryType
 import me.rerere.awara.data.history.HistoryRetentionPeriod
-import me.rerere.awara.ui.component.iwara.MEDIA_CARD_AUTHOR_LINE_HEIGHT
-import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TIME_LINE_HEIGHT
-import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TITLE_LINE_HEIGHT
-import me.rerere.awara.ui.component.iwara.withUniformLineHeight
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.BackButton
@@ -78,6 +75,10 @@ import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
 import me.rerere.awara.ui.component.ext.items
 import me.rerere.awara.ui.component.ext.plus
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_AUTHOR_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TIME_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.MEDIA_CARD_TITLE_LINE_HEIGHT
+import me.rerere.awara.ui.component.iwara.withUniformLineHeight
 import me.rerere.awara.ui.videoRoute
 import me.rerere.awara.util.formatDurationSeconds
 import me.rerere.awara.util.formatRelativeTimeText
@@ -346,18 +347,16 @@ private fun HistoryItem(item: HistoryItem) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (item.authorAvatar.isNotEmpty()) {
-                            me.rerere.awara.ui.component.common.Avatar(
-                                model = item.authorAvatar,
-                                modifier =
-                                    Modifier.size(20.dp).clip(CircleShape).clickable(
-                                        enabled = item.authorId.isNotEmpty()
-                                    ) {
-                                        onAuthorClick()
-                                    },
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
+                        me.rerere.awara.ui.component.common.Avatar(
+                            model = item.authorAvatar.ifEmpty { DEFAULT_AVATAR_URL },
+                            modifier =
+                                Modifier.size(20.dp).clip(CircleShape).clickable(
+                                    enabled = item.authorId.isNotEmpty()
+                                ) {
+                                    onAuthorClick()
+                                },
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         Column(
                             modifier =

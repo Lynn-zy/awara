@@ -170,7 +170,7 @@ internal fun UserProfileTabsPager(
                         displayItems = playlistTab.feed.items,
                         displayUiState = playlistTab.feed.uiState,
                         itemKey = { it.id },
-                        gridModifier = listModifier,
+                        listModifier = listModifier,
                         onPageChange = playlistTab.onPageChange,
                         onErrorRetry = playlistTab.onRetry,
                         onRefresh = playlistTab.onRefresh,
@@ -203,7 +203,7 @@ private fun <T : Media> UserMediaTabPage(
     listModifier: Modifier,
 ) {
     PagedStaggeredGridPage(
-        gridModifier = listModifier,
+        listModifier = listModifier,
         feed = binding.feed,
         displayItems = binding.feed.items,
         displayUiState = binding.feed.uiState,

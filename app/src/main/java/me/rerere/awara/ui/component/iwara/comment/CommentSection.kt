@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -131,17 +133,19 @@ fun CommentSection(
             indicatorTop = TOOL_ROW_HEIGHT,
         ) {
             Box(listModifier.fillMaxSize().stopsTyping(typing, focus::clearFocus)) {
-                CommentList(
-                    threads = threads,
-                    scroll = scroll,
-                    typing = typing,
-                    wording = wording,
-                    authorId = authorId,
-                    canWrite = access == CommentAccess.Open,
-                    topPadding = TOOL_ROW_HEIGHT,
-                    bottomPadding = composerClearance + barClearance,
-                    onNotice = snackbar::show,
-                )
+                CompositionLocalProvider(LocalClipboard provides rememberSelectionClipboard()) {
+                    CommentList(
+                        threads = threads,
+                        scroll = scroll,
+                        typing = typing,
+                        wording = wording,
+                        authorId = authorId,
+                        canWrite = access == CommentAccess.Open,
+                        topPadding = TOOL_ROW_HEIGHT,
+                        bottomPadding = composerClearance + barClearance,
+                        onNotice = snackbar::show,
+                    )
+                }
                 CommentToolRow(threads, wording, list, scrollsAway = showsList)
             }
         }

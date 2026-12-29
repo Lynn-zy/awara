@@ -124,6 +124,21 @@ class UserGuestbookTest : VideoPageTestBase() {
     fun pullingTheWorksDownBringsTheHeaderBackFirst() =
         pullsTheHeaderOutFirst("视频", "getVideoList")
 
+    /** 换到没有内容的标签，往下拉照样先出头图 */
+    @Test
+    fun emptyTabsBringTheHeaderBackToo() = onPinnedTab("视频") { screen ->
+        screen.clickText("图片")
+        screen.settle()
+        val before = requests.size
+        screen.press(400f, 700f).run {
+            moveTo(400f, 900f)
+            hold(200)
+            lift()
+        }
+        assertEquals(PINNED_TAB_TOP + 200f, screen.tabTop("图片"), 40f)
+        assertEquals(before, requests.size)
+    }
+
     /** 快速一甩，松手后头图接着出来，和慢慢拉是同一个结果，也不刷新 */
     @Test
     fun aFlickBringsTheHeaderBackToo() = onPinnedTab("留言") { screen ->

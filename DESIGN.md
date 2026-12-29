@@ -244,7 +244,7 @@
 | `AwaraSwitch` | 布尔设置开关 | `component/awara/AwaraSwitch.kt` | 整行可点时优先用 `AwaraListGroupScope.switchItem`，或传 `tapsHandledByParent = true` |
 | `AwaraSearchField` | 搜索页、行内搜索、抽屉内搜索（标签、播单、关联作者） | `component/awara/AwaraSearchField.kt` | 高 `48.dp` 胶囊，自带聚焦防遮挡与清除按钮 |
 | `AwaraTextField` | 需要填写与校验的字段（跳页、命名格式、登录、发私信、扫描规则） | `component/awara/AwaraTextField.kt` | 悬浮标签与错误说明；在 `AwaraAlertDialog` 内且单行时自动绑定键盘「完成」确认 |
-| `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 缺图按 `displayName` 首字或中性图标占位，已屏蔽读屏避免与昵称重复 |
+| `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 没设置头像、账号已注销、加载不出来都显示网站的默认头像，全应用不用名字首字母；没登录时用 `AwaraGuestAvatar` |
 | `AwaraCountBadge` | 未读私信/通知数、待处理好友请求数 | `component/awara/AwaraCountBadge.kt` | `count <= 0` 不渲染，大于 99 显示 `99+`；按钮或格子角标传 `compact = true` |
 | `AwaraCoverBadge` | 封面角标（私享、图集张数、单列时长） | `component/awara/AwaraCoverBadge.kt` | `pill = true` 为胶囊（私享、多图），`pill = false` 为小圆角矩形（单列时长） |
 | `AwaraLabelTag`、`AwaraLabelTagTone`、`AwaraLabelBadge`、`AwaraUserNameLine` | 用户名旁小标签（身份徽标、评论「作者」「我」、作者页「已拉黑」）与不挤掉徽标的名字行 | `component/awara/AwaraLabelTag.kt` | 名字超长时优先省略名字保住徽标；360dp 窄屏配合英/日文多枚长徽标放不下时自动折行显示徽标 |
@@ -257,7 +257,7 @@
 | `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem`、`AwaraWorkShelfSkeleton` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页；货架还在滑时竖着滑，页面立刻跟手（`ShelfFling.kt`） |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
 | `AwaraCommentThread`、`AwaraCommentItem`、`AwaraCommentReplies`、`AwaraCommentDivider`、`AwaraCommentBody`、`AwaraCommentImage` | 视频评论与作者主页留言共用的评论条目、缩进回复展开区、正文与内嵌图片 | `component/awara/AwaraCommentItem.kt`、`AwaraCommentReplies.kt`、`AwaraCommentBody.kt`、`AwaraCommentDefaults.kt` | 正文沿用 `RichText` Markdown 与安全网址点击；评论图片关闭自动加载时显示「加载图片」按钮，加载中按 5:3 占位，失败可重试，成功态可点开大图预览；传 `onItemClick` 时点文字和空白处有反应，按下垫一块圆角底色；回复展开与收起连续过渡、中途可反向且下方评论不跳动 |
-| `AwaraCommentComposer`、`AwaraComposerAvatar` | 视频评论、作者留言与私信对话共用的底部输入栏 | `component/awara/AwaraCommentComposer.kt` | 1–4 行自动增高，超 4 行框内滚动；支持回复提示条与取消、发送中进度、未登录态切换「登录后发表评论」；输入框里有替用户填好的字时用 `hasContent` 说明能不能发；默认 `staysAboveImagePreview()` |
+| `AwaraCommentComposer` | 视频评论、作者留言与私信对话共用的底部输入栏 | `component/awara/AwaraCommentComposer.kt` | 1–4 行自动增高，超 4 行框内滚动；支持回复提示条与取消、发送中进度、未登录态切换「登录后发表评论」；输入框里有替用户填好的字时用 `hasContent` 说明能不能发；默认 `staysAboveImagePreview()` |
 | `CommentSection`、`CommentThreads`、`CommentSource` | 整个评论区：列表、回复、输入栏、编辑和删除。视频评论和作者留言已接 | `component/iwara/comment/` | `CommentThreads` 放在 ViewModel 里，加载、翻页、发表和草稿都归它；新的来源实现 `CommentSource`，按网站的顺序（最早的在前）给就行；页面传 `RowFeedScroll`，`listModifier` 挂在下拉刷新里面；现在能不能写、为什么不能写用 `CommentAccess` 说明 |
 | `AwaraCommentItemSkeleton`、`AwaraCommentListSkeleton` | 评论列表骨架屏 | `component/awara/AwaraCommentSkeleton.kt` | 与 `AwaraCommentItem` 共享 `AwaraCommentDefaults` 全部尺寸与字阶，替换后不跳高 |
 

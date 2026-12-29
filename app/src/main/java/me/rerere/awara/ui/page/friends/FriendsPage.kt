@@ -116,7 +116,7 @@ fun FriendsPage(vm: FriendsVM = koinViewModel()) {
                             onRefresh = {
                                 vm.loadFriends(refresh = true)?.await() ?: RefreshResult.Ignored
                             },
-                            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+                            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
                             paginationPadding = innerPadding.onlyBottom(),
                         ) {
                             UserCard(user = it)
@@ -135,7 +135,7 @@ fun FriendsPage(vm: FriendsVM = koinViewModel()) {
                                     vm.loadRequests(refresh = true)?.await()
                                         ?: RefreshResult.Ignored
                                 },
-                                gridModifier =
+                                listModifier =
                                     Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
                                 columns = DynamicStaggeredGridCells(minSize = 300.dp, min = 1),
                                 paginationPadding = innerPadding.onlyBottom(),

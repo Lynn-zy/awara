@@ -47,7 +47,7 @@ fun PlaylistDetailPage(vm: PlaylistDetailVM = koinViewModel()) {
             onErrorRetry = { vm.loadPlaylistDetail(force = true) },
             onRefresh = { vm.loadPlaylistDetail(refresh = true)?.await() ?: RefreshResult.Ignored },
             modifier = Modifier.padding(innerPadding.excludeBottom()),
-            gridModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
+            listModifier = Modifier.nestedScroll(appbarBehavior.nestedScrollConnection),
             paginationPadding = innerPadding.onlyBottom(),
         )
     }
