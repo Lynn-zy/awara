@@ -67,6 +67,8 @@ internal fun VideoIntroList(
     vm: VideoVM,
     video: Video,
     gridState: LazyGridState,
+    onLikesClick: () -> Unit,
+    onPlaylistClick: () -> Unit,
     onDownloadClick: () -> Unit,
 ) {
     val state = vm.state
@@ -96,7 +98,15 @@ internal fun VideoIntroList(
                     if (isCards) AwaraMediaCardDefaults.GridColumnSpacing else 0.dp
                 ),
         ) {
-            fullRow("info", edge) { VideoInfo(vm, video, onDownloadClick) }
+            fullRow("info", edge) {
+                VideoInfo(
+                    vm = vm,
+                    video = video,
+                    onLikesClick = onLikesClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onDownloadClick = onDownloadClick,
+                )
+            }
             if (shelfAuthor != null) {
                 authorSection(authorVideos, shelfAuthor, edge, onRetry = vm::loadAuthor)
             }

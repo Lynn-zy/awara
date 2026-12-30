@@ -32,10 +32,6 @@ internal class VideoReactionDelegate(
                     state.copy(details = state.details.withUpdatedVideo { it.withLiked(liked) })
                 }
             },
-            onConfirmed = {
-                // 点赞的人变了，点赞列表下次打开要从第一页重新加载
-                updateState { it.copy(videoLikes = it.videoLikes.copy(page = 1, loadedPage = null)) }
-            },
             onFailed = { liked, reason -> emitEvent(VideoEvent.LikeFailed(liked, reason)) },
         )
 

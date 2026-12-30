@@ -107,7 +107,7 @@ class VideoDownloadTest : VideoPageTestBase() {
                             rememberVideoPageState(),
                             PlayerState.VideoSize.UNKNOWN,
                         ) {}
-                        VideoEventMessages(vm.events, isPlaylistSheetOpen = { false })
+                        VideoEventMessages(vm.events)
                     }
                 }
             }
