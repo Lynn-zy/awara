@@ -1,239 +1,339 @@
 package me.rerere.awara.ui.page.image
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.Flow
 import me.rerere.awara.R
-import me.rerere.awara.data.entity.toImageLarge
-import me.rerere.awara.ui.component.common.BackButton
-import me.rerere.awara.ui.component.common.Button
-import me.rerere.awara.ui.component.common.ButtonType
-import me.rerere.awara.ui.component.common.ErrorStatus
-import me.rerere.awara.ui.component.common.Spin
-import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.common.pullrefresh.SwipeRefresh
-import me.rerere.awara.ui.component.common.pullrefresh.rememberSwipeRefreshState
-import me.rerere.awara.ui.component.image.rememberZoomableState
-import me.rerere.awara.ui.component.image.zoomable
-import me.rerere.awara.ui.component.iwara.AuthorCard
-import me.rerere.awara.ui.component.iwara.RichText
-import me.rerere.awara.util.openUrl
+import me.rerere.awara.data.entity.Image
+import me.rerere.awara.data.entity.toImageOriginal
+import me.rerere.awara.ui.LocalRouterProvider
+import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
+import me.rerere.awara.ui.component.awara.AwaraEmptyState
+import me.rerere.awara.ui.component.awara.AwaraErrorState
+import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
+import me.rerere.awara.ui.component.awara.AwaraMediaIconButton
+import me.rerere.awara.ui.component.awara.AwaraPage
+import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
+import me.rerere.awara.ui.component.awara.AwaraSnackbarState
+import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.component.awara.FingerSpeed
+import me.rerere.awara.ui.component.awara.measures
+import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
+import me.rerere.awara.ui.component.awara.rememberPageBack
+import me.rerere.awara.ui.component.image.OnBlackBackdrop
+import me.rerere.awara.ui.component.image.rememberImageSaver
+import me.rerere.awara.ui.hooks.ForceSystemBarColor
+import me.rerere.awara.ui.page.image.ImageVM.ImageContent
+import me.rerere.awara.ui.page.image.ImageVM.ImageEvent
+import me.rerere.awara.ui.stores.LocalUserStore
+import me.rerere.awara.ui.stores.collectAsState
+import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.shareLink
-import me.rerere.awara.util.toLocalDateTimeString
+import me.rerere.awara.util.writeToClipboard
 import org.koin.androidx.compose.koinViewModel
+
+/** 展开的信息抽屉最多占屏幕的这么高 */
+private const val SHEET_MAX_FRACTION = 0.64f
+
+/** 屏幕矮（手机横过来）时放宽，简介能多看几行，又不挡住顶上的按钮 */
+private const val SHEET_MAX_FRACTION_WHEN_SHORT = 0.78f
+
+private val SHORT_SCREEN_HEIGHT = 480.dp
+
+/** 屏幕比这更宽时，信息抽屉不再占满一整行，让图片露出来 */
+private val WIDE_SCREEN_WIDTH = 600.dp
+private val SHEET_WIDTH_WHEN_WIDE = 400.dp
 
 @Composable
 fun ImagePage(vm: ImageVM = koinViewModel()) {
-    val state = vm.state
+    val account = LocalUserStore.current.collectAsState()
+    LaunchedEffect(account.user != null) { vm.syncLogin(isLoggedIn = account.user != null) }
+    ForceSystemBarColor(appearanceLight = false)
+    val leave = LocalRouterProvider.current.let { router -> { router.popBackStack(); Unit } }
+    OnBlackBackdrop {
+        val image = vm.state.shownImage
+        if (image != null) ImageDetail(vm, image, leave) else ImageNotReady(vm, leave)
+    }
+}
+
+/** 图片加载出来以后：整屏的图，上面是按钮，下面是信息抽屉。 */
+@Composable
+private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
+    val snackbar = rememberAwaraSnackbarState()
+    val saver = rememberImageSaver(snackbar)
     val context = LocalContext.current
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = state.state?.title ?: stringResource(R.string.image),
-                        maxLines = 1,
-                    )
-                },
-                navigationIcon = { BackButton() },
+    val copied = stringResource(R.string.copied_to_clipboard)
+    val pager = rememberPagerState { image.files.size }
+    val sheet = rememberImageInfoSheetState()
+    var showsControls by rememberSaveable { mutableStateOf(true) }
+    val back =
+        rememberPageBack(
+            leave = onLeave,
+            closeOverlay = if (sheet.isExpanded) sheet::collapse else null,
+        )
+    ReactionFailures(vm.events, snackbar)
+
+    val sheetShown =
+        animateFloatAsState(if (showsControls) 1f else 0f, Awara.motion.sheet.spec(0.001f))
+    val barAlpha =
+        animateFloatAsState(if (showsControls) 1f else 0f, Awara.motion.fade.spec(0.001f))
+    val showsTopBar by remember { derivedStateOf { showsControls || barAlpha.value > 0f } }
+    val showsSheet by remember { derivedStateOf { showsControls || sheetShown.value > 0f } }
+    val sheetHeight = with(LocalDensity.current) { sheet.collapsedHeight.toDp() }
+    BlackPage(
+        snackbarHost = {
+            AwaraSnackbarHost(
+                snackbar,
+                // 提示条自己会避开手势条，抽屉的高度里也算了一份
+                extraBottomPadding =
+                    if (showsControls) (sheetHeight - bottomInset()).coerceAtLeast(0.dp) else 0.dp,
             )
-        },
-        bottomBar = {
-            Surface {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.navigationBarsPadding().animateContentSize().padding(16.dp),
-                ) {
-                    Card {
-                        Column(modifier = Modifier.padding(8.dp)) {
-                            var expaned by remember { mutableStateOf(false) }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = state.state?.title ?: "",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    maxLines = if (expaned) Int.MAX_VALUE else 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    if (expaned) Icons.Outlined.KeyboardArrowUp
-                                    else Icons.Outlined.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    modifier =
-                                        Modifier.clickable { expaned = !expaned }.padding(4.dp),
-                                )
-                            }
-
-                            if (expaned) {
-                                // 图片简介接入SelectionContainer支持系统长按复制
-                                SelectionContainer {
-                                    RichText(
-                                        text = state.state?.body ?: "",
-                                        overflow = TextOverflow.Ellipsis,
-                                        onLinkClick = { context.openUrl(it) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        maxLines = if (expaned) Int.MAX_VALUE else 2,
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = state.state?.createdAt?.toLocalDateTimeString() ?: "",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                Text(
-                                    text =
-                                        stringResource(
-                                            R.string.num_likes,
-                                            state.state?.numLikes ?: 0,
-                                        ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-
-                                Text(
-                                    text =
-                                        stringResource(
-                                            R.string.num_views,
-                                            state.state?.numViews ?: 0,
-                                        ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        context.shareLink("https://www.iwara.tv/image/${vm.id}")
-                                    }
-                                ) {
-                                    Icon(Icons.Outlined.Share, null)
-                                }
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                Button(
-                                    onClick = { vm.likeOrDislike() },
-                                    type =
-                                        if (state.state?.liked == true) ButtonType.Outlined
-                                        else ButtonType.Default,
-                                    loading = state.likeLoading,
-                                ) {
-                                    Text(
-                                        text =
-                                            if (state.state?.liked == true)
-                                                stringResource(R.string.dislike)
-                                            else stringResource(R.string.like)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    AuthorCard(
-                        user = state.state?.user,
-                        onClickSub = { vm.followOrUnfollow() },
-                        followLoading = state.followLoading,
-                    )
-                }
-            }
-        },
+        }
     ) {
-        // 图像详情展示区域支持下拉刷新，空状态或加载异常时允许滚动拉取
-        SwipeRefresh(
-            state =
-                rememberSwipeRefreshState(
-                    isRefreshing = state.loading,
-                    isError = state.error != null,
-                ),
-            onRefresh = { vm.load(refresh = true)?.await() ?: RefreshResult.Ignored },
-            modifier = Modifier.fillMaxSize().padding(it),
-        ) {
-            val fileCount = state.state?.files?.size ?: 0
-            Spin(
-                modifier =
-                    Modifier.background(Color.Black).fillMaxSize().let { mod ->
-                        if (fileCount == 0) mod.verticalScroll(rememberScrollState()) else mod
+        ImageViewer(
+            files = image.files,
+            title = image.title,
+            pager = pager,
+            onTap = {
+                showsControls = !showsControls
+                sheet.collapse()
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (showsTopBar) {
+            TopBar(onBack = back, modifier = Modifier.graphicsLayer { alpha = barAlpha.value }) {
+                PageNumber(pager.currentPage + 1, image.files.size, Modifier.weight(1f))
+                val link = "https://www.iwara.tv/image/${vm.id}"
+                val file = image.files.getOrNull(pager.currentPage)
+                AwaraMediaIconButton(
+                    icon = Awara.icons.share,
+                    contentDescription = stringResource(R.string.video_action_share),
+                    onClick = { context.shareLink(link) },
+                )
+                MoreMenu(
+                    onSave = { file?.let { saver.save(it.toImageOriginal()) } },
+                    canSave = file != null && !saver.isSaving,
+                    onCopyLink = {
+                        context.writeToClipboard("image_url", link)
+                        snackbar.show(copied)
                     },
-                show = state.loading && state.state == null,
-            ) {
-                // 使用 lambda 动态获取图片文件数量，不缓存过时页数
-                val pagerState = rememberPagerState { state.state?.files?.size ?: 0 }
-                // Compose Foundation 1.5.0: 使用无 pageCount 的 HorizontalPager 重载
-                HorizontalPager(state = pagerState) {
-                    var imageSize by remember { mutableStateOf(Size.Zero) }
-                    AsyncImage(
-                        model = state.state!!.files[it].toImageLarge(),
-                        contentDescription = null,
-                        onSuccess = { image -> imageSize = image.painter.intrinsicSize },
-                        modifier =
-                            Modifier.fillMaxSize().zoomable(rememberZoomableState(imageSize)),
-                    )
-                }
-
-                if (fileCount > 0) {
-                    Text(
-                        text = "${pagerState.currentPage + 1}/$fileCount",
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        color = Color.White,
-                    )
-                }
-                state.error?.let { error ->
-                    ErrorStatus(
-                        message = error.asString(),
-                        onRetry = { vm.load() },
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
+                )
             }
+        }
+        if (showsSheet) {
+            InfoSheet(
+                state = sheet,
+                shown = sheetShown::value,
+                head = { titleLines -> ImageInfoHead(vm, image, titleLines) },
+                body = { bottomInset -> ImageInfoBody(image, bottomInset) },
+            )
+        }
+    }
+}
+
+/** 还在加载、没加载出来，或者已经删除。返回一直能点。 */
+@Composable
+private fun ImageNotReady(vm: ImageVM, onLeave: () -> Unit) {
+    val centered = Modifier.fillMaxSize().padding(horizontal = 40.dp)
+    BlackPage {
+        when (val content = vm.state.content) {
+            ImageContent.Loading -> {
+                AwaraLoadingIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    prominent = false,
+                    color = Color.White,
+                )
+                InfoSheet(
+                    state = rememberImageInfoSheetState(),
+                    shown = { 1f },
+                    head = { ImageInfoHeadSkeleton() },
+                    body = null,
+                )
+            }
+            is ImageContent.Failed ->
+                AwaraErrorState(
+                    reason = content.reason.asString(),
+                    onRetry = vm::load,
+                    modifier = centered,
+                    scrollable = false,
+                )
+            ImageContent.Deleted ->
+                AwaraEmptyState(
+                    message = stringResource(R.string.image_deleted),
+                    modifier = centered,
+                    icon = Awara.icons.imageBroken,
+                    scrollable = false,
+                )
+            is ImageContent.Loaded -> Unit
+        }
+        TopBar(onBack = onLeave)
+    }
+}
+
+@Composable
+private fun BlackPage(
+    snackbarHost: @Composable () -> Unit = {},
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val finger = remember { FingerSpeed() }
+    AwaraPage(snackbarHost = snackbarHost) {
+        Box(Modifier.fillMaxSize().background(Color.Black).measures(finger), content = content)
+    }
+}
+
+@Composable
+private fun TopBar(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    )
+                )
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AwaraMediaIconButton(
+            icon = Awara.icons.back,
+            contentDescription = stringResource(R.string.navigate_back),
+            onClick = onBack,
+        )
+        trailing()
+    }
+}
+
+/** 「2 / 5」，只有一张时空着。 */
+@Composable
+private fun PageNumber(number: Int, count: Int, modifier: Modifier) {
+    val style =
+        Awara.typography.headline.copy(
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum",
+            textAlign = TextAlign.Center,
+            shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f),
+        )
+    if (count > 1) AwaraText("$number / $count", modifier, style, Color.White, maxLines = 1)
+    else Spacer(modifier)
+}
+
+@Composable
+private fun MoreMenu(canSave: Boolean, onSave: () -> Unit, onCopyLink: () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    val save = stringResource(R.string.image_save)
+    val copyLink = stringResource(R.string.image_copy_page_link)
+    val icons = Awara.icons
+    Box {
+        AwaraMediaIconButton(
+            icon = icons.more,
+            contentDescription = stringResource(R.string.download_more_actions),
+            onClick = { isOpen = true },
+        )
+        AwaraDropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            item(save, onSave, icon = icons.download, enabled = canSave)
+            item(copyLink, onCopyLink, icon = icons.link)
+        }
+    }
+}
+
+/** 系统手势条的高度。 */
+@Composable
+private fun bottomInset(): Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+/** 按屏幕的大小摆好信息抽屉：竖屏占满一整行，横屏和平板靠右下角，不挡住整张图。 */
+@Composable
+private fun InfoSheet(
+    state: ImageInfoSheetState,
+    shown: () -> Float,
+    head: @Composable (titleLines: Int) -> Unit,
+    body: (@Composable (bottomInset: Dp) -> Unit)?,
+) {
+    val bottomInset = bottomInset()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isShort = maxHeight < SHORT_SCREEN_HEIGHT
+        val width =
+            if (maxWidth < WIDE_SCREEN_WIDTH) Modifier.fillMaxWidth()
+            else
+                Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    )
+                    .padding(end = Awara.spacing.pageEdge)
+                    .width(SHEET_WIDTH_WHEN_WIDE)
+        val fraction = if (isShort) SHEET_MAX_FRACTION_WHEN_SHORT else SHEET_MAX_FRACTION
+        ImageInfoSheet(
+            state = state,
+            shown = shown,
+            bottomInset = bottomInset,
+            modifier = width.align(Alignment.BottomEnd).heightIn(max = maxHeight * fraction),
+            head = { head(if (isShort) 1 else 2) },
+            body = body?.let { { it(bottomInset) } },
+        )
+    }
+}
+
+/** 喜欢、关注没办成时说明原因，界面这时已经变回去了。 */
+@Composable
+private fun ReactionFailures(events: Flow<ImageEvent>, snackbar: AwaraSnackbarState) {
+    val context = LocalContext.current
+    val icon = Awara.icons.warning
+    LaunchedEffect(events, snackbar) {
+        events.collect { event ->
+            val (text, reason) =
+                when (event) {
+                    is ImageEvent.LikeFailed ->
+                        (if (event.liked) R.string.video_like_failed
+                        else R.string.video_unlike_failed) to event.reason
+                    is ImageEvent.FollowFailed ->
+                        (if (event.following) R.string.video_follow_failed
+                        else R.string.video_unfollow_failed) to event.reason
+                }
+            snackbar.show(context.getString(text, reason.asString(context)), icon = icon)
         }
     }
 }

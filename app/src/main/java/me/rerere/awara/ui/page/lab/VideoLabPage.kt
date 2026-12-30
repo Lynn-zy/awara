@@ -16,17 +16,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import java.io.File
 import java.io.IOException
-import java.lang.reflect.Proxy
 import java.time.Instant
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
-import kotlin.coroutines.intrinsics.intercepted
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
@@ -37,7 +29,6 @@ import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Tag
-import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.VideoLike
 import me.rerere.awara.data.repo.CommentRepo
@@ -52,15 +43,11 @@ import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page.video.VideoVM
-import me.rerere.awara.util.JsonInstance
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.ResponseBody.Companion.toResponseBody
-import retrofit2.HttpException
 import retrofit2.Response
-
-private const val REQUEST_MILLIS = 900L
 
 private const val LAB_FILE_URL = "https://files.iwara.tv/file/lab?expires=1&hash=x"
 
@@ -122,7 +109,7 @@ fun videoLabViewModel(
     browseMode: BrowseModeStore,
     userBlocker: UserBlocker,
 ): VideoVM {
-    val api = labApi(scene)
+    val api = videoLabApi(scene)
     val http =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -185,9 +172,7 @@ private fun localFile(context: Context, scene: VideoLabScene): DownloadItem {
     )
 }
 
-private val requests = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-private fun labApi(scene: VideoLabScene): IwaraAPI {
+private fun videoLabApi(scene: VideoLabScene): IwaraAPI {
     var videoRequests = 0
     val failed = mutableSetOf<String>()
     val comments = LabComments(isFlaky = scene == VideoLabScene.PartsFail)
@@ -233,9 +218,8 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
         if (scene == VideoLabScene.PartsFail) throw IOException("连接超时")
         return Response.success(Unit)
     }
-    suspend fun answer(method: String, arguments: Array<Any?>): Any {
-        delay(REQUEST_MILLIS)
-        return when (method) {
+    return labApi { method, arguments ->
+        when (method) {
             "getVideo" -> {
                 videoRequests++
                 when (scene) {
@@ -330,28 +314,9 @@ private fun labApi(scene: VideoLabScene): IwaraAPI {
             else -> throw IOException("实验页没有这个接口：$method")
         }
     }
-    return Proxy.newProxyInstance(IwaraAPI::class.java.classLoader, arrayOf(IwaraAPI::class.java)) {
-            _,
-            method,
-            arguments ->
-        @Suppress("UNCHECKED_CAST") val caller = arguments.last() as Continuation<Any>
-        // 和真实接口一样回到调用方的线程，几个请求同时回来时才不会互相盖掉
-        requests.launch {
-            caller.intercepted().resumeWith(runCatching { answer(method.name, arguments) })
-        }
-        COROUTINE_SUSPENDED
-    } as IwaraAPI
 }
 
 private fun <T> pagerOf(items: List<T>) = Pager(items.size, 32, 0, items)
-
-private fun httpError(status: Int, message: String): HttpException {
-    val author = JsonInstance.encodeToString(User.serializer(), labUser("作者甲"))
-    val body =
-        """{"message":"$message","data":{"user":$author}}"""
-            .toResponseBody("application/json".toMediaType())
-    return HttpException(Response.error<Any>(status, body))
-}
 
 private fun labVideo(id: String, title: String, isPortrait: Boolean = false): Video {
     val time = Instant.parse("2026-12-20T08:00:00Z")

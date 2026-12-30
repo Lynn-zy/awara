@@ -12,10 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.ui.component.awara.collapses
+import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.LocalOfflineStatus
 import me.rerere.awara.ui.page.video.VideoVM
-import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.page.video.pager.VideoLocalInfo
 import me.rerere.awara.ui.style.Awara
 
@@ -34,7 +34,7 @@ internal fun VideoPageLocalLayout(
     isWide: Boolean,
     player: @Composable () -> Unit,
 ) {
-    val onFollowClick = followClick(vm)
+    val onFollowClick = reactionClick(vm.state.isFollowing, vm::followOrUnfollow)
     val info =
         @Composable { modifier: Modifier, listModifier: Modifier ->
             VideoLocalInfo(

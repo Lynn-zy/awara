@@ -16,8 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,10 +45,10 @@ import me.rerere.awara.ui.component.awara.AwaraUserRow
 import me.rerere.awara.ui.component.awara.AwaraUserRowDivider
 import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
+import me.rerere.awara.ui.component.iwara.canChangeFollowing
 import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.page.video.VideoVM
-import me.rerere.awara.ui.page.video.canChangeFollowing
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
 

@@ -30,9 +30,9 @@ import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
+import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
-import me.rerere.awara.ui.page.video.followClick
 import me.rerere.awara.ui.style.Awara
 
 /**
@@ -135,7 +135,7 @@ private fun LocalFileNotice(vm: VideoVM, details: VideoDetailsState.Local) {
         item = details.item,
         status = fallback.status,
         isFollowing = vm.state.isFollowing,
-        onFollowClick = followClick(vm),
+        onFollowClick = reactionClick(vm.state.isFollowing, vm::followOrUnfollow),
         onRetry = vm::retryDetails,
     )
 }

@@ -4,12 +4,16 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.HistoryItem
@@ -19,13 +23,11 @@ import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.history.HistoryRetention
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
-import me.rerere.awara.data.source.onError
-import me.rerere.awara.data.source.onException
-import me.rerere.awara.data.source.onSuccess
+import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.data.source.runAPICatching
+import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.di.AppDatabase
-import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.iwara.RefreshRunner
+import me.rerere.awara.ui.component.iwara.OptimisticSwitch
 import me.rerere.awara.ui.component.iwara.UiText
 
 private const val TAG = "ImageVM"
@@ -35,127 +37,192 @@ class ImageVM(
     private val mediaRepo: MediaRepo,
     private val userRepo: UserRepo,
     private val appDatabase: AppDatabase,
+    userBlocker: UserBlocker,
 ) : ViewModel() {
     val id = checkNotNull(savedStateHandle.get<String>("id"))
 
     var state by mutableStateOf(ImageState())
         private set
 
-    private val loadRunner = RefreshRunner<Image>(viewModelScope, fallbackErrorResId = R.string.load_failed)
+    val events = MutableSharedFlow<ImageEvent>()
+
+    /** 页面显示期间有过没登录的时候，登录完成后要把喜欢和关注换成这个账号的 */
+    private var needsAccountRefresh = false
+
+    private val like =
+        OptimisticSwitch(
+            scope = viewModelScope,
+            confirmed = { state.image?.liked },
+            wanted = { state.wantedLike },
+            setWanted = { state = state.copy(wantedLike = it) },
+            send = { if (it) mediaRepo.likeImage(id) else mediaRepo.unlikeImage(id) },
+            setConfirmed = { liked -> updateImage { it.withLiked(liked) } },
+            onFailed = { liked, reason -> events.emit(ImageEvent.LikeFailed(liked, reason)) },
+        )
+
+    private val follow =
+        OptimisticSwitch(
+            scope = viewModelScope,
+            confirmed = { followableAuthor?.following },
+            wanted = { state.wantedFollow },
+            setWanted = { state = state.copy(wantedFollow = it) },
+            send = { following ->
+                val authorId = checkNotNull(followableAuthor).id
+                if (following) userRepo.followUser(authorId) else userRepo.unfollowUser(authorId)
+            },
+            setConfirmed = { following ->
+                updateImage { it.copy(user = it.user.copy(following = following)) }
+            },
+            onFailed = { following, reason ->
+                events.emit(ImageEvent.FollowFailed(following, reason))
+            },
+        )
+
+    private val followableAuthor
+        get() = state.image?.user?.takeIf { it.deletedAt == null }
 
     init {
+        viewModelScope.launch {
+            userBlocker.unfollowed.collect { userId ->
+                val author = followableAuthor
+                if (author?.id == userId && author.following) follow.confirm(false)
+            }
+        }
         load()
     }
 
-    /** 关注或取消关注图片作者，成功后直接局部翻转关注状态，不刷新整页。 */
-    fun followOrUnfollow() {
-        if (state.followLoading) return
-        val author = state.state?.user?.takeIf { it.deletedAt == null } ?: return
-        val nextFollowing = !author.following
+    /** 加载图片信息，失败后重试也用它。 */
+    fun load() {
+        state = state.copy(content = ImageContent.Loading)
         viewModelScope.launch {
-            state = state.copy(followLoading = true)
-            try {
-                runAPICatching {
-                        if (author.following) {
-                            userRepo.unfollowUser(author.id)
-                        } else {
-                            userRepo.followUser(author.id)
-                        }
-                    }
-                    .onSuccess {
-                        state =
-                            state.copy(
-                                state =
-                                    state.state?.let { currentImage ->
-                                        currentImage.copy(
-                                            user = currentImage.user.copy(following = nextFollowing)
-                                        )
-                                    }
-                            )
-                    }
-                    .onError { Log.w(TAG, "followOrUnfollow(error): $it") }
-                    .onException {
-                        if (it.exception is CancellationException) throw it.exception
-                        Log.w(TAG, "followOrUnfollow(exception)", it.exception)
-                    }
-            } finally {
-                state = state.copy(followLoading = false)
-            }
+            val content = request()
+            state = state.copy(content = content)
+            if (content is ImageContent.Loaded) writeHistory(content.image)
         }
     }
 
-    /** 点赞或取消点赞当前图片，并刷新详情状态。 */
-    fun likeOrDislike() {
+    /** 喜欢或取消喜欢，[ImageState.shownImage] 立刻变。 */
+    fun likeOrUnlike() = like.flip()
+
+    /** 关注或取消关注作者，[ImageState.shownImage] 立刻变。 */
+    fun followOrUnfollow() = follow.flip()
+
+    /**
+     * 页面显示时和登录状态变了时调用。登录完成得比页面晚时，喜欢和关注要换成这个账号的：
+     * 在这个页面上点「喜欢」去登录再回来，或者应用被系统回收后回来、登录还在恢复。
+     *
+     * @param isLoggedIn 登录已经完成，请求会带上账号。正在恢复登录时还不算
+     */
+    fun syncLogin(isLoggedIn: Boolean) {
+        if (!isLoggedIn) {
+            needsAccountRefresh = true
+            return
+        }
+        if (!needsAccountRefresh) return
+        needsAccountRefresh = false
         viewModelScope.launch {
-            state = state.copy(likeLoading = true)
-            runAPICatching {
-                if (state.state?.liked == true) {
-                    mediaRepo.unlikeImage(id)
-                } else {
-                    mediaRepo.likeImage(id)
+            // 登录恢复得比图片快时，正在加载的还是没带账号的请求，等它完了再换
+            snapshotFlow { state.content }.first { it != ImageContent.Loading }
+            // 登录后才能看的，重新加载就能看了
+            if (state.image == null) {
+                load()
+                return@launch
+            }
+            like.keepDuring {
+                follow.keepDuring {
+                    val fresh = request()
+                    if (fresh is ImageContent.Loaded) state = state.copy(content = fresh)
                 }
-
-                mediaRepo.getImage(id).let { state = state.copy(state = it) }
-            }
-            state = state.copy(likeLoading = false)
-        }
-    }
-
-    /** 加载图片详情；手势刷新失败恢复旧状态保留展示，非手势失败发布错误 */
-    fun load(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? {
-        val oldError = state.error
-        val oldImage = state.state
-        return loadRunner.run(
-            force = force,
-            refresh = refresh,
-            onStart = { state = state.copy(loading = true, error = null) },
-            request = { mediaRepo.getImage(id) },
-            onSuccess = { image ->
-                state = state.copy(loading = false, state = image, error = null)
-                writeHistory()
-            },
-            onFailure = { isRefresh, uiText, _ ->
-                state =
-                    if (isRefresh) {
-                        state.copy(loading = false, error = oldError, state = oldImage)
-                    } else {
-                        state.copy(loading = false, error = uiText)
-                    }
-            },
-        )
-    }
-
-    /** 异步写入图片浏览历史并按保留策略清理过期记录；显式重抛协程取消信号。 */
-    private fun writeHistory() {
-        viewModelScope.launch {
-            try {
-                appDatabase
-                    .historyDao()
-                    .insertHistory(
-                        HistoryItem(
-                            time = Instant.now(),
-                            type = HistoryType.IMAGE,
-                            resourceId = id,
-                            title = state.state?.title ?: "",
-                            thumbnail = state.state?.thumbnailUrl() ?: "",
-                        )
-                    )
-                HistoryRetention.current().cutoff()?.let { cutoff ->
-                    appDatabase.historyDao().deleteHistoryBefore(cutoff.epochSecond)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "writeHistory: $e")
             }
         }
     }
 
+    private suspend fun request(): ImageContent {
+        val result = runAPICatching { mediaRepo.getImage(id) }
+        currentCoroutineContext().ensureActive()
+        return when (result) {
+            is APIResult.Success ->
+                if (result.data.deletedAt == null) ImageContent.Loaded(result.data)
+                else ImageContent.Deleted
+            is APIResult.Error ->
+                if (result.status == 404) ImageContent.Deleted
+                else ImageContent.Failed(UiText.ApiError(result))
+            is APIResult.Exception ->
+                ImageContent.Failed(UiText.fromException(result.exception, R.string.load_failed))
+        }
+    }
+
+    private fun updateImage(change: (Image) -> Image) {
+        val image = state.image ?: return
+        state = state.copy(content = ImageContent.Loaded(change(image)))
+    }
+
+    /** 写入浏览历史，并按保留范围清理过期的。 */
+    private suspend fun writeHistory(image: Image) {
+        try {
+            val history = appDatabase.historyDao()
+            history.insertHistory(
+                HistoryItem(
+                    time = Instant.now(),
+                    type = HistoryType.IMAGE,
+                    resourceId = id,
+                    title = image.title,
+                    thumbnail = image.thumbnailUrl(),
+                )
+            )
+            HistoryRetention.current().cutoff()?.let { cutoff ->
+                history.deleteHistoryBefore(cutoff.epochSecond)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "writeHistory: $failure")
+        }
+    }
+
+    sealed interface ImageContent {
+        data object Loading : ImageContent
+
+        data class Failed(val reason: UiText) : ImageContent
+
+        data object Deleted : ImageContent
+
+        data class Loaded(val image: Image) : ImageContent
+    }
+
+    /**
+     * @property wantedLike 点了喜欢或取消、服务器还没答复时想要的样子，没有时为空
+     * @property wantedFollow 同上，关注作者的
+     */
     data class ImageState(
-        val loading: Boolean = false,
-        val error: UiText? = null,
-        val likeLoading: Boolean = false,
-        val followLoading: Boolean = false,
-        val state: Image? = null,
-    )
+        val content: ImageContent = ImageContent.Loading,
+        val wantedLike: Boolean? = null,
+        val wantedFollow: Boolean? = null,
+    ) {
+        /** 服务器上现在的样子，没加载出来时为空 */
+        val image: Image?
+            get() = (content as? ImageContent.Loaded)?.image
+
+        /** 界面上的样子，点了喜欢、关注立刻变 */
+        val shownImage: Image?
+            get() =
+                image?.let {
+                    val following = wantedFollow ?: it.user.following
+                    it.withLiked(wantedLike ?: it.liked)
+                        .copy(user = it.user.copy(following = following))
+                }
+    }
+
+    /** 没办成的事，[liked]、[following] 是用户原来想要的样子。 */
+    sealed interface ImageEvent {
+        data class LikeFailed(val liked: Boolean, val reason: UiText) : ImageEvent
+
+        data class FollowFailed(val following: Boolean, val reason: UiText) : ImageEvent
+    }
+}
+
+/** 喜欢或取消喜欢以后的样子，点赞数跟着加减。 */
+private fun Image.withLiked(liked: Boolean): Image {
+    if (liked == this.liked) return this
+    return copy(liked = liked, numLikes = (numLikes + if (liked) 1 else -1).coerceAtLeast(0))
 }

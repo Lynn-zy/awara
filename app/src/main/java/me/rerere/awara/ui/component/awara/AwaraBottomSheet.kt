@@ -146,7 +146,7 @@ private fun SheetTopRegion(
 }
 
 @Composable
-private fun SheetGrabber() {
+internal fun SheetGrabber(modifier: Modifier = Modifier) {
     val isMaterial = Awara.style == AwaraStyle.Material3
     val handleWidth = if (isMaterial) MATERIAL_GRABBER_WIDTH else APPLE_GRABBER_WIDTH
     val handleHeight = if (isMaterial) MATERIAL_GRABBER_HEIGHT else APPLE_GRABBER_HEIGHT
@@ -155,7 +155,7 @@ private fun SheetGrabber() {
         else Awara.colors.labelTertiary
 
     Box(
-        modifier = Modifier.fillMaxWidth().height(GRABBER_ZONE_HEIGHT),
+        modifier = modifier.fillMaxWidth().height(GRABBER_ZONE_HEIGHT),
         contentAlignment = Alignment.Center,
     ) {
         Box(

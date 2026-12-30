@@ -91,6 +91,7 @@ internal fun Modifier.registerNestedHorizontalScrollRegion(): Modifier = compose
  *
  * @param state 记录当前在哪一页，可以和 [AwaraTabRow] 共用
  * @param isListMoving 当前这一页里的列表此刻是不是还在滑或越界回弹
+ * @param preloadedPages 当前页两边各提前准备几页，内容要等网络、翻过去不能是空的时候用
  * @param pageContent 每一页的内容
  */
 @Composable
@@ -98,6 +99,7 @@ fun AwaraPager(
     state: PagerState,
     isListMoving: () -> Boolean,
     modifier: Modifier = Modifier,
+    preloadedPages: Int = 0,
     pageContent: @Composable PagerScope.(page: Int) -> Unit,
 ) {
     val overscroll = rememberOverscrollEffect()
@@ -110,6 +112,7 @@ fun AwaraPager(
                 modifier
                     .nestedScroll(nestedHorizontal)
                     .turnsPages(state, overscroll, isListMoving, nestedRegions),
+            beyondViewportPageCount = preloadedPages,
             userScrollEnabled = false,
             overscrollEffect = overscroll,
             pageContent = pageContent,

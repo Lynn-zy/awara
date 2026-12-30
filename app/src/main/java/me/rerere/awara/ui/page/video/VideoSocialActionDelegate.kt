@@ -14,6 +14,7 @@ import me.rerere.awara.data.source.onError
 import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
+import me.rerere.awara.ui.component.iwara.OptimisticSwitch
 import me.rerere.awara.ui.component.iwara.UiText
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
 
@@ -285,7 +286,7 @@ internal class VideoSocialActionDelegate(
                 send = { following ->
                     if (following) userRepo.followUser(userId) else userRepo.unfollowUser(userId)
                 },
-                onConfirmed = { following ->
+                setConfirmed = { following ->
                     confirmedFollowByUserId[userId] = following
                     syncUserFollowing(userId, following)
                 },

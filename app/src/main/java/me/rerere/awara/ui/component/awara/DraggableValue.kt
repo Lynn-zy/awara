@@ -33,6 +33,10 @@ internal class DraggableValue(initial: Float, visibilityThreshold: Float) {
     var isDragging by mutableStateOf(false)
         private set
 
+    /** 没有拖着，正在往目标上停 */
+    val isSettling: Boolean
+        get() = !isDragging && resting.isRunning
+
     val value: Float
         get() = dragged ?: resting.value
 

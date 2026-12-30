@@ -26,9 +26,9 @@ import me.rerere.awara.ui.component.awara.AwaraFollowButton
 import me.rerere.awara.ui.component.awara.AwaraFollowState
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.component.iwara.canChangeFollowing
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
 import me.rerere.awara.ui.page.video.LocalOfflineStatus
-import me.rerere.awara.ui.page.video.canChangeFollowing
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.prettyFileSize
 import me.rerere.awara.util.toLocalDateString

@@ -51,10 +51,7 @@
     <string name="playlist_num_videos">總共 %d 個視頻</string>
     <string name="search">搜索</string>
     <string name="favorites">收藏夾</string>
-    <string name="follow">跟隨</string>
-    <string name="unfollow">取消關注</string>
     <string name="like">喜歡</string>
-    <string name="dislike">不喜歡</string>
     <string name="private_badge">私人的</string>
     <string name="errors_private_video">這是私人視頻</string>
     <string name="update_dialog_title">發現新版本</string>
@@ -86,8 +83,6 @@
     <string name="offline">離線</string>
     <string name="premium">優質的</string>
     <string name="user">用戶</string>
-    <string name="num_likes">喜歡：%d</string>
-    <string name="num_views">觀看次數：%d</string>
     <string name="sort_date">日期</string>
     <string name="sort_trending">熱門</string>
     <string name="sort_popularity">人氣</string>
