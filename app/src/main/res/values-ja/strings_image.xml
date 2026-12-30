@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_info">画像の情報</string>
+    <string name="image_deleted">画像は削除されたか、存在しません</string>
+    <string name="image_views">閲覧 %1$s</string>
+    <string name="image_no_description">説明はありません</string>
+    <string name="image_follow_author">投稿者をフォロー</string>
+    <string name="image_page_description">%1$s、%3$d 枚中 %2$d 枚目</string>
+    <string name="image_toggle_info">ボタンと画像の情報を表示または非表示</string>
+    <string name="image_copy_page_link">リンクをコピー</string>
+    <string name="image_previous">前の画像</string>
+    <string name="image_next">次の画像</string>
+</resources>

@@ -28,8 +28,8 @@ import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.theme.AwaraFonts
 
 // 封面属于始终深色的媒体画面，按设计规范单独保留半透明胶囊底与白色前景
-private val MediaPillBackgroundMaterial = Color(0xC7101012) // rgba(16, 16, 18, 0.78)
-private val MediaPillBackgroundApple = Color(0x8C000000) // rgba(0, 0, 0, 0.55)
+internal val MediaPillBackgroundMaterial = Color(0xC7101012) // rgba(16, 16, 18, 0.78)
+internal val MediaPillBackgroundApple = Color(0x8C000000) // rgba(0, 0, 0, 0.55)
 
 internal const val TABULAR_NUMS_FEATURE = "tnum"
 

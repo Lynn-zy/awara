@@ -253,7 +253,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   --media-fg-muted: rgba(255, 255, 255, 0.74);
   --media-pill-bg: rgba(16, 16, 18, 0.78);
   --media-panel-bg: rgba(18, 18, 20, 0.92);
-  --media-sheet-bg: #161619;
   --media-track-bg: rgba(255, 255, 255, 0.28);
   --media-ab-accent: #ffca28;
   --media-on-ab: #1a1c22;

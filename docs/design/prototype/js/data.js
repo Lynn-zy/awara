@@ -109,6 +109,7 @@
   for (const [id, title, author, likes, time, count, ratio, art] of imageRows) {
     images[id] = { id, title, author, likes, time, count, ratio, art, views: '8.4k' };
   }
+  images.i7.description = '流萤在星空下抬头的一瞬间。先用 Blender 摆了一版光位，再导出到 PS 里重画。\n\n' + Array.from({ length: 9 }, (_, i) => `过程记录 ${i + 1}：调整了这一层的明暗和颜色，远处的星点压暗一档，让人物的轮廓更清楚。`).join('\n\n');
   images.i1.description = '雪夜舞台用的新衣装设定，共 5 张：正面、背面、细节、配色和舞台布光示意。衣装模型会和视频一起配布，请勿二次配布。';
 
   const comments = {

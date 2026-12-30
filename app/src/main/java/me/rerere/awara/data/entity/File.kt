@@ -37,6 +37,9 @@ fun File?.toAvatarUrl(): String {
     }
 }
 
+/** 作者上传的原图，存相册用。看图用 [toImageLarge] 就够了 */
+fun File.toImageOriginal(): String = "https://i.iwara.tv/image/original/$id/$name"
+
 fun File?.toImageLarge(): String? {
     return if (this != null) {
         "https://i.iwara.tv/image/large/$id/$name"

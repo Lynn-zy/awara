@@ -17,7 +17,6 @@ favorites/FavoritesPage.kt
 follow/FollowPage.kt
 friends/FriendsPage.kt
 history/HistoryPage.kt
-image/ImagePage.kt
 lab/LabItem.kt
 lab/LabPage.kt
 login/LoginPage.kt
