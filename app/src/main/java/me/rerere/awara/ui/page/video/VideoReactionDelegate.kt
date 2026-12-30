@@ -5,6 +5,7 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.ui.component.iwara.OptimisticSwitch
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
@@ -19,12 +20,6 @@ internal class VideoReactionDelegate(
     private val updateState: ((VideoState) -> VideoState) -> Unit,
     emitEvent: suspend (VideoEvent) -> Unit,
 ) {
-    /** 一次已经办成的改动。每次都是新的对象，比较是不是同一个就知道后来有没有再改过 */
-    private class Change(val on: Boolean)
-
-    private var lastLike: Change? = null
-    private var lastFollow: Change? = null
-
     private val like =
         OptimisticSwitch(
             scope = scope,
@@ -32,9 +27,12 @@ internal class VideoReactionDelegate(
             wanted = { readState().wantedLike },
             setWanted = { wanted -> updateState { it.copy(wantedLike = wanted) } },
             send = { if (it) mediaRepo.likeVideo(videoId) else mediaRepo.unlikeVideo(videoId) },
-            onConfirmed = { liked ->
-                lastLike = Change(liked)
-                setLiked(liked)
+            setConfirmed = { liked ->
+                updateState { state ->
+                    state.copy(details = state.details.withUpdatedVideo { it.withLiked(liked) })
+                }
+            },
+            onConfirmed = {
                 // 点赞的人变了，点赞列表下次打开要从第一页重新加载
                 updateState { it.copy(videoLikes = it.videoLikes.copy(page = 1, loadedPage = null)) }
             },
@@ -51,7 +49,13 @@ internal class VideoReactionDelegate(
                 val authorId = checkNotNull(readState().details.followableAuthor).id
                 if (following) userRepo.followUser(authorId) else userRepo.unfollowUser(authorId)
             },
-            onConfirmed = ::confirmFollowing,
+            setConfirmed = { following ->
+                updateState { it.copy(details = it.details.withAuthorFollowing(following)) }
+            },
+            onConfirmed = { following ->
+                val change = if (following) 1 else -1
+                updateState { it.copy(followers = it.followers?.changedBy(change)) }
+            },
             onFailed = { following, reason ->
                 emitEvent(VideoEvent.FollowFailed(following, reason))
             },
@@ -64,7 +68,7 @@ internal class VideoReactionDelegate(
     /** 在别处取消了对 [userId] 的关注，例如从评论里拉黑。是作者时这里跟着变 */
     fun onUnfollowed(userId: String) {
         val author = readState().details.followableAuthor
-        if (author?.id == userId && author.following) confirmFollowing(false)
+        if (author?.id == userId && author.following) follow.confirm(false)
     }
 
     /**
@@ -72,28 +76,8 @@ internal class VideoReactionDelegate(
      *
      * @return [refresh] 的结果
      */
-    suspend fun <T> keepDuring(refresh: suspend () -> T): T {
-        val likeBefore = lastLike
-        val followBefore = lastFollow
-        val result = refresh()
-        lastLike?.takeIf { it !== likeBefore }?.let { setLiked(it.on) }
-        lastFollow?.takeIf { it !== followBefore }?.let { setFollowing(it.on) }
-        return result
-    }
-
-    private fun confirmFollowing(following: Boolean) {
-        lastFollow = Change(following)
-        setFollowing(following)
-        updateState { it.copy(followers = it.followers?.changedBy(if (following) 1 else -1)) }
-    }
-
-    private fun setLiked(liked: Boolean) = updateState { state ->
-        state.copy(details = state.details.withUpdatedVideo { it.withLiked(liked) })
-    }
-
-    private fun setFollowing(following: Boolean) = updateState {
-        it.copy(details = it.details.withAuthorFollowing(following))
-    }
+    suspend fun <T> keepDuring(refresh: suspend () -> T): T =
+        like.keepDuring { follow.keepDuring(refresh) }
 }
 
 /** 可以关注的作者：账号还在的，包括视频已删除、只剩本地文件时的作者。 */

@@ -1560,7 +1560,10 @@
     // 图片详情永远是黑底：整层用深色主题的 M3 Surface 配色
     layerClass: 'image-layer theme-dark',
     statusBar: () => 'light',
+    // 信息抽屉展开着，返回先收起它
+    ownBack: (page) => (page.isSheetOpen && page.isSheetOpen() ? page.collapseSheet : null),
     render(page) {
+      page.isSheetOpen = null;
       // 图片信息还没到：黑底中间转圈或失败提示，只留返回按钮；加载中底部是收起状态的信息栏骨架
       if (!UI.dataReady()) {
         const loading = AW.S.netSim === 'loading';
@@ -1583,7 +1586,7 @@
         <div class="image-stage">${UI.pagerHtml(pages, page.state.index)}</div>
         <div class="image-top">
           <button class="nav-btn scrim-circle" data-act="back" aria-label="返回">${icon('arrow-back')}</button>
-          <div class="image-count t-headline num"><span data-image-index>${page.state.index + 1}</span> / ${item.count}</div>
+          <div class="image-count t-headline num">${item.count > 1 ? `<span data-image-index>${page.state.index + 1}</span> / ${item.count}` : ''}</div>
           <button class="nav-btn scrim-circle" data-act="video.share" aria-label="分享">${icon('export')}</button>
           <button class="nav-btn scrim-circle" data-act="image.more" aria-label="更多">${icon('dots-three')}</button>
         </div>
@@ -1598,8 +1601,8 @@
             </div>
           </div>
           <div class="is-more">
-            <p class="t-subhead">${esc(item.description || '作者没有填写简介。')}</p>
-            <div class="chips">${tags.map((tag) => `<span class="chip tag-chip">${esc(tag.zh)}</span>`).join('')}</div>
+            <p class="t-subhead">${esc(item.description || '作者没有填写简介')}</p>
+            <div class="chips">${tags.map((tag) => `<button class="chip tag-chip" data-act="video.tag" data-tag="${tag.id}">${esc(tag.zh)}</button>`).join('')}</div>
           </div>
         </div>`;
     },
@@ -1611,24 +1614,36 @@
         index: page.state.index,
         onChange: (index) => {
           page.state.index = index;
-          countEl.textContent = index + 1;
+          if (countEl) countEl.textContent = index + 1;
           pagerEl.querySelectorAll('.zoomable').forEach((zoomable) => zoomable.zoomReset && zoomable.zoomReset());
         },
       });
       const top = page.el.querySelector('.image-top');
       const sheet = page.el.querySelector('.image-sheet');
+      const more = sheet.querySelector('.is-more');
+      UI.bindLongPress(sheet, '[data-act="video.tag"]', (chip) => openTagSheet(chip.dataset.tag));
       // ---- 信息抽屉：两个停靠位，跟手拖动，按投射吸附 ----
       // 抽屉向下多伸出 60px 防止上拉露底，可见高度要减掉这一截
       const expandedHeight = () => sheet.offsetHeight - 60;
       const collapsedHeight = () => sheet.querySelector('.grabber-zone').offsetHeight + sheet.querySelector('.is-head').offsetHeight + 34;
-      const collapsedY = () => expandedHeight() - collapsedHeight();
+      const collapsedY = () => Math.max(0, expandedHeight() - collapsedHeight());
       let uiShown = true;
       const sheetSpring = new M.Spring({ value: 0, ...M.SPRINGS.sheet, precision: 0.3, onUpdate: (y) => { sheet.style.transform = `translate3d(0,${y}px,0)`; sheet.style.setProperty('--open', M.clamp(1 - y / Math.max(1, collapsedY()), 0, 1).toFixed(3)); } });
       const uiSpring = new M.Spring({ value: 1, ...M.SPRINGS.fade, precision: 0.004, onUpdate: (value) => { top.style.opacity = value.toFixed(3); top.style.pointerEvents = value > 0.5 ? 'auto' : 'none'; } });
       uiSpring.allowInReducedMotion = true;
       requestAnimationFrame(() => sheetSpring.set(collapsedY()));
+      const textSpring = new M.Spring({ value: 0, ...M.SPRINGS.page, precision: 0.5, onUpdate: (y) => { more.scrollTop = y; } });
+      let isOpen = false;
+      const settleSheet = (open, motion = {}) => {
+        isOpen = open;
+        // 收起以后，里面的文字回到开头，下次拉上来从头看
+        sheetSpring.to(open ? 0 : collapsedY(), { ...motion, onRest: () => { if (!isOpen) more.scrollTop = 0; } });
+      };
+      page.isSheetOpen = () => isOpen;
+      page.collapseSheet = () => settleSheet(false);
       const setUi = (show) => {
         uiShown = show;
+        isOpen = false;
         uiSpring.to(show ? 1 : 0);
         sheetSpring.to(show ? collapsedY() : expandedHeight() + 40);
       };
@@ -1642,12 +1657,23 @@
         const start = sheetSpring.value;
         const tracker = new M.VelocityTracker();
         let dragging = false;
-        sheet.setPointerCapture(event.pointerId);
+        // 展开后先滚里面的文字。滚回顶上要松手再往下拖，抽屉才收起
+        textSpring.stop();
+        const textStart = more.scrollTop;
+        const textMax = more.scrollHeight - more.clientHeight;
+        let scrollsText = false;
         const onMove = (moveEvent) => {
           const dy = (moveEvent.clientY - startY) / AW.Device.scale;
           tracker.add(0, dy);
-          if (!dragging && Math.abs(dy) > M.GESTURE.slop) { dragging = true; if (pressable) pressable.classList.remove('is-pressed'); }
+          if (!dragging && Math.abs(dy) > M.GESTURE.slop) {
+            dragging = true;
+            // 拖起来才接管，按下就接管的话抽屉里的按钮点不到
+            sheet.setPointerCapture(event.pointerId);
+            scrollsText = start <= 0.5 && more.contains(event.target) && textMax > 0 && (dy < 0 || textStart > 0);
+            if (pressable) pressable.classList.remove('is-pressed');
+          }
           if (!dragging) return;
+          if (scrollsText) { textSpring.set(M.clamp(textStart - dy, 0, textMax)); return; }
           let y = start + dy;
           if (y < 0) y = -M.rubberband(-y, 844, 0.3);
           const low = collapsedY();
@@ -1660,13 +1686,17 @@
           sheet.removeEventListener('pointercancel', onUp);
           if (pressable) pressable.classList.remove('is-pressed');
           if (!dragging) {
-            if (event.target.closest('.grabber-zone')) sheetSpring.to(sheetSpring.value > collapsedY() / 2 ? 0 : collapsedY());
+            if (event.target.closest('.grabber-zone')) settleSheet(!isOpen);
+            else settleSheet(isOpen);
             return;
           }
           const velocity = tracker.velocity().y;
+          if (scrollsText) {
+            textSpring.to(M.clamp(more.scrollTop - M.project(velocity), 0, textMax), { velocity: -velocity });
+            return;
+          }
           const projected = sheetSpring.value + M.project(velocity);
-          const target = Math.abs(projected) < Math.abs(projected - collapsedY()) ? 0 : collapsedY();
-          sheetSpring.to(target, { velocity, damping: M.releaseDamping(velocity) });
+          settleSheet(Math.abs(projected) < Math.abs(projected - collapsedY()), { velocity, damping: M.releaseDamping(velocity) });
         };
         sheet.addEventListener('pointermove', onMove);
         sheet.addEventListener('pointerup', onUp);
@@ -1683,7 +1713,7 @@
         });
         zoomable.zoomReset = zoom.reset;
         bindWheelZoom(zoomable, zoom);
-        let lastTap = 0;
+        let tapTimer = 0;
         zoomable.addEventListener('pointerdown', (event) => {
           if (event.button !== 0 || AW.Nav.isEdgePoint(event)) return;
           const startX = event.clientX;
@@ -1710,15 +1740,14 @@
             window.removeEventListener('pointercancel', onUp);
             if (pan && moved) { pan.release(tracker.velocity()); return; }
             if (moved || upEvent.type === 'pointercancel') return;
-            const now = performance.now();
-            if (now - lastTap < DOUBLE_TAP_MS) {
-              lastTap = 0;
-              setUi(!uiShown); // 撤销第一下的界面切换
+            if (tapTimer) {
+              clearTimeout(tapTimer);
+              tapTimer = 0;
               zoom.toggle(focusIn(zoomable, upEvent));
               return;
             }
-            lastTap = now;
-            setUi(!uiShown);
+            // 等一下看是不是双击，双击放大时按钮不闪
+            tapTimer = setTimeout(() => { tapTimer = 0; setUi(!uiShown); }, DOUBLE_TAP_MS);
           };
           window.addEventListener('pointermove', onMove);
           window.addEventListener('pointerup', onUp);

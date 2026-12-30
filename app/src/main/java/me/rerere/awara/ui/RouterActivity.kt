@@ -51,7 +51,9 @@ import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.index.IndexPage
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.page.lab.GestureLabPage
+import me.rerere.awara.ui.page.lab.ImageDetailLab
 import me.rerere.awara.ui.page.lab.ImageLabPage
+import me.rerere.awara.ui.page.lab.ImageLabScene
 import me.rerere.awara.ui.page.lab.LabPage
 import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
@@ -475,7 +477,19 @@ class RouterActivity : FixedTextSizeActivity() {
                     }
 
                     page("lab/images") {
-                        ImageLabPage(onLeave = { navController.popBackStack() })
+                        ImageLabPage(
+                            onOpenDetail = { navController.navigate("lab/image/${it.name}") },
+                            onLeave = { navController.popBackStack() },
+                        )
+                    }
+
+                    page(
+                        "lab/image/{scene}",
+                        arguments = listOf(navArgument("scene") { type = NavType.StringType }),
+                    ) { entry ->
+                        ImageDetailLab(
+                            ImageLabScene.valueOf(entry.arguments?.getString("scene").orEmpty())
+                        )
                     }
 
                     page(

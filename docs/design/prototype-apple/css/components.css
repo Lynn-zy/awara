@@ -517,6 +517,7 @@
 .btn i { font-size: 1.15em; }
 .btn-filled { background: var(--tint-fill); color: var(--on-tint); }
 .btn-tinted { background: var(--tint-soft); color: var(--tint-on-soft); }
+.btn-liked { background: color-mix(in srgb, var(--pink) 8%, transparent); color: var(--pink); }
 .btn-gray { background: var(--fill3); color: var(--label); }
 .btn-plain { color: var(--tint); padding: 0 6px; }
 .btn-large { height: 50px; border-radius: 14px; font-size: var(--t-body); padding: 0 22px; }

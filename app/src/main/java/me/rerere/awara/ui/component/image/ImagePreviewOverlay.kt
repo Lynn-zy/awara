@@ -4,9 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,33 +50,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
-import coil.request.ImageRequest
 import kotlin.math.abs
-import kotlinx.coroutines.delay
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraIconButton
-import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
-import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.awara.LinearVelocityTracker
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.style.Awara
-import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.util.findActivityOrNull
 import me.rerere.awara.util.writeToClipboard
-
-/** 原图解码后最长的一边不超过这么多像素。放大到 5 倍也够清楚，再大有的手机会画不出来 */
-private const val MAX_DECODED_PX = 4096
-
-/** 加载超过这么久（毫秒）才显示加载圈，很快加载完的不闪一下 */
-private const val LOADING_HINT_DELAY_MS = 300L
-
-/** 加载圈和失败说明压在图片上，垫一层深色才看得清 */
-private val StatusBackground = Color.Black.copy(alpha = 0.7f)
 
 /** 往下拖时，按钮和说明比黑底先消失 */
 private const val CONTROLS_FADE_SPEED = 3f
@@ -118,16 +98,6 @@ internal fun ImagePreviewOverlay(preview: ImagePreviewState) {
     }
 }
 
-/** 压在黑底上的东西一直用深色主题的颜色，不随应用的浅色主题变。 */
-@Composable
-private fun OnBlackBackdrop(content: @Composable () -> Unit) =
-    AwaraStyleProvider(
-        style = Awara.style,
-        darkTheme = true,
-        reducedMotion = Awara.motion.reduced,
-        content = content,
-    )
-
 @Composable
 private fun FlyingImage(
     preview: ImagePreviewState,
@@ -137,7 +107,10 @@ private fun FlyingImage(
     onCopyLink: () -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    val painter = key(attempt) { rememberFullImagePainter(shown) }
+    val painter =
+        key(attempt) {
+            rememberFullImagePainter(shown.image.url, crossfade = shown.thumbnail == null)
+        }
     val state = painter.state
     val fullImage = (state as? AsyncImagePainter.State.Success)?.painter
     shown.zoom.KeepUp(
@@ -169,7 +142,7 @@ private fun FlyingImage(
     ) {
         if (!preview.isOpen) return@Box
         val fading = Modifier.graphicsLayer { alpha = shown.controlsAlpha() }
-        LoadingStatus(state, onRetry = { attempt++ }, fading.align(Alignment.Center))
+        FullImageStatus(state, onRetry = { attempt++ }, fading.align(Alignment.Center))
         PreviewBar(
             isSaving = isSaving,
             onClose = preview::close,
@@ -185,67 +158,6 @@ private fun ShownPreview.controlsAlpha(): Float {
     val opened = if (fades) 1f else (progress.value * 2 - 1).coerceIn(0f, 1f)
     val dragged = drag.fraction(zoom.viewport.height) * CONTROLS_FADE_SPEED
     return opened * (1f - dragged).coerceIn(0f, 1f)
-}
-
-@Composable
-private fun rememberFullImagePainter(shown: ShownPreview): AsyncImagePainter {
-    val context = LocalContext.current
-    val request =
-        remember(context, shown) {
-            ImageRequest.Builder(context)
-                .data(shown.image.url)
-                .size(MAX_DECODED_PX)
-                .crossfade(shown.thumbnail == null)
-                .build()
-        }
-    return rememberAsyncImagePainter(request)
-}
-
-/** 大图没有加载出来时，图片中间显示加载圈，或者失败的说明和重试。 */
-@Composable
-private fun LoadingStatus(
-    state: AsyncImagePainter.State,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (state) {
-        is AsyncImagePainter.State.Loading -> {
-            var isSlow by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) {
-                delay(LOADING_HINT_DELAY_MS)
-                isSlow = true
-            }
-            if (isSlow) {
-                Box(
-                    modifier.size(56.dp).background(StatusBackground, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AwaraLoadingIndicator(prominent = false, color = Color.White)
-                }
-            }
-        }
-        is AsyncImagePainter.State.Error ->
-            Column(
-                modifier =
-                    modifier
-                        .background(StatusBackground, RoundedCornerShape(Awara.shapes.medium))
-                        // 没点准「重试」，不能算成点图片关闭
-                        .pointerInput(Unit) { detectTapGestures {} }
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                AwaraText(stringResource(R.string.image_load_failed), color = Color.White)
-                AwaraButton(
-                    text = stringResource(R.string.retry),
-                    onClick = onRetry,
-                    variant = AwaraButtonVariant.Secondary,
-                    icon = Awara.icons.refresh,
-                )
-            }
-        is AsyncImagePainter.State.Success,
-        AsyncImagePainter.State.Empty -> Unit
-    }
 }
 
 /** 顶上的关闭、复制链接和保存。后面垫一层往下变淡的黑色，很高的白色图片上也看得清。 */

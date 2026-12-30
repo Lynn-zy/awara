@@ -217,7 +217,7 @@ class VideoCommentPageTest : VideoPageTestBase() {
             assertNotNull(screen.findText("很棒"))
             assertTrue(screen.bounds("很棒").top < screen.bounds("评论 c40").top)
             assertTrue(page.comments.isAtStart)
-            assertNotNull("网站没给作者，用自己的", screen.findText("在线作者名"))
+            assertNotNull("网站没给作者，用自己的", screen.findText("名字me"))
             assertEquals(listOf(HapticFeedbackType.Confirm), haptics.vibrations)
             assertTrue("还能接着写", screen.isTyping())
             assertEquals("", screen.inputText())
