@@ -464,8 +464,8 @@
 .image-sheet .grabber-zone { height: 32px; }
 .image-sheet.is-waiting { padding-bottom: 94px; }
 /* 喜欢：一半嵌在抽屉上沿，跟着抽屉走 */
-.is-like { position: absolute; right: 16px; top: -24px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 88px; height: 48px; padding: 0 18px; border-radius: 999px; font-size: 15px; font-weight: 600; background: var(--bg-elevated); color: var(--label); box-shadow: 0 0 0 0.5px var(--sep), 0 4px 16px rgba(0, 0, 0, 0.16); }
-.is-like i { font-size: 21px; color: var(--pink); }
+.is-like { position: absolute; right: 16px; top: -24px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border-radius: 999px; background: var(--bg-elevated); box-shadow: 0 0 0 0.5px var(--sep), 0 4px 16px rgba(0, 0, 0, 0.16); }
+.is-like i { font-size: 24px; color: var(--pink); }
 .is-like.on { background: color-mix(in srgb, var(--pink) 14%, var(--bg-elevated)); color: var(--pink); }
 /* 选几张保存 */
 .pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 12px; }

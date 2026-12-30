@@ -31,7 +31,10 @@ private val TITLE_TOP = 8.dp
 private val TITLE_TO_FACTS = 4.dp
 private val FACTS_TO_AUTHOR = 12.dp
 
-/** 收起时也看得见的部分：标题、发布时间和浏览数，以及作者。 */
+/** 全角宽的空格，比「浏览 1234」中间的空格宽，看得出是分开的几项 */
+private const val FACTS_GAP = "\u2003"
+
+/** 收起时也看得见的部分：标题、发布时间、浏览数和喜欢数，以及作者。 */
 @Composable
 internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
     val state = vm.state
@@ -42,9 +45,15 @@ internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
             style = Awara.typography.headline,
             maxLines = titleLines,
         )
-        val views = stringResource(R.string.image_views, formatCompactCount(image.numViews))
+        // 喜欢数会跟着点按变，放在最后，变宽了也不推动别的字
+        val facts =
+            listOf(
+                formatPublishedAgo(image.createdAt),
+                stringResource(R.string.image_views, formatCompactCount(image.numViews)),
+                stringResource(R.string.image_likes, formatCompactCount(image.numLikes)),
+            )
         AwaraText(
-            text = "${formatPublishedAgo(image.createdAt)} · $views",
+            text = facts.joinToString(FACTS_GAP),
             modifier = Modifier.padding(top = TITLE_TO_FACTS),
             style = Awara.typography.footnote,
             color = Awara.colors.labelSecondary,
@@ -108,7 +117,7 @@ internal fun ImageInfoHeadSkeleton() {
             pulseAlpha = pulse,
         )
         AwaraSkeletonTextLine(
-            widthFraction = 0.4f,
+            widthFraction = 0.6f,
             style = Awara.typography.footnote,
             modifier = Modifier.padding(top = TITLE_TO_FACTS),
             pulseAlpha = pulse,

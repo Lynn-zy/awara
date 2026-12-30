@@ -1615,7 +1615,8 @@
   UI.confirmUnblock = confirmUnblock;
 
   // ================= 图片详情 =================
-  const imageLikeHtml = (item, liked) => `${icon('heart', liked ? 'fill' : 'bold')}<span class="num">${esc(liked ? bump(item.likes) : item.likes)}</span>`;
+  const imageLikeHtml = (liked) => icon('heart', liked ? 'fill' : 'bold');
+  const imageLikeCount = (item, liked) => (liked ? bump(item.likes) : item.likes);
   screens.image = {
     layerClass: 'image-layer',
     // 信息抽屉展开着，返回先收起它
@@ -1647,11 +1648,11 @@
           <button class="nav-btn" data-act="video.share" aria-label="分享">${icon('export')}</button>
         </div>
         <div class="image-sheet">
-          <button class="is-like${liked ? ' on' : ''}" data-act="image.like" data-id="${item.id}" aria-label="喜欢">${imageLikeHtml(item, liked)}</button>
+          <button class="is-like${liked ? ' on' : ''}" data-act="image.like" data-id="${item.id}" aria-label="喜欢" aria-pressed="${liked}">${imageLikeHtml(liked)}</button>
           <div class="grabber-zone"><div class="grabber"></div></div>
           <div class="is-head">
             <div class="t-headline clamp2">${esc(item.title)}</div>
-            <div class="t-footnote c2 num is-meta">${esc(item.time)} · 浏览 ${esc(item.views)}</div>
+            <div class="t-footnote c2 num is-meta">${esc(item.time)}&emsp;浏览 ${esc(item.views)}&emsp;喜欢 <span data-like-count>${esc(imageLikeCount(item, liked))}</span></div>
             ${authorCardHtml(item.author)}
           </div>
           <div class="is-more">
@@ -1811,7 +1812,9 @@
       const liked = !AW.R.liked.has(id);
       if (liked) AW.R.liked.add(id); else AW.R.liked.delete(id);
       element.classList.toggle('on', liked);
-      element.innerHTML = imageLikeHtml(AW.D.images[id], liked);
+      element.setAttribute('aria-pressed', liked);
+      element.innerHTML = imageLikeHtml(liked);
+      element.closest('.image-sheet').querySelector('[data-like-count]').textContent = imageLikeCount(AW.D.images[id], liked);
       if (liked && !M.reduced()) {
         const glyph = element.querySelector('i');
         new M.Spring({ value: 0.6, ...M.SPRINGS.pop, precision: 0.002, onUpdate: (value) => { glyph.style.transform = `scale(${value})`; } }).to(1);

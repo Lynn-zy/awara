@@ -253,7 +253,7 @@
 | `AwaraFollowButton`、`AwaraFollowState` | 全站共用的关注按钮（作者卡片、点赞列表、关注/粉丝列表、用户搜索） | `component/awara/AwaraFollowButton.kt` | 三态（`NotFollowing` / `Following` / `Loading`）按当前语言锁定等宽，切态宽度不跳，触控高 48dp |
 | `AwaraFoldableText`、`formatFoldableUrlLabel` | 视频简介、作者简介共用的可折叠长文本 | `component/awara/AwaraFoldableText.kt` | 复用 `RichText` 解析 Markdown 与安全链接（裸网址去协议超 28 字截短，具名链接保留原文）；默认两行渐隐并显示「展开」，折叠态高度只算可见内容、展开态预留至多伸出 16dp 的 48dp 可点区，统一配合 `ActionRowTopSpacing`（16dp）使用 |
 | `AwaraVideoActionRow`、`AwaraVideoDownloadState` | 视频简介区一行四个等宽操作按钮（喜欢、播单、下载、分享） | `component/awara/AwaraVideoActionRow.kt` | 圆角 16dp，点喜欢时心形用 `pop` 弹簧轻弹且按钮等宽不跳；覆盖已喜欢、已加播单、下载中、已下载语义底色与读屏状态 |
-| `AwaraFloatingLikeButton` | 悬浮在图片和抽屉上面的喜欢按钮（图片详情） | `component/awara/AwaraFloatingLikeButton.kt` | 高 `48.dp`，写着人数，底色不透明、带影子；已经喜欢是浅粉底，刚点喜欢时图标弹一下 |
+| `AwaraFloatingLikeButton` | 悬浮在图片和抽屉上面的喜欢按钮（图片详情） | `component/awara/AwaraFloatingLikeButton.kt` | `48.dp` 见方，只有图标，喜欢数写在页面的信息行里；底色不透明、带影子；已经喜欢是浅粉底，刚点喜欢时图标弹一下 |
 | `AwaraAuthorCard`、`AwaraAuthorCardSkeleton` | 视频和图片详情的作者卡片。页面里直接用下面的 `WorkAuthorCard` | `component/awara/AwaraAuthorCard.kt` | 44dp 头像、名字与 `badges`、粉丝与作品数、关注按钮；`isStatsLoading` 时两个数字用等高骨架占位，到达后高度不跳；拿不到的数字显示 `—`；放在抽屉里传 `isOnSheet = true`，换成亮一级的底色 |
 | `WorkAuthorCard` | 把作者数据接到 `AwaraAuthorCard` 上，视频和图片详情共用 | `component/iwara/WorkAuthorCard.kt` | 身份徽标、点进主页、能不能关注、没登录去登录页都已内置；作者注销时只说明一句 |
 | `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |

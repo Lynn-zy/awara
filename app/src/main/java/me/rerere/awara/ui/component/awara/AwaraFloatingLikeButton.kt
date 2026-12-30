@@ -7,12 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
@@ -29,27 +25,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
-import me.rerere.awara.util.formatCompactCount
 
-private val BUTTON_HEIGHT = 48.dp
-private val BUTTON_MIN_WIDTH = 88.dp
+private val BUTTON_SIZE = 48.dp
 private val BUTTON_ELEVATION = 6.dp
 
 /**
- * 悬浮的喜欢按钮，写着有多少人喜欢。压在图片和抽屉上面，所以底色不透明、带影子。
+ * 悬浮的喜欢按钮，只有图标，喜欢数由页面写在别处。压在图片和抽屉上面，所以底色不透明、带影子。
  *
  * @param liked 界面上是不是已经喜欢
- * @param count 喜欢的人数，按 [liked] 算好的
  */
 @Composable
 fun AwaraFloatingLikeButton(
     liked: Boolean,
-    count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -62,7 +53,7 @@ fun AwaraFloatingLikeButton(
         animateDpAsState(
             targetValue =
                 when {
-                    !isMaterial -> BUTTON_HEIGHT / 2
+                    !isMaterial -> BUTTON_SIZE / 2
                     pressed && !motion.reduced -> Awara.shapes.small
                     else -> Awara.shapes.large
                 },
@@ -78,7 +69,7 @@ fun AwaraFloatingLikeButton(
         )
     val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
     val pop = rememberLikePop(liked)
-    Row(
+    Box(
         modifier =
             modifier
                 .awaraPressScale(pressed, Awara.press.controlScale)
@@ -96,31 +87,18 @@ fun AwaraFloatingLikeButton(
                     role = Role.Button,
                     onClick = onClick,
                 )
-                .height(BUTTON_HEIGHT)
-                .widthIn(min = BUTTON_MIN_WIDTH)
-                .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+                .size(BUTTON_SIZE),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = if (liked) Awara.icons.likeFilled else Awara.icons.like,
             contentDescription = stringResource(R.string.like),
             modifier =
-                Modifier.size(22.dp).graphicsLayer {
+                Modifier.size(24.dp).graphicsLayer {
                     scaleX = pop()
                     scaleY = pop()
                 },
             tint = if (liked) colors.onLikeSoft else colors.like,
-        )
-        AwaraText(
-            text = formatCompactCount(count),
-            style =
-                Awara.typography.subhead.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = TABULAR_NUMS_FEATURE,
-                ),
-            color = if (liked) colors.onLikeSoft else colors.label,
-            maxLines = 1,
         )
     }
 }

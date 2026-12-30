@@ -145,7 +145,6 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
             edgeAction = {
                 AwaraFloatingLikeButton(
                     liked = image.liked,
-                    count = image.numLikes,
                     onClick = reactionClick(image.liked, vm::likeOrUnlike),
                 )
             },

@@ -688,9 +688,9 @@
 .image-sheet .grabber-zone { height: 32px; }
 .image-sheet.is-waiting { padding-bottom: 94px; }
 /* 喜欢：一半嵌在抽屉上沿，跟着抽屉走 */
-.is-like { position: absolute; right: 16px; top: -24px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 88px; height: 48px; padding: 0 18px; border-radius: var(--md-sys-shape-corner-large); font-size: var(--md-sys-typescale-title-small-size); font-weight: 600; background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface); box-shadow: var(--md-sys-elevation-level3); transition: border-radius var(--dur-exp-fast-spatial) var(--ease-exp-fast-spatial); }
+.is-like { position: absolute; right: 16px; top: -24px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level3); transition: border-radius var(--dur-exp-fast-spatial) var(--ease-exp-fast-spatial); }
 .theme-dark .is-like { background: var(--md-sys-color-surface-container-highest); }
-.is-like i { font-size: 22px; color: var(--md-ext-like); }
+.is-like i { font-size: 24px; color: var(--md-ext-like); }
 .is-like.on, .theme-dark .is-like.on { background: var(--md-sys-color-like-container); color: var(--md-sys-color-on-like-container); }
 .is-like.on i { color: inherit; }
 .is-like.is-pressed { border-radius: var(--md-sys-shape-corner-small); }

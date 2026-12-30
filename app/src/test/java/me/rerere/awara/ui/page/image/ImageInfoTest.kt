@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.core.graphics.Insets
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
 import me.rerere.awara.ui.component.awara.runOverlayCompose
@@ -229,20 +230,25 @@ class ImageInfoTest : ImagePageTestBase() {
     private fun ComposeTestScreen.isFollowing() =
         findContentDescription("关注")?.config?.getOrNull(SemanticsProperties.StateDescription) == "已关注"
 
+    /** 三天前发布的图片，标题下面那一行的字：几项之间只空开，不用「·」 */
+    private fun facts(likes: Int) = "3 天前\u2003浏览 1.2K\u2003喜欢 $likes"
+
     @Test
     fun likingShowsAtOnceAndIsTakenBackWhenItFails() {
         logIn()
+        val threeDaysAgo = Instant.now() - Duration.ofHours(3 * 24 + 1)
+        image = { onlineImage().copy(createdAt = threeDaysAgo) }
         held += "likeImage"
         onPage { screen ->
-            assertNotNull(screen.findText("10"))
+            assertNotNull(screen.findText(facts(likes = 10)))
             assertTrue(!screen.isLiked())
             screen.clickLike()
-            assertNotNull(screen.findText("11"))
+            assertNotNull(screen.findText(facts(likes = 11)))
             assertTrue("读屏要说出已经喜欢了", screen.isLiked())
             assertEquals(listOf(HapticFeedbackType.ToggleOn), haptics.vibrations)
             answer("likeImage", Unit, failure = IOException("断网"))
             screen.settle()
-            assertNotNull(screen.findText("10"))
+            assertNotNull(screen.findText(facts(likes = 10)))
             assertNotNull(screen.findTextStartingWith("喜欢失败"))
         }
     }

@@ -3,6 +3,7 @@
     <string name="image_info">画像の情報</string>
     <string name="image_deleted">画像は削除されたか、存在しません</string>
     <string name="image_views">閲覧 %1$s</string>
+    <string name="image_likes">いいね %1$s</string>
     <string name="image_no_description">説明はありません</string>
     <string name="image_page_description">%1$s、%3$d 枚中 %2$d 枚目</string>
     <string name="image_open_full">拡大表示</string>
