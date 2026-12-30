@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,6 +31,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +52,7 @@ import me.rerere.awara.ui.component.awara.SheetGrabber
 import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.awara.rubberBand
 import me.rerere.awara.ui.component.awara.trackVerticalDrag
+import me.rerere.awara.ui.component.image.slidesOutForImagePreview
 import me.rerere.awara.ui.style.Awara
 
 internal const val IMAGE_INFO_SHEET_TEST_TAG = "image_info_sheet"
@@ -57,6 +62,9 @@ private val PEEK_BELOW_HEAD = 10.dp
 
 /** 往上拖过头时抽屉会离开屏幕底边，底色往下多画这么多才不露底 */
 private val COLOR_BELOW_SCREEN = 60.dp
+
+/** 伸在抽屉上沿外面的按钮和它的影子最多这么高，看大图时要一起滑出屏幕 */
+private val ABOVE_SHEET = 48.dp
 
 /** 往上往下拖过头时的阻力，数值照原型 */
 private const val BEYOND_ENDS_ELASTICITY = 0.5f
@@ -96,6 +104,10 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
 
     /** 完全收起了，抽屉里往上拉才看得见的部分这时不放到屏幕上：读屏走不进去，也点不到 */
     val hidesBody by derivedStateOf { !this.isExpanded && openness.value <= 0f }
+
+    /** 现在露出来多高 */
+    val visibleHeight: Float
+        get() = collapsedHeight + openness.value * travel
 
     /** 离完全展开还差多少像素 */
     val offset: Float
@@ -205,16 +217,50 @@ internal fun rememberImageInfoSheetState(): ImageInfoSheetState =
  * 内容不够高时展开也不留空白，太高时 [body] 在抽屉里滚。拖动时中途能抓住反向。
  * 里面的文字跟着抽屉一起走，自己量不准手指的速度，页面要在不动的那一层挂 [measures]。
  *
- * @param shown 露出来多少，1 是全部，0 是整个藏到屏幕下面
  * @param bottomInset 系统手势条的高度
  * @param body 往上拉才看得见的部分，为空时拉不开，例如还在加载
+ * @param edgeAction 一半嵌在抽屉右上沿的按钮，跟着抽屉走，按住它也能拖抽屉
  */
 @Composable
 internal fun ImageInfoSheet(
     state: ImageInfoSheetState,
-    shown: () -> Float,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
+    head: @Composable () -> Unit,
+    body: (@Composable () -> Unit)?,
+    edgeAction: (@Composable () -> Unit)? = null,
+) {
+    val aboveSheet = with(LocalDensity.current) { ABOVE_SHEET.toPx() }
+    Box(
+        modifier
+            .graphicsLayer { translationY = state.offset }
+            .slidesOutForImagePreview { state.visibleHeight + aboveSheet }
+    ) {
+        SheetSurface(state, bottomInset, head, body)
+        if (edgeAction != null) {
+            // 按钮有一半在抽屉外面，那一半抽屉收不到手势，所以自己也接着拖
+            Box(
+                Modifier.align(Alignment.TopEnd)
+                    .padding(end = Awara.spacing.pageEdge)
+                    .centeredOnTopEdge()
+                    .dragsSheet(state)
+            ) {
+                edgeAction()
+            }
+        }
+    }
+}
+
+/** 竖着的中线对齐上面放它的位置，一半露在外面。 */
+private fun Modifier.centeredOnTopEdge() = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    layout(content.width, content.height) { content.place(0, -content.height / 2) }
+}
+
+@Composable
+private fun SheetSurface(
+    state: ImageInfoSheetState,
+    bottomInset: Dp,
     head: @Composable () -> Unit,
     body: (@Composable () -> Unit)?,
 ) {
@@ -227,12 +273,8 @@ internal fun ImageInfoSheet(
     ) {
         if (state.isExpanded) 1f else 0f
     }
-    val translation = {
-        state.offset + (1f - shown()) * state.collapsedHeight
-    }
     val gestures =
-        if (body == null) Modifier
-        else Modifier.nestedScroll(state).dragsSheet(state, translation)
+        if (body == null) Modifier else Modifier.nestedScroll(state).dragsSheet(state)
     val color = Awara.colors.bar
     val corner = Awara.shapes.sheet
     Layout(
@@ -255,9 +297,7 @@ internal fun ImageInfoSheet(
                 },
             ),
         modifier =
-            modifier
-                .graphicsLayer { translationY = translation() }
-                .testTag(IMAGE_INFO_SHEET_TEST_TAG)
+            Modifier.testTag(IMAGE_INFO_SHEET_TEST_TAG)
                 .drawBehind {
                     drawRoundRect(
                         color = color,
@@ -284,12 +324,8 @@ internal fun ImageInfoSheet(
     }
 }
 
-/**
- * 按住抽屉拖动。
- *
- * @param translationY 抽屉现在往下挪了多少，手指的位置要减掉它
- */
-private fun Modifier.dragsSheet(state: ImageInfoSheetState, translationY: () -> Float) =
+/** 按住抽屉拖动。 */
+private fun Modifier.dragsSheet(state: ImageInfoSheetState) =
     pointerInput(state) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -297,7 +333,7 @@ private fun Modifier.dragsSheet(state: ImageInfoSheetState, translationY: () -> 
             try {
                 trackVerticalDrag(
                     down = down,
-                    renderedTranslationY = translationY,
+                    renderedTranslationY = state::offset,
                     onStart = state::startDrag,
                     onDrag = state::dragBy,
                     onEnd = state::endDrag,

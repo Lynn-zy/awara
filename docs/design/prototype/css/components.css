@@ -711,14 +711,14 @@
 :is(.pf-btn, .row-more, .cm-more, .cal-arrow, .nav-btn).is-pressed { background: var(--state-press); }
 
 .nav-btn, .text-link, .search-type, .fold-text-toggle, .intro-likes, .with-action > button, .login-links button, .astats button,
-.is-author, .cal-title, .field-clear, [data-token-remove] {
+.cal-title, .field-clear, [data-token-remove] {
   transition: opacity var(--dur-exp-default-effects) var(--ease-exp-default-effects),
     color var(--dur-exp-default-effects) var(--ease-exp-default-effects),
     background-color var(--dur-exp-default-effects) var(--ease-exp-default-effects);
 }
 .title-tab { transition: opacity var(--dur-exp-default-effects) ease; }
 :is(.text-link, .search-type, .fold-text-toggle, .intro-likes, .with-action > button, .login-links button, .astats button,
-.is-author, .cal-title, .field-clear, [data-token-remove], .title-tab).is-pressed {
+.cal-title, .field-clear, [data-token-remove], .title-tab).is-pressed {
   opacity: var(--press-dim);
   transition-duration: 0ms;
 }

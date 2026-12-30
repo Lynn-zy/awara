@@ -50,11 +50,22 @@ class ImageGallery(private val context: Context, private val client: OkHttpClien
             ) != PackageManager.PERMISSION_GRANTED
 
     /**
-     * 下载 [url] 并存进相册。
+     * 一张一张地下载 [urls] 并存进相册，先后和传进来的一样。
      *
      * 调用方取消了也会存完：点了保存就离开页面，图片照样在相册里。
+     *
+     * @param onSaving 开始存第几张，从 0 数。在后台线程调用
+     * @return 每一张的结果
      */
-    suspend fun save(url: String): ImageSaveResult = scope.async { saveNow(url) }.await()
+    suspend fun saveAll(urls: List<String>, onSaving: (index: Int) -> Unit): List<ImageSaveResult> =
+        scope
+            .async {
+                urls.mapIndexed { index, url ->
+                    onSaving(index)
+                    saveNow(url)
+                }
+            }
+            .await()
 
     private suspend fun saveNow(url: String): ImageSaveResult =
         try {

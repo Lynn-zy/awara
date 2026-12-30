@@ -1,23 +1,18 @@
 package me.rerere.awara.ui.component.awara
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.ui.style.Awara
@@ -41,14 +36,9 @@ fun AwaraVideoIntroSkeleton(
     isAnimated: Boolean = true,
 ) {
     val pulseAlpha = if (isAnimated) rememberSkeletonPulseAlphaState() else null
-    val colors = Awara.colors
     val shapes = Awara.shapes
     val isMaterial = Awara.style == AwaraStyle.Material3
     val actionShape = RoundedCornerShape(if (isMaterial) shapes.large else shapes.extraLarge)
-    val followButtonWidth = rememberFollowButtonWidth()
-    val followButtonHeight =
-        if (isMaterial) FOLLOW_BUTTON_VISUAL_HEIGHT_M3 else FOLLOW_BUTTON_VISUAL_HEIGHT_APPLE
-    val followButtonShape = CircleShape
     val tagShape = if (isMaterial) CircleShape else RoundedCornerShape(shapes.small)
 
     Column(
@@ -98,52 +88,7 @@ fun AwaraVideoIntroSkeleton(
         }
 
         Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.ActionRowBottomSpacing))
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(shapes.extraLarge))
-                    .background(colors.card)
-                    .heightIn(min = AUTHOR_CARD_MIN_HEIGHT)
-                    .padding(
-                        horizontal = AUTHOR_CARD_HORIZONTAL_PADDING,
-                        vertical = AUTHOR_CARD_VERTICAL_PADDING,
-                    ),
-            horizontalArrangement = Arrangement.spacedBy(AUTHOR_CARD_CONTENT_GAP),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AwaraSkeleton(
-                modifier = Modifier.size(AUTHOR_CARD_AVATAR_SIZE),
-                shape = CircleShape,
-                pulseAlpha = pulseAlpha,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                AwaraSkeletonTextLine(
-                    widthFraction = 0.44f,
-                    style = AwaraVideoIntroDefaults.AuthorNameStyle,
-                    pulseAlpha = pulseAlpha,
-                )
-                AwaraSkeletonTextLine(
-                    widthFraction = 0.34f,
-                    style = AwaraVideoIntroDefaults.AuthorStatsStyle,
-                    pulseAlpha = pulseAlpha,
-                )
-            }
-            if (showFollowButton) {
-                Box(
-                    modifier = Modifier.width(followButtonWidth).height(FOLLOW_BUTTON_TOUCH_HEIGHT),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AwaraSkeleton(
-                        modifier = Modifier.fillMaxWidth().height(followButtonHeight),
-                        shape = followButtonShape,
-                        pulseAlpha = pulseAlpha,
-                    )
-                }
-            }
-        }
+        AwaraAuthorCardSkeleton(showFollowButton = showFollowButton, pulseAlpha = pulseAlpha)
 
         Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.AuthorToTagFlowSpacing))
         Row(

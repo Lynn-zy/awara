@@ -56,8 +56,11 @@ class ImageGalleryTest {
 
     private fun save(path: String, body: ByteArray, type: String = "image/jpeg") = runBlocking {
         server.enqueue(MockResponse().setHeader("Content-Type", type).setBody(Buffer().write(body)))
-        gallery.save("http://127.0.0.1:${server.port}$path")
+        saveAll(path).single()
     }
+
+    private suspend fun saveAll(vararg paths: String, onSaving: (Int) -> Unit = {}) =
+        gallery.saveAll(paths.map { "http://127.0.0.1:${server.port}$it" }, onSaving)
 
     private fun leftoverDownloads() =
         context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("awara_img_download_") }
@@ -95,10 +98,25 @@ class ImageGalleryTest {
     @Config(sdk = [28])
     fun aFailedDownloadLeavesNothingBehind() {
         server.enqueue(MockResponse().setResponseCode(404))
-        val result = runBlocking { gallery.save("http://127.0.0.1:${server.port}/gone.jpg") }
+        val result = runBlocking { saveAll("/gone.jpg").single() }
         assertEquals(ImageSaveResult.Failed, result)
         assertFalse(album.exists() && album.list()!!.isNotEmpty())
         assertTrue(leftoverDownloads().isEmpty())
+    }
+
+    /** 中间一张下载不了，后面的照样存 */
+    @Test
+    @Config(sdk = [28])
+    fun aBatchIsSavedInOrderAndSkipsWhatFails() {
+        fun enqueue(status: Int) =
+            server.enqueue(MockResponse().setResponseCode(status).setBody(Buffer().write(jpeg)))
+        listOf(200, 404, 200).forEach(::enqueue)
+        val started = mutableListOf<Int>()
+        val results = runBlocking { saveAll("/a.jpg", "/b.jpg", "/c.jpg") { started += it } }
+        assertEquals(listOf(ImageSaveResult.Saved, ImageSaveResult.Failed, ImageSaveResult.Saved), results)
+        assertEquals(listOf(0, 1, 2), started)
+        assertEquals(listOf("/a.jpg", "/b.jpg", "/c.jpg"), List(3) { server.takeRequest().path })
+        assertEquals(setOf("a.jpg", "c.jpg"), album.list()!!.toSet())
     }
 
     /** Android 10 起不用权限，先登记成没写完，写完才让相册看到 */

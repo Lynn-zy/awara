@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.component.awara
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -24,11 +23,8 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,7 +51,6 @@ import me.rerere.awara.ui.style.AwaraStyle
 internal val VIDEO_ACTION_ROW_SPACING = 8.dp
 internal val VIDEO_ACTION_BUTTON_MIN_HEIGHT = 50.dp
 private val VIDEO_ACTION_ICON_SIZE = 20.dp
-private const val LIKE_POP_INITIAL_SCALE = 0.6f
 
 /** 视频简介「下载」操作按钮的三种视觉状态。 */
 enum class AwaraVideoDownloadState {
@@ -122,25 +117,7 @@ fun AwaraVideoActionRow(
     val icons = Awara.icons
     val isMaterial = Awara.style == AwaraStyle.Material3
     val defaultFill = if (isMaterial) colors.fillSecondary else colors.fillQuaternary
-    val reducedMotion = Awara.motion.reduced
-    val popSpec = Awara.motion.pop.spec(0.002f)
-
-    val likePopScale = remember { Animatable(1f) }
-    var previousLiked by remember { mutableStateOf(liked) }
-    LaunchedEffect(liked, reducedMotion, popSpec) {
-        val becameLiked = liked && !previousLiked
-        previousLiked = liked
-        when {
-            reducedMotion -> likePopScale.snapTo(1f)
-            becameLiked -> {
-                likePopScale.snapTo(LIKE_POP_INITIAL_SCALE)
-                likePopScale.animateTo(1f, animationSpec = popSpec)
-            }
-            likePopScale.value != 1f -> {
-                likePopScale.animateTo(1f, animationSpec = popSpec)
-            }
-        }
-    }
+    val likePop = rememberLikePop(liked)
 
     val likeDisplayCount = likeCountText.ifBlank { "0" }
     val likeContentDesc = stringResource(R.string.video_action_like_a11y, likeDisplayCount)
@@ -197,7 +174,7 @@ fun AwaraVideoActionRow(
                     selected = liked,
                 ),
             enabled = likeEnabled,
-            iconScaleProvider = { likePopScale.value },
+            iconScaleProvider = likePop,
             onClick = onLikeClick,
             modifier = Modifier.weight(1f),
         )

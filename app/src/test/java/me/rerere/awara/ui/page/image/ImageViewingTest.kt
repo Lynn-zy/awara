@@ -1,6 +1,5 @@
 package me.rerere.awara.ui.page.image
 
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Looper
@@ -29,19 +28,19 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val LINK = "https://www.iwara.tv/image/$IMAGE_ID"
 
-/** 图片详情页看图的部分：翻页、页码、显示和隐藏按钮、保存分享，以及加载不出来的样子。 */
+/** 图片详情页看图的部分：翻页、页码、点开大图、保存分享，以及加载不出来的样子。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
 class ImageViewingTest : ImagePageTestBase() {
     /** 往左翻一页 */
     private fun ComposeTestScreen.nextPage() {
-        press(700f, 860f).apply { moveTo(100f, 860f) }.lift()
+        press(600f, 700f).apply { moveTo(100f, 700f) }.lift()
         settle()
     }
 
     private fun ComposeTestScreen.previousPage() {
-        press(100f, 860f).apply { moveTo(700f, 860f) }.lift()
+        press(200f, 700f).apply { moveTo(700f, 700f) }.lift()
         settle()
     }
 
@@ -51,11 +50,11 @@ class ImageViewingTest : ImagePageTestBase() {
         press(400f, 860f).lift()
     }
 
-    /** 相邻的页已经提前加载好了，但还在屏幕外面 */
+    /** 旁边那张已经提前加载，它的「重试」在屏幕外面 */
     private fun ComposeTestScreen.retryOnScreen() =
-        findText("重试")?.takeIf { it.boundsInRoot.width > 0f }
+        findText("重试")?.takeIf { it.boundsInRoot.center.x in 200f..600f }
 
-    /** 放大以后图片会盖到这里，没放大时是黑的 */
+    /** 大图放大以后会盖到这里，没放大时是黑的 */
     private fun ComposeTestScreen.isZoomedIn() = renderToBitmap().getPixel(400, 500) == Color.BLUE
 
     @Test
@@ -95,42 +94,120 @@ class ImageViewingTest : ImagePageTestBase() {
         }
     }
 
+    private fun ComposeTestScreen.imageOnPage(number: Int = 1) =
+        requireNotNull(findContentDescription("$TITLE，第 $number 张，共 3 张")).boundsInRoot
+
+    /** 图片在顶栏和收起的抽屉中间，铺满宽度；点开后抽屉让开，图片挪到整个屏幕的中间 */
     @Test
-    fun aTapHidesTheControlsAndTheNextBringsThemBack() = onPage { screen ->
-        screen.tapImage()
-        for (control in listOf("返回", "分享", SHEET)) {
-            assertNull("$control 还在", screen.findContentDescription(control))
-        }
-        screen.tapImage()
-        for (control in listOf("返回", "分享", SHEET)) {
-            assertNotNull("$control 没回来", screen.findContentDescription(control))
+    fun openingAnImageMakesRoomForIt() = onPage(reducedMotion = false) { screen ->
+        val place = screen.imageOnPage()
+        val sheet = screen.sheetTop
+        assertEquals("铺满宽度", 800f, place.width, 1f)
+        assertTrue("不压着抽屉", place.bottom <= sheet)
+        assertTrue("比整个屏幕的中间高", place.center.y < 860f - 60f)
+        screen.press(400f, 700f).lift()
+        screen.frames(6)
+        assertTrue("抽屉跟着往下走", screen.sheetTop > sheet + 20f)
+        screen.settle()
+        assertTrue(screen.showsFullImage())
+        assertNull("底下的页面读屏读不到", screen.findContentDescription("分享"))
+        assertTrue("抽屉在屏幕外", screen.isSheetOffScreen())
+        val opened = screen.renderToBitmap()
+        assertEquals(Color.BLUE, opened.getPixel(2, 1050))
+        assertEquals("图片以外是黑的", Color.BLACK, opened.getPixel(400, 1100))
+        screen.tapFullImage()
+        assertTrue(!screen.showsFullImage())
+        assertEquals(place, screen.imageOnPage())
+        assertEquals("抽屉回来了", sheet, screen.sheetTop, 1f)
+    }
+
+    /** 往下拖着大图时，抽屉跟着露头，松手弹回去又让开 */
+    @Test
+    fun draggingTheFullImageBringsTheSheetBack() = onPage(reducedMotion = false) { screen ->
+        screen.openImage()
+        val finger = screen.press(400f, 860f)
+        finger.moveTo(400f, 1160f)
+        assertTrue("露出来了", !screen.isSheetOffScreen())
+        finger.moveTo(400f, 900f)
+        finger.hold(160)
+        finger.lift()
+        screen.settle()
+        assertTrue(screen.showsFullImage())
+        assertTrue(screen.isSheetOffScreen())
+    }
+
+    /** 抽屉拉开时盖在图片上，图片不动也不变小 */
+    @Test
+    fun theOpenSheetCoversTheImageWithoutMovingIt() {
+        image = { onlineImage().copy(body = "很长的简介\n".repeat(40)) }
+        onPage(reducedMotion = false) { screen ->
+            val place = screen.imageOnPage()
+            screen.clickContentDescription(SHEET)
+            screen.settle()
+            assertTrue("盖住了一截", screen.sheetTop < place.bottom)
+            assertEquals(place, screen.imageOnPage())
         }
     }
 
-    /** 点一下图片时抽屉开着，再点出来的是收起的样子 */
+    /** 看大图时返回先回到详情页，再返回才离开 */
     @Test
-    fun theSheetComesBackCollapsed() = onPage { screen ->
-        val collapsed = screen.sheetTop
-        screen.clickContentDescription(SHEET)
+    fun backLeavesTheFullImageBeforeThePage() = onPage { screen ->
+        router.navigate("login")
         screen.settle()
-        assertTrue(screen.sheetTop < collapsed)
-        screen.press(400f, 300f).lift()
-        screen.waitFor(AFTER_DOUBLE_TAP)
+        screen.openImage()
+        assertTrue(screen.showsFullImage())
+        screen.activity.onBackPressedDispatcher.onBackPressed()
         screen.settle()
-        assertNull(screen.grabber())
-        screen.tapImage()
-        assertEquals(collapsed, screen.sheetTop, 1f)
+        assertTrue(!screen.showsFullImage())
+        assertEquals("login", destination().first)
+        assertNotNull(screen.findContentDescription("分享"))
+        screen.clickContentDescription("返回")
+        screen.settle()
+        assertEquals("home", destination().first)
+    }
+
+    /** 在大图里翻到哪张，关掉以后详情页也停在哪张 */
+    @Test
+    fun turningPagesInTheFullImageTurnsThePageBelow() = onPage(reducedMotion = false) { screen ->
+        screen.openImage()
+        assertNotNull(screen.findText("1 / 3"))
+        repeat(2) {
+            screen.press(700f, 860f).apply { moveTo(100f, 860f) }.lift()
+            screen.settle()
+        }
+        assertNotNull(screen.findText("3 / 3"))
+        screen.press(400f, 860f).apply { moveTo(420f, 1400f) }.lift()
+        screen.settle()
+        assertTrue("往下拖就关掉", !screen.showsFullImage())
+        assertNotNull(screen.findText("3 / 3"))
+        val place = requireNotNull(screen.findContentDescription("$TITLE，第 3 张，共 3 张")).boundsInRoot
+        assertEquals(400f, place.center.x, 1f)
+        assertEquals(Color.BLUE, screen.renderToBitmap().getPixel(400, place.center.y.toInt()))
+    }
+
+    /** 正在看的才下载原图，旁边的和一路翻过去的只用压缩过的 */
+    @Test
+    fun onlyTheImageBeingViewedLoadsItsOriginal() = onPage { screen ->
+        screen.waitFor(400)
+        screen.settle()
+        assertEquals(setOf("large/0.png", "large/1.png", "original/0.png"), loadedImages.toSet())
+        screen.openImage()
+        assertTrue("旁边的不下载原图", "original/1.png" !in loadedImages)
+        screen.press(700f, 860f).apply { moveTo(100f, 860f) }.lift()
+        screen.settle()
+        screen.waitFor(400)
+        screen.settle()
+        assertEquals("翻到了才下载，页面在底下不重复下", 1, loadedImages.count { it == "original/1.png" })
     }
 
     @Test
-    fun aDoubleTapZoomsWithoutFlashingTheControls() = onPage(reducedMotion = false) { screen ->
+    fun aDoubleTapZoomsWithoutClosing() = onPage(reducedMotion = false) { screen ->
+        screen.openImage()
         assertTrue(!screen.isZoomedIn())
         screen.doubleTapImage()
-        repeat(AFTER_DOUBLE_TAP / 16) {
-            screen.waitFor(16)
-            assertNotNull("按钮闪了一下", screen.findContentDescription("返回"))
-        }
+        screen.waitFor(AFTER_DOUBLE_TAP)
         screen.settle()
+        assertTrue(screen.showsFullImage())
         assertTrue(screen.isZoomedIn())
         assertEquals("双击不震", emptyList<HapticFeedbackType>(), haptics.vibrations)
     }
@@ -138,12 +215,17 @@ class ImageViewingTest : ImagePageTestBase() {
     /** 放大着翻走，再翻回来是原来的大小 */
     @Test
     fun anImageLeftZoomedInIsRestored() = onPage { screen ->
+        fun turn(from: Float, to: Float) {
+            screen.press(from, 860f).apply { moveTo(to, 860f) }.lift()
+            screen.settle()
+        }
+        screen.openImage()
         screen.doubleTapImage()
         screen.waitFor(AFTER_DOUBLE_TAP)
         screen.settle()
-        repeat(3) { screen.nextPage() }
+        repeat(3) { turn(700f, 100f) }
         assertNull("还停在第 1 张", screen.findText("1 / 3"))
-        repeat(2) { screen.previousPage() }
+        repeat(2) { turn(100f, 700f) }
         assertNotNull(screen.findText("1 / 3"))
         assertTrue(!screen.isZoomedIn())
     }
@@ -244,22 +326,94 @@ class ImageViewingTest : ImagePageTestBase() {
     }
 
     @Test
-    fun savingTakesTheOriginalOfTheImageOnScreen() = withMenus { screen ->
-        screen.press(700f, 860f).apply { moveTo(100f, 860f) }.lift()
+    fun aSingleImageIsSavedRightAway() {
+        image = { onlineImage(count = 1) }
+        withMenus { screen ->
+            screen.clickSave()
+            screen.waitForText("图片已保存")
+            assertEquals(listOf("0.png"), downloads)
+        }
+    }
+
+    @Test
+    fun theImageOnScreenCanBeSaved() = withMenus { screen ->
+        screen.press(600f, 700f).apply { moveTo(100f, 700f) }.lift()
         screen.settle()
-        screen.chooseFromMenu("保存图片")
-        waitUntil({ "没有开始下载" }) { downloads.isNotEmpty() }
-        assertEquals(listOf("https://i.iwara.tv/image/original/file1/1.png"), downloads)
+        screen.clickSave()
+        screen.click("保存这一张")
+        screen.waitForText("图片已保存")
+        assertEquals(listOf("1.png"), downloads)
+    }
+
+    @Test
+    fun allImagesAreSavedInOrder() = withMenus { screen ->
+        screen.clickSave()
+        screen.click("保存全部 3 张")
+        screen.waitForText("已保存 3 张图片")
+        assertEquals(listOf("0.png", "1.png", "2.png"), downloads)
+    }
+
+    /** 当前这张先勾上，再点几张，按原来的先后保存 */
+    @Test
+    fun pickedImagesAreSavedInOrder() = withMenus { screen ->
+        screen.press(600f, 700f).apply { moveTo(100f, 700f) }.lift()
+        screen.settle()
+        screen.clickSave()
+        screen.click("选几张保存…")
+        assertNotNull(screen.findText("保存 1 张"))
+        screen.clickDescribed("第 3 张")
+        screen.clickDescribed("第 1 张")
+        screen.clickDescribed("第 2 张")
+        screen.click("保存 2 张")
+        screen.waitForText("已保存 2 张图片")
+        assertEquals(listOf("0.png", "2.png"), downloads)
+        assertNull("抽屉关上了", screen.findText("选择要保存的图片"))
+    }
+
+    @Test
+    fun allImagesCanBePickedAtOnceAndNothingPickedCannotBeSaved() = withMenus { screen ->
+        screen.clickSave()
+        screen.click("选几张保存…")
+        screen.click("全选")
+        assertNotNull(screen.findText("保存 3 张"))
+        screen.click("取消全选")
+        val save = requireNotNull(screen.findText("保存 0 张"))
+        assertTrue(SemanticsProperties.Disabled in save.config)
+    }
+
+    /** 有几张没存成就说清楚，重试只下载那几张 */
+    @Test
+    fun imagesThatFailedToSaveCanBeRetried() {
+        unsavable += "1.png"
+        withMenus { screen ->
+            screen.clickSave()
+            screen.click("保存全部 3 张")
+            screen.waitForText("存好了 2 张，1 张没存成")
+            unsavable.clear()
+            downloads.clear()
+            screen.click("重试")
+            screen.waitForText("图片已保存")
+            assertEquals(listOf("1.png"), downloads)
+        }
+    }
+
+    @Test
+    fun aBatchThatFailsAltogetherSaysSo() {
+        unsavable += listOf("0.png", "1.png", "2.png")
+        withMenus { screen ->
+            screen.clickSave()
+            screen.click("保存全部 3 张")
+            screen.waitForText("保存图片失败")
+        }
     }
 
     /** 网站还没处理好时一张图也没有，点保存不能闪退 */
     @Test
     fun anImageWithoutFilesCannotBeSaved() {
         image = { onlineImage().copy(files = emptyList()) }
-        withMenus { screen ->
-            screen.openMenu()
-            val item = requireNotNull(screen.findText("保存图片"))
-            assertTrue(SemanticsProperties.Disabled in item.config)
+        onPage { screen ->
+            val save = requireNotNull(screen.findContentDescription("保存图片"))
+            assertTrue(SemanticsProperties.Disabled in save.config)
         }
     }
 
@@ -273,14 +427,6 @@ class ImageViewingTest : ImagePageTestBase() {
         assertEquals(LINK, shared?.getStringExtra(Intent.EXTRA_TEXT))
     }
 
-    @Test
-    fun theLinkCanBeCopied() = withMenus { screen ->
-        screen.chooseFromMenu("复制链接")
-        val clipboard = app.getSystemService(ClipboardManager::class.java)
-        assertEquals(LINK, clipboard.primaryClip?.getItemAt(0)?.text.toString())
-        assertNotNull(screen.findText("已复制到剪贴板"))
-    }
-
     /** 菜单在单独的窗口里，要用能看到所有窗口的测试屏幕 */
     private fun withMenus(check: (OverlayTestScreen) -> Unit) {
         val vm = viewModel().settled()
@@ -290,17 +436,24 @@ class ImageViewingTest : ImagePageTestBase() {
         }
     }
 
-    private fun OverlayTestScreen.openMenu() {
-        val more = requireNotNull(findContentDescription("更多操作"))
-        more.config[SemanticsActions.OnClick].action?.invoke()
+    private fun OverlayTestScreen.clickSave() = clickDescribed("保存图片")
+
+    private fun OverlayTestScreen.clickDescribed(description: String) {
+        val node = requireNotNull(findContentDescription(description)) { "没有「$description」" }
+        node.config[SemanticsActions.OnClick].action?.invoke()
         settle()
     }
 
-    private fun OverlayTestScreen.chooseFromMenu(item: String) {
-        openMenu()
-        clickText(item)
+    private fun OverlayTestScreen.click(text: String) {
+        clickText(text)
         settle()
     }
+
+    private fun OverlayTestScreen.waitForText(text: String) =
+        waitUntil({ "没有出现「$text」" }) {
+            frames(2)
+            findText(text) != null
+        }
 
     @Test
     fun theVisitIsWrittenToHistory() {

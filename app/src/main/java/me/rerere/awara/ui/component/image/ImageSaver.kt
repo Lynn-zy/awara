@@ -40,45 +40,74 @@ internal constructor(
     private val scope: CoroutineScope,
 ) {
     internal lateinit var askForPermission: () -> Unit
-    private var waitingForPermission: String? = null
+    private var waitingForPermission: List<String>? = null
 
     /** 正在保存，这时再点不起作用 */
     var isSaving by mutableStateOf(false)
         private set
 
     /** 保存 [url] 这张图。旧系统上没有存储权限时先申请。 */
-    fun save(url: String) {
-        if (isSaving) return
+    fun save(url: String) = save(listOf(url))
+
+    /** 按顺序保存 [urls] 这些图，提示存到了第几张。有没存成的，可以只重试那几张。 */
+    fun save(urls: List<String>) {
+        if (isSaving || urls.isEmpty()) return
         if (gallery.needsStoragePermission()) {
-            waitingForPermission = url
+            waitingForPermission = urls
             askForPermission()
             return
         }
         isSaving = true
         scope.launch {
+            var current = 0
+            var hintId: Long? = null
             val hint = launch {
                 delay(SAVING_HINT_DELAY_MS)
-                snackbar.show(context.getString(R.string.image_saving), persistent = true)
+                hintId = snackbar.show(savingText(current, urls.size), persistent = true)
             }
             try {
-                val result = gallery.save(url)
+                val results =
+                    gallery.saveAll(urls) { index ->
+                        scope.launch {
+                            current = index
+                            hintId?.let { snackbar.update(it, savingText(index, urls.size)) }
+                        }
+                    }
                 hint.cancel()
-                snackbar.show(
-                    message = context.getString(result.message),
-                    icon =
-                        if (result == ImageSaveResult.Saved) icons.checkCircle else icons.warning,
-                )
+                showResults(urls, results)
             } finally {
                 isSaving = false
             }
         }
     }
 
+    private fun savingText(index: Int, count: Int): String =
+        if (count == 1) context.getString(R.string.image_saving)
+        else context.getString(R.string.image_saving_progress, index + 1, count)
+
+    private fun showResults(urls: List<String>, results: List<ImageSaveResult>) {
+        val saved = results.count { it == ImageSaveResult.Saved }
+        val message =
+            when {
+                urls.size == 1 -> context.getString(results.single().message)
+                saved == urls.size -> context.getString(R.string.image_save_all_success, saved)
+                saved == 0 -> context.getString(R.string.image_save_failed)
+                else -> context.getString(R.string.image_save_partial, saved, urls.size - saved)
+            }
+        val retryable = urls.filterIndexed { index, _ -> results[index] == ImageSaveResult.Failed }
+        snackbar.show(
+            message = message,
+            actionLabel = context.getString(R.string.retry).takeIf { retryable.isNotEmpty() },
+            onAction = { save(retryable) },
+            icon = if (saved == urls.size) icons.checkCircle else icons.warning,
+        )
+    }
+
     internal fun onPermissionResult(granted: Boolean) {
-        val url = waitingForPermission ?: return
+        val urls = waitingForPermission ?: return
         waitingForPermission = null
         if (granted) {
-            save(url)
+            save(urls)
             return
         }
         snackbar.show(

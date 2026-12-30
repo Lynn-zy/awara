@@ -19,17 +19,18 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,9 +41,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -55,6 +58,7 @@ import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraIconButton
+import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.awara.LinearVelocityTracker
@@ -66,7 +70,7 @@ import me.rerere.awara.util.writeToClipboard
 /** 往下拖时，按钮和说明比黑底先消失 */
 private const val CONTROLS_FADE_SPEED = 3f
 
-/** 盖在页面上的大图。画在哪里见 [drawFlyingImage]。 */
+/** 盖在页面上的大图。画在哪里见 [drawPreviewed]。 */
 @Composable
 internal fun ImagePreviewOverlay(preview: ImagePreviewState) {
     val snackbar = rememberAwaraSnackbarState()
@@ -82,9 +86,9 @@ internal fun ImagePreviewOverlay(preview: ImagePreviewState) {
                         preview = preview,
                         shown = shown,
                         isSaving = saver.isSaving,
-                        onSave = { saver.save(shown.image.url) },
+                        onSave = { saver.save(shown.current.image.url) },
                         onCopyLink = {
-                            context.writeToClipboard("image_url", shown.image.url)
+                            context.writeToClipboard("image_url", shown.current.image.url)
                             snackbar.show(copied)
                         },
                     )
@@ -106,49 +110,94 @@ private fun FlyingImage(
     onSave: () -> Unit,
     onCopyLink: () -> Unit,
 ) {
-    var attempt by remember { mutableIntStateOf(0) }
-    val painter =
-        key(attempt) {
-            rememberFullImagePainter(shown.image.url, crossfade = shown.thumbnail == null)
-        }
-    val state = painter.state
-    val fullImage = (state as? AsyncImagePainter.State.Success)?.painter
-    shown.zoom.KeepUp(
-        fullImage?.intrinsicSize
-            ?: shown.thumbnail?.let { Size(it.width.toFloat(), it.height.toFloat()) }
-            ?: Size.Zero
-    )
+    val count = shown.gallery.images.size
     if (preview.isOpen) {
         HandlePageBack(enabled = true, onBack = preview::close)
         LightSystemBarIcons()
         val focus = LocalFocusManager.current
         LaunchedEffect(Unit) { focus.clearFocus() }
-    }
-
-    // 关闭时点按直接落到下面的页面上，缩到一半还能再点小图放大回来，或者马上点页面的返回按钮
-    val whileOpen =
-        if (preview.isOpen) {
-            Modifier.previewSemantics(shown.image.description, preview::close)
-                .dragsToDismiss(preview, shown)
-                .zoomGestures(shown.zoom, onTap = preview::close)
-        } else {
-            Modifier.clearAndSetSemantics {}
+        LaunchedEffect(Unit) {
+            var from = shown.pager.currentPage
+            snapshotFlow { shown.pager.currentPage }
+                .collect { page ->
+                    if (page != from) preview.onTurned(shown, from, page)
+                    from = page
+                }
         }
+    }
     Box(
         Modifier.fillMaxSize()
-            .then(whileOpen)
+            .then(if (preview.isOpen) Modifier else Modifier.clearAndSetSemantics {})
             .graphicsLayer { if (shown.fades) alpha = shown.progress.value.coerceIn(0f, 1f) }
-            .drawBehind { drawFlyingImage(preview, shown, fullImage) }
+            .drawBehind { drawRect(Color.Black, alpha = shown.backdropAlpha()) }
     ) {
+        // 关闭时不留翻页器，点按才能直接落到下面的页面上
+        if (preview.isOpen && count > 1) {
+            AwaraPager(shown.pager, isListMoving = { false }, preloadedPages = 1) { page ->
+                PreviewedPage(preview, shown, page, isHere = shown.pager.settledPage == page)
+            }
+        } else {
+            PreviewedPage(preview, shown, shown.pager.currentPage, isHere = true)
+        }
+        Spacer(Modifier.fillMaxSize().drawBehind { drawCovers(preview, shown) })
         if (!preview.isOpen) return@Box
-        val fading = Modifier.graphicsLayer { alpha = shown.controlsAlpha() }
-        FullImageStatus(state, onRetry = { attempt++ }, fading.align(Alignment.Center))
         PreviewBar(
+            pageNumber = shown.pager.currentPage + 1,
+            pageCount = count,
             isSaving = isSaving,
             onClose = preview::close,
             onCopyLink = onCopyLink,
             onSave = onSave,
-            modifier = fading,
+            modifier = Modifier.graphicsLayer { alpha = shown.controlsAlpha() },
+        )
+    }
+}
+
+/**
+ * 一张大图。
+ *
+ * @param isHere 是不是停在这一张。旁边的先用小图顶着，翻到了才下载原图；翻走以后复原，下次翻回来不是放大着的
+ */
+@Composable
+private fun PreviewedPage(
+    preview: ImagePreviewState,
+    shown: ShownPreview,
+    page: Int,
+    isHere: Boolean,
+) {
+    val image = shown.pageAt(page)
+    remember(image, isHere) { image.findThumbnail() }
+    var attempt by remember { mutableIntStateOf(0) }
+    val url = image.image.url.takeIf { isHere || image.fullImage != null }
+    val painter =
+        key(attempt) { rememberFullImagePainter(url, crossfade = image.thumbnail == null) }
+    val state = if (url == null) AsyncImagePainter.State.Empty else painter.state
+    if (state is AsyncImagePainter.State.Success) SideEffect { image.fullImage = state.painter }
+    image.zoom.KeepUp(image.size)
+    LaunchedEffect(isHere) { if (!isHere && image.zoom.isZoomed) image.zoom.settleToRest() }
+
+    // 关闭时点按直接落到下面的页面上，缩到一半还能再点小图放大回来，或者马上点页面的返回按钮
+    val whileOpen =
+        if (preview.isOpen) {
+            Modifier.previewSemantics(
+                    image.image.description,
+                    pageTurnActions(shown.pager, page),
+                    preview::close,
+                )
+                .dragsToDismiss(preview, shown)
+                .zoomGestures(image.zoom, onTap = preview::close)
+        } else {
+            Modifier
+        }
+    Box(Modifier.fillMaxSize().then(whileOpen).drawBehind { drawPreviewed(preview, shown, image) }) {
+        if (!preview.isOpen) return@Box
+        // 顶着的图已经够清楚，就悄悄换成原图，不用加载圈挡着
+        if (state is AsyncImagePainter.State.Loading && image.looksSharp) return@Box
+        FullImageStatus(
+            state = state,
+            onRetry = { attempt++ },
+            modifier =
+                Modifier.align(Alignment.Center).graphicsLayer { alpha = shown.controlsAlpha() },
         )
     }
 }
@@ -156,13 +205,15 @@ private fun FlyingImage(
 /** 图片以外的按钮和说明此刻有多清楚：起飞到后半程才出现，往下拖时先消失。 */
 private fun ShownPreview.controlsAlpha(): Float {
     val opened = if (fades) 1f else (progress.value * 2 - 1).coerceIn(0f, 1f)
-    val dragged = drag.fraction(zoom.viewport.height) * CONTROLS_FADE_SPEED
+    val dragged = drag.fraction(current.zoom.viewport.height) * CONTROLS_FADE_SPEED
     return opened * (1f - dragged).coerceIn(0f, 1f)
 }
 
-/** 顶上的关闭、复制链接和保存。后面垫一层往下变淡的黑色，很高的白色图片上也看得清。 */
+/** 顶上的关闭、页码、复制链接和保存。后面垫一层往下变淡的黑色，很高的白色图片上也看得清。 */
 @Composable
 private fun PreviewBar(
+    pageNumber: Int,
+    pageCount: Int,
     isSaving: Boolean,
     onClose: () -> Unit,
     onCopyLink: () -> Unit,
@@ -194,7 +245,7 @@ private fun PreviewBar(
             onClick = onClose,
             tint = Color.White,
         )
-        Spacer(Modifier.weight(1f))
+        PageNumber(pageNumber, pageCount, Modifier.weight(1f), color = Color.White)
         AwaraIconButton(
             icon = Awara.icons.link,
             contentDescription = stringResource(R.string.copy_image_link),
@@ -213,13 +264,18 @@ private fun PreviewBar(
 }
 
 @Composable
-private fun Modifier.previewSemantics(description: String, onClose: () -> Unit): Modifier {
+private fun Modifier.previewSemantics(
+    description: String,
+    pageTurns: List<CustomAccessibilityAction>,
+    onClose: () -> Unit,
+): Modifier {
     val title = stringResource(R.string.image_preview)
     val close = stringResource(R.string.close)
     return semantics {
         paneTitle = title
         contentDescription = description.ifBlank { title }
         role = Role.Image
+        customActions = pageTurns
         onClick(close) {
             onClose()
             true
@@ -250,7 +306,7 @@ private fun Modifier.dragsToDismiss(preview: ImagePreviewState, shown: ShownPrev
     pointerInput(preview, shown) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (shown.zoom.isZoomed) return@awaitEachGesture
+            if (shown.current.zoom.isZoomed) return@awaitEachGesture
             val velocityX = LinearVelocityTracker()
             val velocityY = LinearVelocityTracker()
             fun track(finger: PointerInputChange) {

@@ -386,7 +386,8 @@
       element.pagerCtl = this;
       this.apply(index);
     }
-    width() { return this.el.clientWidth || SCREEN_W; }
+    /** 翻一页走多远。图片详情一页比屏幕窄，两边露出前后两张 */
+    width() { return this.track.clientWidth || SCREEN_W; }
     apply(progress) {
       this.progress = progress;
       this.track.style.transform = `translate3d(${-progress * 100}%,0,0)`;

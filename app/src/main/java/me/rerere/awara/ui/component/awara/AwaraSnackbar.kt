@@ -125,6 +125,7 @@ class AwaraSnackbarState {
      * @param onAction 可选操作按钮回调
      * @param icon 可选前置图标
      * @param persistent 是否常驻，见 [AwaraSnackbarMessage.persistent]
+     * @return 这条提示的标识，[update] 要用
      */
     fun show(
         message: String,
@@ -132,7 +133,7 @@ class AwaraSnackbarState {
         onAction: (() -> Unit)? = null,
         icon: ImageVector? = null,
         persistent: Boolean = false,
-    ) {
+    ): Long {
         current =
             AwaraSnackbarMessage(
                 id = ++nextId,
@@ -142,6 +143,12 @@ class AwaraSnackbarState {
                 icon = icon,
                 persistent = persistent,
             )
+        return nextId
+    }
+
+    /** 原地换掉 [id] 这条提示的文案，例如显示进度。它已经收起或者被替换了就什么也不做。 */
+    fun update(id: Long, message: String) {
+        current = current?.let { if (it.id == id) it.copy(message = message) else it }
     }
 
     /** 关闭当前提示。 */
@@ -171,7 +178,9 @@ fun AwaraSnackbarHost(
 ) {
     val active = state.current
     val entries = remember { mutableStateListOf<AwaraSnackbarMessage>() }
-    if (active != null && entries.none { it.id == active.id }) {
+    val shownAt = entries.indexOfFirst { it.id == active?.id }
+    if (active != null && shownAt >= 0 && entries[shownAt] != active) entries[shownAt] = active
+    if (active != null && shownAt < 0) {
         entries.add(active)
         while (entries.size > SNACKBAR_MAX_CONCURRENT_SLOTS) {
             val oldestExiting = entries.indexOfFirst { it.id != active.id }

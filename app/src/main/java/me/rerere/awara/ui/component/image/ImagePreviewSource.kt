@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -59,20 +60,38 @@ fun Modifier.imagePreviewSource(source: ImagePreviewSource, cornerRadius: Dp = 0
 /**
  * 压在小图上面的东西，例如悬浮的输入栏和页码条。图从它们下面飞出来、再飞回它们下面，不会突然盖在上面。
  */
-fun Modifier.staysAboveImagePreview(): Modifier = this then CoverElement
+fun Modifier.staysAboveImagePreview(): Modifier = this then CoverElement(slidesOut = false)
 
-private data object CoverElement : ModifierNodeElement<ImagePreviewCover>() {
-    override fun create() = ImagePreviewCover()
+/**
+ * 大图打开时往下滑出屏幕的东西，例如图片详情的信息抽屉。它一直在黑底上面，跟着图片放大一起让开，往下拖着关闭时跟着回来。
+ *
+ * @param distance 要走多少像素才完全在屏幕外
+ */
+@Composable
+fun Modifier.slidesOutForImagePreview(distance: () -> Float): Modifier {
+    val preview = LocalImagePreview.current
+    return this.graphicsLayer { translationY = distance() * preview.openness }
+        .then(CoverElement(slidesOut = true))
+}
 
-    override fun update(node: ImagePreviewCover) = Unit
+private data class CoverElement(val slidesOut: Boolean) : ModifierNodeElement<ImagePreviewCover>() {
+    override fun create() = ImagePreviewCover(slidesOut)
+
+    override fun update(node: ImagePreviewCover) {
+        node.slidesOut = slidesOut
+    }
 
     override fun InspectorInfo.inspectableProperties() {
-        name = "staysAboveImagePreview"
+        name = if (slidesOut) "slidesOutForImagePreview" else "staysAboveImagePreview"
     }
 }
 
-/** 预览打开期间把自己的样子录下来，由预览在图片上方再画一遍。 */
-internal class ImagePreviewCover :
+/**
+ * 预览打开期间把自己的样子录下来，由预览在图片上方再画一遍。
+ *
+ * @property slidesOut 自己会滑出屏幕，不用变淡
+ */
+internal class ImagePreviewCover(var slidesOut: Boolean) :
     Modifier.Node(),
     DrawModifierNode,
     LayoutAwareModifierNode,

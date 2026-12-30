@@ -105,12 +105,14 @@ private fun followButtonTextStyle() =
  *
  * @param state 当前关注状态
  * @param onClick 点击回调（[AwaraFollowState.Loading] 状态下自动禁用点按）
+ * @param quietColor 已关注和请求中的底色，默认的和按钮下面的底色一样时换一个
  */
 @Composable
 fun AwaraFollowButton(
     state: AwaraFollowState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    quietColor: Color = Awara.colors.fillSecondary,
 ) {
     val colors = Awara.colors
     val shapes = Awara.shapes
@@ -139,7 +141,7 @@ fun AwaraFollowButton(
                 )
             AwaraFollowState.Following ->
                 FollowButtonSpec(
-                    containerColor = colors.fillSecondary,
+                    containerColor = quietColor,
                     contentColor = colors.label,
                     visibleLabel = followingLabel,
                     accessibilityLabel = followLabel,
@@ -148,7 +150,7 @@ fun AwaraFollowButton(
                 )
             AwaraFollowState.Loading ->
                 FollowButtonSpec(
-                    containerColor = colors.fillSecondary,
+                    containerColor = quietColor,
                     contentColor = colors.label,
                     visibleLabel = null,
                     accessibilityLabel = followLabel,

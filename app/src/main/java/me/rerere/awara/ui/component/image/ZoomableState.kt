@@ -11,8 +11,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,7 +30,7 @@ private const val SAME_SIZE_TOLERANCE = 0.01f
 /**
  * 一张图片放大和平移到了哪里。手指的动作由 [zoomGestures] 送进来，松手后自己停好。
  *
- * 用 [rememberZoomableState] 创建。
+ * 创建以后要一直 [KeepUp]。
  */
 @Stable
 class ZoomableState internal constructor(private val scope: CoroutineScope) {
@@ -218,17 +216,6 @@ class ZoomableState internal constructor(private val scope: CoroutineScope) {
             if (abs(value) >= limit && value * this.velocity >= 0f) cancelAnimation()
         }
     }
-}
-
-/**
- * 创建并记住一张图片的缩放状态。
- *
- * @param contentSize 图片的大小，加载出来以前传 [Size.Zero]
- */
-@Composable
-fun rememberZoomableState(contentSize: Size = Size.Zero): ZoomableState {
-    val scope = rememberCoroutineScope()
-    return remember(scope) { ZoomableState(scope) }.also { it.KeepUp(contentSize) }
 }
 
 /** 图片大小和动效档位变了以后告诉缩放状态。 */

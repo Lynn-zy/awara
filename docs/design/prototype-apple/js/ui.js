@@ -291,7 +291,7 @@
         <div class="t-subhead astats">${skLine(72)}</div>
         <div class="t-subhead abio">${skLine(92)}${skLine(60)}</div>
       </div>`,
-    imageInfo: () => `<div class="is-head" inert aria-hidden="true"><div class="t-headline">${skLine(78)}</div><div class="t-footnote is-meta">${skLine(56)}</div><div class="is-actions">${repeat(2, () => `<span class="btn skeleton">${skHidden('喜欢')}</span>`)}</div></div>`,
+    imageInfo: () => `<div class="is-head" inert aria-hidden="true"><div class="t-headline">${skLine(78)}</div><div class="t-footnote is-meta">${skLine(60)}</div><div class="group author-card"><div class="cell">${skAvatar('m')}<div class="cell-body">${skLine(44, 't-headline')}${skLine(30, 'cell-sub')}</div><span class="btn skeleton" style="min-width:76px">${skHidden('关注')}</span></div></div></div>`,
     chat: () => repeat(6, (i) => `<div class="sk-bubble skeleton${i % 3 === 1 ? ' mine' : ''}" aria-hidden="true" style="width:${[58, 46, 70, 38, 62, 50][i]}%"></div>`),
   };
   /** 页面数据到了没有（控制面板「模拟网络」为正常或慢速）。没到时，依赖数据的页码条、按钮之类也不显示 */

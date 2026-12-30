@@ -3,6 +3,7 @@ package me.rerere.awara.ui.component.image
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
@@ -19,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +28,7 @@ import androidx.compose.ui.util.lerp
 import coil.ImageLoader
 import coil.imageLoader
 import coil.memory.MemoryCache
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -46,6 +49,12 @@ private const val DRAG_FADE_FRACTION = 0.6f
 /** 往下拖时图片最多缩小多少 */
 private const val DRAG_SHRINK = 0.3f
 
+/** 一组图里留着正在看的和左右各这么多张。再少的话，翻到一半退回来时会放掉还在屏幕边上的那张 */
+private const val PAGES_KEPT_EACH_SIDE = 2
+
+/** 图片的像素有显示宽度的这么多，看着就不糊 */
+private const val SHARP_ENOUGH = 0.5f
+
 /** 甩着关闭时，进度的初速度最多这么大（每秒），免得小图就在旁边时一闪而过 */
 private const val MAX_PROGRESS_VELOCITY = 10f
 
@@ -63,11 +72,23 @@ data class PreviewImage(
     val thumbnail: MemoryCache.Key = MemoryCache.Key(url),
 )
 
+/**
+ * 可以左右翻着看的一组图。
+ *
+ * @property sourceOf 第几张对应页面上的哪张小图，关闭时缩回它那里
+ * @property onTurn 翻到了第几张。让页面在底下也翻过去，小图才在屏幕上
+ */
+class PreviewGallery(
+    val images: List<PreviewImage>,
+    val sourceOf: (page: Int) -> ImagePreviewSource,
+    val onTurn: suspend (page: Int) -> Unit = {},
+)
+
 /** 当前页面的大图预览，由 [ImagePreviewHost] 提供。 */
 val LocalImagePreview =
     staticCompositionLocalOf<ImagePreviewState> { error("外面没有 ImagePreviewHost") }
 
-/** 一个页面的大图预览：从小图放大到全屏，关闭时缩回去。同一时间只有一张。 */
+/** 一个页面的大图预览：从小图放大到全屏，关闭时缩回去。同一时间只有一张，或者一组里的一张。 */
 @Stable
 class ImagePreviewState
 internal constructor(
@@ -87,24 +108,38 @@ internal constructor(
     var isOpen: Boolean by mutableStateOf(false)
         private set
 
+    /** 大图展开了多少，1 是占满整屏，往下拖着关闭时跟着变小。整块淡入淡出时不展开，一直是 0 */
+    val openness: Float
+        get() = shown?.takeUnless { it.fades }?.backdropAlpha() ?: 0f
+
     /**
      * 打开大图。这张图正在缩回去时，从当时的大小接着放大。
      *
      * @param source 从哪张小图放大
      */
-    fun open(image: PreviewImage, source: ImagePreviewSource) {
-        val current = shown
+    fun open(image: PreviewImage, source: ImagePreviewSource) =
+        open(PreviewGallery(listOf(image), sourceOf = { source }), page = 0)
+
+    /** 打开一组图里的第 [page] 张，可以左右翻。 */
+    fun open(gallery: PreviewGallery, page: Int) {
+        val source = gallery.sourceOf(page)
+        val showing = shown
         isOpen = true
-        if (current != null && current.source === source && current.image == image) {
-            current.zoom.settleToRest()
-            current.drag.settle(Offset.Zero, motion)
-            scope.launch { current.progress.animateTo(1f, progressSpec()) }
+        if (
+            showing != null &&
+                showing.source === source &&
+                showing.current.image == gallery.images[page]
+        ) {
+            showing.current.zoom.settleToRest()
+            showing.drag.settle(Offset.Zero, motion)
+            scope.launch { showing.progress.animateTo(1f, progressSpec()) }
             return
         }
-        current?.source?.isAway = false
-        val thumbnail = imageLoader().memoryCache?.get(image.thumbnail)?.bitmap?.asImageBitmap()
+        showing?.putBack()
         val opened =
-            ShownPreview(image, source, thumbnail, ZoomableState(scope), PreviewDrag(scope))
+            ShownPreview(gallery, page, scope) { key ->
+                imageLoader().memoryCache?.get(key)?.bitmap?.asImageBitmap()
+            }
         opened.fades = motion.reduced || slotOf(source) == null
         source.isAway = !opened.fades
         shown = opened
@@ -118,6 +153,7 @@ internal constructor(
         val closing = shown ?: return
         if (!isOpen) return
         isOpen = false
+        closing.stopTurning()
         val slot = slotOf(closing.source)
         if (slot == null) closing.fades = true
         val thrown = slot?.takeIf { !closing.fades }?.let { closing.progressVelocity(it, velocity) }
@@ -129,10 +165,19 @@ internal constructor(
             )
             // 中途又打开的话，上面那段动画已经被取消，走不到这里；换成看另一张图了就不用收尾
             if (shown === closing) {
-                closing.source.isAway = false
+                closing.putBack()
                 shown = null
             }
         }
+    }
+
+    /** 从第 [from] 张翻到了第 [to] 张。原处空着的换成它 */
+    internal suspend fun onTurned(turned: ShownPreview, from: Int, to: Int) {
+        turned.gallery.sourceOf(from).isAway = false
+        turned.gallery.sourceOf(to).isAway = !turned.fades
+        turned.lastSlot = null
+        turned.forgetFarFrom(to)
+        turned.gallery.onTurn(to)
     }
 
     /** 往下拖的手指松开了：按位置和速度决定关闭还是弹回。 */
@@ -154,15 +199,71 @@ internal constructor(
         else motion.page.spec(PROGRESS_THRESHOLD)
 }
 
-/** 正在显示的那张大图。 */
+/** 大图预览里的一张图。 */
+@Stable
+internal class PreviewedImage(
+    val image: PreviewImage,
+    val zoom: ZoomableState,
+    private val cached: (MemoryCache.Key) -> ImageBitmap?,
+) {
+    /** 加载出来的原图 */
+    var fullImage: Painter? by mutableStateOf(null)
+
+    /** 原图加载出来以前先顶着的，要先 [findThumbnail] */
+    var thumbnail: ImageBitmap? by mutableStateOf(null)
+        private set
+
+    /** 从内存缓存里找一张顶着。页面上可能已经用过缩小的原图，比小图清楚 */
+    fun findThumbnail() {
+        if (thumbnail == null) {
+            thumbnail = cached(MemoryCache.Key(image.url)) ?: cached(image.thumbnail)
+        }
+    }
+
+    /** 图片的大小，还不知道时是 [Size.Zero] */
+    val size: Size
+        get() =
+            fullImage?.intrinsicSize
+                ?: thumbnail?.let { Size(it.width.toFloat(), it.height.toFloat()) }
+                ?: Size.Zero
+
+    /** 顶着的图铺到这么大也不算糊 */
+    val looksSharp: Boolean
+        get() = (thumbnail?.width ?: 0) >= zoom.fitted.width * SHARP_ENOUGH
+
+    /** 完全放大时图片在哪里，算上缩放 */
+    fun openRect(): Rect = zoom.transform.imageRect(zoom.fitted, zoom.viewport)
+}
+
+/** 正在显示的大图，或者正在翻看的一组。 */
 @Stable
 internal class ShownPreview(
-    val image: PreviewImage,
-    val source: ImagePreviewSource,
-    val thumbnail: ImageBitmap?,
-    val zoom: ZoomableState,
-    val drag: PreviewDrag,
+    val gallery: PreviewGallery,
+    page: Int,
+    private val scope: CoroutineScope,
+    private val cached: (MemoryCache.Key) -> ImageBitmap?,
 ) {
+    val pager = PagerState(page) { gallery.images.size }
+    val drag = PreviewDrag(scope)
+    private val pages = mutableMapOf<Int, PreviewedImage>()
+
+    fun pageAt(page: Int): PreviewedImage =
+        pages.getOrPut(page) { PreviewedImage(gallery.images[page], ZoomableState(scope), cached) }
+
+    /** 放掉离第 [page] 张远的，翻回来再从缓存里读。一张原图几十 MB，整组都留着会占满内存 */
+    fun forgetFarFrom(page: Int) {
+        pages.keys.retainAll { abs(it - page) <= PAGES_KEPT_EACH_SIDE }
+    }
+
+    val current: PreviewedImage
+        get() = pageAt(pager.currentPage)
+
+    val source: ImagePreviewSource
+        get() = gallery.sourceOf(pager.currentPage)
+
+    private val viewport: Size
+        get() = current.zoom.viewport
+
     /** 0 在小图那里，1 完全放大 */
     val progress = Animatable(0f, PROGRESS_THRESHOLD)
 
@@ -172,9 +273,14 @@ internal class ShownPreview(
     /** 小图最后一次量到的样子。飞回去的路上小图没了（列表刷新）就飞向原来的位置 */
     var lastSlot: PreviewSlot? = null
 
+    /** 页面上空着的都放回来 */
+    fun putBack() = gallery.images.indices.forEach { gallery.sourceOf(it).isAway = false }
+
+    /** 翻到一半就关闭：图片从当时的位置飞回去，不先跳到中间 */
+    fun stopTurning() = drag.shift(Offset(-pager.currentPageOffsetFraction * viewport.width, 0f))
+
     /** 完全放大时图片在哪里，算上缩放和往下拖 */
-    fun openRect(): Rect =
-        drag.applyTo(zoom.transform.imageRect(zoom.fitted, zoom.viewport), zoom.viewport.height)
+    fun openRect(): Rect = drag.applyTo(current.openRect(), viewport.height)
 
     /** 此刻图片在哪里 */
     fun rect(slot: PreviewSlot?): Rect =
@@ -197,7 +303,7 @@ internal class ShownPreview(
     /** 黑底有多不透明，往下拖时跟着变淡 */
     fun backdropAlpha(): Float {
         val opened = if (fades) 1f else progress.value.coerceIn(0f, 1f)
-        return opened * (1f - drag.fraction(zoom.viewport.height))
+        return opened * (1f - drag.fraction(viewport.height))
     }
 }
 
@@ -223,6 +329,13 @@ internal class PreviewDrag(private val scope: CoroutineScope) {
     fun move(pan: Offset, height: Float) {
         finger += pan
         offset = finger.copy(y = if (finger.y < 0) -rubberBand(-finger.y, height / 2) else finger.y)
+    }
+
+    /** 不算手指拖的，把图片挪开 [by] */
+    fun shift(by: Offset) {
+        if (by == Offset.Zero) return
+        settling?.cancel()
+        offset += by
     }
 
     /** 弹回原处 */

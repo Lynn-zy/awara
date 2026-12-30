@@ -39,8 +39,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.CoroutineStart
@@ -92,6 +94,7 @@ internal fun Modifier.registerNestedHorizontalScrollRegion(): Modifier = compose
  * @param state 记录当前在哪一页，可以和 [AwaraTabRow] 共用
  * @param isListMoving 当前这一页里的列表此刻是不是还在滑或越界回弹
  * @param preloadedPages 当前页两边各提前准备几页，内容要等网络、翻过去不能是空的时候用
+ * @param pageSpacing 两页之间的空隙
  * @param pageContent 每一页的内容
  */
 @Composable
@@ -100,6 +103,7 @@ fun AwaraPager(
     isListMoving: () -> Boolean,
     modifier: Modifier = Modifier,
     preloadedPages: Int = 0,
+    pageSpacing: Dp = 0.dp,
     pageContent: @Composable PagerScope.(page: Int) -> Unit,
 ) {
     val overscroll = rememberOverscrollEffect()
@@ -112,6 +116,7 @@ fun AwaraPager(
                 modifier
                     .nestedScroll(nestedHorizontal)
                     .turnsPages(state, overscroll, isListMoving, nestedRegions),
+            pageSpacing = pageSpacing,
             beyondViewportPageCount = preloadedPages,
             userScrollEnabled = false,
             overscrollEffect = overscroll,

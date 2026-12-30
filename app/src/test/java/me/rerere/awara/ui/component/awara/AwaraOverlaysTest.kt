@@ -1308,6 +1308,38 @@ class AwaraOverlaysTest {
         }
     }
 
+    /** 保存一批图片时，进度在同一条提示里换。用户滑走以后，不会因为进度变了又冒出来 */
+    @Test
+    fun snackbarTextIsUpdatedInPlace() {
+        lateinit var snackbar: AwaraSnackbarState
+        runOverlayCompose(
+            content = {
+                Styled(style = AwaraStyle.Material3) {
+                    snackbar = rememberAwaraSnackbarState()
+                    AwaraPage(snackbarHost = { AwaraSnackbarHost(snackbar) }) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        ) { screen ->
+            val id = snackbar.show("第 1 张", persistent = true)
+            screen.settle()
+            val place = requireNotNull(screen.findText("第 1 张")).boundsInRoot
+            snackbar.update(id, "第 2 张")
+            screen.frames(1)
+            assertNull(screen.findText("第 1 张"))
+            assertEquals("原地换，不重新弹", place, requireNotNull(screen.findText("第 2 张")).boundsInRoot)
+            snackbar.dismiss()
+            snackbar.update(id, "第 3 张")
+            screen.settle()
+            assertNull(screen.findText("第 3 张"))
+            snackbar.show("已保存")
+            snackbar.update(id, "第 4 张")
+            screen.settle()
+            assertNotNull(screen.findText("已保存"))
+        }
+    }
+
     @Test
     fun holdingSnackbarPausesTimerUntilReleasedInBothStyles() {
         listOf(AwaraStyle.Material3, AwaraStyle.Apple).forEach { style ->

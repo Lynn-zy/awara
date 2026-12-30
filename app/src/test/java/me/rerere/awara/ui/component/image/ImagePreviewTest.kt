@@ -227,6 +227,31 @@ class ImagePreviewTest {
         assertNear(fullRect, screen.blueArea(), tolerance = 2f)
     }
 
+    /** 一组几十张的原图全留着会占满内存，应用会被系统杀掉 */
+    @Test
+    fun aGalleryKeepsOnlyTheImagesNearTheOneOnScreen() =
+        runCompose(
+            content = {
+                Styled { ImagePreviewHost { preview = LocalImagePreview.current } }
+            }
+        ) { screen ->
+            val images = List(8) { PreviewImage("$URL?$it", "第 ${it + 1} 张") }
+            val source = ImagePreviewSource()
+            preview.open(PreviewGallery(images, sourceOf = { source }), page = 0)
+            screen.settle()
+            val shown = requireNotNull(preview.shown)
+            repeat(7) {
+                screen.press(700f, 860f).apply { moveTo(100f, 860f) }.lift()
+                screen.settle()
+            }
+            assertEquals("翻到了最后一张", 7, shown.pager.currentPage)
+            assertEquals(
+                "还留着原图的",
+                listOf(5, 6, 7),
+                images.indices.filter { shown.pageAt(it).fullImage != null },
+            )
+        }
+
     @Test
     fun tappingTheImageSendsItBackToTheThumbnail() = onPage { screen ->
         screen.openPreview()
@@ -343,7 +368,7 @@ class ImagePreviewTest {
         screen.waitFor(80)
         screen.press(400f, 860f).lift()
         screen.settle()
-        assertTrue(preview.shown!!.zoom.isZoomed)
+        assertTrue(preview.shown!!.current.zoom.isZoomed)
         screen.press(400f, 860f).apply { moveTo(400f, 1400f) }.lift()
         screen.settle()
         assertTrue(preview.isOpen)
@@ -359,7 +384,7 @@ class ImagePreviewTest {
         fingers.lift()
         screen.settle()
         assertTrue(preview.isOpen)
-        assertEquals(2f, preview.shown!!.zoom.transform.scale, 0.1f)
+        assertEquals(2f, preview.shown!!.current.zoom.transform.scale, 0.1f)
         assertEquals(Offset.Zero, preview.shown!!.drag.offset)
     }
 

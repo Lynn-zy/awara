@@ -3,11 +3,20 @@
     <string name="image_info">画像の情報</string>
     <string name="image_deleted">画像は削除されたか、存在しません</string>
     <string name="image_views">閲覧 %1$s</string>
+    <string name="image_likes">いいね %1$s</string>
     <string name="image_no_description">説明はありません</string>
-    <string name="image_follow_author">投稿者をフォロー</string>
     <string name="image_page_description">%1$s、%3$d 枚中 %2$d 枚目</string>
-    <string name="image_toggle_info">ボタンと画像の情報を表示または非表示</string>
-    <string name="image_copy_page_link">リンクをコピー</string>
+    <string name="image_open_full">拡大表示</string>
     <string name="image_previous">前の画像</string>
     <string name="image_next">次の画像</string>
+    <string name="image_save_current">この画像を保存</string>
+    <string name="image_save_all">%1$d 枚すべてを保存</string>
+    <string name="image_save_some">保存する画像を選ぶ…</string>
+    <string name="image_pick_title">保存する画像を選択</string>
+    <string name="image_save_count">%1$d 枚を保存</string>
+    <string name="image_pick_none">選択を解除</string>
+    <string name="image_pick_number">%1$d 枚目</string>
+    <string name="image_saving_progress">%2$d 枚中 %1$d 枚目を保存中…</string>
+    <string name="image_save_all_success">%1$d 枚の画像を保存しました</string>
+    <string name="image_save_partial">%1$d 枚を保存、%2$d 枚は失敗しました</string>
 </resources>

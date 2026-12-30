@@ -10,10 +10,14 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.rerere.awara.ui.component.awara.AwaraPager
@@ -30,7 +34,23 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 用真实的触摸操作看图容器。屏幕 800 × 1720 px，图片是正方形，放进去是 800 × 800。 */
+/** 和大图预览一样，松手后的样子由 [ZoomableState] 说了算 */
+@Composable
+private fun rememberZoomableState(size: Size): ZoomableState {
+    val scope = rememberCoroutineScope()
+    return remember { ZoomableState(scope) }.also { it.KeepUp(size) }
+}
+
+@Composable
+private fun Modifier.zoomable(state: ZoomableState, onTap: (() -> Unit)? = null) =
+    zoomGestures(state, onTap).clipToBounds().graphicsLayer {
+        scaleX = state.transform.scale
+        scaleY = state.transform.scale
+        translationX = state.transform.offset.x
+        translationY = state.transform.offset.y
+    }
+
+/** 用真实的触摸操作看图的手势。屏幕 800 × 1720 px，图片是正方形，放进去是 800 × 800。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
 class ZoomableTest {

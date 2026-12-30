@@ -14,33 +14,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.memory.MemoryCache
@@ -49,16 +42,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraPage
-import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.image.LocalImagePreview
 import me.rerere.awara.ui.component.image.PreviewImage
 import me.rerere.awara.ui.component.image.imagePreviewSource
 import me.rerere.awara.ui.component.image.rememberImagePreviewSource
-import me.rerere.awara.ui.component.image.rememberZoomableState
 import me.rerere.awara.ui.component.image.staysAboveImagePreview
-import me.rerere.awara.ui.component.image.zoomable
 import me.rerere.awara.ui.style.Awara
 
 /** 一直连不上的地址，用来看加载中 */
@@ -179,28 +169,6 @@ private fun Samples(samples: SampleImages, onOpenDetail: (ImageLabScene) -> Unit
         item {
             Section("试保存", "网站自带的默认头像，要联网") {
                 Thumbnail(ONLINE_URL, 96.dp, 96.dp)
-            }
-        }
-        item {
-            Section("左右翻页里的看图容器", "没放大直接翻页；放大后先平移，拖到边再拖才翻") {
-                val images = listOf(samples.wide, samples.tall, samples.square)
-                AwaraPager(
-                    state = rememberPagerState { images.size },
-                    isListMoving = { list.isScrollInProgress },
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .height(320.dp)
-                            .clip(RoundedCornerShape(Awara.shapes.medium))
-                            .background(Color.Black),
-                ) { page ->
-                    var size by remember { mutableStateOf(Size.Zero) }
-                    AsyncImage(
-                        model = images[page],
-                        contentDescription = "第 ${page + 1} 张",
-                        onSuccess = { size = it.painter.intrinsicSize },
-                        modifier = Modifier.fillMaxSize().zoomable(rememberZoomableState(size)),
-                    )
-                }
             }
         }
         items(12) {

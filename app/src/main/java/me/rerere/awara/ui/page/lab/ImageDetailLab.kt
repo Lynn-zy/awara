@@ -14,6 +14,7 @@ import coil.imageLoader
 import coil.intercept.Interceptor
 import coil.request.ErrorResult
 import coil.request.ImageResult
+import coil.size.Size
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +26,10 @@ import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.di.AppDatabase
+import me.rerere.awara.ui.component.image.ImagePreviewHost
 import me.rerere.awara.ui.page.image.ImagePage
 import me.rerere.awara.ui.page.image.ImageVM
 import okhttp3.OkHttpClient
@@ -34,6 +37,10 @@ import org.koin.compose.koinInject
 import retrofit2.Response
 
 private const val IMAGE_MILLIS = 700L
+private const val ORIGINAL_MILLIS = 1_500L
+
+/** 压缩过的图最长的一边 */
+private const val COMPRESSED_PX = 240
 
 private const val LONG_TEXT =
     "渲染用的是 Blender 4.2，灯光只有一盏主光和一盏轮廓光。模型来自 https://example.com/models/a-very-long-address-that-gets-shortened 。\n\n"
@@ -59,7 +66,8 @@ fun ImageDetailLab(scene: ImageLabScene) {
     val blocker = koinInject<UserBlocker>()
     val loader = remember(context) { labImageLoader(context, scene) }
     CompositionLocalProvider(LocalImageLoader provides loader) {
-        ImagePage(viewModel { imageLabViewModel(context, scene, blocker) })
+        // 大图画在外面那一层，也要用上面的加载器
+        ImagePreviewHost { ImagePage(viewModel { imageLabViewModel(context, scene, blocker) }) }
     }
 }
 
@@ -88,6 +96,8 @@ private fun imageLabViewModel(
             "unfollowUser" ->
                 if (scene == ImageLabScene.ReactionsFail) throw IOException("连接超时")
                 else Response.success(Unit)
+            "getUserFollowers" -> Pager<Any>(12_345, 1, 0, emptyList())
+            "getImageList" -> Pager(86, 1, 0, listOf(labImage(scene)))
             else -> throw IOException("实验页没有这个接口：$method")
         }
     }
@@ -100,18 +110,23 @@ private fun imageLabViewModel(
     )
 }
 
-/** 网站上的图换成现画的测试图，每张等一会儿才出来。 */
+/** 网站上的图换成现画的测试图，每张等一会儿才出来。压缩过的故意弄糊，看得出什么时候换成了原图。 */
 private fun labImageLoader(context: Context, scene: ImageLabScene): ImageLoader {
     val brokenOnce = mutableSetOf<String>()
     val interceptor = Interceptor { chain ->
-        val name = chain.request.data.toString().substringAfterLast("/lab-", "")
+        val url = chain.request.data.toString()
+        val name = url.substringAfterLast("/lab-", "")
         if (name.isEmpty()) return@Interceptor chain.proceed(chain.request)
-        delay(IMAGE_MILLIS)
+        val isCompressed = "/large/" in url
+        delay(if (isCompressed) IMAGE_MILLIS else ORIGINAL_MILLIS)
         if (scene == ImageLabScene.Broken && name == "tall" && brokenOnce.add(name)) {
             return@Interceptor ErrorResult(null, chain.request, IOException("连接超时")) as ImageResult
         }
         val samples = withContext(Dispatchers.IO) { SampleImages(context) }
-        chain.proceed(chain.request.newBuilder().data(samples.named(name)).build())
+        val request =
+            chain.request.newBuilder().data(samples.named(name)).memoryCacheKey(url).build()
+        val sized = if (isCompressed) chain.withSize(Size(COMPRESSED_PX, COMPRESSED_PX)) else chain
+        sized.proceed(request)
     }
     return context.imageLoader.newBuilder().components { add(interceptor) }.build()
 }

@@ -3,11 +3,20 @@
     <string name="image_info">圖片資訊</string>
     <string name="image_deleted">圖片已刪除或不存在</string>
     <string name="image_views">瀏覽 %1$s</string>
+    <string name="image_likes">喜歡 %1$s</string>
     <string name="image_no_description">作者沒有填寫簡介</string>
-    <string name="image_follow_author">關注作者</string>
     <string name="image_page_description">%1$s，第 %2$d 張，共 %3$d 張</string>
-    <string name="image_toggle_info">顯示或隱藏按鈕和圖片資訊</string>
-    <string name="image_copy_page_link">複製連結</string>
+    <string name="image_open_full">檢視大圖</string>
     <string name="image_previous">上一張</string>
     <string name="image_next">下一張</string>
+    <string name="image_save_current">儲存這一張</string>
+    <string name="image_save_all">儲存全部 %1$d 張</string>
+    <string name="image_save_some">選幾張儲存…</string>
+    <string name="image_pick_title">選擇要儲存的圖片</string>
+    <string name="image_save_count">儲存 %1$d 張</string>
+    <string name="image_pick_none">取消全選</string>
+    <string name="image_pick_number">第 %1$d 張</string>
+    <string name="image_saving_progress">正在儲存第 %1$d 張，共 %2$d 張</string>
+    <string name="image_save_all_success">已儲存 %1$d 張圖片</string>
+    <string name="image_save_partial">已儲存 %1$d 張，%2$d 張未成功</string>
 </resources>
