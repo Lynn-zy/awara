@@ -110,7 +110,7 @@ internal fun VideoLikesSheet(
     LaunchedEffect(vm.likesPageFailures) {
         vm.likesPageFailures.collect { failure ->
             if (!currentVisible) return@collect
-            val detail = failure.reason.ifBlank { context.getString(R.string.unknown_error) }
+            val detail = failure.reason.asString(context)
             sheetSnackbar.show(
                 message = context.getString(R.string.video_liked_users_page_failed, detail),
                 actionLabel = context.getString(R.string.retry),
@@ -189,7 +189,7 @@ internal fun VideoLikesSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     AwaraErrorState(
-                        reason = likesState.error,
+                        reason = likesState.error.asString(),
                         onRetry = {
                             vm.loadVideoLikes(page = likesState.failedPage ?: 1, force = true)
                         },

@@ -108,19 +108,26 @@ fun SaveToPlaylistSheet(
 
     val sheetSnackbar = rememberAwaraSnackbarState()
     val listState = rememberLazyListState()
+    val currentVisible by rememberUpdatedState(visible)
     var searchQuery by remember(videoId) { mutableStateOf("") }
     var createDialogVisible by remember(videoId) { mutableStateOf(false) }
     var createInitialTitle by remember(videoId) { mutableStateOf("") }
+    val failureSeparator = stringResource(R.string.playlist_save_failed_separator)
 
     LaunchedEffect(visible, videoId) {
         if (visible) {
-            searchQuery = ""
-            createDialogVisible = false
-            sheetSnackbar.dismiss()
-            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-                listState.scrollToItem(0)
+            if (!controller.isSaving && !controller.isCreating) {
+                searchQuery = ""
+                createDialogVisible = false
+                sheetSnackbar.dismiss()
+                if (
+                    listState.firstVisibleItemIndex > 0 ||
+                        listState.firstVisibleItemScrollOffset > 0
+                ) {
+                    listState.scrollToItem(0)
+                }
+                controller.open(initialPlaylists)
             }
-            controller.open(initialPlaylists)
         }
     }
 
@@ -162,9 +169,9 @@ fun SaveToPlaylistSheet(
         scope.launch {
             when (val outcome = controller.saveChanges()) {
                 PlaylistSaveOutcome.Busy -> Unit
-                PlaylistSaveOutcome.NoChanges -> onDismissRequest()
+                PlaylistSaveOutcome.NoChanges -> if (currentVisible) onDismissRequest()
                 is PlaylistSaveOutcome.Succeeded -> {
-                    onDismissRequest()
+                    if (currentVisible) onDismissRequest()
                     val message =
                         if (outcome.addedCount > 0) {
                             context.getString(R.string.playlist_sheet_subtitle_added, outcome.addedCount)
@@ -173,7 +180,18 @@ fun SaveToPlaylistSheet(
                         }
                     snackbar?.show(message = message, icon = icons.playlistCheck)
                 }
-                PlaylistSaveOutcome.PartialFailure -> Unit
+                PlaylistSaveOutcome.PartialFailure -> {
+                    if (currentVisible) {
+                        // LazyColumn 按 key 锚定原首项，插在顶部的失败横幅需在下次布局后滚回第 0 项才可见
+                        listState.requestScrollToItem(0)
+                    } else if (controller.failedItems.isNotEmpty()) {
+                        val names = controller.failedItems.joinToString(failureSeparator) { it.title }
+                        snackbar?.show(
+                            message = context.getString(R.string.playlist_save_partial_failed, names),
+                            icon = icons.warning,
+                        )
+                    }
+                }
             }
         }
     }
@@ -183,7 +201,7 @@ fun SaveToPlaylistSheet(
     AwaraBottomSheet(
         visible = visible,
         onDismissRequest = {
-            if (!busy) {
+            if (!controller.isCreating) {
                 createDialogVisible = false
                 onDismissRequest()
             }
@@ -241,8 +259,8 @@ fun SaveToPlaylistSheet(
                 null
             },
         scrollable = false,
-        dismissOnScrimTap = !busy,
-        dismissOnBackPress = !busy,
+        dismissOnScrimTap = !controller.isCreating,
+        dismissOnBackPress = !controller.isCreating,
         snackbarHost = { AwaraSnackbarHost(sheetSnackbar) },
     ) {
         when (loadState) {
@@ -384,6 +402,8 @@ fun SaveToPlaylistSheet(
                 is PlaylistCreateOutcome.Created -> {
                     createDialogVisible = false
                     searchQuery = ""
+                    // 新建播单插在列表首位，用 requestScrollToItem 在布局插入新项后滚回顶部可见
+                    listState.requestScrollToItem(0)
                     val notice =
                         when {
                             outcome.addedCurrentVideo ->

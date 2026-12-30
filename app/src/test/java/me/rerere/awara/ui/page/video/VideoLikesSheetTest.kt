@@ -14,7 +14,10 @@ import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
 import me.rerere.awara.ui.page.video.layout.rememberVideoPageState
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
 import me.rerere.awara.ui.style.MMKV_PACKAGE
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import retrofit2.HttpException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,7 +61,16 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     }
 
     private fun OverlayTestScreen.openLikesSheet() {
-        val link = requireNotNull(findText("10 人喜欢")) { "没有「10 人喜欢」" }
+        val link =
+            requireNotNull(
+                allNodes().firstOrNull { node ->
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        ?.any { it.text.endsWith("人喜欢") } == true
+                }
+            ) {
+                "没有「N 人喜欢」入口"
+            }
         link.config[SemanticsActions.OnClick].action?.invoke()
         settle()
     }
@@ -416,6 +428,81 @@ class VideoLikesSheetTest : VideoPageTestBase() {
             answer("followUser", retrofit2.Response.success(Unit))
             screen.settle()
             assertEquals(listOf("followUser"), calls.filter { it == "followUser" })
+        }
+    }
+
+    @Test
+    fun lateLikeConfirmationDoesNotClearOpenLikesSheetPagination() {
+        logIn(id = "me")
+        videoLikesUsers =
+            List(45) { index ->
+                sampleUser(id = "lk_$index", name = "点赞用户 $index", username = "lk_$index")
+            }
+        onPage { screen ->
+            held += "likeVideo"
+            val likeBtn =
+                requireNotNull(
+                    screen.allNodes().firstOrNull { node ->
+                        node.config
+                            .getOrNull(SemanticsProperties.ContentDescription)
+                            ?.any { it.startsWith("喜欢，") } == true
+                    }
+                )
+            likeBtn.config[SemanticsActions.OnClick].action?.invoke()
+            screen.settle()
+
+            // 点赞请求还在路上就立刻打开点赞列表
+            screen.openLikesSheet()
+            assertNotNull("打开时展示总数 45", screen.findText("45"))
+            assertNotNull("打开时展示第 1 / 3 页", screen.findText("第 1 / 3 页"))
+
+            // 喜欢请求稍后成功，不能清空正在展示的点赞列表总数与翻页栏
+            answer("likeVideo", retrofit2.Response.success(Unit))
+            screen.settle()
+            assertNotNull("点赞成功后总数仍为 45", screen.findText("45"))
+            assertNotNull("点赞成功后翻页栏仍在", screen.findText("第 1 / 3 页"))
+        }
+    }
+
+    @Test
+    fun pageFailureTranslatesServerErrorCodeWithUiText() {
+        logIn(id = "me")
+        videoLikesUsers =
+            List(25) { index ->
+                sampleUser(id = "u_$index", name = "用户 $index", username = "u_$index")
+            }
+        onPage { screen ->
+            screen.openLikesSheet()
+            assertNotNull(screen.findText("第 1 / 2 页"))
+
+            held += "getVideoLikes"
+            requireNotNull(screen.findContentDescription("下一页"))
+                .config[SemanticsActions.OnClick]
+                .action
+                ?.invoke()
+            screen.frames(2)
+
+            val notFound =
+                HttpException(
+                    retrofit2.Response.error<Any>(
+                        404,
+                        """{"message":"errors.notFound"}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    )
+                )
+            answer("getVideoLikes", Any(), failure = notFound)
+            screen.frames(6)
+
+            assertNull("翻页失败不应暴露原始错误码 errors.notFound", screen.findText("翻页失败：errors.notFound"))
+            assertNotNull(
+                "应使用本地化中文提示",
+                screen.allNodes().firstOrNull { node ->
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        ?.any { it.text.startsWith("翻页失败：") && "errors.notFound" !in it.text } ==
+                        true
+                },
+            )
         }
     }
 }

@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.repo.MediaRepo
@@ -251,48 +254,58 @@ internal class PlaylistPickerController(
         isSaving = true
         failedItems = emptyList()
         loadJob?.cancel()
-        val failures = mutableListOf<PlaylistSaveFailure>()
         try {
-            for (diff in diffs) {
-                val result =
-                    runAPICatching {
-                        // 沿用 MediaRepo 既有参数位次：首位 playlistId、次位 videoId
-                        if (diff.targetAdded) {
-                            mediaRepo.addVideoToPlaylist(diff.playlist.id, videoId)
-                        } else {
-                            mediaRepo.removeVideoFromPlaylist(diff.playlist.id, videoId)
+            val failures =
+                coroutineScope {
+                    diffs
+                        .map { diff ->
+                            async {
+                                val result =
+                                    runAPICatching {
+                                        // 沿用 MediaRepo 既有参数位次：首位 playlistId、次位 videoId
+                                        if (diff.targetAdded) {
+                                            mediaRepo.addVideoToPlaylist(diff.playlist.id, videoId)
+                                        } else {
+                                            mediaRepo.removeVideoFromPlaylist(
+                                                diff.playlist.id,
+                                                videoId,
+                                            )
+                                        }
+                                    }
+                                when (result) {
+                                    is APIResult.Success -> {
+                                        mutationVersion++
+                                        committedAnyInSession = true
+                                        playlists =
+                                            applyPlaylistMembershipDelta(
+                                                playlists = playlists,
+                                                playlistId = diff.playlist.id,
+                                                added = diff.targetAdded,
+                                            )
+                                        onPlaylistsChanged(playlists)
+                                        null
+                                    }
+                                    is APIResult.Error ->
+                                        PlaylistSaveFailure(
+                                            playlistId = diff.playlist.id,
+                                            title = diff.playlist.title,
+                                        )
+                                    is APIResult.Exception -> {
+                                        if (result.exception is CancellationException) {
+                                            throw result.exception
+                                        }
+                                        PlaylistSaveFailure(
+                                            playlistId = diff.playlist.id,
+                                            title = diff.playlist.title,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                when (result) {
-                    is APIResult.Success -> {
-                        mutationVersion++
-                        committedAnyInSession = true
-                        playlists =
-                            applyPlaylistMembershipDelta(
-                                playlists = playlists,
-                                playlistId = diff.playlist.id,
-                                added = diff.targetAdded,
-                            )
-                        onPlaylistsChanged(playlists)
-                    }
-                    is APIResult.Error -> {
-                        failures +=
-                            PlaylistSaveFailure(
-                                playlistId = diff.playlist.id,
-                                title = diff.playlist.title,
-                            )
-                    }
-                    is APIResult.Exception -> {
-                        if (result.exception is CancellationException) throw result.exception
-                        failures +=
-                            PlaylistSaveFailure(
-                                playlistId = diff.playlist.id,
-                                title = diff.playlist.title,
-                            )
-                    }
+                        .awaitAll()
+                        .filterNotNull()
                 }
-            }
-            failedItems = failures.toList()
+            failedItems = failures
             return if (failures.isEmpty()) {
                 PlaylistSaveOutcome.Succeeded(addedCount = playlists.count { it.added == true })
             } else {

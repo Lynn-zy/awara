@@ -28,7 +28,7 @@ internal data class LikesFollowFailure(
 /** 点赞列表在已有旧页数据时翻页失败的一次性通知。 */
 internal data class LikesPageFailure(
     val targetPage: Int,
-    val reason: String,
+    val reason: UiText,
 )
 
 /**
@@ -168,19 +168,20 @@ internal class VideoSocialActionDelegate(
                         }
                         .onError { error ->
                             Log.w(TAG, "loadVideoLikes: $error")
+                            val reason = UiText.ApiError(error)
                             val hadOldPage = readState().videoLikes.users.isNotEmpty()
                             updateState { current ->
                                 current.copy(
                                     videoLikes =
                                         current.videoLikes.copy(
                                             page = current.videoLikes.loadedPage ?: 1,
-                                            error = error.message,
+                                            error = reason,
                                             failedPage = targetPage,
                                         )
                                 )
                             }
                             if (hadOldPage) {
-                                onLikesPageFailed(LikesPageFailure(targetPage, error.message))
+                                onLikesPageFailed(LikesPageFailure(targetPage, reason))
                             }
                         }
                         .onException { exception ->
@@ -188,9 +189,7 @@ internal class VideoSocialActionDelegate(
                                 throw exception.exception
                             }
                             Log.w(TAG, "loadVideoLikes: ${exception.exception}")
-                            val reason =
-                                exception.exception.message
-                                    ?: exception.exception.javaClass.simpleName
+                            val reason = UiText.fromException(exception.exception)
                             val hadOldPage = readState().videoLikes.users.isNotEmpty()
                             updateState { current ->
                                 current.copy(

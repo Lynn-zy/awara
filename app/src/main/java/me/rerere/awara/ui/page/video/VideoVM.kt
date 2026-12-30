@@ -488,7 +488,7 @@ class VideoVM(
         val totalCount: Int = 0,
         val pageSize: Int = VIDEO_LIKES_PAGE_LIMIT,
         val loading: Boolean = false,
-        val error: String? = null,
+        val error: UiText? = null,
         val failedPage: Int? = null,
         val wantedFollowByUserId: Map<String, Boolean> = emptyMap(),
     ) {

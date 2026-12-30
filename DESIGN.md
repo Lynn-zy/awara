@@ -334,7 +334,7 @@
 | 旧组件 | 换成 |
 | --- | --- |
 | `Button`、`BackButton`、`BetterTabBar` | `AwaraButton`、`AwaraTopBar` 的返回键、`AwaraTabRow` |
-| `DialogProvider`（`LocalDialogProvider`）、`TwoStageBottomSheet`、`SelectButton` | `AwaraAlertDialog`、`AwaraBottomSheet`、`AwaraDropdownMenu` |
+| `DialogProvider`（`LocalDialogProvider`）、`SelectButton` | `AwaraAlertDialog`、`AwaraDropdownMenu` |
 | `MessageProvider`（`LocalMessageProvider`）、Toast | `AwaraSnackbarHost` |
 | `Spin`、`Skeleton`、`EmptyStatus`、`ErrorStatus` | `AwaraLoadingIndicator`、`AwaraSkeleton*`、`AwaraEmptyState`、`AwaraErrorState` |
 | `SearchInput` / `LocalSearchInput`、`SwipeRefresh` | `AwaraSearchField`、`AwaraPullToRefresh` |

@@ -226,6 +226,52 @@ class PlaylistPickerStateTest {
         }
     }
 
+    @Test
+    fun saveChangesSubmitsAllDiffsConcurrently() = runBlocking {
+        val pending = linkedMapOf<String, Continuation<Any>>()
+        val api =
+            fakePlaylistApi(
+                onAddSuspended = { id, continuation -> pending["add:$id"] = continuation },
+                onRemoveSuspended = { id, continuation -> pending["remove:$id"] = continuation },
+            )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val initial =
+                listOf(
+                    playlist("a", "播单A", added = false, numVideos = 1),
+                    playlist("b", "播单B", added = false, numVideos = 2),
+                    playlist("c", "播单C", added = true, numVideos = 3),
+                )
+            val controller =
+                PlaylistPickerController(
+                    videoId = "v1",
+                    mediaRepo = MediaRepo(OkHttpClient(), api),
+                    scope = scope,
+                    initialPlaylists = initial,
+                )
+            controller.toggle("a")
+            controller.toggle("b")
+            controller.toggle("c")
+
+            val job = async(Dispatchers.Unconfined) { controller.saveChanges() }
+            // 三个差量请求同时发出，无需等前一个超时才发下一个
+            assertEquals(setOf("add:a", "add:b", "remove:c"), pending.keys)
+
+            // 乱序返回：c 先成功、a 失败、b 后成功
+            pending.getValue("remove:c").resume(Response.success(Unit))
+            assertEquals(false, controller.playlists.first { it.id == "c" }.added)
+            pending.getValue("add:a").resume(serverError())
+            pending.getValue("add:b").resume(Response.success(Unit))
+
+            assertEquals(PlaylistSaveOutcome.PartialFailure, job.await())
+            assertEquals(listOf("播单A"), controller.failedItems.map { it.title })
+            assertEquals(true, controller.playlists.first { it.id == "b" }.added)
+            assertEquals(false, controller.playlists.first { it.id == "c" }.added)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun playlist(id: String, title: String, added: Boolean, numVideos: Int) =
         Playlist(id = id, numVideos = numVideos, title = title, user = null, added = added)
 
@@ -236,7 +282,9 @@ class PlaylistPickerStateTest {
         onGetLight: () -> List<Playlist> = { emptyList() },
         onGetLightSuspended: ((Continuation<Any>) -> Unit)? = null,
         onAdd: (playlistId: String) -> Response<Unit> = { Response.success(Unit) },
+        onAddSuspended: ((playlistId: String, Continuation<Any>) -> Unit)? = null,
         onRemove: (playlistId: String) -> Response<Unit> = { Response.success(Unit) },
+        onRemoveSuspended: ((playlistId: String, Continuation<Any>) -> Unit)? = null,
         onCreate: (PlaylistCreationDto) -> Playlist = { dto ->
             playlist("created", dto.title, added = false, numVideos = 0)
         },
@@ -255,8 +303,20 @@ class PlaylistPickerStateTest {
                     } else {
                         onGetLight()
                     }
-                "addVideoToPlaylist" -> onAdd(args[0] as String)
-                "removeVideoFromPlaylist" -> onRemove(args[0] as String)
+                "addVideoToPlaylist" ->
+                    if (onAddSuspended != null) {
+                        onAddSuspended(args[0] as String, args.last() as Continuation<Any>)
+                        COROUTINE_SUSPENDED
+                    } else {
+                        onAdd(args[0] as String)
+                    }
+                "removeVideoFromPlaylist" ->
+                    if (onRemoveSuspended != null) {
+                        onRemoveSuspended(args[0] as String, args.last() as Continuation<Any>)
+                        COROUTINE_SUSPENDED
+                    } else {
+                        onRemove(args[0] as String)
+                    }
                 "createPlaylist" ->
                     if (onCreateSuspended != null) {
                         onCreateSuspended(args[0] as PlaylistCreationDto, args.last() as Continuation<Any>)

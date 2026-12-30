@@ -415,4 +415,84 @@ class SaveToPlaylistSheetTest : VideoPageTestBase() {
             assertEquals(ToggleableState.Off, screen.toggleStateOf("自动加入失败测试"))
         }
     }
+
+    @Test
+    @Config(
+        sdk = [33],
+        qualifiers = "zh-rCN-w360dp-h800dp-xhdpi",
+        shadows = [DefaultSettingsMmkv::class],
+        instrumentedPackages = [MMKV_PACKAGE],
+    )
+    fun partialFailureBannerStaysVisibleInLongPlaylistList() {
+        logIn()
+        playlists =
+            List(20) { index ->
+                Playlist("p$index", index + 1, "长列表播单 $index", null, added = false)
+            }
+        failingPlaylistIds += "p0"
+        onVideoPage { screen ->
+            screen.openPlaylistSheet()
+            screen.clickText("长列表播单 0")
+            screen.settle()
+            screen.clickText("完成")
+            screen.settle()
+
+            val banner = requireNotNull(screen.findText("以下播单保存失败：长列表播单 0")) { "缺少失败提示横幅" }
+            assertTrue("20 个播单时失败横幅必须滚进视口可见，实际 bounds=${banner.boundsInRoot}", banner.boundsInRoot.height > 0f)
+            val retry = requireNotNull(screen.findText("重试")) { "缺少重试按钮" }
+            assertTrue("重试按钮必须可见，实际 bounds=${retry.boundsInRoot}", retry.boundsInRoot.height > 0f)
+        }
+    }
+
+    @Test
+    @Config(
+        sdk = [33],
+        qualifiers = "zh-rCN-w360dp-h800dp-xhdpi",
+        shadows = [DefaultSettingsMmkv::class],
+        instrumentedPackages = [MMKV_PACKAGE],
+    )
+    fun newlyCreatedPlaylistStaysVisibleAtTopInLongPlaylistList() {
+        logIn()
+        playlists =
+            List(20) { index ->
+                Playlist("p$index", index + 1, "长列表播单 $index", null, added = false)
+            }
+        onVideoPage { screen ->
+            screen.openPlaylistSheet()
+            screen.clickText("新建")
+            screen.settle()
+            screen.setInputText("置顶新播单")
+            screen.clickText("创建")
+            screen.settle()
+
+            val createdRow = requireNotNull(screen.findText("置顶新播单")) { "找不到新建播单行" }
+            assertTrue("20 个播单时新建播单必须滚回顶部可见，实际 bounds=${createdRow.boundsInRoot}", createdRow.boundsInRoot.height > 0f)
+        }
+    }
+
+    @Test
+    fun sheetCanBeDismissedWhileSavingAndAppliesSucceededChanges() {
+        logIn()
+        playlists = listOf(Playlist("p1", 3, "慢网络播单", null, added = false))
+        onVideoPage { screen ->
+            screen.openPlaylistSheet()
+            screen.clickText("慢网络播单")
+            screen.settle()
+
+            held += "addVideoToPlaylist"
+            screen.clickText("完成")
+            screen.frames(2)
+
+            // 保存请求尚未返回时按返回，抽屉应立即关闭不卡死用户
+            screen.pressBack()
+            screen.settle()
+            assertNull("保存期间按返回应关闭抽屉", screen.findText("保存到播单"))
+
+            // 后台请求随后完成，已成功项照常写回详情页并弹出成功提示
+            answer("addVideoToPlaylist", retrofit2.Response.success(Unit))
+            screen.settle()
+            assertEquals("已加入播单", screen.playlistButtonState())
+            assertNotNull(screen.findText("已加入 1 个播单"))
+        }
+    }
 }

@@ -38,7 +38,7 @@ import me.rerere.awara.ui.style.AwaraStyle
 private val MATERIAL_CHECKBOX_SIZE = 20.dp
 private val MATERIAL_CHECKBOX_COMPACT_SIZE = 18.dp
 private val MATERIAL_CHECKBOX_STROKE = 2.dp
-private val APPLE_CHECKBOX_SIZE = 22.dp
+private val APPLE_CHECKBOX_SIZE = 24.dp
 private val APPLE_CHECKBOX_COMPACT_SIZE = 20.dp
 private val APPLE_CHECKBOX_STROKE = 1.5.dp
 private val CHECKBOX_ROW_MIN_HEIGHT = 48.dp
@@ -83,9 +83,10 @@ fun AwaraCheckbox(
             animationSpec = motion.fade.spec(),
             label = "awara_checkbox_bg",
         )
+    val uncheckedBorder = if (isMaterial) colors.labelSecondary else colors.outline
     val borderColor by
         animateColorAsState(
-            targetValue = if (checked) colors.outline.faded() else colors.outline,
+            targetValue = if (checked) uncheckedBorder.faded() else uncheckedBorder,
             animationSpec = motion.fade.spec(),
             label = "awara_checkbox_border",
         )

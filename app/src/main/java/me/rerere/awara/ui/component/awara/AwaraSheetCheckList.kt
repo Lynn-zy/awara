@@ -39,7 +39,8 @@ import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 
 private val CHECK_ROW_MIN_HEIGHT = 56.dp
-private val CHECK_SKELETON_BOX_SIZE = 20.dp
+private val MATERIAL_CHECK_SKELETON_BOX_SIZE = 20.dp
+private val APPLE_CHECK_SKELETON_BOX_SIZE = 24.dp
 
 /**
  * 底部抽屉内单条带复选框的列表项数据。
@@ -173,7 +174,11 @@ fun AwaraSheetCheckListSkeleton(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AwaraSkeleton(
-                    modifier = Modifier.size(CHECK_SKELETON_BOX_SIZE),
+                    modifier =
+                        Modifier.size(
+                            if (isMaterial) MATERIAL_CHECK_SKELETON_BOX_SIZE
+                            else APPLE_CHECK_SKELETON_BOX_SIZE
+                        ),
                     shape =
                         if (isMaterial) RoundedCornerShape(Awara.shapes.extraSmall)
                         else CircleShape,
