@@ -55,6 +55,9 @@ abstract class VideoPageTestBase : SitePageTestBase() {
     protected var authorVideos = emptyList<Video>()
     protected var playlists = emptyList<Playlist>()
     protected var videoLikesUsers = emptyList<User>()
+
+    /** 喜欢名单的总数，不写就和视频信息里的一样 */
+    protected var likeTotal: Int? = null
     protected val failingPlaylistIds = mutableSetOf<String>()
     protected val playlistMutations = mutableListOf<String>()
     protected val createdPlaylistTitles = mutableListOf<String>()
@@ -154,7 +157,9 @@ abstract class VideoPageTestBase : SitePageTestBase() {
                     videoLikesUsers.drop(page * limit).take(limit).map { user ->
                         VideoLike(user = user)
                     }
-                Pager(videoLikesUsers.size, limit, page, slice)
+                // 只要一条的是来问总数的
+                val total = if (limit == 1) likeTotal ?: (video() as Video).numLikes else videoLikesUsers.size
+                Pager(total, limit, page, slice)
             }
             else -> Pager<Any>(0, 32, 0, emptyList())
         }

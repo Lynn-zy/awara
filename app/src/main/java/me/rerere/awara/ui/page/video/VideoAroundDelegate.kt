@@ -40,7 +40,7 @@ data class FollowerCount(val count: Int?) {
     fun changedBy(delta: Int) = FollowerCount(count?.let { (it + delta).coerceAtLeast(0) })
 }
 
-/** 加载和这个视频有关的内容：类似视频、作者的其他视频和粉丝数。各自失败，互不影响。 */
+/** 加载和这个视频有关的内容：类似视频、作者的其他视频和粉丝数，还有最新的喜欢数。各自失败，互不影响。 */
 internal class VideoAroundDelegate(
     private val videoId: String,
     private val mediaRepo: MediaRepo,
@@ -51,6 +51,7 @@ internal class VideoAroundDelegate(
 ) {
     private var relatedJob: Job? = null
     private var authorJob: Job? = null
+    private var likeCountJob: Job? = null
 
     fun loadRelated() {
         relatedJob?.cancel()
@@ -82,9 +83,29 @@ internal class VideoAroundDelegate(
                 val result = loadSection {
                     // 多要一个，去掉正在看的这个以后还够数
                     val limit = AUTHOR_VIDEO_COUNT + 1
-                    mediaRepo.getVideoList(mapOf("user" to author.id, "limit" to "$limit"))
+                    val latest =
+                        mediaRepo.getVideoList(mapOf("user" to author.id, "limit" to "$limit"))
+                    latest.results.find { it.id == videoId }?.let { listed ->
+                        updateState { it.copy(counts = it.counts.withListed(listed)) }
+                    }
+                    latest
                 }
                 updateState { it.copy(authorVideos = it.authorVideos.replacedBy(result)) }
+            }
+    }
+
+    /** 要等视频信息到了，才知道总数里有没有自己。没拿到就接着用原来的。 */
+    fun loadLikeCount() {
+        likeCountJob?.cancel()
+        likeCountJob =
+            scope.launch {
+                val result = runAPICatching { mediaRepo.getVideoLikeCount(videoId) }
+                currentCoroutineContext().ensureActive()
+                val total = (result as? APIResult.Success)?.data ?: return@launch
+                updateState {
+                    val isMine = it.details.interactiveVideo?.liked == true
+                    it.copy(counts = it.counts.withLikes(total, isMine))
+                }
             }
     }
 

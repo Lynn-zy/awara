@@ -1,5 +1,7 @@
 package me.rerere.awara.ui.component.iwara
 
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,6 +20,7 @@ fun Avatar(
     modifier: Modifier = Modifier,
     user: User?,
     showOnlineStatus: Boolean = true,
+    indication: Indication? = LocalIndication.current,
     onClick: () -> Unit = {}
 ) {
     val onlineType = remember(user) {
@@ -49,6 +52,7 @@ fun Avatar(
                 )
             }
         },
+        indication = indication,
         onClick = onClick
     )
 }

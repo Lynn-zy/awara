@@ -70,6 +70,14 @@ interface IwaraAPI {
         @Query("limit") limit: Int = 20,
     ): Pager<VideoLike>
 
+    /** 分页查询点赞指定图片的用户列表。 */
+    @GET("/image/{id}/likes")
+    suspend fun getImageLikes(
+        @Path("id") id: String,
+        @Query("page") page: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): Pager<VideoLike>
+
     @POST("/image/{id}/like") suspend fun likeImage(@Path("id") id: String): Response<Unit>
 
     @DELETE("/image/{id}/like") suspend fun unlikeImage(@Path("id") id: String): Response<Unit>

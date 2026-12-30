@@ -129,6 +129,11 @@ internal class ComposeTestScreen(
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith(start) } == true
         }
 
+    fun findTextContaining(part: String): SemanticsNode? =
+        nodes().firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { part in it.text } == true
+        }
+
     /** 按未合并语义树查找指定文字节点，用于断言单个文本的独立边界位置。 */
     fun findUnmergedText(text: String): SemanticsNode? =
         semantics.unmergedRootSemanticsNode.withDescendants().firstOrNull { node ->

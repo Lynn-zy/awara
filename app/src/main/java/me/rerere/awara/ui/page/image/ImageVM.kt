@@ -18,11 +18,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
+import me.rerere.awara.data.entity.FreshCounts
 import me.rerere.awara.data.entity.HistoryItem
 import me.rerere.awara.data.entity.HistoryType
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.thumbnailUrl
+import me.rerere.awara.data.entity.withCounts
 import me.rerere.awara.data.entity.withLiked
 import me.rerere.awara.data.history.HistoryRetention
 import me.rerere.awara.data.repo.MediaRepo
@@ -35,6 +37,9 @@ import me.rerere.awara.ui.component.iwara.OptimisticSwitch
 import me.rerere.awara.ui.component.iwara.UiText
 
 private const val TAG = "ImageVM"
+
+/** 拿作者最新的几组图片。新发布的作品详情里的数字最不准，它多半就在这几组里 */
+private const val LATEST_WORKS = 6
 
 class ImageVM(
     savedStateHandle: SavedStateHandle,
@@ -103,6 +108,7 @@ class ImageVM(
             state = state.copy(content = content)
             if (content !is ImageContent.Loaded) return@launch
             launch { loadAuthorStats(content.image.user) }
+            launch { loadLikeCount() }
             writeHistory(content.image)
         }
     }
@@ -140,29 +146,46 @@ class ImageVM(
                     if (fresh is ImageContent.Loaded) state = state.copy(content = fresh)
                 }
             }
-            state.image?.let { loadAuthorStats(it.user) }
+            state.image?.let {
+                launch { loadLikeCount() }
+                loadAuthorStats(it.user)
+            }
         }
     }
 
-    /** 作者的粉丝数和作品数，哪个没拿到就空着。 */
+    /** 详情里的喜欢数能旧几个小时，另外要一次。没拿到就接着用原来的 */
+    private suspend fun loadLikeCount() {
+        val result = runAPICatching { mediaRepo.getImageLikeCount(id) }
+        currentCoroutineContext().ensureActive()
+        val total = (result as? APIResult.Success)?.data ?: return
+        state = state.copy(counts = state.counts.withLikes(total, state.image?.liked == true))
+    }
+
+    /** 作者的粉丝数和作品数，哪个没拿到就空着。作者的作品里有这一组时，顺便用它更新的浏览数。 */
     private suspend fun loadAuthorStats(author: User) = coroutineScope {
         if (author.deletedAt != null) return@coroutineScope
         val followers = async { runAPICatching { userRepo.getFollowerCount(author.id) } }
         val images = async {
             runAPICatching {
-                mediaRepo.getImageList(mapOf("user" to author.id, "limit" to "1")).count
+                mediaRepo.getImageList(mapOf("user" to author.id, "limit" to "$LATEST_WORKS"))
             }
         }
+        val latest = (images.await() as? APIResult.Success)?.data
+        val listed = latest?.results?.find { it.id == id }
         val stats =
             AuthorStats(
                 otherFollowers =
                     (followers.await() as? APIResult.Success)?.data?.let {
                         if (author.following) it - 1 else it
                     },
-                images = (images.await() as? APIResult.Success)?.data,
+                images = latest?.count,
             )
         currentCoroutineContext().ensureActive()
-        state = state.copy(authorStats = stats)
+        state =
+            state.copy(
+                authorStats = stats,
+                counts = listed?.let(state.counts::withListed) ?: state.counts,
+            )
     }
 
     private suspend fun request(): ImageContent {
@@ -226,12 +249,14 @@ class ImageVM(
 
     /**
      * @property authorStats 还没到时为空
+     * @property counts 比 [content] 里新的喜欢数和浏览数
      * @property wantedLike 点了喜欢或取消、服务器还没答复时想要的样子，没有时为空
      * @property wantedFollow 同上，关注作者的
      */
     data class ImageState(
         val content: ImageContent = ImageContent.Loading,
         val authorStats: AuthorStats? = null,
+        val counts: FreshCounts = FreshCounts(),
         val wantedLike: Boolean? = null,
         val wantedFollow: Boolean? = null,
     ) {
@@ -245,6 +270,7 @@ class ImageVM(
                 image?.let {
                     val following = wantedFollow ?: it.user.following
                     it.withLiked(wantedLike ?: it.liked)
+                        .withCounts(counts)
                         .copy(user = it.user.copy(following = following))
                 }
 

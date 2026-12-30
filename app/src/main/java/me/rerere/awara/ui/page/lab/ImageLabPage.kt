@@ -210,7 +210,7 @@ private fun Thumbnail(
             Modifier.size(width, height)
                 .imagePreviewSource(source, corner)
                 .clip(if (corner == Dp.Infinity) CircleShape else RoundedCornerShape(corner))
-                .clickable {
+                .clickable(interactionSource = null, indication = null) {
                     preview.open(
                         PreviewImage(url, "测试图片", key ?: MemoryCache.Key(model)),
                         source,

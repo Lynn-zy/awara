@@ -97,6 +97,7 @@ private fun imageLabViewModel(
                 if (scene == ImageLabScene.ReactionsFail) throw IOException("连接超时")
                 else Response.success(Unit)
             "getUserFollowers" -> Pager<Any>(12_345, 1, 0, emptyList())
+            "getImageLikes" -> Pager<Any>(labImage(scene).numLikes, 1, 0, emptyList())
             "getImageList" -> Pager(86, 1, 0, listOf(labImage(scene)))
             else -> throw IOException("实验页没有这个接口：$method")
         }
@@ -113,12 +114,14 @@ private fun imageLabViewModel(
 /** 网站上的图换成现画的测试图，每张等一会儿才出来。压缩过的故意弄糊，看得出什么时候换成了原图。 */
 private fun labImageLoader(context: Context, scene: ImageLabScene): ImageLoader {
     val brokenOnce = mutableSetOf<String>()
+    val downloaded = mutableSetOf<String>()
     val interceptor = Interceptor { chain ->
         val url = chain.request.data.toString()
         val name = url.substringAfterLast("/lab-", "")
         if (name.isEmpty()) return@Interceptor chain.proceed(chain.request)
         val isCompressed = "/large/" in url
-        delay(if (isCompressed) IMAGE_MILLIS else ORIGINAL_MILLIS)
+        if (url !in downloaded) delay(if (isCompressed) IMAGE_MILLIS else ORIGINAL_MILLIS)
+        downloaded += url
         if (scene == ImageLabScene.Broken && name == "tall" && brokenOnce.add(name)) {
             return@Interceptor ErrorResult(null, chain.request, IOException("连接超时")) as ImageResult
         }

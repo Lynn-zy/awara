@@ -15,10 +15,12 @@ import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.download.VideoDownloadStatus
 import me.rerere.awara.data.entity.DownloadItem
+import me.rerere.awara.data.entity.FreshCounts
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.VideoFile
+import me.rerere.awara.data.entity.withCounts
 import me.rerere.awara.data.entity.withLiked
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
@@ -151,7 +153,10 @@ class VideoVM(
         val started =
             playbackSession.loadVideo(
                 scope = viewModelScope,
-                onOnlineMetadataReady = around::loadAuthor,
+                onOnlineMetadataReady = {
+                    around.loadAuthor()
+                    around.loadLikeCount()
+                },
                 onRecordHistory = {
                     historyRecorder.recordAsync(viewModelScope, id) { state.details }
                 },
@@ -182,6 +187,7 @@ class VideoVM(
 
     private fun loadAroundVideo() {
         around.loadAuthor()
+        around.loadLikeCount()
         around.loadRelated()
         socialActions.loadPlaylistForVideo()
     }
@@ -507,6 +513,8 @@ class VideoVM(
         val authorVideos: VideoSection = VideoSection.Waiting,
         /** 作者的粉丝数，还没到时为空 */
         val followers: FollowerCount? = null,
+        /** 比 [details] 里新的喜欢数和播放数 */
+        val counts: FreshCounts = FreshCounts(),
         /** 刚点了喜欢或取消喜欢、服务器还没答复时，用户想要的样子 */
         val wantedLike: Boolean? = null,
         /** 刚点了关注或取消关注、服务器还没答复时，用户想要的样子 */
@@ -517,7 +525,7 @@ class VideoVM(
     ) {
         /** 界面上的视频信息，喜欢按用户刚点的算 */
         val shownVideo: Video?
-            get() = details.displayVideo?.let { it.withLiked(wantedLike ?: it.liked) }
+            get() = details.displayVideo?.let { it.withLiked(wantedLike ?: it.liked).withCounts(counts) }
 
         /** 有没有关注作者，按用户刚点的算 */
         val isFollowing: Boolean

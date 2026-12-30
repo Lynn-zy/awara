@@ -257,6 +257,22 @@ class ImageInfoTest : ImagePageTestBase() {
         }
     }
 
+    /** 详情接口给的数字能旧几个小时，刚发布的图片一直是 0 和 1 */
+    @Test
+    fun theCountsAreNotTheStaleOnesFromTheDetails() {
+        logIn()
+        image = { onlineImage().copy(liked = true, numLikes = 0, numViews = 1) }
+        authorImages = listOf(onlineImage().copy(liked = true, numLikes = 3, numViews = 81))
+        likeTotal = 5
+        onPage { screen ->
+            assertNotNull(screen.findTextContaining("浏览 81\u2003喜欢 5"))
+            screen.clickLike()
+            assertNotNull("5 里有自己一个", screen.findTextContaining("喜欢 4"))
+        }
+        failing += "getImageLikes"
+        onPage { assertNotNull("名单拿不到就用列表里的", it.findTextContaining("浏览 81\u2003喜欢 3")) }
+    }
+
     /** 列表里的作品是点之前拿到的，退回去要已经变了 */
     @Test
     fun whatWasLikedHereShowsInTheListsToo() {
