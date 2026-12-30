@@ -2,12 +2,12 @@ package me.rerere.awara.di
 
 import android.util.Log
 import me.rerere.awara.BuildConfig
+import me.rerere.awara.data.source.AccessTokenInterceptor
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.ManifestUpdateClient
+import me.rerere.awara.data.source.MmkvSessionTokenStorage
 import me.rerere.awara.data.source.UpdateAPI
-import me.rerere.awara.data.source.canReceiveIwaraAccessToken
 import me.rerere.awara.util.SerializationConverterFactory
-import me.rerere.compose_setting.preference.mmkvPreference
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
@@ -33,24 +33,6 @@ val networkModule = module {
                                 addHeader("Origin", "https://www.iwara.tv")
                                 addHeader("Referer", "https://www.iwara.tv/")
                                 addHeader("Accept-Language", "en-US,en;q=0.9,zh-CN;q=0.8,zh;q=0.7")
-                            }
-                            // 只允许官方 API 与明确的视频源接口收取凭据，CDN 和其他子域不收取。
-                            if (url.canReceiveIwaraAccessToken()) {
-                                if (url.toString() == "https://api.iwara.tv/user/token") {
-                                    if ("refresh_token" in mmkvPreference) {
-                                        header(
-                                            "Authorization",
-                                            "Bearer ${mmkvPreference.getString("refresh_token", "")}",
-                                        )
-                                    }
-                                } else {
-                                    if ("access_token" in mmkvPreference) {
-                                        header(
-                                            "Authorization",
-                                            "Bearer ${mmkvPreference.getString("access_token", "")}",
-                                        )
-                                    }
-                                }
                             }
                         }
                         .build()
@@ -98,6 +80,7 @@ val networkModule = module {
             //                }
             //            }
             .build()
+            .withAccessToken()
     }
 
     single {
@@ -111,4 +94,10 @@ val networkModule = module {
 
     // 通过 GitHub Releases 永久直链拉取静态更新清单 update.json，彻底规避 api.github.com 匿名限流与 HTML 解析脆弱性
     single<UpdateAPI> { ManifestUpdateClient(okHttpClient = get()) }
+}
+
+/** 排在最前面，日志里才看得到（并隐去）带上的令牌。 */
+private fun OkHttpClient.withAccessToken(): OkHttpClient {
+    val interceptor = AccessTokenInterceptor(MmkvSessionTokenStorage, renewClient = this)
+    return newBuilder().apply { interceptors().add(0, interceptor) }.build()
 }
