@@ -21,6 +21,18 @@ private const val SHEET_DISMISS_FRACTION = 0.45f
 /** 底部抽屉向上越界橡皮筋的柔和系数，匹配原型 `rubberband(-y, H, 0.3)` 手感。 */
 private const val SHEET_UPWARD_ELASTIC_SCALE = 0.5f
 
+/** 这一次按下，手指在动什么。先动了谁就一直算谁，松手才重新算。 */
+internal enum class SheetGrip {
+    Nothing,
+
+    /** 按下时抽屉还在动，停在了手指下面，还没有拖 */
+    CaughtSheet,
+    Sheet,
+
+    /** 带着里面的内容滚。滚到顶也不接着关抽屉，要松手再拖 */
+    Content,
+}
+
 /**
  * 抽屉与全屏表单共用的垂直拖拽状态机：统一驱动打开、关闭、跟手拖动、橡皮筋与速度投射。
  *
@@ -39,7 +51,7 @@ internal class SheetDragController(
     /** 记录 `graphicsLayer` 上一次实际生效的垂直偏移，供子节点 `pointerInput` 还原真实窗口坐标。 */
     var renderedTranslationY = 0f
     private var rawOffsetPx = 0f
-    private var childConsumedThisGesture = false
+    private var grip = SheetGrip.Nothing
     private val nestedVelocityTracker = LinearVelocityTracker()
 
     val offsetPx: Float
@@ -47,8 +59,22 @@ internal class SheetDragController(
 
     private fun safeHeight(): Float = heightPx.coerceAtLeast(1).toFloat()
 
+    /** 手指按在抽屉上。抽屉还在动就停在手指下面，不等拖起来：先继续走的话，拖起来时会跳一截。 */
+    fun onPress() {
+        grip = SheetGrip.Nothing
+        if (openProgress.isSettling && offsetPx > 0f) {
+            nestedVelocityTracker.reset()
+            beginDrag()
+            grip = SheetGrip.CaughtSheet
+        }
+    }
+
+    /** 手指离开。按停以后一直没拖，就接着走完。 */
+    fun onLift() {
+        if (grip == SheetGrip.CaughtSheet) openProgress.release(0f)
+    }
+
     fun onHandleDragStart() {
-        childConsumedThisGesture = false
         nestedVelocityTracker.reset()
         beginDrag()
     }
@@ -75,6 +101,7 @@ internal class SheetDragController(
                 nestedVelocityTracker.reset()
             }
         }
+        grip = SheetGrip.Sheet
         val height = safeHeight()
         rawOffsetPx += deltaY
         val visualOffset =
@@ -125,7 +152,6 @@ internal class SheetDragController(
                         openProgress.dragTo(1f)
                         openProgress.release(0f)
                         nestedVelocityTracker.reset()
-                        childConsumedThisGesture = true
                     }
                     return Offset(0f, consumedY)
                 }
@@ -139,11 +165,10 @@ internal class SheetDragController(
             ): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 // 非顶部开始滚动的手势不接管溢出下滑，避免用户快速滚回表单顶部时把浮层甩关
-                if (offsetPx <= 0f && abs(consumed.y) > 0.5f) {
-                    childConsumedThisGesture = true
-                    return Offset.Zero
+                if (grip != SheetGrip.Sheet && offsetPx <= 0f && abs(consumed.y) > 0.5f) {
+                    grip = SheetGrip.Content
                 }
-                if (!childConsumedThisGesture && available.y > 0f) {
+                if (grip != SheetGrip.Content && available.y > 0f) {
                     applyDragDelta(available.y, trackNestedVelocity = true)
                     return Offset(0f, available.y)
                 }
@@ -151,7 +176,6 @@ internal class SheetDragController(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                childConsumedThisGesture = false
                 if (offsetPx > 0f) {
                     val velocityY =
                         if (nestedVelocityTracker.sampleCount >= 2) {
@@ -169,13 +193,22 @@ internal class SheetDragController(
                 nestedVelocityTracker.reset()
                 return Velocity.Zero
             }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                childConsumedThisGesture = false
-                return Velocity.Zero
-            }
         }
 }
+
+/** 放在整块抽屉上：按下就停住正在动的抽屉。拖动由把手和里面的滚动容器接，点按照常传给里面的按钮。 */
+internal fun Modifier.catchesMovingSheet(controller: SheetDragController): Modifier =
+    pointerInput(controller) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            controller.onPress()
+            try {
+                while (currentEvent.changes.any { it.pressed }) awaitPointerEvent()
+            } finally {
+                controller.onLift()
+            }
+        }
+    }
 
 /**
  * 监听拖拽把手、标题栏或底栏上的垂直拖动，常规点击继续传递给内部按钮。
