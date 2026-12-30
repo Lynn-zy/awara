@@ -36,6 +36,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import kotlin.math.roundToInt
 import me.rerere.awara.R
 import me.rerere.awara.ui.component.common.LocalWorkMode
@@ -44,6 +45,12 @@ import me.rerere.awara.ui.style.AwaraStyle
 
 private val WATCH_PROGRESS_BAR_HEIGHT = 3.dp
 
+/** 双列卡片底下自己留的空，算在卡片的点按范围里 */
+internal val CARD_BOTTOM_PADDING = 6.dp
+
+/** 名字和时间叠在头像旁边是一组，行距比平时收一点 */
+private val GRID_AUTHOR_LINE_HEIGHT = 1.3.em
+
 private const val MIN_IMAGE_CARD_ASPECT_RATIO = 0.55f
 private const val MAX_IMAGE_CARD_ASPECT_RATIO = 2.2f
 
@@ -51,7 +58,8 @@ internal data class MediaCardStyleSpec(
     val gridRowSpacing: Dp,
     val gridTitleTopSpacing: Dp,
     val gridTitleHorizontalPadding: Dp,
-    val gridAuthorTopSpacing: Dp,
+    /** 作者那一块四周的留白，也算在点按范围里。底下是 [CARD_BOTTOM_PADDING] */
+    val gridAuthorPadding: PaddingValues,
     val rowVerticalPadding: Dp,
     val rowAuthorTopSpacing: Dp,
     val rowMetaTopSpacing: Dp,
@@ -63,10 +71,10 @@ internal fun currentMediaCardStyle(): MediaCardStyleSpec =
     when (Awara.style) {
         AwaraStyle.Material3 ->
             MediaCardStyleSpec(
-                gridRowSpacing = 14.dp,
+                gridRowSpacing = 8.dp,
                 gridTitleTopSpacing = 9.dp,
                 gridTitleHorizontalPadding = 2.dp,
-                gridAuthorTopSpacing = 5.dp,
+                gridAuthorPadding = PaddingValues(2.dp, 7.dp, 2.dp, CARD_BOTTOM_PADDING),
                 rowVerticalPadding = 9.dp,
                 rowAuthorTopSpacing = 6.dp,
                 rowMetaTopSpacing = 3.dp,
@@ -74,10 +82,10 @@ internal fun currentMediaCardStyle(): MediaCardStyleSpec =
             )
         AwaraStyle.Apple ->
             MediaCardStyleSpec(
-                gridRowSpacing = 16.dp,
+                gridRowSpacing = 10.dp,
                 gridTitleTopSpacing = 7.dp,
                 gridTitleHorizontalPadding = 0.dp,
-                gridAuthorTopSpacing = 4.dp,
+                gridAuthorPadding = PaddingValues(top = 6.dp, bottom = CARD_BOTTOM_PADDING),
                 rowVerticalPadding = 8.dp,
                 rowAuthorTopSpacing = 5.dp,
                 rowMetaTopSpacing = 2.dp,
@@ -103,12 +111,12 @@ object AwaraMediaCardDefaults {
     /** 双列卡片列间距。 */
     val GridColumnSpacing: Dp = 10.dp
 
-    /** 双列卡片行间距（Material 3 为 14dp，Apple 为 16dp）。 */
+    /** 双列卡片行间距（Material 3 为 8dp，Apple 为 10dp）。卡片底下自己还留了 6dp，两样加起来才是看见的间距。 */
     val GridRowSpacing: Dp
         @Composable get() = currentMediaCardStyle().gridRowSpacing
 
-    /** 图片瀑布流垂直间距。 */
-    val MasonryVerticalSpacing: Dp = 14.dp
+    /** 图片瀑布流垂直间距。卡片底下自己还留了 6dp。 */
+    val MasonryVerticalSpacing: Dp = 8.dp
 
     /** 单列作品行左侧封面尺寸（140×102dp，与 220:160 比例一致）。 */
     val RowCoverWidth: Dp = 140.dp
@@ -144,10 +152,13 @@ object AwaraMediaCardDefaults {
     internal val GridAuthorStyle: TextStyle
         @Composable
         get() =
-            when (Awara.style) {
-                AwaraStyle.Material3 -> Awara.typography.caption
-                AwaraStyle.Apple -> Awara.typography.footnote
-            }
+            Awara.typography.footnote.copy(
+                fontWeight = FontWeight.Medium,
+                lineHeight = GRID_AUTHOR_LINE_HEIGHT,
+            )
+
+    internal val GridTimeStyle: TextStyle
+        @Composable get() = Awara.typography.caption.copy(lineHeight = GRID_AUTHOR_LINE_HEIGHT)
 
     internal val RowTitleStyle: TextStyle
         @Composable get() = Awara.typography.callout.copy(fontWeight = FontWeight.Medium)
@@ -163,8 +174,8 @@ object AwaraMediaCardDefaults {
 /**
  * 双列视频作品卡片。
  *
- * 封面保持 220:160 比例，左上显示私享角标、底部渐变条显示「♥ 点赞数　相对时间」与时长；
- * 下方为两行省略标题与独占一行的作者头像和昵称。
+ * 封面保持 220:160 比例，左上显示私享角标、底部渐变条左边是「♥ 点赞数」、右边是时长；
+ * 下方是最多两行的标题，再下面是作者头像、昵称和发布时间。
  *
  * @param title 作品标题，最多两行省略
  * @param coverModel 封面数据（URL、本地资源、Drawable 等）；为空时展示统一暗底占位
@@ -174,6 +185,8 @@ object AwaraMediaCardDefaults {
  * @param authorName 作者昵称；为空时自动回退为「未知作者」
  * @param authorAvatarModel 作者头像数据；为空时展示兜底头像
  * @param onClick 点击卡片回调
+ * @param onAuthorClick 点作者那一块，打开主页；为空时点了和点卡片一样
+ * @param isLiked 自己喜欢过，心形变成粉红
  * @param isPrivate 是否为私享作品
  * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
  */
@@ -188,6 +201,8 @@ fun AwaraVideoCard(
     authorAvatarModel: Any?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onAuthorClick: (() -> Unit)? = null,
+    isLiked: Boolean = false,
     isPrivate: Boolean = false,
     workMode: Boolean = LocalWorkMode.current,
 ) {
@@ -197,12 +212,12 @@ fun AwaraVideoCard(
                 title = title,
                 coverModel = coverModel,
                 coverAspectRatio = AwaraMediaCardDefaults.GridCoverAspectRatio,
-                bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, relativeTime, duration),
+                bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, isLiked, duration),
                 imageCount = 1,
                 isPrivate = isPrivate,
                 isImageMedia = false,
-                authorName = authorName,
-                authorAvatarModel = authorAvatarModel,
+                author = MediaAuthor(authorName, authorAvatarModel, onAuthorClick),
+                relativeTime = relativeTime,
                 workMode = workMode,
             ),
         onClick = onClick,
@@ -213,7 +228,7 @@ fun AwaraVideoCard(
 /**
  * 双列图片作品卡片，支持按图片自身宽高比排布于双列瀑布流中。
  *
- * 多图作品在封面右上角展示图集数量角标；底部渐变信息条展示「♥ 点赞数　相对时间」。
+ * 多图作品在封面右上角展示图集数量角标，底部渐变信息条展示「♥ 点赞数」，发布时间在作者昵称下面。
  *
  * @param title 作品标题，最多两行省略
  * @param coverModel 封面图片数据；为空时展示统一暗底占位
@@ -222,8 +237,10 @@ fun AwaraVideoCard(
  * @param authorName 作者昵称；为空时回退为「未知作者」
  * @param authorAvatarModel 作者头像数据
  * @param onClick 点击卡片回调
+ * @param onAuthorClick 点作者那一块，打开主页；为空时点了和点卡片一样
  * @param coverAspectRatio 封面宽高比，内部限制在合理范围内防止极端比例破坏瀑布流布局
  * @param imageCount 图集总张数，大于 1 时右上角显示多图角标
+ * @param isLiked 自己喜欢过，心形变成粉红
  * @param isPrivate 是否为私享作品
  * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
  */
@@ -237,8 +254,10 @@ fun AwaraImageCard(
     authorAvatarModel: Any?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onAuthorClick: (() -> Unit)? = null,
     coverAspectRatio: Float = AwaraMediaCardDefaults.GridCoverAspectRatio,
     imageCount: Int = 1,
+    isLiked: Boolean = false,
     isPrivate: Boolean = false,
     workMode: Boolean = LocalWorkMode.current,
 ) {
@@ -248,12 +267,12 @@ fun AwaraImageCard(
                 title = title,
                 coverModel = coverModel,
                 coverAspectRatio = imageCardRatio(coverAspectRatio),
-                bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, relativeTime),
+                bottomOverlay = CoverBottomOverlay.InfoStrip(likesText, isLiked),
                 imageCount = imageCount,
                 isPrivate = isPrivate,
                 isImageMedia = true,
-                authorName = authorName,
-                authorAvatarModel = authorAvatarModel,
+                author = MediaAuthor(authorName, authorAvatarModel, onAuthorClick),
+                relativeTime = relativeTime,
                 workMode = workMode,
             ),
         onClick = onClick,
@@ -272,6 +291,8 @@ fun AwaraImageCard(
  * @param authorName 作者昵称；为空时回退为「未知作者」
  * @param authorAvatarModel 作者头像数据
  * @param onClick 点击整行回调
+ * @param onAuthorClick 点作者那一块，打开主页；为空时点了和点整行一样
+ * @param isLiked 自己喜欢过，心形变成粉红
  * @param isPrivate 是否为私享作品
  * @param watchProgress 观看进度（`0f..1f`），画在元信息下方、贴齐封面底边。只给历史页用，其他列表不传
  * @param metaOverride 可选替代元信息文案（如历史页的「看到 02:10」或已下载页的画质体积）
@@ -288,6 +309,8 @@ fun AwaraVideoRow(
     authorAvatarModel: Any?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onAuthorClick: (() -> Unit)? = null,
+    isLiked: Boolean = false,
     isPrivate: Boolean = false,
     watchProgress: Float? = null,
     metaOverride: String? = null,
@@ -330,16 +353,17 @@ fun AwaraVideoRow(
                     maxLines = 2,
                 )
 
-                Spacer(modifier = Modifier.height(cardStyle.rowAuthorTopSpacing))
-                MediaAuthorLine(
-                    authorName = authorName,
-                    avatarModel = authorAvatarModel,
-                    textStyle = AwaraMediaCardDefaults.RowAuthorStyle,
+                MediaRowAuthor(
+                    author = MediaAuthor(authorName, authorAvatarModel, onAuthorClick),
+                    contentPadding =
+                        PaddingValues(
+                            top = cardStyle.rowAuthorTopSpacing,
+                            bottom = cardStyle.rowMetaTopSpacing,
+                        ),
                 )
-
-                Spacer(modifier = Modifier.height(cardStyle.rowMetaTopSpacing))
                 RowMetaLine(
                     likesText = likesText,
+                    isLiked = isLiked,
                     relativeTime = relativeTime,
                     metaOverride = metaOverride,
                 )
@@ -368,8 +392,8 @@ private data class GridCardContent(
     val imageCount: Int,
     val isPrivate: Boolean,
     val isImageMedia: Boolean,
-    val authorName: String?,
-    val authorAvatarModel: Any?,
+    val author: MediaAuthor,
+    val relativeTime: String,
     val workMode: Boolean,
 )
 
@@ -378,7 +402,7 @@ private data class GridCardContent(
 internal fun Modifier.mediaCardPress(onClick: () -> Unit): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // 外层下沿用 small 圆角包容左下角 18dp 头像，避免 16dp 大圆角斜切头像边沿
+    // 外层下沿用 small 圆角包容左下角的作者头像，避免 16dp 大圆角斜切头像边沿
     val shape =
         RoundedCornerShape(
             topStart = Awara.shapes.large,
@@ -446,52 +470,16 @@ private fun MediaGridCardFrame(
             style = AwaraMediaCardDefaults.GridTitleStyle,
             color = Awara.colors.label,
             maxLines = 2,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = cardStyle.gridTitleHorizontalPadding),
+            modifier = Modifier.padding(horizontal = cardStyle.gridTitleHorizontalPadding),
         )
-
-        Spacer(modifier = Modifier.height(cardStyle.gridAuthorTopSpacing))
-        MediaAuthorLine(
-            authorName = data.authorName,
-            avatarModel = data.authorAvatarModel,
-            textStyle = AwaraMediaCardDefaults.GridAuthorStyle,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = cardStyle.gridTitleHorizontalPadding),
-        )
-    }
-}
-
-@Composable
-private fun MediaAuthorLine(
-    authorName: String?,
-    avatarModel: Any?,
-    textStyle: TextStyle,
-    modifier: Modifier = Modifier,
-) {
-    val displayName =
-        authorName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: stringResource(R.string.download_unknown_author)
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        AwaraAvatar(model = avatarModel, size = CARD_AUTHOR_AVATAR_SIZE)
-        AwaraText(
-            text = displayName,
-            style = textStyle,
-            color = Awara.colors.labelSecondary,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
+        MediaCardAuthor(data.author, data.relativeTime)
     }
 }
 
 @Composable
 private fun RowMetaLine(
     likesText: String,
+    isLiked: Boolean,
     relativeTime: String,
     metaOverride: String?,
 ) {
@@ -508,6 +496,8 @@ private fun RowMetaLine(
     }
     LikesAndTimeMetaRow(
         likesText = likesText,
+        isLiked = isLiked,
+        likedColor = Awara.colors.like,
         relativeTime = relativeTime,
         textStyle = style,
         contentColor = secondaryColor,

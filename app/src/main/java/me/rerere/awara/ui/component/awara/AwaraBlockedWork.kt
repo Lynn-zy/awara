@@ -50,7 +50,9 @@ fun AwaraBlockedWorkCard(
             style = AwaraMediaCardDefaults.GridTitleStyle,
             color = Awara.colors.labelSecondary,
             maxLines = 2,
-            modifier = Modifier.padding(horizontal = cardStyle.gridTitleHorizontalPadding),
+            modifier =
+                Modifier.padding(horizontal = cardStyle.gridTitleHorizontalPadding)
+                    .padding(bottom = CARD_BOTTOM_PADDING),
         )
     }
 }

@@ -17,6 +17,7 @@ import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.ui.component.iwara.VideoListLayout
+import me.rerere.awara.ui.component.iwara.VideoWork
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.layout.VideoPagePhoneLayout
 import me.rerere.awara.ui.page.video.layout.rememberVideoPageState
@@ -163,6 +164,26 @@ class VideoIntroTest : VideoPageTestBase() {
             assertNotNull("说明原因", screen.findText("喜欢失败：断网"))
             assertEquals("变回来不再震", 1, haptics.vibrations.size)
         }
+    }
+
+    /** 列表里的作品是点之前拿到的，退回去要已经变了 */
+    @Test
+    fun whatWasLikedHereShowsInTheListsToo() {
+        logIn()
+        fun listed(description: String) =
+            runCompose(content = { Themed { VideoWork(onlineVideo(), isCard = true) } }) { screen ->
+                assertNotNull(description, screen.findUnmergedContentDescription(description))
+            }
+        listed("10 人喜欢")
+        failing += "likeVideo"
+        onPage { it.clickLike() }
+        listed("10 人喜欢")
+        failing.clear()
+        onPage { it.clickLike() }
+        listed("11 人喜欢，包括你")
+        video = { fullVideo().copy(liked = true, numLikes = 11) }
+        onPage { it.clickLike() }
+        listed("10 人喜欢")
     }
 
     /** 请求还没回来又点了两下，等它回来以后只补发最后想要的 */
@@ -456,6 +477,7 @@ class VideoIntroTest : VideoPageTestBase() {
             leadsTo("user/{name}", "online_user") { screen.clickText(AUTHOR_SHELF) }
             leadsTo(videoRoute, "同作者1") { screen.clickText("同作者 1") }
             leadsTo(videoRoute, "类似0") { screen.clickText("类似 0") }
+            leadsTo("user/{name}", "online_user") { screen.clickText("类似 的作者") }
 
             screen.clickContentDescription("分享")
             shadowOf(Looper.getMainLooper()).idle()

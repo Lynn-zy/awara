@@ -8,6 +8,21 @@
 
   // ================= 片段 =================
   const heart = icon('heart', 'fill');
+  /** 自己点了喜欢以后的数字。缩写过的（1.8k）加一看不出来，不变 */
+  UI.bumpCount = (text) => {
+    if (/k$/.test(text)) return text;
+    const number = Number(text.replace(/,/g, ''));
+    return Number.isFinite(number) ? String(number + 1) : text;
+  };
+
+  /** 红心和喜欢数。自己喜欢过的红心是粉红的，没登录时都不算 */
+  const likeStat = (id) => {
+    const item = AW.D.videos[id] || AW.D.images[id];
+    const liked = AW.loggedIn() && AW.R.liked.has(id);
+    return `<span class="like-stat${liked ? ' on' : ''}" data-like-stat="${id}">${heart} ${esc(liked ? UI.bumpCount(item.likes) : item.likes)}</span>`;
+  };
+  /** 在详情页点了喜欢或取消，底下列表里的同一个作品跟着变 */
+  UI.syncLiked = (id) => document.querySelectorAll(`[data-like-stat="${id}"]`).forEach((element) => { element.outerHTML = likeStat(id); });
 
   UI.navbar = ({ title = '', back = true, actions = '', solid = false, leading = '', inlineTitle = false } = {}) => {
     const start = back ? `<button class="nav-btn back" data-act="back" aria-label="返回">${icon('caret-left', 'bold')}</button>` : leading;
@@ -51,8 +66,12 @@
 
   UI.coverArt = (seed, variant) => `<div class="art" style="${AW.coverStyle(seed, variant)}"></div>`;
 
-  const videoMetaLeft = (item, extra) =>
-    extra && extra.stripText ? extra.stripText : `${heart} ${esc(item.likes)}\u2003${esc(item.time)}`;
+  const videoMetaLeft = (id, extra) => (extra && extra.stripText ? extra.stripText : likeStat(id));
+
+  /** 双列卡片底下的作者：头像、名字和时间，点了进主页。在作者自己的主页里只写时间 */
+  const cardByline = (author, time, noAuthor) => (noAuthor
+    ? `<div class="vby"><span class="vby-text"><small>${esc(time)}</small></span></div>`
+    : `<div class="vby" data-act="openUser" data-id="${author}">${avatar(author, 'xs')}<span class="vby-text"><b>${esc(user(author).name)}</b><small>${esc(time)}</small></span></div>`);
 
   const isBlocked = (author) => AW.D.blocklist.includes(author);
   /** 黑名单作者的作品换成的占位，点了照样进详情 */
@@ -71,10 +90,10 @@
     return `<article class="vcard" data-act="openVideo" data-id="${id}">
       <div class="vcover">${UI.coverArt(item.art)}
         ${item.private ? `<span class="private-tag">${icon('lock-simple', 'fill')}私享</span>` : ''}
-        <div class="vstrip"><span>${videoMetaLeft(item, extra)}</span><b>${esc(item.duration)}</b></div>
+        <div class="vstrip"><span>${videoMetaLeft(id, extra)}</span><b>${esc(item.duration)}</b></div>
       </div>
       <div class="vtitle clamp2">${esc(item.title)}</div>
-      ${extra.noAuthor ? '' : `<div class="vby">${avatar(item.author, 'xs')}<span>${esc(user(item.author).name)}</span></div>`}
+      ${cardByline(item.author, extra.time || item.time, extra.noAuthor)}
     </article>`;
   };
 
@@ -85,8 +104,8 @@
       <div class="thumb">${UI.coverArt(item.art)}<span class="dur">${esc(item.duration)}</span></div>
       <div class="vrow-body">
         <div class="vrow-title clamp2">${esc(item.title)}</div>
-        ${extra.noAuthor ? '' : `<div class="vrow-by">${avatar(item.author, 'xs')}<span class="ellipsis">${esc(user(item.author).name)}</span></div>`}
-        <div class="vrow-meta">${extra.meta || `${heart} ${esc(item.likes)}\u2003${esc(item.time)}`}</div>
+        ${extra.noAuthor ? '' : `<div class="vrow-by" data-act="openUser" data-id="${item.author}">${avatar(item.author, 'xs')}<span class="ellipsis">${esc(user(item.author).name)}</span></div>`}
+        <div class="vrow-meta">${extra.meta || `${likeStat(id)}\u2003${esc(item.time)}`}</div>
         ${extra.progressLine ? `<div class="progress-line"><i style="width:${Math.round(seen * 100)}%"></i></div>` : ''}
       </div>
     </article>`;
@@ -192,10 +211,10 @@
     return `<article class="icard" data-act="openImage" data-id="${id}">
       <div class="icover" style="aspect-ratio:${item.ratio}">${UI.coverArt(item.art, 2)}
         ${item.count > 1 ? `<span class="icount">${icon('images', 'fill')}${item.count}</span>` : ''}
-        <div class="vstrip"><span>${heart} ${esc(item.likes)}\u2003${esc(item.time)}</span></div>
+        <div class="vstrip"><span>${likeStat(id)}</span></div>
       </div>
       <div class="vtitle clamp2">${esc(item.title)}</div>
-      <div class="vby">${avatar(item.author, 'xs')}<span>${esc(user(item.author).name)}</span></div>
+      ${cardByline(item.author, item.time)}
     </article>`;
   };
 
@@ -266,10 +285,10 @@
   // 骨架屏沿用真实列表的结构类，尺寸和加载出来的内容一致，内容到了不跳动；inert 让整块不响应输入，按下没有反馈
   const SKELETONS = {
     works: () => (AW.S.layout === 'grid'
-      ? `<div class="vgrid" inert aria-hidden="true">${repeat(6, (i) => `<div class="vcard"><div class="vcover skeleton"></div><div class="vtitle">${skLine(92)}${skLine(i % 2 ? 48 : 66)}</div><div class="vby">${skAvatar('xs')}${skLine(42)}</div></div>`)}</div>`
+      ? `<div class="vgrid" inert aria-hidden="true">${repeat(6, (i) => `<div class="vcard"><div class="vcover skeleton"></div><div class="vtitle">${skLine(92)}${skLine(i % 2 ? 48 : 66)}</div><div class="vby">${skAvatar('xs')}<span class="vby-text"><b>${skLine(62)}</b><small>${skLine(40)}</small></span></div></div>`)}</div>`
       : SKELETONS.rows()),
     rows: () => `<div class="vlist" inert aria-hidden="true">${repeat(6, (i) => `<div class="vrow"><div class="thumb skeleton"></div><div class="vrow-body">${skLine(92)}${skLine(i % 2 ? 52 : 72)}${skLine(36)}</div></div>`)}</div>`,
-    masonry: () => `<div class="masonry" inert aria-hidden="true">${[[0.75, 1.3, 0.8], [1.25, 0.72, 1]].map((column) => `<div class="masonry-col">${column.map((ratio) => `<div class="icard"><div class="icover skeleton" style="aspect-ratio:${ratio}"></div><div class="vtitle">${skLine(82)}</div><div class="vby">${skAvatar('xs')}${skLine(40)}</div></div>`).join('')}</div>`).join('')}</div>`,
+    masonry: () => `<div class="masonry" inert aria-hidden="true">${[[0.75, 1.3, 0.8], [1.25, 0.72, 1]].map((column) => `<div class="masonry-col">${column.map((ratio) => `<div class="icard"><div class="icover skeleton" style="aspect-ratio:${ratio}"></div><div class="vtitle">${skLine(82)}</div><div class="vby">${skAvatar('xs')}<span class="vby-text"><b>${skLine(60)}</b><small>${skLine(38)}</small></span></div></div>`).join('')}</div>`).join('')}</div>`,
     people: () => `<div class="plain-list" inert aria-hidden="true">${repeat(8, (i) => `<div class="prow-item">${skAvatar('m')}<div class="prow-body">${skLine(i % 2 ? 38 : 50, 't-body')}${skLine(30, 't-footnote')}</div><span class="sk-pill skeleton"></span></div>`)}</div>`,
     conversations: () => `<div class="plain-list" inert aria-hidden="true">${repeat(8, (i) => `<div class="prow-item conv-row">${skAvatar('m')}<div class="prow-body"><div class="conv-top">${skLine(i % 2 ? 34 : 46, 't-body')}</div><div class="conv-bottom">${skLine(i % 3 ? 78 : 58, 't-subhead')}</div></div></div>`)}</div>`,
     comments: () => `<div class="comments" inert aria-hidden="true">${repeat(5, (i) => `<div class="cthread"><div class="cm">${skAvatar('s')}<div class="cm-body">${skLine(32, 't-subhead')}${skLine(94, 't-subhead')}${i % 2 ? '' : skLine(60, 't-subhead')}</div></div></div>`)}</div>`,

@@ -189,7 +189,7 @@ class AwaraCommentItemTest {
             assertNotNull(screen.findText("作者"))
             assertNotNull(screen.findText("2 小时前"))
 
-            val profileDesc = screen.activity.getString(R.string.comment_open_author_profile_a11y, "AoiRender")
+            val profileDesc = screen.activity.getString(R.string.open_author_profile_a11y, "AoiRender")
             val avatarNode = requireNotNull(screen.findContentDescription(profileDesc))
             val nameNode = requireNotNull(screen.findText("AoiRender"))
             listOf(avatarNode, nameNode).forEach { node ->
@@ -347,7 +347,7 @@ class AwaraCommentItemTest {
 
             val firstBodyLeft = requireNotNull(screen.findText("一级评论正文")).boundsInRoot.left
             val replyProfileDesc =
-                screen.activity.getString(R.string.comment_open_author_profile_a11y, "回复者甲")
+                screen.activity.getString(R.string.open_author_profile_a11y, "回复者甲")
             val replyAvatar = requireNotNull(screen.findContentDescription(replyProfileDesc))
             // 回复头像视觉中心对齐一级评论正文左缘 + 12dp（24dp 头像一半）
             val expectedReplyAvatarCenterX =
@@ -1171,7 +1171,7 @@ class AwaraCommentItemTest {
 
             // 3. 实测 r2 头像与名字没有下偏：头像真实顶边距 r1「回复」真实视觉底边 10dp，名字墨迹与时间同行垂直居中
             val r2AuthorDesc =
-                screen.activity.getString(R.string.comment_open_author_profile_a11y, "回复乙")
+                screen.activity.getString(R.string.open_author_profile_a11y, "回复乙")
             val r2Avatar = requireNotNull(screen.findContentDescription(r2AuthorDesc))
             val r2Name = requireNotNull(screen.findText("回复乙"))
             val r2TimeBounds = requireNotNull(screen.findText("2 分钟前")).boundsInRoot

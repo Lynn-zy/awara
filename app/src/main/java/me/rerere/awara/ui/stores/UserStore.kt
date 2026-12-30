@@ -30,6 +30,7 @@ import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.dto.Self
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.data.source.MmkvSessionTokenStorage
@@ -351,11 +352,13 @@ fun UserStore.collectAsState(): UserStoreState = state.collectAsState().value
  * 同时注册应用返回前台与系统网络连通监听以自动补拉登录态。
  *
  * @param userRepo 用户仓库，用于发起令牌刷新与获取自身资料请求
+ * @param likeChanges 这个账号点过的喜欢，退出登录或登录过期后清掉
  * @param content 依赖全局登录态的子界面树
  */
 @Composable
 fun UserStoreProvider(
     userRepo: UserRepo = koinInject(),
+    likeChanges: LikeChanges = koinInject(),
     content: @Composable () -> Unit,
 ) {
     val store = LocalUserStore.current
@@ -369,6 +372,9 @@ fun UserStoreProvider(
             getSelfProfile = { userRepo.getSelfProfile() },
         )
     }
+
+    val isSignedOut = store.collectAsState().user == null
+    LaunchedEffect(isSignedOut) { if (isSignedOut) likeChanges.clear() }
 
     ObserveForegroundSessionRecovery(store)
     ObserveNetworkSessionRecovery(store)

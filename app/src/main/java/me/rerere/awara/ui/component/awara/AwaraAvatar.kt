@@ -16,8 +16,6 @@ import androidx.compose.ui.unit.dp
 import me.rerere.awara.data.entity.DEFAULT_AVATAR_URL
 import me.rerere.awara.ui.style.Awara
 
-internal val CARD_AUTHOR_AVATAR_SIZE = 18.dp
-
 /**
  * 圆形用户头像。
  *

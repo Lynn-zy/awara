@@ -101,6 +101,7 @@ fun ListLabPage(onBack: () -> Unit) {
                     blocklist = vm.blocklist,
                     coverOf = { covers[it.id.toInt() % covers.size] },
                     onOpen = {},
+                    onOpenAuthor = {},
                 )
             } else {
                 VideoFeed(
@@ -115,6 +116,7 @@ fun ListLabPage(onBack: () -> Unit) {
                     blocklist = vm.blocklist,
                     coverOf = { covers[it.id.toInt() % covers.size] },
                     onOpen = {},
+                    onOpenAuthor = {},
                 )
             }
         }

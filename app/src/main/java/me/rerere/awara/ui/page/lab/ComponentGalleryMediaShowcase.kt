@@ -80,6 +80,7 @@ private data class SampleVideoItem(
     val likes: String,
     val relativeTime: String,
     val duration: String?,
+    val isLiked: Boolean = false,
     val isPrivate: Boolean = false,
     val paletteIndex: Int? = 0,
     val avatarPaletteIndex: Int? = null,
@@ -93,6 +94,7 @@ private data class SampleImageItem(
     val relativeTime: String,
     val aspectRatio: Float,
     val imageCount: Int = 1,
+    val isLiked: Boolean = false,
     val isPrivate: Boolean = false,
     val paletteIndex: Int? = 0,
     val avatarPaletteIndex: Int? = null,
@@ -115,6 +117,7 @@ private val GalleryVideoSamples =
             title = "【MMD 4K 60fps】星光舞台镜头重制版 · 夜景光影测试",
             author = "白露工坊",
             likes = "1.2K",
+            isLiked = true,
             relativeTime = "2 小时前",
             duration = "04:18",
             paletteIndex = 0,
@@ -195,6 +198,7 @@ private val GalleryImageSamples =
             title = "午后天台广角构图测试",
             author = "白露工坊",
             likes = "215",
+            isLiked = true,
             relativeTime = "4 小时前",
             aspectRatio = 1.25f,
             imageCount = 1,
@@ -331,7 +335,9 @@ internal fun MediaCardsAndListStatesShowcase(
                             duration = GalleryVideoSamples[0].duration,
                             authorName = GalleryVideoSamples[0].author,
                             authorAvatarModel = avatarBitmaps[0],
+                            isLiked = true,
                             onClick = {},
+                            onAuthorClick = {},
                             workMode = env.workMode,
                         )
                         AwaraVideoRow(
@@ -527,7 +533,7 @@ internal fun MediaCardsAndListStatesShowcase(
 }
 
 /**
- * 一屏密度对照视图：按改版后发现页真实比例排布 48dp 工具行与双列视频网格，用于同设备核对一屏可见作品数。
+ * 一屏密度对照视图：按改版后发现页真实比例排布 48dp 工具行与双列视频网格，看卡片铺满一屏时的样子。
  *
  * @param workMode 是否启用工作模式封面遮罩
  * @param gridState 双列网格滚动状态，供顶栏抬升与下拉刷新联动
@@ -724,8 +730,10 @@ private fun VideoCardPairRows(
                         duration = sample.duration,
                         authorName = sample.author,
                         authorAvatarModel = sample.avatarPaletteIndex?.let { avatarBitmaps[it] },
+                        isLiked = sample.isLiked,
                         isPrivate = sample.isPrivate,
                         onClick = {},
+                        onAuthorClick = {},
                         workMode = workMode,
                         modifier = Modifier.weight(1f),
                     )
@@ -813,8 +821,10 @@ private fun SampleImageMasonry(
                         authorAvatarModel = sample.avatarPaletteIndex?.let { avatarBitmaps[it] },
                         coverAspectRatio = sample.aspectRatio,
                         imageCount = sample.imageCount,
+                        isLiked = sample.isLiked,
                         isPrivate = sample.isPrivate,
                         onClick = {},
+                        onAuthorClick = {},
                         workMode = workMode,
                     )
                 }

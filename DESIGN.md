@@ -110,7 +110,7 @@
 补充规则：
 - **禁用透明度**：共享组件统一使用 `AwaraControlDefaults.kt` 中的 `DISABLED_CONTENT_ALPHA = 0.38f` 与 `DISABLED_CONTAINER_ALPHA = 0.12f`。
 - **壁纸取色**：Android 12+ 通过 `readWallpaperPalette()` 读取系统色板，再由 `wallpaperMaterial3Colors()` 映射到全部语义角色。成对色保持 HCT 明度差 ≥ 50，浅色 `accentSoft` 混入 25% `accent1_200`，避免偏灰壁纸下选中胶囊与底槽糊成一片。Android 12 以下及预览回退 `Material3Tokens.kt` 内的鼠尾草青与暖琥珀参考色板。
-- **视频画面与封面**：播放器与大图黑底保持纯黑；封面暗底、渐变条与角标前景固定在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`，不随深浅主题变亮。
+- **视频画面与封面**：播放器与大图黑底保持纯黑；封面暗底、渐变条、角标前景与喜欢过的心形（`#FF5C8A`）固定在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`，不随深浅主题变。
 
 ### 字阶与字体（`Awara.typography`）
 
@@ -134,8 +134,8 @@
 | `body` | `16.sp` | `1.48` | Normal (400) | `0.sp` | Plain | 正文与输入框文字；加字重 `Medium` 用于列表项标题（`AwaraListGroup`） |
 | `callout` | `15.sp` | `1.44` | Normal (400) | `0.sp` | Plain | 比正文小一档的内容、单列作品标题 |
 | `subhead` | `14.sp` | `1.42` | Normal (400) | `0.sp` | Plain | 列表项说明、按钮/筛选条目/标签文案、双列作品标题 |
-| `footnote` | `13.sp` | `1.38` | Normal (400) | `0.sp` | Plain | 脚注、单列作者与元信息、提示说明 |
-| `caption` | `12.sp` | `1.34` | Normal (400) | `0.3.sp` | Plain | 时间、计数、双列作者名、辅助错误文案、M3 底栏文字、常规数字徽标（`compact = false`） |
+| `footnote` | `13.sp` | `1.38` | Normal (400) | `0.sp` | Plain | 脚注、双列与单列的作者名、单列元信息、提示说明 |
+| `caption` | `12.sp` | `1.34` | Normal (400) | `0.3.sp` | Plain | 时间、计数、辅助错误文案、M3 底栏文字、常规数字徽标（`compact = false`） |
 | `caption2` | `11.sp` | `1.35` | SemiBold (600) | `0.4.sp` | Plain | 封面角标、紧凑红点数字角标（`compact = true`）；Apple 风格也用于底栏文字 |
 
 ### 圆角（`Awara.shapes`）
@@ -164,7 +164,7 @@
 | `hairline` | `1.dp` | 分隔线粗细 |
 
 作品列表与骨架屏的排版尺寸统一收在 `AwaraMediaCardDefaults`（`ui/component/awara/AwaraMediaCard.kt`），骨架屏直接引用，避免加载完成后跳高：
-- **双列卡片**：封面比例 `220:160`、网格左右边距 `12.dp`、顶部微距 `4.dp`、列间距 `10.dp`、M3 行间距 `14.dp`（图片瀑布流纵距 `14.dp`）。
+- **双列卡片**：封面比例 `220:160`、网格左右边距 `12.dp`、顶部微距 `4.dp`、列间距 `10.dp`、M3 行间距 `8.dp`（图片瀑布流纵距 `8.dp`）。卡片底下自己还留了 `6.dp`，算在作者的点按范围里，看上去一共隔 `14.dp`。作者头像 `30.dp`，右边叠着名字和发布时间。
 - **单列列表**：左侧封面 `140×102.dp`、水平内边距 `16.dp`、M3 垂直内边距 `9.dp`、封面与正文间距 `12.dp`。
 
 ### 动效档位、按压反馈与震动
@@ -282,7 +282,7 @@
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入 |
+| `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入；作者那一块单独可点，`onAuthorClick` 为空（账号注销、没有主页）时和点作品一样；`isLiked` 让心形变粉红 |
 | `VideoFeed`、`ImageFeed`、`FeedInsertion` | 视频/图片作品列表页（发现、订阅、搜索、最爱、播单、作者作品） | `component/iwara/WorkFeed.kt` | 接 `PagedFeedState`，列表状态、黑名单过滤、骨架屏与瀑布续加载均已内置；顶栏高度传给 `topPadding` 且收起时不要改 |
 | `AwaraLastSeenDivider`、`rememberLastSeenInsertion` | 订阅页及发现页按日期排序时的「上次看到这里」分隔线 | `component/awara/AwaraLastSeenDivider.kt`、`component/iwara/LastSeenInsertion.kt` | 单列传 `inRows = true`；无法区分新旧的排序或筛选把 `list` 传 `null` |
 | `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 自动在页码条与回顶按钮间切换；列表底部按 `WorkFeedFloatingBarDefaults.clearance` 留白；列表不是作品（评论）时用同一文件里的 `FeedFloatingBar`，位置自己定 |
@@ -351,6 +351,7 @@
 以下公共组件与工具没有新替代品，重做页面时继续沿用：
 - `RichText`（`ui/component/iwara/RichText.kt`）：简介、评论、私信的 Markdown 渲染。
 - `WorkModeCoverBox`（`ui/component/common/WorkModeMask.kt`）：工作模式封面遮罩（不经 `AwaraVideoCard`/`AwaraImageCard`/`AwaraVideoRow` 画封面时直接包裹）。
+- `shownLikesOf`（`ui/hooks/ShownLikes.kt`）：列表里一部作品显示多少喜欢、自己喜欢过没有。在详情页点成的喜欢和取消记在 `LikeChanges` 里，列表不用刷新就跟着变。画作品卡片时用它，不直接读 `numLikes` 和 `liked`。
 - `rememberBlockedDisplay`、`rememberListedWorks`（`ui/hooks/OnlineBlocklist.kt`）：黑名单里的人的内容该照常显示、换成占位还是不显示。不走 `VideoFeed` / `ImageFeed` 的在线列表用后者去掉完全隐藏的，再用 `ListedMediaCard` 画。
 - `rememberDownloadPermissionGate`、`DownloadPermissionDialog`（`ui/component/iwara/DownloadPermissionGate.kt`）：下载前检查通知和存储权限，没有时说明原因再去要，给了以后接着做原来的事。
 - `Context.openUrl`（`util/ContextUtil.kt`）：打开链接，非 Iwara 外部网页自动先弹外链确认。
@@ -366,7 +367,7 @@
 | 颜色与字阶结构 | 统一抽象为双风格共用的 `AwaraColors` 与 `AwaraTypography`（含 `barTitle` 与 `titleTab`），通过 `FixedTextSizeActivity` 在 Activity 级固定 `fontScale = 1f` | 30 级 M3 CSS 字阶变量映射到 `--t-*`，单页 DOM 固定像素 | 一套页面代码同时驱动 Material 3 与 Apple 两种风格；Activity 级覆写可覆盖弹窗和菜单的独立窗口 |
 | 壁纸取色 | Android 12+ 实时读系统色板映射（规则见上文「颜色角色」），Android 12 以下回退原型参考色板；阶段 1 `Theme.kt` 暂传 `wallpaperColor = false` | 固定一套鼠尾草青与暖琥珀参考色板，在控制面板实时开关 | 真实设备需要适配任意壁纸色相并守住 AA 对比度；设置页「跟随壁纸取色」在阶段 4 重做设置页时接通新体系 |
 | 横屏矮视口与软键盘 | 浮层在软键盘弹出且剩余高度不足时按先底栏再顶栏顺序让位（不重建输入框），确认弹窗内单行输入框由键盘「完成」触发首选确认；筛选抽屉矮视口放不下整块时允许标题与已选标签滚出顶部保住搜索框和候选区 | 仅做 390dp 手机竖屏演示，无横屏键盘压缩 | 防止横屏软键盘把输入框挤出屏幕，同时避免重建输入框导致焦点丢失 |
-| 窄屏省略与宽屏多列 | 列表行尾文字限宽 `156.dp` 省略；宽屏切换 `AwaraNavigationRail`，视频卡片按最小宽 `146.dp` 排 2–4 列，单列宽屏按 `360.dp` 排 1–3 列 | 仅做 390dp 手机竖屏单/双列演示 | 保证长文案不挤没标题，并在宽屏下维持不低于改版前的内容密度 |
+| 窄屏省略与宽屏多列 | 列表行尾文字限宽 `156.dp` 省略；宽屏切换 `AwaraNavigationRail`，视频卡片按最小宽 `146.dp` 排 2–4 列，单列宽屏按 `360.dp` 排 1–3 列 | 仅做 390dp 手机竖屏单/双列演示 | 保证长文案不挤没标题，宽屏下卡片不会被拉得过大 |
 | 跳页探测与标签检索 | `AwaraJumpPageDialog` 支持服务端估算总页数时超页探测（`allowProbeBeyondMaxPage`）；`WorkFilterSheet` 结合本地四语言译名词库与远端接口回退检索 | 固定总页数、内置静态标签列表 | 适配 Iwara 真实接口不总返回精确总页数以及多语言标签检索需求 |
 | 浮层淡入阴影 | 菜单、弹窗、Snackbar 与回顶按钮经 `Modifier.overlayCard` 扩出阴影缓冲区后再设图层透明度 | 直接用 CSS `box-shadow` 与 `opacity` | Android 硬件图层在半透明时会按组件边界裁切伸出的阴影形成直角灰框 |
 | 阶段 1 边界 | 正式版不暴露「界面风格」开关（仅 `BuildConfig.LAB_ENABLED` 实验室可切）；Apple 风格毛玻璃与「降低透明度」尚未实现；未重做的旧页面仍在 `material3-page-exemptions.txt` 豁免名单内 | 两套原型可直接互相切换，含全部 48 个页面 | 按 [redesign-plan.md](docs/design/redesign-plan.md) 先完成 Material 3 版并逐阶段清空豁免，Apple 风格与切换在阶段 7–8 落地 |

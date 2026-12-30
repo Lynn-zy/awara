@@ -35,6 +35,7 @@ import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.data.entity.toImageLarge
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraBlockedWorkCard
@@ -53,6 +54,7 @@ import me.rerere.awara.ui.detailRoute
 import me.rerere.awara.ui.hooks.BlockedDisplay
 import me.rerere.awara.ui.hooks.rememberBlockedDisplay
 import me.rerere.awara.ui.hooks.rememberListedWorks
+import me.rerere.awara.ui.hooks.shownLikesOf
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.formatPublishedAgo
@@ -105,8 +107,10 @@ fun <T> VideoFeed(
     insertion: FeedInsertion? = null,
     layout: VideoListLayout = rememberVideoListLayout(),
     blocklist: UserBlocklist = koinInject(),
+    likeChanges: LikeChanges = koinInject(),
     coverOf: (Video) -> Any? = Video::listCover,
-    onOpen: (Video) -> Unit = openWork(Video::detailRoute),
+    onOpen: (Video) -> Unit = openRoute(Video::detailRoute),
+    onOpenAuthor: (profile: String) -> Unit = openProfile(),
 ) {
     val videos = rememberListedWorks(feed.items, blocklist) { videoOf(it).user?.id }
     val entries =
@@ -171,8 +175,10 @@ fun <T> VideoFeed(
                             videoOf(item),
                             isCards,
                             blocklist = blocklist,
+                            likeChanges = likeChanges,
                             coverOf = coverOf,
                             onOpen = onOpen,
+                            onOpenAuthor = onOpenAuthor,
                         )
                     }
                 }
@@ -199,8 +205,10 @@ fun <T> ImageFeed(
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
     blocklist: UserBlocklist = koinInject(),
+    likeChanges: LikeChanges = koinInject(),
     coverOf: (Image) -> Any? = Image::listCover,
-    onOpen: (Image) -> Unit = openWork { "image/${it.id}" },
+    onOpen: (Image) -> Unit = openRoute { "image/${it.id}" },
+    onOpenAuthor: (profile: String) -> Unit = openProfile(),
 ) {
     val images = rememberListedWorks(feed.items, blocklist) { imageOf(it).user.id }
     val entries =
@@ -249,7 +257,14 @@ fun <T> ImageFeed(
                     contentType = { entries[it]::class },
                 ) { index ->
                     FeedRow(entries[index], insertion, feed.tail, onLoadNext) { item ->
-                        ImageWork(imageOf(item), blocklist, coverOf, onOpen)
+                        ImageWork(
+                            imageOf(item),
+                            blocklist,
+                            likeChanges,
+                            coverOf,
+                            onOpen,
+                            onOpenAuthor,
+                        )
                     }
                 }
             }
@@ -340,10 +355,13 @@ fun showsWorkList(feed: PagedFeedState<out Media>): Boolean {
 }
 
 @Composable
-private fun <T> openWork(route: (T) -> String): (T) -> Unit {
+private fun <T> openRoute(route: (T) -> String): (T) -> Unit {
     val router = LocalRouterProvider.current
     return { router.navigate(route(it)) }
 }
+
+@Composable
+private fun openProfile(): (profile: String) -> Unit = openRoute { "user/$it" }
 
 /**
  * 列表里的一部视频，按「作品列表布局」设置画成卡片或一行。作者在黑名单里时画成占位，点了照样能看。
@@ -356,8 +374,10 @@ internal fun VideoWork(
     isCard: Boolean,
     modifier: Modifier = Modifier,
     blocklist: UserBlocklist = koinInject(),
+    likeChanges: LikeChanges = koinInject(),
     coverOf: (Video) -> Any? = Video::listCover,
-    onOpen: (Video) -> Unit = openWork(Video::detailRoute),
+    onOpen: (Video) -> Unit = openRoute(Video::detailRoute),
+    onOpenAuthor: (profile: String) -> Unit = openProfile(),
 ) {
     if (rememberBlockedDisplay(blocklist)(video.user?.id) == BlockedDisplay.Folded) {
         val text = stringResource(R.string.blocked_video)
@@ -365,32 +385,38 @@ internal fun VideoWork(
         else AwaraBlockedWorkRow(text, onClick = { onOpen(video) }, modifier)
         return
     }
-    val likes = formatCompactCount(video.numLikes)
+    val openAuthor = video.user?.profileIdentifier?.let { { onOpenAuthor(it) } }
+    val likes = shownLikesOf(video, likeChanges)
+    val likesText = formatCompactCount(likes.count)
     val time = formatPublishedAgo(video.createdAt)
     if (isCard) {
         AwaraVideoCard(
             title = video.title.trim(),
             coverModel = coverOf(video),
-            likesText = likes,
+            likesText = likesText,
             relativeTime = time,
             duration = video.formattedDuration,
             authorName = resolveUserDisplayName(video.user),
             authorAvatarModel = video.user?.avatar?.toAvatarUrl(),
             onClick = { onOpen(video) },
             modifier = modifier,
+            onAuthorClick = openAuthor,
+            isLiked = likes.isLiked,
             isPrivate = video.private,
         )
     } else {
         AwaraVideoRow(
             title = video.title.trim(),
             coverModel = coverOf(video),
-            likesText = likes,
+            likesText = likesText,
             relativeTime = time,
             duration = video.formattedDuration,
             authorName = resolveUserDisplayName(video.user),
             authorAvatarModel = video.user?.avatar?.toAvatarUrl(),
             onClick = { onOpen(video) },
             modifier = modifier,
+            onAuthorClick = openAuthor,
+            isLiked = likes.isLiked,
             isPrivate = video.private,
         )
     }
@@ -400,8 +426,10 @@ internal fun VideoWork(
 private fun ImageWork(
     image: Image,
     blocklist: UserBlocklist,
+    likeChanges: LikeChanges,
     coverOf: (Image) -> Any?,
     onOpen: (Image) -> Unit,
+    onOpenAuthor: (profile: String) -> Unit,
 ) {
     if (rememberBlockedDisplay(blocklist)(image.user.id) == BlockedDisplay.Folded) {
         AwaraBlockedWorkCard(
@@ -411,16 +439,19 @@ private fun ImageWork(
         )
         return
     }
+    val likes = shownLikesOf(image, likeChanges)
     AwaraImageCard(
         title = image.title.trim(),
         coverModel = coverOf(image),
-        likesText = formatCompactCount(image.numLikes),
+        likesText = formatCompactCount(likes.count),
         relativeTime = formatPublishedAgo(image.createdAt),
         authorName = resolveUserDisplayName(image.user),
         authorAvatarModel = image.user.avatar?.toAvatarUrl(),
         onClick = { onOpen(image) },
+        onAuthorClick = image.user.profileIdentifier?.let { { onOpenAuthor(it) } },
         coverAspectRatio = image.coverRatio ?: AwaraMediaCardDefaults.GridCoverAspectRatio,
         imageCount = image.numImages,
+        isLiked = likes.isLiked,
     )
 }
 

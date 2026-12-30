@@ -77,6 +77,7 @@ val repoModule = module {
     single { UserBlocker(get(), get()) }
 
     single { MediaRepo(get(), get()) }
+    single { get<MediaRepo>().likeChanges }
 
     single { CommentRepo(get()) }
 

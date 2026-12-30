@@ -46,6 +46,7 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.lastseen.LastSeenList
 import me.rerere.awara.data.lastseen.LastSeenStore
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdateCheckResult
@@ -154,6 +155,7 @@ class IndexNavigationTest {
                 module {
                     single<Context> { app }
                     single { blocklist }
+                    single { LikeChanges() }
                     single { lastSeen }
                     single<UpdateAPI> { updateApi }
                     single { updatePreferences }

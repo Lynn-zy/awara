@@ -34,6 +34,7 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.lastseen.LastSeenList
 import me.rerere.awara.data.lastseen.LastSeenStore
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.component.awara.GridFeedScroll
 import me.rerere.awara.ui.component.awara.MasonryFeedScroll
@@ -109,7 +110,7 @@ class LastSeenInsertionTest {
 
     @Before
     fun setUp() {
-        startKoin { modules(module { single { blocklist } }) }
+        startKoin { modules(module { single { blocklist }; single { LikeChanges() } }) }
         owner.registry.currentState = Lifecycle.State.RESUMED
     }
 
@@ -245,6 +246,7 @@ class LastSeenInsertionTest {
                 blocklist = blocklist,
                 coverOf = { null },
                 onOpen = {},
+                onOpenAuthor = {},
             )
         } else {
             VideoFeed(
@@ -260,6 +262,7 @@ class LastSeenInsertionTest {
                 blocklist = blocklist,
                 coverOf = { null },
                 onOpen = {},
+                onOpenAuthor = {},
             )
         }
     }

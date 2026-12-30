@@ -72,6 +72,22 @@ data class Image(
     val thumbnail: File,
 ) : Media
 
+/** 自己喜欢或没喜欢时的点赞数。和现在的状态不一样时加减自己这一个。 */
+fun Media.numLikesWhen(liked: Boolean): Int =
+    when {
+        liked == this.liked -> numLikes
+        liked -> numLikes + 1
+        else -> (numLikes - 1).coerceAtLeast(0)
+    }
+
+/** 喜欢或取消喜欢以后的样子，点赞数跟着加减。 */
+fun Video.withLiked(liked: Boolean): Video =
+    if (liked == this.liked) this else copy(liked = liked, numLikes = numLikesWhen(liked))
+
+/** 喜欢或取消喜欢以后的样子，点赞数跟着加减。 */
+fun Image.withLiked(liked: Boolean): Image =
+    if (liked == this.liked) this else copy(liked = liked, numLikes = numLikesWhen(liked))
+
 fun Media.thumbnailUrl(): String =
     when (this) {
         is Video ->

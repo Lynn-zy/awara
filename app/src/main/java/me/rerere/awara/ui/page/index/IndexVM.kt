@@ -344,21 +344,27 @@ class IndexVM(
         val notificationCounts: NotificationCounts = NotificationCounts(),
         val availableUpdate: AppUpdateInfo? = null,
     ) {
-        /** [userId] 能看到的内容：账号不同时，只留下和账号无关的。 */
+        /** [userId] 能看到的内容：账号不同时，只留下和账号无关的，上一个账号喜欢过哪些作品也不留。 */
         fun forAccount(userId: String?): IndexState =
             if (userId == accountId) {
                 this
             } else {
+                // 启动时先拿到列表、后认出账号，那时的列表就是这个账号的
+                val hadAccount = accountId != null
                 IndexState(
                     accountId = userId,
                     subscriptions = emptySubscriptions(subscriptions.mode),
-                    videos = videos,
-                    images = images,
+                    videos =
+                        if (hadAccount) videos.mapItems { it.copy(liked = false) } else videos,
+                    images =
+                        if (hadAccount) images.mapItems { it.copy(liked = false) } else images,
                     availableUpdate = availableUpdate,
                 )
             }
 
         private companion object {
+            fun <T> PagedFeedState<T>.mapItems(change: (T) -> T) = copy(items = items.map(change))
+
             fun emptySubscriptions(mode: BrowseMode) =
                 PagedFeedState<Media>(
                     limit = INDEX_PAGE_LIMIT,

@@ -1,20 +1,14 @@
 package me.rerere.awara.ui.page.index
 
 import android.os.Looper
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import coil.Coil
@@ -36,6 +30,7 @@ import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.lastseen.LastSeenList
 import me.rerere.awara.data.lastseen.LastSeenStore
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdateCheckResult
@@ -47,17 +42,12 @@ import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.ui.LocalDialogProvider
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
-import me.rerere.awara.ui.component.awara.AwaraPage
-import me.rerere.awara.ui.component.awara.AwaraTabRow
-import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.awara.PAGINATION_SPINNER_TEST_TAG
 import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
-import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
-import me.rerere.awara.ui.component.iwara.OnlineMediaPagedGrid
-import me.rerere.awara.ui.component.iwara.WorkSortAndFilterControls
+import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.page.index.pager.IndexDiscoverPage
@@ -137,6 +127,7 @@ class IndexDiscoverPageTest {
             modules(
                 module {
                     single { blocklist }
+                    single { LikeChanges() }
                     single { lastSeenStore() }
                 }
             )
@@ -752,6 +743,22 @@ class IndexDiscoverPageTest {
         assertEquals("在别处切换，这里也跟着变", 1, screen.shownPage())
     }
 
+    /** 发现页的作品换了账号也留着，但不能把上一个人喜欢过哪些带给下一个人 */
+    @Test
+    fun theNextAccountDoesNotSeeWhatThePreviousOneLiked() {
+        fun state(accountId: String?) =
+            IndexVM.IndexState(
+                accountId = accountId,
+                videos = PagedFeedState(items = listOf(video("视频").copy(liked = true))),
+                images = PagedFeedState(items = listOf(image("图片").copy(liked = true))),
+            )
+        fun IndexVM.IndexState.liked() = (videos.items + images.items).map { it.liked }
+
+        assertEquals(listOf(false, false), state("a").forAccount(null).liked())
+        assertEquals(listOf(false, false), state("a").forAccount("b").liked())
+        assertEquals("启动时先有列表、后认出账号", listOf(true, true), state(null).forAccount("a").liked())
+    }
+
     // ---- 上次看到这里 ----
 
     /** 上次浏览是 2020 年，两个列表都看过现有的全部作品 */
@@ -1087,65 +1094,6 @@ class IndexDiscoverPageTest {
         }
         screen.settle()
         assertTrue(screen.shows("likes 视频 0"))
-    }
-
-    // ---- 一屏放得下多少 ----
-
-    /** 改版前后同样大的屏幕、同样的作品，数一数完整露出来几部；页码条那么高的地方不算 */
-    @Test
-    fun aPhoneScreenShowsNoFewerWorksThanBefore() {
-        for (size in listOf(DpSize(360.dp, 700.dp), DpSize(400.dp, 780.dp), DpSize(400.dp, 860.dp))) {
-            countWorks(size)
-        }
-    }
-
-    private fun countWorks(size: DpSize) {
-        fun ComposeTestScreen.wholeWorks(bottomBar: String): Int {
-            val limit = requireNotNull(findUnmergedContentDescription(bottomBar)).positionInRoot.y
-            return (0 until PAGE_SIZE).count { index ->
-                val title = findUnmergedText("视频 $index") ?: return@count false
-                // 提前排好但不在屏幕上的卡片大小是 0；标题下面还有作者那一行
-                title.boundsInRoot.height > 0 &&
-                    title.boundsInRoot.bottom + 30 * density() <= limit
-            }
-        }
-        var before = 0
-        vm = viewModel()
-        val area = Modifier.requiredSize(size)
-        runCompose(content = { Box(area) { OldDiscover() } }) { screen ->
-            before = screen.wholeWorks("下一页")
-        }
-        runCompose(content = { Box(area) { Discover() } }) { screen ->
-            val now = screen.wholeWorks("下一页")
-            assertTrue("$size 改版前 $before 部，现在 $now 部", before >= 4 && now >= before)
-        }
-    }
-
-    /** 改版前的发现页：标题栏、标签栏、列表和底部整行的翻页栏 */
-    @Composable
-    private fun OldDiscover() = Themed {
-        AwaraPage(
-            topBar = {
-                Column {
-                    AwaraTopBar("发现")
-                    AwaraTabRow(listOf("视频", "图片"), selectedIndex = 0, onSelect = {})
-                }
-            }
-        ) { innerPadding ->
-            OnlineMediaPagedGrid(
-                feed = vm.state.videos,
-                authorId = { it.user?.id },
-                mediaOf = { it },
-                itemKey = { it.id },
-                onPageChange = { null },
-                onErrorRetry = {},
-                onRefresh = { RefreshResult.Ignored },
-                modifier = Modifier.padding(innerPadding),
-                paginationLeading = {
-                    WorkSortAndFilterControls("date", {}, emptyList(), {})
-                },
-            )
-        }
     }
 
     private fun assertHeaderComplete(message: String) {

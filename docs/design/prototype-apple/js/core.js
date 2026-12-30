@@ -219,7 +219,7 @@
 
   // 运行时可变的数据（点赞、关注、任务进度等），刷新页面即恢复初值
   AW.R = {
-    liked: new Set(['v8', 'v19']),
+    liked: new Set([...AW.D.favorites.videos, ...AW.D.favorites.images]),
     followedUsers: new Set(AW.D.following),
     tagOriginal: false,
     recentSearches: ['千本桜', 'Ray-MMD 布光', '花火', '神里绫华'],

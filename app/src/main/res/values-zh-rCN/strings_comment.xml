@@ -13,7 +13,7 @@
     <string name="comment_composer_sending">发送中…</string>
     <string name="comment_login_to_post">登录后发表评论</string>
     <string name="comment_user_deleted">已注销用户</string>
-    <string name="comment_open_author_profile_a11y">查看 %1$s 的主页</string>
+    <string name="open_author_profile_a11y">查看 %1$s 的主页</string>
     <plurals name="comment_count">
         <item quantity="other">%1$d 条评论</item>
     </plurals>

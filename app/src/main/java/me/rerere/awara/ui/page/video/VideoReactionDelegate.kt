@@ -2,7 +2,7 @@ package me.rerere.awara.ui.page.video
 
 import kotlinx.coroutines.CoroutineScope
 import me.rerere.awara.data.entity.User
-import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.entity.withLiked
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.ui.component.iwara.OptimisticSwitch
@@ -79,12 +79,6 @@ internal class VideoReactionDelegate(
 /** 可以关注的作者：账号还在的，包括视频已删除、只剩本地文件时的作者。 */
 internal val VideoDetailsState.followableAuthor: User?
     get() = (interactiveVideo?.user ?: offlineDeletedAuthor)?.takeIf { it.deletedAt == null }
-
-/** 喜欢或取消喜欢以后的样子，点赞数跟着加减。 */
-internal fun Video.withLiked(liked: Boolean): Video {
-    if (liked == this.liked) return this
-    return copy(liked = liked, numLikes = (numLikes + if (liked) 1 else -1).coerceAtLeast(0))
-}
 
 private fun VideoDetailsState.withAuthorFollowing(following: Boolean): VideoDetailsState {
     val offlineAuthor = offlineDeletedAuthor

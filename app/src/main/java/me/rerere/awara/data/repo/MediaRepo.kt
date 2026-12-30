@@ -1,6 +1,8 @@
 package me.rerere.awara.data.repo
 
 import java.io.IOException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import me.rerere.awara.data.dto.PlaylistCreationDto
 import me.rerere.awara.data.entity.FavoriteImage
@@ -21,6 +23,7 @@ import me.rerere.awara.util.await
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import retrofit2.Response
 
 /** 搜索目标类型，对应 `/search` 接口的 `type` 参数。 */
 enum class SearchType(val apiValue: String) {
@@ -82,6 +85,9 @@ enum class SearchSort(val apiValue: String) {
 }
 
 class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: IwaraAPI) {
+    /** 这里点成的喜欢和取消，列表据此跟着变 */
+    val likeChanges = LikeChanges()
+
     suspend fun getVideoList(queryMap: Map<String, String>) = iwaraAPI.getVideoList(queryMap)
 
     suspend fun getImageList(queryMap: Map<String, String>) = iwaraAPI.getImageList(queryMap)
@@ -104,11 +110,13 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
 
     suspend fun getRelatedVideos(id: String) = iwaraAPI.getRelatedVideo(id)
 
-    /** 点赞视频；服务端返回非 2xx 时抛出异常。 */
-    suspend fun likeVideo(id: String) = iwaraAPI.likeVideo(id).requireSuccess()
+    /** 点赞视频，办成后记进 [likeChanges]；服务端返回非 2xx 时抛出异常。 */
+    suspend fun likeVideo(id: String) =
+        changeLike(id, liked = true) { iwaraAPI.likeVideo(id) }
 
-    /** 取消点赞视频；服务端返回非 2xx 时抛出异常。 */
-    suspend fun unlikeVideo(id: String) = iwaraAPI.unlikeVideo(id).requireSuccess()
+    /** 取消点赞视频，办成后记进 [likeChanges]；服务端返回非 2xx 时抛出异常。 */
+    suspend fun unlikeVideo(id: String) =
+        changeLike(id, liked = false) { iwaraAPI.unlikeVideo(id) }
 
     /**
      * 分页获取点赞指定视频的用户列表。
@@ -121,11 +129,24 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
     suspend fun getVideoLikes(id: String, page: Int = 0, limit: Int = 20): Pager<VideoLike> =
         iwaraAPI.getVideoLikes(id = id, page = page, limit = limit)
 
-    /** 点赞图片；服务端返回非 2xx 时抛出异常。 */
-    suspend fun likeImage(id: String) = iwaraAPI.likeImage(id).requireSuccess()
+    /** 点赞图片，办成后记进 [likeChanges]；服务端返回非 2xx 时抛出异常。 */
+    suspend fun likeImage(id: String) =
+        changeLike(id, liked = true) { iwaraAPI.likeImage(id) }
 
-    /** 取消点赞图片；服务端返回非 2xx 时抛出异常。 */
-    suspend fun unlikeImage(id: String) = iwaraAPI.unlikeImage(id).requireSuccess()
+    /** 取消点赞图片，办成后记进 [likeChanges]；服务端返回非 2xx 时抛出异常。 */
+    suspend fun unlikeImage(id: String) =
+        changeLike(id, liked = false) { iwaraAPI.unlikeImage(id) }
+
+    /** 点完就离开页面也要做完并记下来，否则网站上变了、列表里没变。 */
+    private suspend fun changeLike(
+        id: String,
+        liked: Boolean,
+        request: suspend () -> Response<Unit>,
+    ) =
+        withContext(NonCancellable) {
+            request().requireSuccess()
+            likeChanges.record(id, liked)
+        }
 
     suspend fun getImage(id: String) = iwaraAPI.getImage(id)
 

@@ -74,9 +74,10 @@ abstract class VideoPageTestBase : SitePageTestBase() {
             }
             .build()
 
+    override val mediaRepo by lazy { MediaRepo(http, api) }
+
     override fun modules(): List<Module> {
         val storage = DownloadStorage(app)
-        val mediaRepo = MediaRepo(http, api)
         return listOf(
             module {
                 single { storage }
@@ -208,7 +209,7 @@ abstract class VideoPageTestBase : SitePageTestBase() {
     protected fun viewModel() =
         VideoVM(
             savedStateHandle = SavedStateHandle(mapOf("id" to VIDEO_ID)),
-            mediaRepo = MediaRepo(http, api),
+            mediaRepo = mediaRepo,
             userRepo = UserRepo(api),
             commentRepo = CommentRepo(api),
             appDatabase = db,
