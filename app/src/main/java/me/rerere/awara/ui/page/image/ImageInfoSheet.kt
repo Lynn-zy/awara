@@ -49,6 +49,7 @@ import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.DRAG_MOMENTUM_SECONDS
 import me.rerere.awara.ui.component.awara.DraggableValue
 import me.rerere.awara.ui.component.awara.SheetGrabber
+import me.rerere.awara.ui.component.awara.SheetGrip
 import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.awara.rubberBand
 import me.rerere.awara.ui.component.awara.trackVerticalDrag
@@ -69,18 +70,6 @@ private val ABOVE_SHEET = 48.dp
 /** 往上往下拖过头时的阻力，数值照原型 */
 private const val BEYOND_ENDS_ELASTICITY = 0.5f
 
-/** 这一次按下，手指在动什么。先动了谁就一直算谁，松手才重新算。 */
-private enum class Grip {
-    Nothing,
-
-    /** 按下时抽屉还在动，停在了手指下面，还没有拖 */
-    CaughtSheet,
-    Sheet,
-
-    /** 带着里面的文字滚。滚到顶也不接着收抽屉，要松手再拖 */
-    Text,
-}
-
 /** 图片信息抽屉停在哪里、被拖到了哪里。用 [rememberImageInfoSheetState] 创建。 */
 @Stable
 internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection {
@@ -100,7 +89,7 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
     /** 手指把抽屉拖到了离展开多远的地方，还没有算阻力 */
     private var fingerOffset = 0f
 
-    private var grip = Grip.Nothing
+    private var grip = SheetGrip.Nothing
 
     /** 完全收起了，抽屉里往上拉才看得见的部分这时不放到屏幕上：读屏走不进去，也点不到 */
     val hidesBody by derivedStateOf { !this.isExpanded && openness.value <= 0f }
@@ -128,16 +117,16 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
 
     /** 手指按下。抽屉还在动就停在手指下面，不等拖起来：先继续走的话，拖起来时会跳一截。 */
     fun press() {
-        grip = Grip.Nothing
+        grip = SheetGrip.Nothing
         if (openness.isSettling && offset > 0f) {
             startDrag()
-            grip = Grip.CaughtSheet
+            grip = SheetGrip.CaughtSheet
         }
     }
 
     /** 手指离开。按停以后一直没拖，就接着走完。 */
     fun lift() {
-        if (grip == Grip.CaughtSheet) endDrag(null)
+        if (grip == SheetGrip.CaughtSheet) endDrag(null)
     }
 
     fun startDrag() {
@@ -146,7 +135,7 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
     }
 
     fun dragBy(deltaY: Float) {
-        grip = Grip.Sheet
+        grip = SheetGrip.Sheet
         fingerOffset += deltaY
         val beyond =
             when {
@@ -185,8 +174,8 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
         source: NestedScrollSource,
     ): Offset {
         if (source != NestedScrollSource.UserInput) return Offset.Zero
-        if (consumed.y != 0f && grip != Grip.Sheet) grip = Grip.Text
-        if (grip == Grip.Text || available.y <= 0f) return Offset.Zero
+        if (consumed.y != 0f && grip != SheetGrip.Sheet) grip = SheetGrip.Content
+        if (grip == SheetGrip.Content || available.y <= 0f) return Offset.Zero
         if (!openness.isDragging) startDrag()
         dragBy(available.y)
         return Offset(0f, available.y)
