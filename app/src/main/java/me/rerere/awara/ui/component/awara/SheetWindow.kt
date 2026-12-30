@@ -324,7 +324,7 @@ private fun BoxScope.SheetSurfaceWrapper(
         modifier =
             modifier
                 .onSizeChanged { controller.heightPx = it.height }
-                .then(if (reduced) Modifier else Modifier.catchesMovingSheet(controller))
+                .tracksSheetPress(controller, catchesSheet = !reduced)
                 .graphicsLayer {
                     val progress = controller.openProgress.value
                     if (reduced) {

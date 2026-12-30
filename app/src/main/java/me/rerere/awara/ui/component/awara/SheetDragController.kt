@@ -59,10 +59,14 @@ internal class SheetDragController(
 
     private fun safeHeight(): Float = heightPx.coerceAtLeast(1).toFloat()
 
-    /** 手指按在抽屉上。抽屉还在动就停在手指下面，不等拖起来：先继续走的话，拖起来时会跳一截。 */
-    fun onPress() {
+    /**
+     * 手指按在抽屉上。
+     *
+     * @param catchesSheet 抽屉还在动就停在手指下面，不等拖起来：先继续走的话，拖起来时会跳一截
+     */
+    fun onPress(catchesSheet: Boolean) {
         grip = SheetGrip.Nothing
-        if (openProgress.isSettling && offsetPx > 0f) {
+        if (catchesSheet && openProgress.isSettling && offsetPx > 0f) {
             nestedVelocityTracker.reset()
             beginDrag()
             grip = SheetGrip.CaughtSheet
@@ -196,12 +200,19 @@ internal class SheetDragController(
         }
 }
 
-/** 放在整块抽屉上：按下就停住正在动的抽屉。拖动由把手和里面的滚动容器接，点按照常传给里面的按钮。 */
-internal fun Modifier.catchesMovingSheet(controller: SheetDragController): Modifier =
-    pointerInput(controller) {
+/**
+ * 放在整块抽屉上，每次按下都重新算手指在动什么。拖动由把手和里面的滚动容器接，点按照常传给里面的按钮。
+ *
+ * @param catchesSheet 按下时停住正在动的抽屉。抽屉淡入淡出、位置不动时不用停
+ */
+internal fun Modifier.tracksSheetPress(
+    controller: SheetDragController,
+    catchesSheet: Boolean,
+): Modifier =
+    pointerInput(controller, catchesSheet) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
-            controller.onPress()
+            controller.onPress(catchesSheet)
             try {
                 while (currentEvent.changes.any { it.pressed }) awaitPointerEvent()
             } finally {

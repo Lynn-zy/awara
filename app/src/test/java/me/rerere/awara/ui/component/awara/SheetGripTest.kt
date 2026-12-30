@@ -30,11 +30,15 @@ private const val TITLE = "抽屉标题"
 class SheetGripTest {
     private var visible by mutableStateOf(true)
 
-    /** 抽屉里放 [rows] 行，每行 56dp。点一行记进 [tapped] */
-    private fun onSheet(rows: Int, check: (OverlayTestScreen) -> Unit) =
+    /** 抽屉里放 [rows] 行，每行 56dp */
+    private fun onSheet(
+        rows: Int,
+        reducedMotion: Boolean = false,
+        check: (OverlayTestScreen) -> Unit,
+    ) =
         runOverlayCompose(
             content = {
-                AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
+                AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion) {
                     AwaraBottomSheet(visible, onDismissRequest = { visible = false }, title = TITLE) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             repeat(rows) { AwaraText("选项 $it", Modifier.height(56.dp)) }
@@ -91,4 +95,32 @@ class SheetGripTest {
             assertNotNull(screen.findUnmergedText(TITLE))
         }
     }
+
+    private fun OverlayTestScreen.drag(from: Float, to: Float) {
+        press(200f, from).apply { moveTo(200f, to) }.lift()
+        settle()
+    }
+
+    /** 减少动态效果时也一样：上一次按下滚的是内容，不影响这一次 */
+    @Test
+    fun withReducedMotionASheetScrolledBackToTheTopCanBePulledDown() =
+        onSheet(rows = 30, reducedMotion = true) { screen ->
+            screen.settle()
+            screen.drag(from = 900f, to = 700f)
+            screen.drag(from = 700f, to = 1100f)
+            assertNotNull("这一下滚的是内容", screen.findUnmergedText(TITLE))
+            screen.drag(from = 500f, to = 1700f)
+            assertNull(screen.findUnmergedText(TITLE))
+        }
+
+    /** 减少动态效果时也一样：上一次按下拖的是抽屉，这一次快速滚回顶部不会把它甩关 */
+    @Test
+    fun withReducedMotionScrollingBackToTheTopNeverClosesTheSheet() =
+        onSheet(rows = 30, reducedMotion = true) { screen ->
+            screen.settle()
+            screen.drag(from = 500f, to = 560f)
+            screen.drag(from = 900f, to = 700f)
+            screen.drag(from = 500f, to = 1700f)
+            assertNotNull(screen.findUnmergedText(TITLE))
+        }
 }
