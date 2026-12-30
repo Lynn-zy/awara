@@ -32,8 +32,9 @@ import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.APIResult
+import me.rerere.awara.data.source.MmkvSessionTokenStorage
+import me.rerere.awara.data.source.SessionTokenStorage
 import me.rerere.awara.data.source.runAPICatching
-import me.rerere.compose_setting.preference.mmkvPreference
 import me.rerere.compose_setting.preference.rememberStringPreference
 import org.koin.compose.koinInject
 
@@ -57,31 +58,6 @@ sealed interface UserSessionStatus {
 
     /** 刷新令牌已被服务端判定无效（HTTP 401），需重新登录。 */
     data object SessionExpired : UserSessionStatus
-}
-
-/** 持久化会话令牌读写边界，便于同包单测与底层 MMKV 存储解耦。 */
-internal interface SessionTokenStorage {
-    /** 读取当前持久化保存的刷新令牌；无记录时返回空串。 */
-    fun readRefreshToken(): String
-
-    /** 持久化写入最新的访问令牌（副作用：更新本地存储中的 `access_token`）。 */
-    fun writeAccessToken(token: String)
-
-    /** 清除本地持久化的全部会话令牌（副作用：删除 `refresh_token` 与 `access_token`）。 */
-    fun clearTokens()
-}
-
-private object MmkvSessionTokenStorage : SessionTokenStorage {
-    override fun readRefreshToken(): String = mmkvPreference.getString("refresh_token", "").orEmpty()
-
-    override fun writeAccessToken(token: String) {
-        mmkvPreference.putString("access_token", token)
-    }
-
-    override fun clearTokens() {
-        mmkvPreference.remove("refresh_token")
-        mmkvPreference.remove("access_token")
-    }
 }
 
 /** 当前登录会话的用户状态快照。 */

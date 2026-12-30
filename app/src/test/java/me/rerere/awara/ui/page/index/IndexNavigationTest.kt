@@ -52,6 +52,7 @@ import me.rerere.awara.data.source.AppUpdateCheckResult
 import me.rerere.awara.data.source.AppUpdatePreferences
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.source.Pager
+import me.rerere.awara.data.source.SessionTokenStorage
 import me.rerere.awara.data.source.UpdateAPI
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.di.AppDatabase
@@ -66,7 +67,6 @@ import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.page
 import me.rerere.awara.ui.page.index.layout.IndexPageShell
 import me.rerere.awara.ui.stores.LocalUserStore
-import me.rerere.awara.ui.stores.SessionTokenStorage
 import me.rerere.awara.ui.stores.UserSessionStatus
 import me.rerere.awara.ui.stores.UserStore
 import me.rerere.awara.ui.stores.UserStoreState
@@ -281,6 +281,8 @@ class IndexNavigationTest {
         var token = "token"
 
         override fun readRefreshToken() = token
+
+        override fun readAccessToken() = ""
 
         override fun writeAccessToken(token: String) = Unit
 

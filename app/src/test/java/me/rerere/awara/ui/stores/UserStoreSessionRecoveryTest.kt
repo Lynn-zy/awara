@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
+import me.rerere.awara.data.source.SessionTokenStorage
 
 /** 验证启动期网络波动下的登录态串行恢复、退避唤醒、在途补拉、401 过期清理与登出竞态隔离。 */
 class UserStoreSessionRecoveryTest {
@@ -30,6 +31,8 @@ class UserStoreSessionRecoveryTest {
         var clearCount: Int = 0
 
         override fun readRefreshToken(): String = refreshToken
+
+        override fun readAccessToken(): String = accessToken
 
         override fun writeAccessToken(token: String) {
             accessToken = token
