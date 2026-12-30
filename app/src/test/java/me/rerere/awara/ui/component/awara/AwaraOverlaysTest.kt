@@ -654,7 +654,7 @@ class AwaraOverlaysTest {
                         mediaPreview =
                             AwaraDialogMediaPreview(
                                 title = "示例作品标题",
-                                subtitle = "Source · 1.2 GB",
+                                subtitle = "Source\u20031.2 GB",
                             ),
                         actions =
                             listOf(
@@ -675,7 +675,7 @@ class AwaraOverlaysTest {
         ) { screen ->
             assertNotNull("应展示问句标题", screen.findText("删除这个视频？"))
             assertNotNull("应展示作品小封面标题", screen.findText("示例作品标题"))
-            assertNotNull("应展示作品小封面副标题", screen.findText("Source · 1.2 GB"))
+            assertNotNull("应展示作品小封面副标题", screen.findText("Source\u20031.2 GB"))
 
             val destructiveLayout = screen.textLayout("删除")
             assertEquals("危险操作文字应使用危险红", dangerColor, destructiveLayout.layoutInput.style.color)

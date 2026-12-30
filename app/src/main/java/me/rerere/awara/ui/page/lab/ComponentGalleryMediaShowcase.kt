@@ -60,6 +60,7 @@ import me.rerere.awara.ui.component.awara.AwaraVideoCard
 import me.rerere.awara.ui.component.awara.AwaraVideoGridSkeleton
 import me.rerere.awara.ui.component.awara.AwaraVideoListSkeleton
 import me.rerere.awara.ui.component.awara.AwaraVideoRow
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.FeedTail
 import me.rerere.awara.ui.component.iwara.UiText
@@ -354,7 +355,7 @@ internal fun MediaCardsAndListStatesShowcase(
                             authorName = "青空渲染室",
                             authorAvatarModel = avatarBitmaps[2],
                             watchProgress = 0.45f,
-                            metaOverride = "看到 03:45 · 昨天",
+                            metaOverride = joinFacts("看到 03:45", "昨天"),
                             onClick = {},
                             workMode = env.workMode,
                         )

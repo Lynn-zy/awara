@@ -10,6 +10,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
 import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Tag
@@ -97,7 +99,8 @@ class VideoIntroTest : VideoPageTestBase() {
 
     @Test
     fun theIntroGoesFromTheTitleDownToRelatedVideos() {
-        video = { fullVideo() }
+        val threeDaysAgo = Instant.now() - Duration.ofHours(3 * 24 + 1)
+        video = { fullVideo().copy(createdAt = threeDaysAgo) }
         authorVideos = works("同作者", 3)
         relatedVideos = works("类似", 2)
         logIn()
@@ -106,7 +109,8 @@ class VideoIntroTest : VideoPageTestBase() {
                 listOf("在线标题", "10 人喜欢", "在线视频详情描述", "分享", "在线作者名", "tag one", AUTHOR_SHELF, RELATED)
                     .map { it to screen.topOf(it) }
             assertEquals("从上到下的顺序", order.sortedBy { it.second }, order)
-            assertNotNull("粉丝数和作品数", screen.findText("1.2K 粉丝 · 3 个作品"))
+            assertNotNull("播放数和发布时间", screen.findText("100 次播放\u20033 天前"))
+            assertNotNull("粉丝数和作品数", screen.findText("1.2K 粉丝\u20033 个作品"))
             assertNotNull(screen.findText("同作者 0"))
             assertNotNull(screen.findText("类似 1"))
         }
@@ -302,7 +306,7 @@ class VideoIntroTest : VideoPageTestBase() {
 
             screen.clickFollow()
             assertEquals("已关注", screen.stateOf("关注"))
-            assertNotNull("粉丝数加一", screen.findText("${followers + 1} 粉丝 · 0 个作品"))
+            assertNotNull("粉丝数加一", screen.findText("${followers + 1} 粉丝\u20030 个作品"))
             assertEquals(List(2) { HapticFeedbackType.ToggleOn }, haptics.vibrations)
         }
     }
@@ -355,7 +359,7 @@ class VideoIntroTest : VideoPageTestBase() {
         onPage { screen ->
             assertNotNull(screen.findText("加载失败：断网"))
             assertNotNull("别的段照常", screen.findText("类似 0"))
-            assertNotNull("作者卡片照常，缺的数字用横线", screen.findText("1.2K 粉丝 · — 个作品"))
+            assertNotNull("作者卡片照常，缺的数字用横线", screen.findText("1.2K 粉丝\u2003— 个作品"))
 
             failing.clear()
             held += "getVideoList"
@@ -422,7 +426,7 @@ class VideoIntroTest : VideoPageTestBase() {
         onPage { screen ->
             assertNull(screen.findText(AUTHOR_SHELF))
             assertNotNull(screen.findText("类似 0"))
-            assertNotNull("正在看的这个也算作品", screen.findText("1.2K 粉丝 · 1 个作品"))
+            assertNotNull("正在看的这个也算作品", screen.findText("1.2K 粉丝\u20031 个作品"))
         }
     }
 

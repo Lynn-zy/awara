@@ -45,7 +45,7 @@ internal val AUTHOR_CARD_CONTENT_GAP = 10.dp
 private const val STATS_PLACEHOLDER_DASH = "—"
 
 /**
- * 视频简介区作者卡片：展示 44dp 头像、名字与身份徽标、「N 粉丝 · N 个作品」与关注按钮。
+ * 视频简介区作者卡片：展示 44dp 头像、名字与身份徽标、「N 粉丝　N 个作品」与关注按钮。
  *
  * - 名字超长时优先省略名字，后方身份徽标始终完整显示；
  * - [followerCount] 与 [worksCount] 均未到达时以单行等高骨架占位，单侧到达时缺失侧以 `—` 占位，
@@ -146,7 +146,11 @@ fun AwaraAuthorCard(
                 val worksText = worksCount?.let(::formatCompactCount) ?: STATS_PLACEHOLDER_DASH
                 // 360dp 宽下英/日文关注按钮较宽，统计行空间偏紧时允许自动缩至最小字阶 caption2 保住作品数
                 BasicText(
-                    text = stringResource(R.string.video_author_stats, followersText, worksText),
+                    text =
+                        joinFacts(
+                            stringResource(R.string.video_author_followers, followersText),
+                            stringResource(R.string.video_author_works, worksText),
+                        ),
                     style = statsStyle.copy(color = colors.labelSecondary),
                     maxLines = 1,
                     softWrap = false,

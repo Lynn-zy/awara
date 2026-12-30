@@ -24,6 +24,7 @@
 3. **返回与分页走共享入口**：页面拦截返回必须用 `HandlePageBack` 或 `rememberPageBack`（`PageBackTest` 禁止其他文件直接引用 `BackHandler` 与 `PredictiveBackHandler`）；左右滑动页面必须用 `AwaraPager`，不直接用 `HorizontalPager`。
 4. **状态留在风格外面**：滚动位置、当前标签、输入草稿、浮层开关由页面或 ViewModel 持有并传给共享组件，切换风格时不重建页面也不丢状态。
 5. **震动查表**：新增震动对照 [docs/design/haptics.md](docs/design/haptics.md)，用 `RecordingHaptics` 写测试。
+6. **并排的数据用空格隔开**：发布时间、播放数、粉丝数、大小这类并排的几项用 `joinFacts` 连成一行，中间空一个全角宽，不用「·」。前半句是名称、后半句是内容的才用「·」，例如「上次看到这里 · 今天 08:12」「本地视频 · 1080p」。
 
 ## 设计取值
 

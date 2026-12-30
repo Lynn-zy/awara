@@ -222,7 +222,7 @@
     <string name="download_sort_name">名称</string>
     <string name="download_sort_size">大小</string>
     <string name="download_group_authors">按作者分类</string>
-    <string name="download_author_group">%1$s · %2$d 个视频</string>
+    <string name="download_video_count">%1$d 个视频</string>
     <string name="download_unknown_author">未知作者</string>
     <string name="download_delete_failed">删除视频失败：%1$s</string>
     <string name="download_delete_permission_title">需要文件夹写入权限</string>
@@ -257,7 +257,6 @@
     <string name="download_task_operation_failed">操作失败：%1$s</string>
     <string name="download_sort_ascending">升序</string>
     <string name="download_sort_descending">降序</string>
-    <string name="download_author_folder_stats">%1$d 个视频 · %2$s · %3$s</string>
     <string name="download_author_folder_open">打开文件夹</string>
     <string name="download_more_actions">更多操作</string>
     <string name="download_delete_confirm_title">删除视频</string>
@@ -500,7 +499,9 @@
     <string name="download_import_builtin_official_default">官网默认兜底：%1$s</string>
     <string name="download_import_scanning_button">正在扫描…</string>
     <string name="download_import_start_button">开始扫描并导入</string>
-    <string name="download_import_summary_line">新导入 %1$d 个 · 修复路径 %2$d 个 · 已存在 %3$d 个</string>
+    <string name="download_import_summary_imported">新导入 %1$d 个</string>
+    <string name="download_import_summary_repaired">修复路径 %1$d 个</string>
+    <string name="download_import_summary_existing">已存在 %1$d 个</string>
     <string name="download_import_rules_section_title">自定义扫描规则</string>
     <string name="download_import_custom_rules_subtitle_empty">可选 · 匹配第三方命名格式（.mp4 / .mkv / .webm）</string>
     <string name="download_import_custom_rules_subtitle_count">已配置 %1$d 条，按顺序优先匹配</string>

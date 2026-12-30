@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +46,9 @@ import me.rerere.awara.ui.style.AwaraStyle
 
 private val HEADER_META_HORIZONTAL_GAP = 6.dp
 private val HEADER_META_BADGE_GAP = 4.dp
+
+/** 时间前面空开一截，和名字、徽标分得开 */
+private val HEADER_META_TIME_GAP = 10.dp
 private val HEADER_META_WRAP_GAP = 4.dp
 private val HEADER_MIN_NAME_WIDTH = 44.dp
 private val MORE_BUTTON_VISUAL_WIDTH = 32.dp
@@ -273,7 +277,7 @@ private fun CommentAuthorAvatar(
 
 /**
  * 评论头部元信息排布：
- * - 常规宽度下「名字 + 徽标 + · 相对时间」单行垂直居中对齐；
+ * - 常规宽度下「名字 + 徽标 + 相对时间」单行垂直居中对齐；
  * - 360dp 窄屏或二级回复叠加长徽标与长相对时间放不下时，名字独占第一行省略，徽标与时间在下方流式折行，
  *   避免名字被挤没或时间被裁断。
  */
@@ -292,7 +296,6 @@ private fun CommentHeaderMeta(
     val metaStyle = AwaraCommentDefaults.MetaStyle
     val visibleBadges = remember(badges) { badges.filter { it.label.isNotEmpty() } }
     val hasTime = relativeTimeText.isNotBlank()
-    val formattedTime = if (hasTime) "· $relativeTimeText" else ""
 
     Layout(
         modifier = modifier,
@@ -309,7 +312,7 @@ private fun CommentHeaderMeta(
             }
             if (hasTime) {
                 AwaraText(
-                    text = formattedTime,
+                    text = relativeTimeText,
                     style = metaStyle,
                     color = colors.labelSecondary,
                     maxLines = 1,
@@ -320,6 +323,7 @@ private fun CommentHeaderMeta(
         val maxWidth = constraints.maxWidth
         val gapPx = HEADER_META_HORIZONTAL_GAP.roundToPx()
         val badgeGapPx = HEADER_META_BADGE_GAP.roundToPx()
+        val timeGapPx = HEADER_META_TIME_GAP.roundToPx()
         val wrapGapPx = HEADER_META_WRAP_GAP.roundToPx()
         val minNamePx = HEADER_MIN_NAME_WIDTH.roundToPx()
         val minRowHeightPx = AwaraCommentDefaults.HeaderMinHeight.roundToPx()
@@ -329,17 +333,17 @@ private fun CommentHeaderMeta(
         val tailPlaceables =
             tailMeasurables.map { it.measure(Constraints(maxWidth = maxWidth)) }
 
-        val tailGapsPx =
-            tailPlaceables.indices.sumOf { index ->
-                when {
-                    index == 0 -> 0
-                    hasTime && index == tailPlaceables.lastIndex -> gapPx
-                    else -> badgeGapPx
-                }
+        val timePlaceable = tailPlaceables.lastOrNull().takeIf { hasTime }
+        val gapBefore = { item: Placeable -> if (item === timePlaceable) timeGapPx else badgeGapPx }
+        fun widthOf(row: List<Placeable>) = row.sumOf { it.width } + row.drop(1).sumOf(gapBefore)
+        val gapAfterName =
+            when (tailPlaceables.firstOrNull()) {
+                null -> 0
+                timePlaceable -> timeGapPx
+                else -> gapPx
             }
-        val tailTotalWidth = tailPlaceables.sumOf { it.width } + tailGapsPx
-        val remainingForName =
-            maxWidth - tailTotalWidth - if (tailPlaceables.isNotEmpty()) gapPx else 0
+        val tailTotalWidth = gapAfterName + widthOf(tailPlaceables)
+        val remainingForName = maxWidth - tailTotalWidth
         val fitsInline =
             tailPlaceables.isEmpty() ||
                 maxWidth == Constraints.Infinity ||
@@ -351,9 +355,7 @@ private fun CommentHeaderMeta(
                 else remainingForName.coerceAtLeast(0)
             val namePlaceable = nameMeasurable.measure(Constraints(maxWidth = nameMaxWidth))
             val totalWidth =
-                (namePlaceable.width +
-                        (if (tailPlaceables.isNotEmpty()) gapPx + tailTotalWidth else 0))
-                    .coerceIn(constraints.minWidth, maxWidth)
+                (namePlaceable.width + tailTotalWidth).coerceIn(constraints.minWidth, maxWidth)
             val totalHeight =
                 maxOf(
                         minRowHeightPx,
@@ -364,25 +366,21 @@ private fun CommentHeaderMeta(
 
             layout(totalWidth, totalHeight) {
                 namePlaceable.placeRelative(0, (totalHeight - namePlaceable.height) / 2)
-                var x = namePlaceable.width + gapPx
+                var x = namePlaceable.width + gapAfterName
                 tailPlaceables.forEachIndexed { index, item ->
+                    if (index > 0) x += gapBefore(item)
                     item.placeRelative(x, (totalHeight - item.height) / 2)
-                    val nextGap =
-                        if (hasTime && index == tailPlaceables.lastIndex - 1) gapPx else badgeGapPx
-                    x += item.width + nextGap
+                    x += item.width
                 }
             }
         } else {
             val namePlaceable = nameMeasurable.measure(Constraints(maxWidth = maxWidth))
-            val rows = packWrappedRows(tailPlaceables, maxWidth, badgeGapPx)
+            val rows = packWrappedRows(tailPlaceables, maxWidth, gapBefore)
             val firstRowHeight = maxOf(minRowHeightPx, namePlaceable.height)
             val rowHeights = rows.map { row -> row.maxOf { it.height } }
             val tailBlockHeight =
                 rowHeights.sum() + (rowHeights.size - 1).coerceAtLeast(0) * wrapGapPx
-            val maxTailRowWidth =
-                rows.maxOfOrNull { row ->
-                    row.sumOf { it.width } + (row.size - 1).coerceAtLeast(0) * badgeGapPx
-                } ?: 0
+            val maxTailRowWidth = rows.maxOfOrNull(::widthOf) ?: 0
             val totalWidth =
                 maxOf(namePlaceable.width, maxTailRowWidth).coerceIn(constraints.minWidth, maxWidth)
             val totalHeight =
@@ -395,9 +393,10 @@ private fun CommentHeaderMeta(
                 rows.forEachIndexed { rowIndex, row ->
                     val rowHeight = rowHeights[rowIndex]
                     var x = 0
-                    row.forEach { item ->
+                    row.forEachIndexed { index, item ->
+                        if (index > 0) x += gapBefore(item)
                         item.placeRelative(x, y + (rowHeight - item.height) / 2)
-                        x += item.width + badgeGapPx
+                        x += item.width
                     }
                     y += rowHeight + wrapGapPx
                 }

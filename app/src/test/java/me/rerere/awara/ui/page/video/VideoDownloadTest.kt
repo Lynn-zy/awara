@@ -238,7 +238,7 @@ class VideoDownloadTest : VideoPageTestBase() {
             screen.clickDownload()
             assertNotNull(screen.findText("选择下载清晰度"))
             assertEquals(listOf("原画", "540p", "360p"), screen.enabledQualities())
-            assertNotNull("原画写分辨率和大小", screen.findUnmergedText("1080p · 979.8 MiB"))
+            assertNotNull("原画写分辨率和大小", screen.findUnmergedText("1080p\u2003979.8 MiB"))
             assertNotNull(screen.findText("保存为 Iwara - 在线标题 [abc] [Source].mp4"))
 
             screen.choose("540p")

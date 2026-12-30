@@ -309,12 +309,12 @@ class AwaraVideoIntroControlsTest {
             works = 86
             screen.settle()
             assertEquals("仅作品数到达时高度不跳", placeholderHeight, cardHeight)
-            assertNotNull(screen.findUnmergedText("— 粉丝 · 86 个作品"))
+            assertNotNull(screen.findUnmergedText("— 粉丝\u200386 个作品"))
 
             followers = 12_840
             screen.settle()
             assertEquals("全部数字到达时高度不跳", placeholderHeight, cardHeight)
-            assertNotNull(screen.findUnmergedText("12.8K 粉丝 · 86 个作品"))
+            assertNotNull(screen.findUnmergedText("12.8K 粉丝\u200386 个作品"))
 
             // 点关注按钮只触发 onFollowClick，不误触卡片跳作者主页
             screen.clickContentDescription(screen.activity.getString(R.string.follow_action))
@@ -493,7 +493,7 @@ class AwaraVideoIntroControlsTest {
                             )
                             Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.StatTopSpacing))
                             AwaraText(
-                                text = "1.8 万次播放 · 2 小时前 · 942 人喜欢",
+                                text = "1.8 万次播放\u20032 小时前\u2003942 人喜欢",
                                 style = AwaraVideoIntroDefaults.StatStyle,
                                 maxLines = 1,
                             )
@@ -730,7 +730,11 @@ class AwaraVideoIntroControlsTest {
             )
 
             // 作者统计行应完整保留粉丝数与作品数不被截断
-            val expectedStats = screen.activity.getString(R.string.video_author_stats, "54.3K", "128")
+            val expectedStats =
+                joinFacts(
+                    screen.activity.getString(R.string.video_author_followers, "54.3K"),
+                    screen.activity.getString(R.string.video_author_works, "128"),
+                )
             val statsLayout = screen.textLayout(expectedStats)
             assertFalse(
                 "360dp $localeLabel 作者统计行不应截断作品数（text=$expectedStats, width=${statsLayout.size.width}）",

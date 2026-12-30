@@ -187,7 +187,7 @@ class AwaraCommentItemTest {
             assertNotNull(screen.findText("高级版主"))
             assertNotNull(screen.findText("会员"))
             assertNotNull(screen.findText("作者"))
-            assertNotNull(screen.findText("· 2 小时前"))
+            assertNotNull(screen.findText("2 小时前"))
 
             val profileDesc = screen.activity.getString(R.string.comment_open_author_profile_a11y, "AoiRender")
             val avatarNode = requireNotNull(screen.findContentDescription(profileDesc))
@@ -1174,7 +1174,7 @@ class AwaraCommentItemTest {
                 screen.activity.getString(R.string.comment_open_author_profile_a11y, "回复乙")
             val r2Avatar = requireNotNull(screen.findContentDescription(r2AuthorDesc))
             val r2Name = requireNotNull(screen.findText("回复乙"))
-            val r2TimeBounds = requireNotNull(screen.findText("· 2 分钟前")).boundsInRoot
+            val r2TimeBounds = requireNotNull(screen.findText("2 分钟前")).boundsInRoot
             val (r2AvatarTopPx, r2AvatarBottomPx) =
                 scanVerticalInkBounds(
                     leftPx = (r2Avatar.boundsInRoot.center.x - 10f * density).toInt(),
@@ -1440,11 +1440,42 @@ class AwaraCommentItemTest {
                 )
             }
 
-            val timeNode = requireNotNull(screen.findText("· 2 hours ago"))
+            val timeNode = requireNotNull(screen.findText("2 hours ago"))
             assertTrue(
                 "相对时间应保持可见且不超出 360dp 边界：${timeNode.boundsInRoot}",
                 timeNode.boundsInRoot.width > 0f && timeNode.boundsInRoot.right <= screenWidthPx + 1f,
             )
+        }
+    }
+
+    /** 名字和时间之间没有「·」，要空开一截才分得清 */
+    @Test
+    fun theTimeStandsApartFromTheNameAndTheBadge() {
+        runCompose(
+            content = {
+                Styled(AwaraStyle.Material3) {
+                    Column {
+                        for (role in listOf(AwaraCommentAuthorRole.None, AwaraCommentAuthorRole.Author)) {
+                            AwaraCommentThread(
+                                comment =
+                                    AwaraCommentItemData(
+                                        id = role.name,
+                                        authorName = "名字",
+                                        authorRole = role,
+                                        relativeTimeText = if (role == AwaraCommentAuthorRole.Author) "昨天" else "刚刚",
+                                        body = "正文",
+                                    ),
+                                onLinkClick = {},
+                            )
+                        }
+                    }
+                }
+            }
+        ) { screen ->
+            val density = screen.density()
+            fun bounds(text: String) = requireNotNull(screen.findUnmergedText(text)).boundsInRoot
+            assertEquals("名字后面", 10f, (bounds("刚刚").left - bounds("名字").right) / density, 1f)
+            assertTrue("徽标后面", (bounds("昨天").left - bounds("作者").right) / density >= 10f)
         }
     }
 

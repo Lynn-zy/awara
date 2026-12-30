@@ -48,6 +48,7 @@ import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraSnackbarState
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.style.Awara
@@ -315,7 +316,7 @@ internal fun OverlaysShowcase(
         mediaPreview =
             AwaraDialogMediaPreview(
                 title = "【MMD】ヒバナ · 4K 60fps 舞台灯光版",
-                subtitle = "Source · 1.2 GB · KuroStudio_Official",
+                subtitle = joinFacts("Source", "1.2 GB", "KuroStudio_Official"),
                 coverModel = sampleCover,
             ),
         actions =

@@ -66,6 +66,7 @@ import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraTextField
 import me.rerere.awara.ui.component.awara.AwaraTopBar
 import me.rerere.awara.ui.component.awara.HandlePageBack
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.component.ext.plus
@@ -765,7 +766,7 @@ private fun ListGroupShowcase() {
     ) {
         item(
             title = "下载任务",
-            subtitle = "2 个进行中 · 剩余约 1 分钟",
+            subtitle = joinFacts("2 个进行中", "剩余约 1 分钟"),
             leadingIcon = icons.download,
             leadingTone = AwaraItemTone.Accent,
             trailingText = "64%",
@@ -774,7 +775,7 @@ private fun ListGroupShowcase() {
         )
         item(
             title = "我的最爱",
-            subtitle = "86 个视频 · 40 张图片",
+            subtitle = joinFacts("86 个视频", "40 张图片"),
             leadingIcon = icons.likeFilled,
             leadingTone = AwaraItemTone.Like,
             selected = listSelectedIndex == 1,
@@ -782,7 +783,7 @@ private fun ListGroupShowcase() {
         )
         item(
             title = "已下载视频",
-            subtitle = "12 个作品 · 3.4 GB",
+            subtitle = joinFacts("12 个作品", "3.4 GB"),
             leadingIcon = icons.checkCircle,
             leadingTone = AwaraItemTone.Success,
             selected = listSelectedIndex == 2,

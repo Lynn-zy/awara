@@ -11,7 +11,8 @@
     <string name="video_action_downloaded">ダウンロード済</string>
     <string name="video_action_not_downloaded_state">未ダウンロード</string>
     <string name="video_action_share">共有</string>
-    <string name="video_author_stats">フォロワー %1$s · 作品 %2$s</string>
+    <string name="video_author_followers">フォロワー%1$s</string>
+    <string name="video_author_works">作品%1$s</string>
     <string name="video_tag_translated_short">訳</string>
     <string name="video_tag_original_short">原</string>
     <string name="video_tag_mode_a11y">タグ表示言語</string>
@@ -19,7 +20,7 @@
     <string name="video_tag_mode_original_state">元タグを表示中</string>
     <string name="video_tag_long_press_action">タグ情報を表示</string>
     <string name="video_shelf_view_all">すべて表示</string>
-    <string name="video_stats">%1$s 回再生 · %2$s</string>
+    <string name="video_stat_views">%1$s 回再生</string>
     <string name="video_stat_likes">いいね %1$s 件</string>
     <string name="video_like_failed">いいねできませんでした：%1$s</string>
     <string name="video_unlike_failed">いいねを取り消せませんでした：%1$s</string>

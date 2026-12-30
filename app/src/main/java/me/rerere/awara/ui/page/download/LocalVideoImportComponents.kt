@@ -75,6 +75,7 @@ import me.rerere.awara.data.download.ParsedIwaraFileName
 import me.rerere.awara.data.download.ScanFileMatchResult
 import me.rerere.awara.data.download.ScanFolderSummary
 import me.rerere.awara.data.download.ScanRuleMode
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.iwara.CompactTokenChip
 
 private val CARD_CORNER_SHAPE = RoundedCornerShape(16.dp)
@@ -729,11 +730,19 @@ internal fun ImportBottomActionBar(
                     ) {
                         Text(
                             text =
-                                stringResource(
-                                    R.string.download_import_summary_line,
-                                    lastSummary.newlyImportedCount,
-                                    lastSummary.repairedCount,
-                                    lastSummary.skippedExistingCount,
+                                joinFacts(
+                                    stringResource(
+                                        R.string.download_import_summary_imported,
+                                        lastSummary.newlyImportedCount,
+                                    ),
+                                    stringResource(
+                                        R.string.download_import_summary_repaired,
+                                        lastSummary.repairedCount,
+                                    ),
+                                    stringResource(
+                                        R.string.download_import_summary_existing,
+                                        lastSummary.skippedExistingCount,
+                                    ),
                                 ),
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,

@@ -35,6 +35,7 @@ import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraSheetChoiceItem
 import me.rerere.awara.ui.component.awara.AwaraSheetChoiceList
 import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.player.matchVideoQuality
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
 import me.rerere.awara.ui.style.Awara
@@ -189,14 +190,13 @@ private fun choiceItem(
     )
 }
 
-/** 例如「1080p · 979.8 MiB」，不知道的就不写。 */
+/** 例如「1080p　979.8 MiB」，不知道的就不写。 */
 private fun describeOriginal(file: File): String? {
     val shortSide = minOf(file.width ?: 0, file.height ?: 0)
-    return listOfNotNull(
+    return joinFacts(
             if (shortSide > 0) "${shortSide}p" else null,
             file.size?.takeIf { it > 0 }?.let(::prettyFileSize),
         )
-        .joinToString(" · ")
         .ifEmpty { null }
 }
 

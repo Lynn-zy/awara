@@ -135,10 +135,10 @@ fun AwaraCoverBadge(
 }
 
 /**
- * 封面信息条与单列元信息行共用的「♥ 点赞数 · 相对时间」单行展示，并为点赞数补足无障碍语义。
+ * 封面信息条与单列元信息行共用的「♥ 点赞数　相对时间」单行展示，并为点赞数补足无障碍语义。
  *
  * @param likesText 点赞数文案，为空时不显示心形图标与点赞数
- * @param relativeTime 相对时间文案，为空时不显示时间与分隔点
+ * @param relativeTime 相对时间文案，为空时不显示
  * @param textStyle 文本样式
  * @param contentColor 图标与文字前景色
  */
@@ -184,14 +184,8 @@ internal fun LikesAndTimeMetaRow(
             )
             Spacer(modifier = Modifier.width(3.dp))
         }
-        val combined =
-            buildString {
-                if (hasLikes) append(likesText)
-                if (hasLikes && hasTime) append(" · ")
-                if (hasTime) append(relativeTime)
-            }
         AwaraText(
-            text = combined,
+            text = joinFacts(likesText, relativeTime),
             style = textStyle,
             color = contentColor,
             maxLines = 1,

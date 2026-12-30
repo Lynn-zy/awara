@@ -86,7 +86,7 @@
     return `<div class="cm" data-act="comment.tap" data-cid="${comment.id}">
       <button class="cm-avatar" data-act="openUser" data-id="${comment.user}">${avatar(comment.user, isTop ? 's' : 'xs')}</button>
       <div class="cm-body">
-        <div class="cm-head"><b class="t-subhead semibold ellipsis">${esc(person.name)}</b>${UI.roleBadges(comment.user)}${badge}<span class="t-footnote c2">· ${esc(comment.time)}</span>
+        <div class="cm-head"><b class="t-subhead semibold ellipsis">${esc(person.name)}</b>${UI.roleBadges(comment.user)}${badge}<span class="t-footnote c2 cm-time">${esc(comment.time)}</span>
           <button class="cm-more" data-act="comment.more" data-key="${key}" data-cid="${comment.id}" aria-label="评论操作">${icon('dots-three', 'bold')}</button></div>
         <p class="cm-text t-subhead">${esc(comment.text)}</p>
         ${image}
@@ -735,7 +735,7 @@
     return `<div class="group author-card">
           <div class="cell" data-act="openUser" data-id="${author.id}">
             ${avatar(author.id, 'm')}
-            <div class="cell-body">${UI.nameLine(author.id, author.name, 't-headline')}<div class="cell-sub">${esc(author.followers)}关注者 · ${author.works} 个作品</div></div>
+            <div class="cell-body">${UI.nameLine(author.id, author.name, 't-headline')}<div class="cell-sub">${esc(author.followers)}关注者\u2003${author.works} 个作品</div></div>
             ${UI.followButton(author.id)}
           </div>
         </div>`;
@@ -845,8 +845,7 @@
     return `
       <div class="intro">
         <h2 class="t-title3 intro-title">${esc(item.fullTitle || item.title)}</h2>
-        <div class="t-footnote c2 num intro-stat">${esc(item.views)} 次播放 · ${esc(item.time)} ·
-          ${AW.loggedIn()
+        <div class="t-footnote c2 num intro-stat">${esc(item.views)} 次播放\u2003${esc(item.time)}\u2003${AW.loggedIn()
             ? `<button class="intro-likes" data-act="video.likes" data-id="${id}"><span data-like-count>${esc(likeCount)}</span> 人喜欢${icon('caret-right', 'bold')}</button>`
             : `<span>${esc(likeCount)} 人喜欢</span>`}</div>
         ${item.description ? UI.foldText(richText(item.description), { key: 'desc', page, className: 'intro-desc' }) : ''}
@@ -1172,7 +1171,7 @@
     const notice = { paused: '下载已暂停', failed: '下载失败了' }[activeTask(id)?.state] || '已经在下载中';
     if (activeTask(id)) { UI.snack(notice, { iconName: 'arrow-circle-down', action: { label: '查看', handler: () => AW.Nav.push('tasks') } }); return; }
     // 站上只给原画的大小
-    const options = [['Source', '1080p · 980 MB'], ['540', ''], ['360', '']];
+    const options = [['Source', '1080p\u2003980 MB'], ['540', ''], ['360', '']];
     const qualityName = (quality) => (quality === 'Source' ? '原画' : `${quality}p`);
     const entry = downloadedEntry(id);
     const floor = entry ? QUALITY_RANK.indexOf(entry.quality) : -1;
@@ -1424,10 +1423,10 @@
               ${UI.followButton(id)}`}
             </div>
             <div class="t-title2 aname"><span class="ellipsis">${esc(person.name)}</span>${UI.roleBadges(id, { withLimited: true })}${blocked ? '<span class="label-tag">已拉黑</span>' : ''}</div>
-            <div class="t-subhead c2 ahandle">@${esc(person.handle)} · <i class="online-dot${person.online === '在线' ? ' live' : ''}"></i>${esc(person.online)}</div>
+            <div class="t-subhead c2 ahandle">@${esc(person.handle)}\u2003<i class="online-dot${person.online === '在线' ? ' live' : ''}"></i>${esc(person.online)}</div>
             <div class="astats t-subhead">
-              <button data-act="go" data-to="follow" data-params='{"tab":1,"user":"${id}"}'><b class="num">${esc(person.followers)}</b> 粉丝</button><span class="c3">·</span>
-              <button data-act="go" data-to="follow" data-params='{"tab":0,"user":"${id}"}'><b class="num">${esc(person.following)}</b> 关注</button><span class="c3">·</span>
+              <button data-act="go" data-to="follow" data-params='{"tab":1,"user":"${id}"}'><b class="num">${esc(person.followers)}</b> 粉丝</button>
+              <button data-act="go" data-to="follow" data-params='{"tab":0,"user":"${id}"}'><b class="num">${esc(person.following)}</b> 关注</button>
               <span class="c2">加入于 ${esc(person.joined)}</span>
             </div>
             ${person.bio ? UI.foldText(esc(person.bio), { key: 'bio', page, className: 'abio' }) : ''}

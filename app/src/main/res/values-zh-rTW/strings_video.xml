@@ -11,7 +11,8 @@
     <string name="video_action_downloaded">已下載</string>
     <string name="video_action_not_downloaded_state">未下載</string>
     <string name="video_action_share">分享</string>
-    <string name="video_author_stats">%1$s 粉絲 · %2$s 個作品</string>
+    <string name="video_author_followers">%1$s 粉絲</string>
+    <string name="video_author_works">%1$s 個作品</string>
     <string name="video_tag_translated_short">譯</string>
     <string name="video_tag_original_short">原</string>
     <string name="video_tag_mode_a11y">標籤顯示語言</string>
@@ -19,7 +20,7 @@
     <string name="video_tag_mode_original_state">目前顯示原始標籤</string>
     <string name="video_tag_long_press_action">檢視標籤資訊</string>
     <string name="video_shelf_view_all">查看全部</string>
-    <string name="video_stats">觀看 %1$s 次 · %2$s</string>
+    <string name="video_stat_views">觀看 %1$s 次</string>
     <string name="video_stat_likes">%1$s 人喜歡</string>
     <string name="video_like_failed">喜歡失敗：%1$s</string>
     <string name="video_unlike_failed">取消喜歡失敗：%1$s</string>

@@ -526,7 +526,7 @@ class WorkFeedTest {
                 kind = each
                 feed = loaded(listOf(Work(1, "甲", days)))
                 onFeed { screen ->
-                    val shown = "12.3K · $text"
+                    val shown = "12.3K\u2003$text"
                     assertNotNull("$each 第 $days 天写成 $text", screen.findUnmergedText(shown))
                     assertFalse("$each 「$shown」被截断", screen.textLayout(shown).isLineEllipsized(0))
                 }
