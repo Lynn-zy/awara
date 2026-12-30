@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -57,9 +56,6 @@ enum class AwaraButtonVariant {
 
     /** 中性辅助操作（中性浅灰底）。 */
     Subtle,
-
-    /** 喜欢按钮：没喜欢时和 [Subtle] 一样，选中是浅粉底。 */
-    Like,
 
     /** 轻量文字操作（透明底）。 */
     Text,
@@ -102,20 +98,6 @@ fun AwaraButton(
             MaterialButton(text, onClick, modifier, variant, size, icon, enabled, selected)
         AwaraStyle.Apple ->
             AppleButton(text, onClick, modifier, variant, size, icon, enabled, selected)
-    }
-}
-
-/** 默认尺寸的 [AwaraButton] 还没到时的占位，大小和圆角都一样。 */
-@Composable
-internal fun AwaraButtonSkeleton(modifier: Modifier = Modifier) {
-    val isMaterial = Awara.style == AwaraStyle.Material3
-    Box(modifier.height(BUTTON_MIN_TOUCH_SIZE), contentAlignment = Alignment.Center) {
-        AwaraSkeleton(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .height(if (isMaterial) MATERIAL_MEDIUM_HEIGHT else APPLE_MEDIUM_HEIGHT),
-            shape = if (isMaterial) CircleShape else RoundedCornerShape(Awara.shapes.medium),
-        )
     }
 }
 
@@ -334,15 +316,13 @@ private fun resolveButtonColors(
     if (selected && variant != AwaraButtonVariant.Destructive) {
         return when (variant) {
             AwaraButtonVariant.Secondary -> colors.accentFill to colors.onAccent
-            AwaraButtonVariant.Like -> colors.likeSoft to colors.onLikeSoft
             else -> colors.accentSoft to colors.onAccentSoft
         }
     }
     return when (variant) {
         AwaraButtonVariant.Primary -> colors.accentFill to colors.onAccent
         AwaraButtonVariant.Secondary -> colors.accentSoft to colors.onAccentSoft
-        AwaraButtonVariant.Subtle,
-        AwaraButtonVariant.Like -> colors.fillSecondary to colors.label
+        AwaraButtonVariant.Subtle -> colors.fillSecondary to colors.label
         AwaraButtonVariant.Text -> Color.Transparent to colors.accent
         AwaraButtonVariant.Destructive -> Color.Transparent to colors.danger
     }

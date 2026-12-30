@@ -26,6 +26,7 @@ import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
+import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.image.ImagePreviewHost
@@ -95,6 +96,8 @@ private fun imageLabViewModel(
             "unfollowUser" ->
                 if (scene == ImageLabScene.ReactionsFail) throw IOException("连接超时")
                 else Response.success(Unit)
+            "getUserFollowers" -> Pager<Any>(12_345, 1, 0, emptyList())
+            "getImageList" -> Pager(86, 1, 0, listOf(labImage(scene)))
             else -> throw IOException("实验页没有这个接口：$method")
         }
     }

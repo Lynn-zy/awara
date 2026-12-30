@@ -4,10 +4,18 @@
     <string name="image_deleted">图片已删除或不存在</string>
     <string name="image_views">浏览 %1$s</string>
     <string name="image_no_description">作者没有填写简介</string>
-    <string name="image_follow_author">关注作者</string>
     <string name="image_page_description">%1$s，第 %2$d 张，共 %3$d 张</string>
     <string name="image_open_full">查看大图</string>
-    <string name="image_copy_page_link">复制链接</string>
     <string name="image_previous">上一张</string>
     <string name="image_next">下一张</string>
+    <string name="image_save_current">保存这一张</string>
+    <string name="image_save_all">保存全部 %1$d 张</string>
+    <string name="image_save_some">选几张保存…</string>
+    <string name="image_pick_title">选择要保存的图片</string>
+    <string name="image_save_count">保存 %1$d 张</string>
+    <string name="image_pick_none">取消全选</string>
+    <string name="image_pick_number">第 %1$d 张</string>
+    <string name="image_saving_progress">正在保存第 %1$d 张，共 %2$d 张</string>
+    <string name="image_save_all_success">已保存 %1$d 张图片</string>
+    <string name="image_save_partial">存好了 %1$d 张，%2$d 张没存成</string>
 </resources>

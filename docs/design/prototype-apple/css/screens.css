@@ -428,12 +428,12 @@
 
 /* ---------- 图片详情 ---------- */
 .image-layer { background: var(--bg-plain); }
-/* 一张张图片排开，中间一张占屏幕宽的 76%，两边露出前后两张 */
-.image-stage { position: absolute; inset: calc(var(--status-h) + 60px) 0 0; --card: 296px; --gap: 10px; }
+/* 图片占满顶栏和收起的抽屉之间，翻页时两张中间留一条缝 */
+.image-stage { position: absolute; inset: calc(var(--status-h) + 56px) 0 0; --card: 390px; --gap: 16px; }
 .image-stage .pager-track { left: calc((100% - var(--card) - var(--gap)) / 2); right: auto; width: calc(var(--card) + var(--gap)); }
 .image-stage .pager-page { display: grid; place-items: center; }
 .image-card { width: min(var(--card), calc(var(--room, 400px) * var(--ratio))); aspect-ratio: var(--ratio); }
-.image-art { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 14px; }
+.image-art { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
 .image-top { position: absolute; top: var(--status-h); left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 10px; }
 .image-count { flex: 1; text-align: center; }
 .image-sheet {
@@ -445,7 +445,8 @@
   padding-bottom: 60px;
   display: flex;
   flex-direction: column;
-  z-index: 6;
+  /* 在大图（30）上面：看大图时是它自己往下让开，不是被黑底盖住 */
+  z-index: 31;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--mat-thick);
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
@@ -456,29 +457,31 @@
   --open: 0;
 }
 .reduce-transparency .image-sheet { background: var(--bg-elevated); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.is-head { padding: 0 20px; }
-/* 作者那一行：收起时头像 20、和发布时间排在一起；拉开时头像长到 44，数据淡到名字下面。占的地方一直是 44，收起时下面的内容往上挪 24 */
-.is-author { position: relative; display: block; width: 100%; height: 44px; margin-top: 6px; text-align: left; color: var(--label); }
-.is-avatar { position: absolute; left: 0; top: 0; width: 44px; height: 44px; transform-origin: 0 0; transform: scale(calc(0.4545 + 0.5455 * var(--open))); }
-.is-avatar .avatar { width: 100%; height: 100%; }
-.is-name { position: absolute; left: calc(25px + 31px * var(--open)); right: 0; top: 1px; display: flex; font-size: calc(13px + 3px * var(--open)); line-height: calc(18px + 4px * var(--open)); }
-.is-name b { font-weight: 600; }
-.is-meta { color: var(--label2); white-space: pre; }
-.is-meta i { color: var(--pink); }
-.is-aside { line-height: 18px; opacity: calc(1 - 3 * var(--open)); }
-.is-under { position: absolute; left: calc(25px + 31px * var(--open)); top: calc(20px + 4px * var(--open)); opacity: calc((var(--open) - 0.35) / 0.65); }
-.is-author > i { position: absolute; right: 0; top: 12px; font-size: 20px; line-height: 20px; color: var(--label2); opacity: var(--open); }
-.is-actions, .is-more { transform: translateY(calc(-24px * (1 - var(--open)))); }
-.image-sheet.is-waiting .is-actions { transform: none; }
-.is-actions { display: flex; gap: 10px; margin-top: 14px; }
-.is-actions .btn { flex: 1; height: 40px; }
+.is-head { padding: 0 16px; }
+.is-meta { margin-top: 4px; }
+.is-head .author-card { margin: 12px 0 0; }
+.is-head .author-card > .cell { background: var(--fill4); }
+.image-sheet .grabber-zone { height: 32px; }
+.image-sheet.is-waiting { padding-bottom: 94px; }
+/* 喜欢：一半嵌在抽屉上沿，跟着抽屉走 */
+.is-like { position: absolute; right: 16px; top: -24px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 88px; height: 48px; padding: 0 18px; border-radius: 999px; font-size: 15px; font-weight: 600; background: var(--bg-elevated); color: var(--label); box-shadow: 0 0 0 0.5px var(--sep), 0 4px 16px rgba(0, 0, 0, 0.16); }
+.is-like i { font-size: 21px; color: var(--pink); }
+.is-like.on { background: color-mix(in srgb, var(--pink) 14%, var(--bg-elevated)); color: var(--pink); }
+/* 选几张保存 */
+.pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 12px; }
+.pick-image { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 12px; }
+.pick-image > :first-child { width: 100%; height: 100%; }
+.pick-no { position: absolute; left: 6px; bottom: 6px; padding: 0 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; }
+.pick-mark { position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; color: transparent; background: rgba(0, 0, 0, 0.32); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9); }
+.pick-image.on .pick-mark { background: var(--tint); color: #fff; box-shadow: none; }
+.pick-image.on::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--tint); pointer-events: none; }
 /* 图片信息还没到：中间转圈或失败提示；信息栏只露收起时的那一截 */
 .image-wait { height: 100%; display: grid; place-items: center; }
 .image-stage > .load-error { height: 100%; justify-content: center; padding: 0 40px 120px; }
 /* 视频信息还没到：播放器位置黑着，左上角留返回按钮，加载中转圈 */
 .player-wait { position: relative; height: 100%; display: grid; place-items: center; }
 .player-wait .pl-btn { position: absolute; top: 4px; left: 6px; }
-.is-more { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 22px 20px 28px; opacity: var(--open); }
+.is-more { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 16px 16px 28px; opacity: var(--open); }
 .is-more p { margin: 0 0 14px; white-space: pre-line; line-height: 1.55; color: var(--label); }
 
 /* ---------- 搜索 ---------- */

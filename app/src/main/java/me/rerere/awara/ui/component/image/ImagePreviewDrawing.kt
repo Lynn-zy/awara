@@ -38,7 +38,7 @@ internal fun DrawScope.drawPreviewed(
     clipToSlot(shown, slot, rect) { drawCropped(painter, rect) }
 }
 
-/** 压在小图上面的东西，在图片上面再画一遍，随着放大变淡。 */
+/** 压在小图上面的东西，在图片上面再画一遍，随着放大变淡。会自己滑走的照原样画。 */
 internal fun DrawScope.drawCovers(preview: ImagePreviewState, shown: ShownPreview) {
     val slot = preview.measuredSlot(shown) ?: return
     drawCovers(preview, slot, alpha = 1f - shown.progress.value * 2)
@@ -75,16 +75,18 @@ private fun DrawScope.drawCropped(painter: Painter, rect: Rect) {
     }
 }
 
-/** 只画真的压在小图上的那几个，别的跟着页面一起被黑底盖住。 */
+/** 会变淡的，只画真的压在小图上的那几个，别的跟着页面一起被黑底盖住。 */
 private fun DrawScope.drawCovers(preview: ImagePreviewState, slot: PreviewSlot, alpha: Float) {
-    if (alpha <= 0f) return
     val host = preview.host?.takeIf { it.isAttached } ?: return
     if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated) return
     for (cover in preview.covers) {
         val picture = cover.picture ?: continue
-        val bounds = cover.boundsIn(host)?.takeIf { it.overlaps(slot.visible) } ?: continue
+        val bounds = cover.boundsIn(host) ?: continue
         translate(bounds.left, bounds.top) {
-            drawFaded(alpha, bounds.size) { drawLayer(picture) }
+            if (cover.slidesOut) drawLayer(picture)
+            else if (bounds.overlaps(slot.visible)) {
+                drawFaded(alpha, bounds.size) { drawLayer(picture) }
+            }
         }
     }
 }

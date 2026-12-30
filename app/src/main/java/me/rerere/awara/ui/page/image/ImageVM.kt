@@ -10,6 +10,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,6 +21,7 @@ import me.rerere.awara.R
 import me.rerere.awara.data.entity.HistoryItem
 import me.rerere.awara.data.entity.HistoryType
 import me.rerere.awara.data.entity.Image
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.history.HistoryRetention
 import me.rerere.awara.data.repo.MediaRepo
@@ -97,7 +100,9 @@ class ImageVM(
         viewModelScope.launch {
             val content = request()
             state = state.copy(content = content)
-            if (content is ImageContent.Loaded) writeHistory(content.image)
+            if (content !is ImageContent.Loaded) return@launch
+            launch { loadAuthorStats(content.image.user) }
+            writeHistory(content.image)
         }
     }
 
@@ -134,7 +139,29 @@ class ImageVM(
                     if (fresh is ImageContent.Loaded) state = state.copy(content = fresh)
                 }
             }
+            state.image?.let { loadAuthorStats(it.user) }
         }
+    }
+
+    /** 作者的粉丝数和作品数，哪个没拿到就空着。 */
+    private suspend fun loadAuthorStats(author: User) = coroutineScope {
+        if (author.deletedAt != null) return@coroutineScope
+        val followers = async { runAPICatching { userRepo.getFollowerCount(author.id) } }
+        val images = async {
+            runAPICatching {
+                mediaRepo.getImageList(mapOf("user" to author.id, "limit" to "1")).count
+            }
+        }
+        val stats =
+            AuthorStats(
+                otherFollowers =
+                    (followers.await() as? APIResult.Success)?.data?.let {
+                        if (author.following) it - 1 else it
+                    },
+                images = (images.await() as? APIResult.Success)?.data,
+            )
+        currentCoroutineContext().ensureActive()
+        state = state.copy(authorStats = stats)
     }
 
     private suspend fun request(): ImageContent {
@@ -191,11 +218,19 @@ class ImageVM(
     }
 
     /**
+     * @property otherFollowers 除了自己，还有多少人关注作者，没拿到时为空
+     * @property images 作者发过多少组图片，没拿到时为空
+     */
+    data class AuthorStats(val otherFollowers: Int?, val images: Int?)
+
+    /**
+     * @property authorStats 还没到时为空
      * @property wantedLike 点了喜欢或取消、服务器还没答复时想要的样子，没有时为空
      * @property wantedFollow 同上，关注作者的
      */
     data class ImageState(
         val content: ImageContent = ImageContent.Loading,
+        val authorStats: AuthorStats? = null,
         val wantedLike: Boolean? = null,
         val wantedFollow: Boolean? = null,
     ) {
@@ -210,6 +245,13 @@ class ImageVM(
                     val following = wantedFollow ?: it.user.following
                     it.withLiked(wantedLike ?: it.liked)
                         .copy(user = it.user.copy(following = following))
+                }
+
+        /** 界面上的粉丝数，按用户刚点的算。没拿到时为空 */
+        val shownFollowers: Int?
+            get() =
+                authorStats?.otherFollowers?.let {
+                    if (shownImage?.user?.following == true) it + 1 else it
                 }
     }
 

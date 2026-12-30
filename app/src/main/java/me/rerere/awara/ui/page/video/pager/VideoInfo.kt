@@ -29,24 +29,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
-import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
-import me.rerere.awara.data.entity.resolveUserDisplayName
-import me.rerere.awara.data.entity.toAvatarUrl
-import me.rerere.awara.ui.LocalRouterProvider
-import me.rerere.awara.ui.component.awara.AwaraAuthorCard
 import me.rerere.awara.ui.component.awara.AwaraFoldableText
-import me.rerere.awara.ui.component.awara.AwaraFollowState
-import me.rerere.awara.ui.component.awara.AwaraItemTone
-import me.rerere.awara.ui.component.awara.AwaraListGroup
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraVideoActionRow
 import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
+import me.rerere.awara.ui.component.iwara.WorkAuthorCard
 import me.rerere.awara.ui.component.iwara.WorkTags
-import me.rerere.awara.ui.component.iwara.canChangeFollowing
 import me.rerere.awara.ui.component.iwara.reactionClick
-import me.rerere.awara.ui.component.iwara.rememberUserRoleLabelBadges
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.page.video.VideoSection
 import me.rerere.awara.ui.page.video.VideoVM
@@ -105,12 +96,15 @@ internal fun VideoInfo(
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
         VideoActions(vm, video, onPlaylistClick, onDownloadClick)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowBottomSpacing))
-        val author = video.user
-        if (author == null || author.deletedAt != null) {
-            UnavailableAuthor(author)
-        } else {
-            VideoAuthor(vm, author)
-        }
+        val state = vm.state
+        WorkAuthorCard(
+            author = video.user,
+            isFollowing = state.isFollowing,
+            followers = state.shownFollowers,
+            works = (state.authorVideos as? VideoSection.Loaded)?.total,
+            isStatsLoading = state.followers == null || state.authorVideos is VideoSection.Waiting,
+            onFollowClick = vm::followOrUnfollow,
+        )
         if (video.tags.isNotEmpty()) {
             Spacer(Modifier.height(AwaraVideoIntroDefaults.AuthorToTagFlowSpacing))
             WorkTags(video.tags)
@@ -207,42 +201,4 @@ private fun VideoActions(
         onDownloadClick = onDownloadClick,
         onShareClick = { context.shareLink("https://www.iwara.tv/video/${vm.id}") },
     )
-}
-
-@Composable
-private fun VideoAuthor(vm: VideoVM, author: User) {
-    val state = vm.state
-    val router = LocalRouterProvider.current
-    AwaraAuthorCard(
-        name = resolveUserDisplayName(author) ?: stringResource(R.string.download_unknown_author),
-        avatarModel = author.avatar?.toAvatarUrl(),
-        badges = rememberUserRoleLabelBadges(author),
-        followerCount = state.shownFollowers,
-        worksCount = (state.authorVideos as? VideoSection.Loaded)?.total,
-        isStatsLoading = state.followers == null || state.authorVideos is VideoSection.Waiting,
-        followState =
-            when {
-                !canChangeFollowing(author, state.isFollowing) -> null
-                state.isFollowing -> AwaraFollowState.Following
-                else -> AwaraFollowState.NotFollowing
-            },
-        onFollowClick = reactionClick(state.isFollowing, vm::followOrUnfollow),
-        onClick = author.profileIdentifier?.let { { router.navigate("user/$it") } },
-    )
-}
-
-/** 作者注销了，或者站上没有给出作者。 */
-@Composable
-private fun UnavailableAuthor(author: User?) {
-    val name = resolveUserDisplayName(author)
-    val unavailable = stringResource(R.string.video_author_unavailable)
-    val icon = Awara.icons.userOff
-    AwaraListGroup {
-        item(
-            title = name ?: unavailable,
-            subtitle = if (name == null) null else unavailable,
-            leadingIcon = icon,
-            leadingTone = AwaraItemTone.Neutral,
-        )
-    }
 }

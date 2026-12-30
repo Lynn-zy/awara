@@ -2,72 +2,64 @@ package me.rerere.awara.ui.page.image
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Image as ImageWork
-import me.rerere.awara.ui.component.awara.AwaraButton
-import me.rerere.awara.ui.component.awara.AwaraButtonSkeleton
-import me.rerere.awara.ui.component.awara.AwaraButtonVariant
-import me.rerere.awara.ui.component.awara.AwaraSkeletonTextLines
+import me.rerere.awara.ui.component.awara.AwaraAuthorCardSkeleton
+import me.rerere.awara.ui.component.awara.AwaraSkeletonTextLine
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.rememberAwaraRichTextTheme
+import me.rerere.awara.ui.component.awara.rememberSkeletonPulseAlphaState
 import me.rerere.awara.ui.component.iwara.RichText
+import me.rerere.awara.ui.component.iwara.WorkAuthorCard
 import me.rerere.awara.ui.component.iwara.WorkTags
-import me.rerere.awara.ui.component.iwara.canChangeFollowing
-import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.style.Awara
+import me.rerere.awara.util.formatCompactCount
+import me.rerere.awara.util.formatPublishedAgo
 import me.rerere.awara.util.openUrl
 
-private val SIDE_PADDING = 20.dp
-private val TITLE_TO_AUTHOR = 6.dp
-private val AUTHOR_TO_ACTIONS = 8.dp
-private val ACTION_GAP = 10.dp
+/** 标题离拖动条多远。右上角嵌着喜欢按钮的下半截，标题要在它下面 */
+private val TITLE_TOP = 8.dp
+private val TITLE_TO_FACTS = 4.dp
+private val FACTS_TO_AUTHOR = 12.dp
 
-/**
- * 收起时也看得见的部分：标题、作者、发布时间、点赞与浏览数，以及喜欢和关注。
- *
- * 一直按拉开时的高度占位置，收起时按钮往上挪 [AUTHOR_ROW_GROWTH]。
- *
- * @param openness 抽屉拉开了多少，1 是全部
- */
+/** 收起时也看得见的部分：标题、发布时间和浏览数，以及作者。 */
 @Composable
-internal fun ImageInfoHead(
-    vm: ImageVM,
-    image: ImageWork,
-    titleLines: Int,
-    openness: () -> Float,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = SIDE_PADDING)) {
+internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
+    val state = vm.state
+    Column(Modifier.fillMaxWidth().padding(horizontal = Awara.spacing.pageEdge)) {
         AwaraText(
             text = image.title.trim(),
+            modifier = Modifier.padding(top = TITLE_TOP),
             style = Awara.typography.headline,
             maxLines = titleLines,
         )
-        ImageAuthorRow(image, openness, Modifier.padding(top = TITLE_TO_AUTHOR))
-        Row(
-            modifier =
-                Modifier.fillMaxWidth().padding(top = AUTHOR_TO_ACTIONS).graphicsLayer {
-                    translationY = (openness().coerceIn(0f, 1f) - 1f) * AUTHOR_ROW_GROWTH.toPx()
-                },
-            horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
-        ) {
-            val author = image.user
-            LikeButton(image.liked, vm::likeOrUnlike, Modifier.weight(1f))
-            if (author.deletedAt == null && canChangeFollowing(author, author.following)) {
-                FollowButton(author.following, vm::followOrUnfollow, Modifier.weight(1f))
-            }
-        }
+        val views = stringResource(R.string.image_views, formatCompactCount(image.numViews))
+        AwaraText(
+            text = "${formatPublishedAgo(image.createdAt)} · $views",
+            modifier = Modifier.padding(top = TITLE_TO_FACTS),
+            style = Awara.typography.footnote,
+            color = Awara.colors.labelSecondary,
+            maxLines = 1,
+        )
+        WorkAuthorCard(
+            author = image.user,
+            isFollowing = image.user.following,
+            followers = state.shownFollowers,
+            works = state.authorStats?.images,
+            isStatsLoading = state.authorStats == null,
+            onFollowClick = vm::followOrUnfollow,
+            modifier = Modifier.padding(top = FACTS_TO_AUTHOR),
+            isOnSheet = true,
+        )
     }
 }
 
@@ -78,8 +70,8 @@ internal fun ImageInfoBody(image: ImageWork, bottomInset: Dp) {
     Column(
         modifier =
             Modifier.fillMaxWidth()
-                .padding(horizontal = SIDE_PADDING)
-                .padding(top = 12.dp, bottom = bottomInset + 20.dp),
+                .padding(horizontal = Awara.spacing.pageEdge)
+                .padding(top = 16.dp, bottom = bottomInset + 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val description = image.body.orEmpty().trim()
@@ -107,41 +99,24 @@ internal fun ImageInfoBody(image: ImageWork, bottomInset: Dp) {
 /** 图片信息还没到时占着 [ImageInfoHead] 的位置，和一行标题时一样高，内容到了抽屉不跳。 */
 @Composable
 internal fun ImageInfoHeadSkeleton() {
-    Column(Modifier.fillMaxWidth().padding(horizontal = SIDE_PADDING)) {
-        AwaraSkeletonTextLines(listOf(0.78f), Awara.typography.headline)
-        AwaraSkeletonTextLines(
-            listOf(0.56f),
-            Awara.typography.footnote,
-            Modifier.padding(top = TITLE_TO_AUTHOR).heightIn(min = AUTHOR_ROW_COLLAPSED_HEIGHT),
+    val pulse = rememberSkeletonPulseAlphaState()
+    Column(Modifier.fillMaxWidth().padding(horizontal = Awara.spacing.pageEdge)) {
+        AwaraSkeletonTextLine(
+            widthFraction = 0.78f,
+            style = Awara.typography.headline,
+            modifier = Modifier.padding(top = TITLE_TOP),
+            pulseAlpha = pulse,
         )
-        Row(
-            modifier = Modifier.padding(top = AUTHOR_TO_ACTIONS),
-            horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
-        ) {
-            repeat(2) { AwaraButtonSkeleton(Modifier.weight(1f)) }
-        }
+        AwaraSkeletonTextLine(
+            widthFraction = 0.4f,
+            style = Awara.typography.footnote,
+            modifier = Modifier.padding(top = TITLE_TO_FACTS),
+            pulseAlpha = pulse,
+        )
+        AwaraAuthorCardSkeleton(
+            modifier = Modifier.padding(top = FACTS_TO_AUTHOR),
+            isOnSheet = true,
+            pulseAlpha = pulse,
+        )
     }
 }
-
-@Composable
-private fun LikeButton(isLiked: Boolean, flip: () -> Unit, modifier: Modifier) =
-    AwaraButton(
-        text = stringResource(R.string.like),
-        onClick = reactionClick(isLiked, flip),
-        modifier = modifier,
-        variant = AwaraButtonVariant.Like,
-        icon = if (isLiked) Awara.icons.likeFilled else Awara.icons.like,
-        selected = isLiked,
-    )
-
-@Composable
-private fun FollowButton(isFollowing: Boolean, flip: () -> Unit, modifier: Modifier) =
-    AwaraButton(
-        text =
-            stringResource(
-                if (isFollowing) R.string.follow_state_following else R.string.image_follow_author
-            ),
-        onClick = reactionClick(isFollowing, flip),
-        modifier = modifier,
-        variant = AwaraButtonVariant.Subtle,
-    )

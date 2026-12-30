@@ -506,8 +506,9 @@
    * @param {HTMLElement} source 被点的那张图本身：起点的位置、大小和圆角取它的（头像是圆的，放大时连续变成直角）
    * @param {{content: string, ratio?: number}} options content 大图内容的 HTML，尺寸要随容器缩放；带 data-ip-fade 的部分只属于
    *   页面上的小图（头图的暗角），放大时淡出；ratio 大图的宽高比（宽 / 高），不给就和起点一样。头图在页面上是裁过的，预览按原图比例显示完整的图
-   * @param {{index: number, items: Array<{content: string, ratio: number}>, sourceOf: (index: number) => HTMLElement, onTurn: (index: number) => void}} [gallery]
-   *   一组图左右翻着看：没放大时横着拖翻页，翻到哪张就缩回哪张那里。onTurn 让页面在底下跟着翻过去
+   * @param {{index: number, items: Array<{content: string, ratio: number}>, sourceOf: (index: number) => HTMLElement, onTurn: (index: number) => void, onProgress: (progress: number) => void}} [gallery]
+   *   一组图左右翻着看：没放大时横着拖翻页，翻到哪张就缩回哪张那里。onTurn 让页面在底下跟着翻过去；
+   *   onProgress 每一帧报一次展开了多少（0 是原处，1 是占满整屏），页面上的抽屉跟着让开
    */
   const openImagePreview = (source, { content, ratio }, gallery) => {
     const page = AW.Nav.pageOf(source);
@@ -594,6 +595,7 @@
       bar.style.opacity = M.clamp(t * 2 - 1, 0, 1) * M.clamp(1 - dragged() * 3, 0, 1);
       for (const copy of over.children) copy.style.opacity = M.clamp(1 - t * 2, 0, 1);
       if (shade) shade.style.opacity = hidden;
+      if (gallery) gallery.onProgress(M.clamp(t, 0, 1) * (1 - dragged()));
     };
     const spring = new M.Spring({ value: 0, ...M.SPRINGS.page, precision: 0.002, onUpdate: (value) => { progress = value; draw(); } });
     // 点下去时图还缩着：从看到的大小飞起，路上把按下的缩小放开，不会一开始跳大一圈
@@ -632,7 +634,7 @@
     }
     const setStatusBar = (light) => { page.darkCover = light; AW.Nav.updateChrome(); };
     setStatusBar(true);
-    const done = () => { element.remove(); source.style.visibility = ''; };
+    const done = () => { element.remove(); source.style.visibility = ''; if (gallery) gallery.onProgress(0); };
     /** @param {{x: number, y: number}} [thrown] 往下拖着松手时的速度，图片接着这个速度飞回去 */
     const close = (thrown) => {
       element.style.pointerEvents = 'none';
@@ -1604,6 +1606,7 @@
   UI.confirmUnblock = confirmUnblock;
 
   // ================= 图片详情 =================
+  const imageLikeHtml = (item, liked) => `${icon('heart', liked ? 'fill' : 'bold')}<span class="num">${esc(liked ? bump(item.likes) : item.likes)}</span>`;
   screens.image = {
     layerClass: 'image-layer',
     // 信息抽屉展开着，返回先收起它
@@ -1619,38 +1622,28 @@
         ${loading ? `<div class="image-sheet is-waiting"><div class="grabber-zone"><div class="grabber"></div></div>${UI.skeleton('imageInfo')}</div>` : ''}`;
       }
       const item = AW.D.images[page.params.id];
-      const person = user(item.author);
       page.state.index ??= 0;
       const pages = Array.from({ length: item.count }, (_, i) => {
         const ratio = i % 3 === 1 ? 1.3 : item.ratio;
         return `<button class="image-card" data-act="image.open" data-index="${i}" data-ratio="${ratio}" style="--ratio:${ratio}" aria-label="查看大图"><span class="image-art">${UI.coverArt([item.art[0] + i * 25, item.art[1] + i * 10, item.art[2]], i + 2)}</span></button>`;
       });
       const liked = AW.R.liked.has(item.id);
-      const followed = AW.R.followedUsers.has(item.author);
-      const facts = `${esc(item.time)} · ${icon('heart', 'fill')} ${esc(item.likes)} · 浏览 ${esc(item.views)}`;
       const tags = ['genshin', 'ayaka', 'mmd'].map((key) => AW.D.tags[key]);
       return `
         <div class="image-stage scroller">${UI.pagerHtml(pages, page.state.index)}</div>
         <div class="image-top">
           <button class="nav-btn" data-act="back" aria-label="返回">${icon('caret-left', 'bold')}</button>
           <div class="image-count t-headline num">${item.count > 1 ? `<span data-image-index>${page.state.index + 1}</span> / ${item.count}` : ''}</div>
+          <button class="nav-btn" data-act="image.save" aria-label="保存图片">${icon('download-simple', 'bold')}</button>
           <button class="nav-btn" data-act="video.share" aria-label="分享">${icon('export', 'bold')}</button>
-          <button class="nav-btn" data-act="image.more" aria-label="更多">${icon('dots-three', 'bold')}</button>
         </div>
         <div class="image-sheet">
+          <button class="is-like${liked ? ' on' : ''}" data-act="image.like" data-id="${item.id}" aria-label="喜欢">${imageLikeHtml(item, liked)}</button>
           <div class="grabber-zone"><div class="grabber"></div></div>
           <div class="is-head">
             <div class="t-headline clamp2">${esc(item.title)}</div>
-            <button class="is-author" data-act="openUser" data-id="${person.id}">
-              <span class="is-avatar">${avatar(person.id, 'm')}</span>
-              <span class="is-name"><b>${esc(person.name)}</b><span class="t-footnote is-meta is-aside"> · ${facts}</span></span>
-              <span class="t-footnote is-meta is-under">${facts}</span>
-              ${icon('caret-right', 'bold')}
-            </button>
-            <div class="is-actions">
-              <button class="btn ${liked ? 'btn-liked' : 'btn-gray'}" data-act="image.like" data-id="${item.id}">${icon('heart', liked ? 'fill' : 'bold')}喜欢</button>
-              <button class="btn btn-gray" data-act="image.follow" data-id="${item.author}">${followed ? '已关注' : '关注作者'}</button>
-            </div>
+            <div class="t-footnote c2 num is-meta">${esc(item.time)} · 浏览 ${esc(item.views)}</div>
+            ${authorCardHtml(item.author)}
           </div>
           <div class="is-more">
             <p class="t-subhead">${esc(item.description || '作者没有填写简介')}</p>
@@ -1675,15 +1668,23 @@
       // ---- 信息抽屉：两个停靠位，跟手拖动，按投射吸附 ----
       // 抽屉向下多伸出 60px 防止上拉露底，可见高度要减掉这一截
       const expandedHeight = () => sheet.offsetHeight - 60;
-      // 作者那一行收起时矮 24px，下面的按钮和文字跟着往上挪（样式里按 --open 算）
-      const collapsedHeight = () => sheet.querySelector('.grabber-zone').offsetHeight + sheet.querySelector('.is-head').offsetHeight - 24 + 34;
+      const collapsedHeight = () => sheet.querySelector('.grabber-zone').offsetHeight + sheet.querySelector('.is-head').offsetHeight + 34;
       const collapsedY = () => Math.max(0, expandedHeight() - collapsedHeight());
       const stage = page.el.querySelector('.image-stage');
-      const sheetSpring = new M.Spring({ value: 0, ...M.SPRINGS.sheet, precision: 0.3, onUpdate: (y) => { sheet.style.transform = `translate3d(0,${y}px,0)`; sheet.style.setProperty('--open', M.clamp(1 - y / Math.max(1, collapsedY()), 0, 1).toFixed(3)); } });
+      // 看大图时抽屉往下让开，连同伸在上面的喜欢按钮和影子都到屏幕外
+      let away = 0;
+      const drawSheet = () => {
+        const y = sheetSpring.value;
+        sheet.style.transform = `translate3d(0,${y + away * (expandedHeight() - y + 60)}px,0)`;
+        sheet.style.setProperty('--open', M.clamp(1 - y / Math.max(1, collapsedY()), 0, 1).toFixed(3));
+      };
+      const sheetSpring = new M.Spring({ value: 0, ...M.SPRINGS.sheet, precision: 0.3, onUpdate: drawSheet });
+      const topBar = page.el.querySelector('.image-top');
+      page.makeRoom = (progress) => { away = progress; drawSheet(); topBar.style.opacity = 1 - progress; };
       requestAnimationFrame(() => {
         sheetSpring.set(collapsedY());
-        // 图片放在顶栏和收起的抽屉之间
-        stage.style.bottom = `${collapsedHeight() + 14}px`;
+        // 图片放在顶栏和收起的抽屉之间；抽屉拉开时盖在图片上，图片不动
+        stage.style.bottom = `${collapsedHeight()}px`;
         stage.style.setProperty('--room', `${stage.clientHeight}px`);
       });
       const textSpring = new M.Spring({ value: 0, ...M.SPRINGS.page, precision: 0.5, onUpdate: (y) => { more.scrollTop = y; } });
@@ -1698,7 +1699,7 @@
       sheet.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return;
         event.stopPropagation();
-        const pressable = event.target.closest('button');
+        const pressable = event.target.closest('button, .cell');
         if (pressable) pressable.classList.add('is-pressed');
         sheetSpring.stop();
         const startY = event.clientY;
@@ -1751,20 +1752,48 @@
     },
   };
 
+  /** 选几张保存：当前看的这张先勾上 */
+  const openImagePicker = (page, item, save) => {
+    const arts = [...page.el.querySelectorAll('.image-art')].map((art) => art.innerHTML);
+    const picked = new Set([page.state.index]);
+    const picker = UI.sheet({
+      title: '选择要保存的图片',
+      headRight: '<button class="btn btn-plain btn-small" data-pick-all></button>',
+      body: `<div class="pick-grid">${arts.map((art, i) => `<button class="pick-image" data-pick="${i}" aria-label="第 ${i + 1} 张">${art}<span class="pick-no num">${i + 1}</span><span class="pick-mark">${icon('check', 'bold')}</span></button>`).join('')}</div>`,
+      foot: '<button class="btn btn-filled btn-large btn-block" data-pick-save></button>',
+      onMount: (sheet) => {
+        const all = sheet.querySelector('[data-pick-all]');
+        const confirm = sheet.querySelector('[data-pick-save]');
+        const draw = () => {
+          sheet.querySelectorAll('[data-pick]').forEach((cell) => { const on = picked.has(Number(cell.dataset.pick)); cell.classList.toggle('on', on); cell.setAttribute('aria-pressed', on); });
+          all.textContent = picked.size === arts.length ? '取消全选' : '全选';
+          confirm.textContent = `保存 ${picked.size} 张`;
+          confirm.disabled = !picked.size;
+        };
+        sheet.addEventListener('click', (event) => {
+          const cell = event.target.closest('[data-pick]');
+          if (cell) { const i = Number(cell.dataset.pick); if (!picked.delete(i)) picked.add(i); M.haptic(); draw(); return; }
+          if (event.target.closest('[data-pick-all]')) { if (picked.size === arts.length) picked.clear(); else arts.forEach((_, i) => picked.add(i)); draw(); return; }
+          if (event.target.closest('[data-pick-save]')) { picker.close(); save(picked.size); }
+        });
+        draw();
+      },
+    });
+  };
+
   AW.defineActions({
     // 从原处放大成整屏的大图，左右翻着看，翻到哪张就缩回哪张
-    'image.open': (element) => {
+    'image.open': (element, event, page) => {
       const pagerEl = element.closest('.pager');
       const cards = [...pagerEl.querySelectorAll('.image-card')];
       const itemOf = (card) => ({ content: card.querySelector('.image-art').innerHTML, ratio: Number(card.dataset.ratio) });
       const index = Number(element.dataset.index);
-      // 点的是两边露出来的那张，先翻过去
-      if (index !== pagerEl.pagerCtl.index) { pagerEl.pagerCtl.go(index); return; }
       openImagePreview(element.querySelector('.image-art'), itemOf(element), {
         index,
         items: cards.map(itemOf),
         sourceOf: (next) => cards[next].querySelector('.image-art'),
         onTurn: (next) => { pagerEl.pagerCtl.go(next); pagerEl.pagerCtl.spring.stop(); pagerEl.pagerCtl.apply(next); },
+        onProgress: page.makeRoom,
       });
     },
     'image.like': (element) => {
@@ -1772,21 +1801,24 @@
       const id = element.dataset.id;
       const liked = !AW.R.liked.has(id);
       if (liked) AW.R.liked.add(id); else AW.R.liked.delete(id);
-      element.className = `btn ${liked ? 'btn-liked' : 'btn-gray'}`;
-      element.innerHTML = `${icon('heart', liked ? 'fill' : 'bold')}喜欢`;
+      element.classList.toggle('on', liked);
+      element.innerHTML = imageLikeHtml(AW.D.images[id], liked);
+      if (liked && !M.reduced()) {
+        const glyph = element.querySelector('i');
+        new M.Spring({ value: 0.6, ...M.SPRINGS.pop, precision: 0.002, onUpdate: (value) => { glyph.style.transform = `scale(${value})`; } }).to(1);
+      }
       M.haptic();
     },
-    'image.follow': (element) => {
-      if (!AW.loggedIn()) { AW.Nav.push('login'); return; }
-      const id = element.dataset.id;
-      const followed = !AW.R.followedUsers.has(id);
-      if (followed) AW.R.followedUsers.add(id); else AW.R.followedUsers.delete(id);
-      element.textContent = followed ? '已关注' : '关注作者';
-      M.haptic();
+    // 只有一张直接存；多张时先问存哪些
+    'image.save': (element, event, page) => {
+      const item = AW.D.images[page.params.id];
+      const save = (count) => UI.snack(count > 1 ? `已保存 ${count} 张图片` : '图片已保存', { iconName: 'check-circle' });
+      if (item.count === 1) { save(1); return; }
+      UI.menu(element, [
+        { label: '保存这一张', icon: 'image', handler: () => save(1) },
+        { label: `保存全部 ${item.count} 张`, icon: 'images', handler: () => save(item.count) },
+        { label: '选几张保存…', icon: 'check-circle', handler: () => openImagePicker(page, item, save) },
+      ]);
     },
-    'image.more': (element) => UI.menu(element, [
-      { label: '保存图片', icon: 'download-simple', handler: () => UI.snack('图片已保存', { iconName: 'check-circle' }) },
-      { label: '复制链接', icon: 'link', handler: () => UI.snack('链接已复制', { iconName: 'link' }) },
-    ]),
   });
 })();

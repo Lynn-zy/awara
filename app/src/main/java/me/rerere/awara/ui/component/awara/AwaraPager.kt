@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.stopScroll
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerScope
 import androidx.compose.foundation.pager.PagerState
@@ -95,7 +94,6 @@ internal fun Modifier.registerNestedHorizontalScrollRegion(): Modifier = compose
  * @param state 记录当前在哪一页，可以和 [AwaraTabRow] 共用
  * @param isListMoving 当前这一页里的列表此刻是不是还在滑或越界回弹
  * @param preloadedPages 当前页两边各提前准备几页，内容要等网络、翻过去不能是空的时候用
- * @param contentPadding 两边留出多少，露出前后两页的边
  * @param pageSpacing 两页之间的空隙
  * @param pageContent 每一页的内容
  */
@@ -105,7 +103,6 @@ fun AwaraPager(
     isListMoving: () -> Boolean,
     modifier: Modifier = Modifier,
     preloadedPages: Int = 0,
-    contentPadding: PaddingValues = PaddingValues(),
     pageSpacing: Dp = 0.dp,
     pageContent: @Composable PagerScope.(page: Int) -> Unit,
 ) {
@@ -119,7 +116,6 @@ fun AwaraPager(
                 modifier
                     .nestedScroll(nestedHorizontal)
                     .turnsPages(state, overscroll, isListMoving, nestedRegions),
-            contentPadding = contentPadding,
             pageSpacing = pageSpacing,
             beyondViewportPageCount = preloadedPages,
             userScrollEnabled = false,

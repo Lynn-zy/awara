@@ -2,11 +2,14 @@ package me.rerere.awara.ui.page.image
 
 import android.os.Looper
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.core.graphics.Insets
 import java.io.IOException
 import java.time.Instant
 import kotlin.math.abs
+import me.rerere.awara.ui.component.awara.runOverlayCompose
 import me.rerere.awara.ui.style.ComposeTestScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -208,8 +211,23 @@ class ImageInfoTest : ImagePageTestBase() {
         assertTrue("左边露出 ${sheet.left}", sheet.left >= 800f / 3)
     }
 
-    private fun ComposeTestScreen.isSelected(text: String) =
-        requireNotNull(findText(text)).config.getOrNull(SemanticsProperties.Selected) == true
+    private fun ComposeTestScreen.likeButton() = requireNotNull(findContentDescription("喜欢"))
+
+    private fun ComposeTestScreen.isLiked() =
+        likeButton().config.getOrNull(SemanticsProperties.Selected) == true
+
+    private fun ComposeTestScreen.clickLike() {
+        clickContentDescription("喜欢")
+        settle()
+    }
+
+    private fun ComposeTestScreen.clickFollow() {
+        clickContentDescription("关注")
+        settle()
+    }
+
+    private fun ComposeTestScreen.isFollowing() =
+        findContentDescription("关注")?.config?.getOrNull(SemanticsProperties.StateDescription) == "已关注"
 
     @Test
     fun likingShowsAtOnceAndIsTakenBackWhenItFails() {
@@ -217,10 +235,10 @@ class ImageInfoTest : ImagePageTestBase() {
         held += "likeImage"
         onPage { screen ->
             assertNotNull(screen.findText("10"))
-            assertTrue(!screen.isSelected("喜欢"))
-            screen.click("喜欢")
+            assertTrue(!screen.isLiked())
+            screen.clickLike()
             assertNotNull(screen.findText("11"))
-            assertTrue("读屏要说出已经喜欢了", screen.isSelected("喜欢"))
+            assertTrue("读屏要说出已经喜欢了", screen.isLiked())
             assertEquals(listOf(HapticFeedbackType.ToggleOn), haptics.vibrations)
             answer("likeImage", Unit, failure = IOException("断网"))
             screen.settle()
@@ -229,51 +247,113 @@ class ImageInfoTest : ImagePageTestBase() {
         }
     }
 
+    /** 喜欢按钮一半在抽屉外面：那一半也点得到，按住它也能把抽屉拉起来 */
+    @Test
+    fun theLikeButtonSitsOnTheEdgeOfTheSheetAndMovesWithIt() {
+        logIn()
+        onPage(reducedMotion = false) { screen ->
+            val collapsed = screen.sheetTop
+            val button = screen.likeButton().boundsInRoot
+            assertEquals("一半在外面", collapsed, button.center.y, 1f)
+            screen.press(button.center.x, button.top + 10f).lift()
+            screen.settle()
+            assertTrue(screen.isLiked())
+            screen.press(button.center.x, button.top + 10f).apply { moveTo(button.center.x, button.top - 300f) }.lift()
+            screen.settle()
+            assertTrue("抽屉拉起来了", screen.showsDescription())
+            assertTrue("拖动不算点", screen.isLiked())
+            assertEquals("按钮跟着走", screen.sheetTop, screen.likeButton().boundsInRoot.center.y, 1f)
+        }
+    }
+
+    /** 手机横过来，抽屉拉到最高，伸在上面的喜欢按钮也不压住顶栏的按钮 */
+    @Test
+    @Config(sdk = [33], qualifiers = "zh-rCN-w800dp-h360dp-land-xhdpi")
+    fun theLikeButtonStaysBelowTheTopBarInLandscape() {
+        image = { onlineImage().copy(body = longText()) }
+        val vm = viewModel().settled()
+        runOverlayCompose(1600, 720, content = { Themed { ImagePage(vm) } }) { screen ->
+            screen.setSystemInsets(systemBars = Insets.of(0, 48, 0, 0))
+            fun bounds(description: String) =
+                requireNotNull(screen.findContentDescription(description)).boundsInRoot
+            val collapsed = bounds("喜欢").top
+            requireNotNull(screen.findContentDescription(SHEET))
+                .config[SemanticsActions.OnClick].action?.invoke()
+            screen.settle()
+            assertTrue("拉开了", bounds("喜欢").top < collapsed)
+            assertTrue("${bounds("喜欢")} ${bounds("分享")}", bounds("喜欢").top >= bounds("分享").bottom)
+        }
+    }
+
+    /** 关注立刻变，粉丝数跟着变，图片信息不重新加载 */
     @Test
     fun followingShowsAtOnceWithoutReloading() {
         logIn()
         held += "followUser"
         onPage { screen ->
-            screen.click("关注作者")
-            assertNotNull(screen.findText("已关注"))
+            assertNotNull(screen.findText("100 粉丝 · 7 个作品"))
+            screen.clickFollow()
+            assertTrue(screen.isFollowing())
+            assertNotNull(screen.findText("101 粉丝 · 7 个作品"))
             answer("followUser", retrofit2.Response.success(Unit))
             screen.settle()
-            screen.click("已关注")
-            assertNotNull(screen.findText("关注作者"))
-            assertEquals(listOf("getImage", "followUser", "unfollowUser"), calls)
+            assertNotNull("办成以后不再多加一个", screen.findText("101 粉丝 · 7 个作品"))
+            screen.clickFollow()
+            assertTrue(!screen.isFollowing())
+            assertNotNull(screen.findText("100 粉丝 · 7 个作品"))
+            assertEquals(1, calls.count { it == "getImage" })
         }
+    }
+
+    /** 拿到的粉丝数已经算上了自己，取消关注后少一个 */
+    @Test
+    fun unfollowingLowersTheFollowerCount() {
+        logIn()
+        image = { onlineImage().run { copy(user = user.copy(following = true)) } }
+        onPage { screen ->
+            assertNotNull(screen.findText("100 粉丝 · 7 个作品"))
+            screen.clickFollow()
+            assertNotNull(screen.findText("99 粉丝 · 7 个作品"))
+        }
+    }
+
+    @Test
+    fun aFailedCountIsLeftBlank() {
+        failing += "getUserFollowers"
+        onPage { screen -> assertNotNull(screen.findText("— 粉丝 · 7 个作品")) }
     }
 
     /** 自己的图不能关注自己，作者注销了也没法关注 */
     @Test
     fun followingIsHiddenWhenItMakesNoSense() {
         logIn(AUTHOR_ID)
-        onPage { screen -> assertNull(screen.findText("关注作者")) }
+        onPage { screen -> assertNull(screen.findContentDescription("关注")) }
         logIn()
         image = { onlineImage().run { copy(user = user.copy(deletedAt = Instant.EPOCH)) } }
         onPage { screen ->
-            assertNull(screen.findText("关注作者"))
-            assertNotNull(screen.findText("喜欢"))
+            assertNull(screen.findContentDescription("关注"))
+            assertNotNull(screen.findContentDescription("喜欢"))
         }
     }
 
     @Test
     fun withoutAnAccountTheButtonsLeadToLogin() = onPage { screen ->
-        screen.click("喜欢")
+        screen.clickLike()
         assertEquals("login", destination().first)
-        assertEquals(listOf("getImage"), calls)
+        assertTrue("likeImage" !in calls)
     }
 
     /** 点喜欢去登录，回来以后换成这个账号的喜欢和关注 */
     @Test
     fun loggingInRefreshesTheReactions() = onPage { screen ->
-        assertNotNull(screen.findText("关注作者"))
+        assertTrue(!screen.isFollowing())
         image = { onlineImage().run { copy(liked = true, user = user.copy(following = true)) } }
         logIn()
         screen.settle()
         shadowOf(Looper.getMainLooper()).idle()
         screen.settle()
-        assertNotNull(screen.findText("已关注"))
+        assertTrue(screen.isFollowing())
+        assertTrue(screen.isLiked())
     }
 
     @Test
@@ -284,26 +364,6 @@ class ImageInfoTest : ImagePageTestBase() {
         screen.settle()
         screen.click("tag one")
         assertEquals("search?tag={tag}" to "tag_one", destination())
-    }
-
-    /** 拉开时头像和名字变大，按在这一行哪里都能进主页 */
-    @Test
-    fun theAuthorGrowsWithTheSheetAndTheWholeRowIsClickable() = onPage(reducedMotion = false) { screen ->
-        fun name() = requireNotNull(screen.findUnmergedText("名字$AUTHOR_ID")).boundsInRoot
-        val small = name()
-        val facts = { requireNotNull(screen.findUnmergedText("10")).boundsInRoot }
-        assertEquals("收起时和数据排在一行", small.center.y, facts().center.y, 6f)
-        val finger = screen.press(400f, screen.sheetTop + 20f)
-        finger.moveTo(400f, screen.sheetTop - 100f)
-        val growing = name()
-        finger.moveTo(400f, 900f)
-        finger.lift()
-        screen.settle()
-        val large = name()
-        assertTrue("跟着手指变大 $small $growing $large", small.height < growing.height && growing.height < large.height)
-        screen.press(700f, large.center.y).lift()
-        screen.settle()
-        assertEquals("user/{name}" to AUTHOR_ID, destination())
     }
 
     @Test

@@ -4,10 +4,18 @@
     <string name="image_deleted">Image deleted or not found</string>
     <string name="image_views">%1$s views</string>
     <string name="image_no_description">The author left no description</string>
-    <string name="image_follow_author">Follow author</string>
     <string name="image_page_description">%1$s, image %2$d of %3$d</string>
     <string name="image_open_full">View full image</string>
-    <string name="image_copy_page_link">Copy link</string>
     <string name="image_previous">Previous image</string>
     <string name="image_next">Next image</string>
+    <string name="image_save_current">Save this image</string>
+    <string name="image_save_all">Save all %1$d images</string>
+    <string name="image_save_some">Choose images…</string>
+    <string name="image_pick_title">Choose images to save</string>
+    <string name="image_save_count">Save %1$d</string>
+    <string name="image_pick_none">Deselect all</string>
+    <string name="image_pick_number">Image %1$d</string>
+    <string name="image_saving_progress">Saving %1$d of %2$d…</string>
+    <string name="image_save_all_success">Saved %1$d images</string>
+    <string name="image_save_partial">Saved %1$d, %2$d failed</string>
 </resources>

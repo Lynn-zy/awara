@@ -104,6 +104,10 @@ internal constructor(
     var isOpen: Boolean by mutableStateOf(false)
         private set
 
+    /** 大图展开了多少，1 是占满整屏，往下拖着关闭时跟着变小。整块淡入淡出时不展开，一直是 0 */
+    val openness: Float
+        get() = shown?.takeUnless { it.fades }?.backdropAlpha() ?: 0f
+
     /**
      * 打开大图。这张图正在缩回去时，从当时的大小接着放大。
      *

@@ -487,11 +487,11 @@
 .seg:has(> button.on.is-pressed) .seg-thumb { scale: var(--press-scale-control); transition-duration: var(--dur-press); }
 
 .nav-btn, .text-link, .search-type, .fold-text-toggle, .intro-likes, .with-action > button, .login-links button, .astats button,
-.is-author, .cal-title, .field-clear, [data-token-remove] { transition: opacity var(--dur-settle) ease, color var(--dur-fade) ease; }
+.cal-title, .field-clear, [data-token-remove] { transition: opacity var(--dur-settle) ease, color var(--dur-fade) ease; }
 /* 顶部「视频 图片」的颜色和大小跟着滚动逐帧变，只给透明度加过渡 */
 .title-tab, .seg button { transition: opacity var(--dur-settle) ease; }
 :is(.nav-btn, .text-link, .search-type, .fold-text-toggle, .intro-likes, .with-action > button, .login-links button, .astats button,
-.is-author, .cal-title, .field-clear, [data-token-remove], .title-tab, .seg button:not(.on)).is-pressed { opacity: var(--press-dim); transition-duration: 0ms; }
+.cal-title, .field-clear, [data-token-remove], .title-tab, .seg button:not(.on)).is-pressed { opacity: var(--press-dim); transition-duration: 0ms; }
 
 /* ---------- 可点区域 ----------
    Apple 要求可点区域至少 44×44pt。按钮的视觉尺寸不变，透明的 ::after 把命中范围向四周补到 44（上下按高度、左右按宽度各自算）；

@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -44,6 +45,7 @@ import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.awara.AwaraEmptyState
 import me.rerere.awara.ui.component.awara.AwaraErrorState
+import me.rerere.awara.ui.component.awara.AwaraFloatingLikeButton
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
@@ -54,22 +56,21 @@ import me.rerere.awara.ui.component.awara.FingerSpeed
 import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.component.awara.rememberPageBack
+import me.rerere.awara.ui.component.image.LocalImagePreview
 import me.rerere.awara.ui.component.image.rememberImageSaver
+import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.page.image.ImageVM.ImageContent
 import me.rerere.awara.ui.page.image.ImageVM.ImageEvent
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.collectAsState
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.shareLink
-import me.rerere.awara.util.writeToClipboard
 import org.koin.androidx.compose.koinViewModel
 
 /** 展开的信息抽屉最多占屏幕的这么高 */
 private const val SHEET_MAX_FRACTION = 0.64f
 
-/** 屏幕矮（手机横过来）时放宽，简介能多看几行，又不挡住顶上的按钮 */
-private const val SHEET_MAX_FRACTION_WHEN_SHORT = 0.78f
-
+/** 屏幕比这矮（手机横过来）时，抽屉能一直拉到顶栏下面，简介多看几行 */
 private val SHORT_SCREEN_HEIGHT = 480.dp
 
 /** 屏幕比这更宽时，信息抽屉不再占满一整行，让图片露出来 */
@@ -79,8 +80,8 @@ private val SHEET_WIDTH_WHEN_WIDE = 400.dp
 /** 顶栏的高度，图片从它下面开始放 */
 private val TOP_BAR_HEIGHT = 52.dp
 
-/** 图片和收起的抽屉之间空多少 */
-private val CAROUSEL_TO_SHEET = 14.dp
+/** 喜欢按钮有这么高伸在抽屉上面，提示条和顶栏都要让开它 */
+private val LIKE_BUTTON_OVERHANG = 24.dp
 
 @Composable
 fun ImagePage(vm: ImageVM = koinViewModel()) {
@@ -91,13 +92,13 @@ fun ImagePage(vm: ImageVM = koinViewModel()) {
     if (image != null) ImageDetail(vm, image, leave) else ImageNotReady(vm, leave)
 }
 
-/** 图片加载出来以后：中间一排图，上面是按钮，下面是信息抽屉。 */
+/** 图片加载出来以后：中间是图片，上面是按钮，下面是信息抽屉。 */
 @Composable
 private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
     val snackbar = rememberAwaraSnackbarState()
     val saver = rememberImageSaver(snackbar)
     val context = LocalContext.current
-    val copied = stringResource(R.string.copied_to_clipboard)
+    val picker = rememberImagePickerState()
     val pager = rememberPagerState { image.files.size }
     val sheet = rememberImageInfoSheetState()
     val back =
@@ -113,7 +114,8 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
             AwaraSnackbarHost(
                 snackbar,
                 // 提示条自己会避开手势条，抽屉的高度里也算了一份
-                extraBottomPadding = (sheetHeight - bottomInset()).coerceAtLeast(0.dp),
+                extraBottomPadding =
+                    (sheetHeight + LIKE_BUTTON_OVERHANG - bottomInset()).coerceAtLeast(0.dp),
             )
         }
     ) {
@@ -123,27 +125,35 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
         }
         TopBar(onBack = back) {
             PageNumber(pager.currentPage + 1, image.files.size, Modifier.weight(1f))
-            val link = "https://www.iwara.tv/image/${vm.id}"
-            val file = image.files.getOrNull(pager.currentPage)
+            SaveButton(
+                count = image.files.size,
+                enabled = image.files.isNotEmpty() && !saver.isSaving,
+                onSaveCurrent = { saver.save(image.files[pager.currentPage].toImageOriginal()) },
+                onSaveAll = { saver.save(image.files.map { it.toImageOriginal() }) },
+                onPick = { picker.open(pager.currentPage) },
+            )
             AwaraIconButton(
                 icon = Awara.icons.share,
                 contentDescription = stringResource(R.string.video_action_share),
-                onClick = { context.shareLink(link) },
-            )
-            MoreMenu(
-                onSave = { file?.let { saver.save(it.toImageOriginal()) } },
-                canSave = file != null && !saver.isSaving,
-                onCopyLink = {
-                    context.writeToClipboard("image_url", link)
-                    snackbar.show(copied)
-                },
+                onClick = { context.shareLink("https://www.iwara.tv/image/${vm.id}") },
             )
         }
         InfoSheet(
             state = sheet,
-            headGrowth = AUTHOR_ROW_GROWTH,
-            head = { titleLines -> ImageInfoHead(vm, image, titleLines, sheet.openness::value) },
+            head = { titleLines -> ImageInfoHead(vm, image, titleLines) },
             body = { bottomInset -> ImageInfoBody(image, bottomInset) },
+            edgeAction = {
+                AwaraFloatingLikeButton(
+                    liked = image.liked,
+                    count = image.numLikes,
+                    onClick = reactionClick(image.liked, vm::likeOrUnlike),
+                )
+            },
+        )
+        ImagePickerSheet(
+            state = picker,
+            files = image.files,
+            onSave = { picked -> saver.save(picked.map { it.toImageOriginal() }) },
         )
     }
 }
@@ -163,9 +173,8 @@ private fun Modifier.besideSheet(sheetHeight: Dp): Modifier {
                         insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                     )
                     .padding(end = SHEET_WIDTH_WHEN_WIDE + Awara.spacing.pageEdge)
-                    .padding(bottom = CAROUSEL_TO_SHEET)
             } else {
-                Modifier.padding(bottom = sheetHeight + CAROUSEL_TO_SHEET)
+                Modifier.padding(bottom = sheetHeight)
             }
         )
 }
@@ -183,7 +192,6 @@ private fun ImageNotReady(vm: ImageVM, onLeave: () -> Unit) {
                 )
                 InfoSheet(
                     state = rememberImageInfoSheetState(),
-                    headGrowth = 0.dp,
                     head = { ImageInfoHeadSkeleton() },
                     body = null,
                 )
@@ -220,11 +228,14 @@ private fun MeasuredPage(
     }
 }
 
+/** 看大图时跟着淡出，那时有自己的一排按钮。 */
 @Composable
 private fun TopBar(onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    val preview = LocalImagePreview.current
     Row(
         modifier =
             Modifier.fillMaxWidth()
+                .graphicsLayer { alpha = 1f - preview.openness }
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -255,21 +266,31 @@ private fun PageNumber(number: Int, count: Int, modifier: Modifier) {
     else Spacer(modifier)
 }
 
+/** 保存图片。只有一张时直接存，有好几张时先问存哪些。 */
 @Composable
-private fun MoreMenu(canSave: Boolean, onSave: () -> Unit, onCopyLink: () -> Unit) {
-    var isOpen by remember { mutableStateOf(false) }
-    val save = stringResource(R.string.image_save)
-    val copyLink = stringResource(R.string.image_copy_page_link)
+private fun SaveButton(
+    count: Int,
+    enabled: Boolean,
+    onSaveCurrent: () -> Unit,
+    onSaveAll: () -> Unit,
+    onPick: () -> Unit,
+) {
+    var isAsking by remember { mutableStateOf(false) }
+    val current = stringResource(R.string.image_save_current)
+    val all = stringResource(R.string.image_save_all, count)
+    val some = stringResource(R.string.image_save_some)
     val icons = Awara.icons
     Box {
         AwaraIconButton(
-            icon = icons.more,
-            contentDescription = stringResource(R.string.download_more_actions),
-            onClick = { isOpen = true },
+            icon = icons.download,
+            contentDescription = stringResource(R.string.image_save),
+            onClick = { if (count == 1) onSaveCurrent() else isAsking = true },
+            enabled = enabled,
         )
-        AwaraDropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-            item(save, onSave, icon = icons.download, enabled = canSave)
-            item(copyLink, onCopyLink, icon = icons.link)
+        AwaraDropdownMenu(expanded = isAsking, onDismissRequest = { isAsking = false }) {
+            item(current, onSaveCurrent, icon = icons.image)
+            item(all, onSaveAll, icon = icons.images)
+            item(some, onPick, icon = icons.checkCircle)
         }
     }
 }
@@ -283,9 +304,9 @@ private fun bottomInset(): Dp =
 @Composable
 private fun InfoSheet(
     state: ImageInfoSheetState,
-    headGrowth: Dp,
     head: @Composable (titleLines: Int) -> Unit,
     body: (@Composable (bottomInset: Dp) -> Unit)?,
+    edgeAction: (@Composable () -> Unit)? = null,
 ) {
     val bottomInset = bottomInset()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -298,14 +319,17 @@ private fun InfoSheet(
                     )
                     .padding(end = Awara.spacing.pageEdge)
                     .width(SHEET_WIDTH_WHEN_WIDE)
-        val fraction = if (isShort) SHEET_MAX_FRACTION_WHEN_SHORT else SHEET_MAX_FRACTION
+        val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+        val sheetMaxHeight =
+            if (isShort) maxHeight - statusBar - TOP_BAR_HEIGHT - LIKE_BUTTON_OVERHANG
+            else maxHeight * SHEET_MAX_FRACTION
         ImageInfoSheet(
             state = state,
             bottomInset = bottomInset,
-            headGrowth = headGrowth,
-            modifier = width.align(Alignment.BottomEnd).heightIn(max = maxHeight * fraction),
+            modifier = width.align(Alignment.BottomEnd).heightIn(max = sheetMaxHeight),
             head = { head(if (isShort) 1 else 2) },
             body = body?.let { { it(bottomInset) } },
+            edgeAction = edgeAction,
         )
     }
 }
