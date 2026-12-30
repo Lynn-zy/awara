@@ -205,7 +205,7 @@ fun AwaraUserNameLine(
             }
         } else {
             val namePlaceable = nameMeasurable.measure(Constraints(maxWidth = maxWidth))
-            val tagRows = packWrappedRows(tagPlaceables, maxWidth, badgeGapPx)
+            val tagRows = packWrappedRows(tagPlaceables, maxWidth) { badgeGapPx }
             val rowHeights = tagRows.map { row -> row.maxOf { it.height } }
             val rowsWidth =
                 tagRows.maxOfOrNull { row ->
@@ -236,16 +236,21 @@ fun AwaraUserNameLine(
     }
 }
 
+/**
+ * 一行放不下就换行。
+ *
+ * @param gapBefore 这一项和同一行里前一项隔多远
+ */
 internal fun packWrappedRows(
     placeables: List<Placeable>,
     maxWidth: Int,
-    gapPx: Int,
+    gapBefore: (Placeable) -> Int,
 ): List<List<Placeable>> {
     val rows = mutableListOf<MutableList<Placeable>>()
     var currentRow = mutableListOf<Placeable>()
     var currentWidth = 0
     for (item in placeables) {
-        val needed = if (currentRow.isEmpty()) item.width else currentWidth + gapPx + item.width
+        val needed = if (currentRow.isEmpty()) item.width else currentWidth + gapBefore(item) + item.width
         if (currentRow.isNotEmpty() && needed > maxWidth) {
             rows.add(currentRow)
             currentRow = mutableListOf(item)

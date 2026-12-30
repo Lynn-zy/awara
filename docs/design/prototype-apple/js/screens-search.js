@@ -119,7 +119,7 @@
     const results = (html) => `${tools}<div class="search-results" data-results>${html}</div>`;
     if (state.type === 'user') {
       const people = peopleIds(state);
-      return results(UI.remote('people', () => (people.length ? `<div class="plain-list">${people.map((id) => UI.userRow(id, AW.loggedIn() ? UI.followButton(id) : '', `@${esc(AW.user(id).handle)} · ${esc(AW.user(id).followers)} 粉丝`)).join('')}</div>` : UI.empty('users', '没有找到相关用户'))));
+      return results(UI.remote('people', () => (people.length ? `<div class="plain-list">${people.map((id) => UI.userRow(id, AW.loggedIn() ? UI.followButton(id) : '', `@${esc(AW.user(id).handle)}\u2003${esc(AW.user(id).followers)} 粉丝`)).join('')}</div>` : UI.empty('users', '没有找到相关用户'))));
     }
     if (state.type === 'image') {
       const images = Object.keys(AW.D.images);

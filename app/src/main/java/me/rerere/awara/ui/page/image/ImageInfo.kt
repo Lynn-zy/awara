@@ -16,6 +16,7 @@ import me.rerere.awara.data.entity.Image as ImageWork
 import me.rerere.awara.ui.component.awara.AwaraAuthorCardSkeleton
 import me.rerere.awara.ui.component.awara.AwaraSkeletonTextLine
 import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.awara.rememberAwaraRichTextTheme
 import me.rerere.awara.ui.component.awara.rememberSkeletonPulseAlphaState
 import me.rerere.awara.ui.component.iwara.RichText
@@ -31,9 +32,6 @@ private val TITLE_TOP = 8.dp
 private val TITLE_TO_FACTS = 4.dp
 private val FACTS_TO_AUTHOR = 12.dp
 
-/** 全角宽的空格，比「浏览 1234」中间的空格宽，看得出是分开的几项 */
-private const val FACTS_GAP = "\u2003"
-
 /** 收起时也看得见的部分：标题、发布时间、浏览数和喜欢数，以及作者。 */
 @Composable
 internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
@@ -47,13 +45,13 @@ internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
         )
         // 喜欢数会跟着点按变，放在最后，变宽了也不推动别的字
         val facts =
-            listOf(
+            joinFacts(
                 formatPublishedAgo(image.createdAt),
                 stringResource(R.string.image_views, formatCompactCount(image.numViews)),
                 stringResource(R.string.image_likes, formatCompactCount(image.numLikes)),
             )
         AwaraText(
-            text = facts.joinToString(FACTS_GAP),
+            text = facts,
             modifier = Modifier.padding(top = TITLE_TO_FACTS),
             style = Awara.typography.footnote,
             color = Awara.colors.labelSecondary,

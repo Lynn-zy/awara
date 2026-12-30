@@ -35,6 +35,7 @@ import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.AwaraVideoActionRow
 import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.iwara.WorkAuthorCard
 import me.rerere.awara.ui.component.iwara.WorkTags
 import me.rerere.awara.ui.component.iwara.reactionClick
@@ -115,14 +116,13 @@ internal fun VideoInfo(
 /** 播放次数、发布时间和点赞数。点「N 人喜欢」看是谁，没登录时看不了。 */
 @Composable
 private fun VideoStats(video: Video, onLikesClick: () -> Unit) {
-    val views = formatCompactCount(video.numViews)
-    val stats = stringResource(R.string.video_stats, views, formatPublishedAgo(video.createdAt))
+    val views = stringResource(R.string.video_stat_views, formatCompactCount(video.numViews))
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Awara.spacing.content),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         AwaraText(
-            text = "$stats ·",
+            text = joinFacts(views, formatPublishedAgo(video.createdAt)),
             style = AwaraVideoIntroDefaults.StatStyle,
             color = Awara.colors.labelSecondary,
         )

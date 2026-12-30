@@ -350,6 +350,7 @@
 .cm-avatar { flex: none; align-self: flex-start; border-radius: 50%; }
 .cm-body { flex: 1; min-width: 0; }
 .cm-head { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.cm-head .cm-time { margin-left: 4px; }
 .cm-head b { min-width: 0; }
 .cm-more { margin-left: auto; width: 30px; height: 26px; display: grid; place-items: center; border-radius: 999px; color: var(--label2); font-size: 18px; }
 .cm-text { margin: 2px 0 0; line-height: 1.5; -webkit-user-select: text; user-select: text; }
@@ -416,7 +417,7 @@
 .ahandle { display: flex; align-items: center; gap: 0; margin-top: 2px; }
 .online-dot { width: 7px; height: 7px; border-radius: 50%; margin: 0 5px 0 4px; background: var(--label3); }
 .online-dot.live { background: var(--green); }
-.astats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.astats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; }
 .astats button { color: var(--label2); }
 .astats b { color: var(--label); font-weight: 600; }
 .abio { margin-top: 8px; }

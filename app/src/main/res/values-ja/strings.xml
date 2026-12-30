@@ -182,7 +182,7 @@
     <string name="download_sort_name">名前</string>
     <string name="download_sort_size">サイズ</string>
     <string name="download_group_authors">投稿者別</string>
-    <string name="download_author_group">%1$s · %2$d 件</string>
+    <string name="download_video_count">%1$d 件の動画</string>
     <string name="download_unknown_author">投稿者不明</string>
     <string name="download_delete_failed">動画を削除できませんでした：%1$s</string>
     <string name="download_delete_permission_title">フォルダの書き込み権限が必要です</string>
@@ -217,7 +217,6 @@
     <string name="download_task_operation_failed">操作に失敗しました：%1$s</string>
     <string name="download_sort_ascending">昇順</string>
     <string name="download_sort_descending">降順</string>
-    <string name="download_author_folder_stats">%1$d 件の動画 · %2$s · %3$s</string>
     <string name="download_author_folder_open">フォルダを開く</string>
     <string name="download_more_actions">その他の操作</string>
     <string name="download_delete_confirm_title">動画を削除</string>
@@ -500,7 +499,9 @@
     <string name="download_import_builtin_official_default">公式デフォルト：%1$s</string>
     <string name="download_import_scanning_button">スキャン中…</string>
     <string name="download_import_start_button">スキャンしてインポート</string>
-    <string name="download_import_summary_line">新規インポート %1$d 件 · パス修復 %2$d 件 · 登録済み %3$d 件</string>
+    <string name="download_import_summary_imported">新規インポート %1$d 件</string>
+    <string name="download_import_summary_repaired">パス修復 %1$d 件</string>
+    <string name="download_import_summary_existing">登録済み %1$d 件</string>
     <string name="download_import_rules_section_title">カスタムスキャンルール</string>
     <string name="download_import_custom_rules_subtitle_empty">任意 · サードパーティ形式に対応（.mp4 / .mkv / .webm）</string>
     <string name="download_import_custom_rules_subtitle_count">%1$d 件設定済み、上から順に優先一致</string>

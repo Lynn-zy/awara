@@ -49,7 +49,7 @@
       return { text: waiting ? `${waiting} 个任务未在下载` : '没有下载任务', progress };
     }
     const remaining = Math.max(...running.map((task) => ((1 - task.progress) * sizeOf(task)) / Math.max(0.3, task.speed)));
-    return { text: `${running.length} 个任务下载中 · 剩余约 ${Math.max(1, Math.round(remaining / 60))} 分钟`, progress };
+    return { text: `${running.length} 个任务下载中\u2003剩余约 ${Math.max(1, Math.round(remaining / 60))} 分钟`, progress };
   };
   Tasks.speed = () => active().reduce((sum, task) => sum + task.speed, 0);
   const runnable = (task) => task.state === 'downloading' || task.state === 'queued';
@@ -160,13 +160,13 @@
 
   // ================= 下载任务页 =================
   const STATE_TEXT = {
-    downloading: (task) => [`下载中 ${Math.round(task.progress * 100)}%`, `${task.speed.toFixed(1)} MB/s · 剩余 ${Math.max(1, Math.round(((1 - task.progress) * sizeOf(task)) / task.speed / 60))} 分钟`],
+    downloading: (task) => [`下载中 ${Math.round(task.progress * 100)}%`, `${task.speed.toFixed(1)} MB/s\u2003剩余 ${Math.max(1, Math.round(((1 - task.progress) * sizeOf(task)) / task.speed / 60))} 分钟`],
     // 被排在前面的任务挤下来的，进度保留，一起写出来
-    queued: (task) => [task.progress > 0 ? `排队中 ${Math.round(task.progress * 100)}%` : '排队中', `${task.quality} · ${task.size}`],
-    paused: (task) => [`已暂停 ${Math.round(task.progress * 100)}%`, `${task.quality} · ${task.size}`],
-    retry: (task) => [`等待自动重试（${task.attempt || 1}/3）`, `${Math.round(task.progress * 100)}% · ${Math.ceil(task.wait || 12)} 秒后重试`],
+    queued: (task) => [task.progress > 0 ? `排队中 ${Math.round(task.progress * 100)}%` : '排队中', `${task.quality}\u2003${task.size}`],
+    paused: (task) => [`已暂停 ${Math.round(task.progress * 100)}%`, `${task.quality}\u2003${task.size}`],
+    retry: (task) => [`等待自动重试（${task.attempt || 1}/3）`, `${Math.round(task.progress * 100)}%\u2003${Math.ceil(task.wait || 12)} 秒后重试`],
     // 重试在环形按钮上，明细只写画质与大小
-    failed: (task) => [`失败：${task.reason || '网络连接中断'}`, `${task.quality} · ${task.size}`],
+    failed: (task) => [`失败：${task.reason || '网络连接中断'}`, `${task.quality}\u2003${task.size}`],
   };
   const RING_CIRCUMFERENCE = 2 * Math.PI * 16;
   /**
@@ -226,7 +226,7 @@
   const taskCounts = () => {
     const count = (state) => AW.D.tasks.filter((task) => task.state === state).length;
     const attention = count('retry') + count('failed');
-    return [`${count('downloading')} 个下载中`, count('queued') ? `${count('queued')} 个排队` : '', count('paused') ? `${count('paused')} 个已暂停` : '', attention ? `${attention} 个需要处理` : ''].filter(Boolean).join(' · ');
+    return [`${count('downloading')} 个下载中`, count('queued') ? `${count('queued')} 个排队` : '', count('paused') ? `${count('paused')} 个已暂停` : '', attention ? `${attention} 个需要处理` : ''].filter(Boolean).join('\u2003');
   };
 
   /**
@@ -296,7 +296,7 @@
   const confirmCancel = (task) => UI.alert({
     title: '取消下载？',
     message: task.progress > 0 ? `已下载的 ${Math.round(task.progress * 100)}% 会被删除。` : '这个任务会从列表中移除。',
-    item: { thumb: subjectOf(task).thumb, title: subjectOf(task).title, sub: `${task.quality} · ${task.size}` },
+    item: { thumb: subjectOf(task).thumb, title: subjectOf(task).title, sub: `${task.quality}\u2003${task.size}` },
     actions: [
       { label: '继续下载', role: 'cancel', preferred: true },
       { label: '取消下载', role: 'destructive', handler: () => { Tasks.remove(task); UI.snack('已取消下载'); } },
@@ -349,7 +349,7 @@
           <div class="vrow-body">
             <div class="vrow-title clamp2">${esc(item.title)}</div>
             <div class="vrow-by">${AW.avatar(authorId, 'xs')}<span class="ellipsis">${esc(authorName(authorId))}</span></div>
-            <div class="vrow-meta">${[entry.quality, AW.formatSize(entry.size), entry.date].map((part, i, all) => `<span class="meta-part">${esc(part)}${i < all.length - 1 ? ' ·' : ''}</span>`).join(' ')}</div>
+            <div class="vrow-meta">${[entry.quality, AW.formatSize(entry.size), entry.date].map((part) => `<span class="meta-part">${esc(part)}</span>`).join('\u2003')}</div>
           </div>
           ${selecting ? '' : `<button class="row-more" data-act="downloaded.more" data-id="${entry.video}" aria-label="更多操作">${icon('dots-three', 'bold')}</button>`}
         </article>`;
@@ -363,7 +363,7 @@
   const SORT_KEYS = { time: (entry) => entry.order, name: (entry) => video(entry.video).title, size: (entry) => entry.size };
   const sortEntries = (entries, sort, desc) => [...entries].sort((a, b) => (SORT_KEYS[sort](a) > SORT_KEYS[sort](b) ? 1 : -1) * (desc ? -1 : 1));
   const latestEntry = (entries) => entries.reduce((latest, entry) => (entry.order > latest.order ? entry : latest));
-  const groupStats = (entries) => `${entries.length} 个视频 · ${AW.formatSize(entries.reduce((sum, entry) => sum + entry.size, 0))} · ${latestEntry(entries).date}`;
+  const groupStats = (entries) => `${entries.length} 个视频\u2003${AW.formatSize(entries.reduce((sum, entry) => sum + entry.size, 0))}\u2003${latestEntry(entries).date}`;
   // 作者分组跟着列表的排序走（时间看最近一次下载、名称看作者名、大小看合计），未知作者固定在最后
   const GROUP_SORT_KEYS = {
     time: (group) => latestEntry(group.entries).order,
@@ -562,7 +562,7 @@
     UI.alert({
       title: single ? '删除这个视频？' : `删除 ${entries.length} 个视频？`,
       message: single ? '本地文件也会被移除。' : '选中视频的本地文件也会被移除。',
-      item: single ? { art: item.art, title: item.title, sub: `${entries[0].quality} · ${AW.formatSize(entries[0].size)}` } : undefined,
+      item: single ? { art: item.art, title: item.title, sub: `${entries[0].quality}\u2003${AW.formatSize(entries[0].size)}` } : undefined,
       actions: [
         { label: '取消', role: 'cancel', preferred: true, handler: () => onCancel && onCancel() },
         { label: '删除', role: 'destructive', handler: () => (AW.S.safGranted ? deleteEntries(videoIds, page) : askFolderPermission(videoIds, page)) },
@@ -681,13 +681,13 @@
     const groupListHtml = () => {
       const list = visibleGroups();
       if (!list.length) return '<div class="link-note t-footnote c2">未找到匹配内容</div>';
-      return `<div class="group link-list">${list.map((group) => pickRow(`data-pick-group="${group.authorId}"`, AW.avatar(group.authorId, 's'), esc(authorName(group.authorId)), `@${esc(user(group.authorId).handle)} · ${group.entries.length} 个视频`, draft.groupId === group.authorId)).join('')}</div>`;
+      return `<div class="group link-list">${list.map((group) => pickRow(`data-pick-group="${group.authorId}"`, AW.avatar(group.authorId, 's'), esc(authorName(group.authorId)), `@${esc(user(group.authorId).handle)}\u2003${group.entries.length} 个视频`, draft.groupId === group.authorId)).join('')}</div>`;
     };
     const onlineHtml = () => {
       if (draft.search === 'idle') return '<div class="link-note t-footnote c2">输入作者昵称、@ID 或主页链接并点击搜索，确认作者卡片后再选择关联。</div>';
       if (draft.search === 'loading') return '<div class="link-note t-footnote c2"><span class="spinner"></span>正在搜索…</div>';
       if (draft.results.length) {
-        return `<div class="group link-list">${draft.results.map((person) => pickRow(`data-pick-user="${person.id}"`, AW.avatar(person.id, 's'), `<span class="name-line"><span class="ellipsis">${esc(person.name)}</span>${UI.roleBadges(person.id)}</span>`, `@${esc(person.handle)} · ${esc(person.followers)} 粉丝`, draft.picked === person.id)).join('')}</div>`;
+        return `<div class="group link-list">${draft.results.map((person) => pickRow(`data-pick-user="${person.id}"`, AW.avatar(person.id, 's'), `<span class="name-line"><span class="ellipsis">${esc(person.name)}</span>${UI.roleBadges(person.id)}</span>`, `@${esc(person.handle)}\u2003${esc(person.followers)} 粉丝`, draft.picked === person.id)).join('')}</div>`;
       }
       if (draft.fallback) {
         const reused = offlineAuthorFor(draft.fallback);
@@ -967,7 +967,7 @@
       const tags = { 当前命名: 'tint', 自定义: 'indigo', 官网默认: 'gray' };
       const rows = (list, kind) => list.map((row) => kind === 2
         ? `<div class="cell file-row"><span class="file-icon muted">${icon('file-video')}</span><div class="cell-body"><div class="t-subhead medium clamp2 break">${esc(row[0])}</div><div class="cell-sub">未匹配任何规则</div></div></div>`
-        : `<div class="cell file-row"><span class="file-icon">${icon('film-strip')}</span><div class="cell-body"><div class="t-subhead medium clamp2 break">${esc(row[0])}</div><div class="cell-sub">${esc(row[1])} · <span class="num">${esc(row[2])}</span> · ${esc(row[3])}</div></div><span class="match-tag ${tags[row[4].replace(/ \d+$/, '')] || 'gray'}">${esc(row[4])}</span></div>`).join('');
+        : `<div class="cell file-row"><span class="file-icon">${icon('film-strip')}</span><div class="cell-body"><div class="t-subhead medium clamp2 break">${esc(row[0])}</div><div class="cell-sub">${esc(row[1])}\u2003<span class="num">${esc(row[2])}</span>\u2003${esc(row[3])}</div></div><span class="match-tag ${tags[row[4].replace(/ \d+$/, '')] || 'gray'}">${esc(row[4])}</span></div>`).join('');
       const pages = lists.map((list, i) => `<div class="group file-group">${rows(list, i)}</div>`);
       return UI.secondaryPage({
         title: '扫描结果',
@@ -994,7 +994,7 @@
         const results = AW.D.importResults;
         // 结果页和导入页一起退掉，回到已下载；提示和操作同一帧出现
         AW.Nav.pop(0, { count: 2 });
-        UI.snack(`新导入 ${results.ready.length} 个 · 已存在 ${results.exists.length} 个`, { iconName: 'check-circle', action: { label: '查看', handler: () => AW.Nav.push('downloaded') } });
+        UI.snack(`新导入 ${results.ready.length} 个\u2003已存在 ${results.exists.length} 个`, { iconName: 'check-circle', action: { label: '查看', handler: () => AW.Nav.push('downloaded') } });
       }, AW.simDelay('task'));
     },
   });
@@ -1008,7 +1008,7 @@
       const groups = ['今天', '昨天', '更早'].map((name) => [name, entries.filter((entry) => entry.group === name)]).filter(([, list]) => list.length);
       const extra = (entry) => (AW.S.layout === 'grid'
         ? { progress: entry.progress, stripText: entry.done ? '看完' : `看到 ${entry.watched}` }
-        : { progress: entry.progress, progressLine: true, meta: `${entry.done ? '看完' : `看到 ${entry.watched}`} · ${esc(entry.at)}` });
+        : { progress: entry.progress, progressLine: true, meta: `${entry.done ? '看完' : `看到 ${entry.watched}`}\u2003${esc(entry.at)}` });
       const body = groups.length
         ? groups.map(([name, list]) => `<div class="list-section t-headline">${name}</div>${UI.works(list.map((entry) => entry.video), { everyone: true, flow: false, extra: (id) => extra(list.find((entry) => entry.video === id)) })}`).join('')
         : UI.empty('clock-counter-clockwise', state.query ? '没有匹配的记录' : '没有观看记录');
@@ -1166,7 +1166,7 @@
         body: `<div class="playlist-head">
             <div class="mosaic">${mosaic}</div>
             <div class="t-title2">${esc(playlist.name)}</div>
-            <div class="t-subhead c2">AoiFan · 共 ${playlist.count} 个视频</div>
+            <div class="t-subhead c2">AoiFan\u2003共 ${playlist.count} 个视频</div>
           </div>
           ${listTools(`${playlist.count} 个视频`)}
           <div data-list="playlist">${UI.remote('works', () => UI.works(shown))}</div>`,

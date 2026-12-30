@@ -112,8 +112,8 @@ class AwaraMediaCardTest {
             assertTrue("$style 卡片应展示私享角标", "私享" in cardTexts)
             assertTrue("$style 卡片应展示视频时长", "04:18" in cardTexts)
             assertTrue("$style 卡片应展示作者名", "白露工坊" in cardTexts)
-            assertFalse("$style 卡片不应重复朗读点赞时间视觉文案", "1.2K · 2 小时前" in cardTexts)
-            assertNull("$style 合并语义树不应单独暴露点赞时间视觉文本", screen.findText("1.2K · 2 小时前"))
+            assertFalse("$style 卡片不应重复朗读点赞时间视觉文案", "1.2K\u20032 小时前" in cardTexts)
+            assertNull("$style 合并语义树不应单独暴露点赞时间视觉文本", screen.findText("1.2K\u20032 小时前"))
             assertTrue("$style 卡片焦点应包含点赞与时间读屏语义", likesAndTimeDesc in cardDescriptions)
 
             // 校验作者名独占一行：与点赞/时间不在同一纵坐标，且标题位于作者名上方
@@ -171,7 +171,7 @@ class AwaraMediaCardTest {
             assertEquals("单列行与图片卡片应各自只有一个读屏焦点", 2, focusNodes.size)
             assertNotNull("英文单列行应使用英文逗号拼接读屏描述", screen.findContentDescription("1.2K likes, 2h ago"))
             assertNotNull("英文图片卡应使用英文逗号拼接读屏描述", screen.findContentDescription("86 likes, 5m ago"))
-            assertNull("合并语义树不应重复暴露视觉分隔文本", screen.findText("1.2K · 2h ago"))
+            assertNull("合并语义树不应重复暴露视觉分隔文本", screen.findText("1.2K\u20032h ago"))
             val allDescriptions =
                 focusNodes.flatMap {
                     it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
@@ -765,7 +765,7 @@ class AwaraMediaCardTest {
                         authorName = "作者甲",
                         authorAvatarModel = null,
                         watchProgress = 0.45f,
-                        metaOverride = "看到 01:48 · 昨天",
+                        metaOverride = "看到 01:48\u2003昨天",
                         onClick = {},
                     )
                 }

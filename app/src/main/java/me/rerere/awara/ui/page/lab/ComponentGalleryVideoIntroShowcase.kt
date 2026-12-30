@@ -63,6 +63,7 @@ import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
 import me.rerere.awara.ui.component.awara.AwaraWorkShelf
 import me.rerere.awara.ui.component.awara.AwaraWorkShelfItem
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.component.ext.plus
 import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
@@ -284,7 +285,7 @@ internal fun VideoIntroControlsShowcase(
                         )
                         Spacer(modifier = Modifier.height(AwaraVideoIntroDefaults.StatTopSpacing))
                         AwaraText(
-                            text = "1.8 万次播放 · 2 小时前 · $likeCount 人喜欢",
+                            text = joinFacts("1.8 万次播放", "2 小时前", "$likeCount 人喜欢"),
                             style = AwaraVideoIntroDefaults.StatStyle,
                             color = Awara.colors.labelSecondary,
                             maxLines = 1,

@@ -501,13 +501,13 @@
       const downloaded = AW.D.downloaded;
       const size = downloaded.reduce((sum, item) => sum + item.size, 0);
       const last = AW.D.history[0];
-      const lastWatched = last ? `最近：${esc(AW.video(last.video).title)} · 5 分钟前` : '没有观看记录';
+      const lastWatched = last ? `最近：${esc(AW.video(last.video).title)}\u20035 分钟前` : '没有观看记录';
       const offline = [
         UI.cell({ icon: 'download-simple', tone: 'primary', color: 'var(--tint)', title: '下载', act: 'go', attrs: 'data-to="tasks"',
           sub: `<span data-live="task-sub">${summary.text}</span>`,
           extra: `<div class="progress-line"><i data-live="task-bar" style="transform:scaleX(${summary.progress})"></i></div>`,
           trail: `<span class="num" data-live="task-pct">${Math.round(summary.progress * 100)}%</span>` }),
-        UI.cell({ icon: 'check-circle', tone: 'secondary', color: 'var(--green)', title: '已下载', sub: `${downloaded.length} 个视频 · 占用 ${size.toFixed(1)} GB`, act: 'go', attrs: 'data-to="downloaded"' }),
+        UI.cell({ icon: 'check-circle', tone: 'secondary', color: 'var(--green)', title: '已下载', sub: `${downloaded.length} 个视频\u2003占用 ${size.toFixed(1)} GB`, act: 'go', attrs: 'data-to="downloaded"' }),
         UI.cell({ icon: 'folder-open', tone: 'tertiary', color: 'var(--indigo)', title: '导入本地视频', sub: '从任意文件夹扫描 Iwara 视频', act: 'go', attrs: 'data-to="import"' }),
       ].join('');
       const record = UI.cell({ icon: 'clock-counter-clockwise', tone: 'secondary', color: 'var(--orange)', title: '历史', sub: `<span class="clamp1">${lastWatched}</span>`, act: 'go', attrs: 'data-to="history"' });

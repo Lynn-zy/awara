@@ -297,16 +297,16 @@ class ImageInfoTest : ImagePageTestBase() {
         logIn()
         held += "followUser"
         onPage { screen ->
-            assertNotNull(screen.findText("100 粉丝 · 7 个作品"))
+            assertNotNull(screen.findText("100 粉丝\u20037 个作品"))
             screen.clickFollow()
             assertTrue(screen.isFollowing())
-            assertNotNull(screen.findText("101 粉丝 · 7 个作品"))
+            assertNotNull(screen.findText("101 粉丝\u20037 个作品"))
             answer("followUser", retrofit2.Response.success(Unit))
             screen.settle()
-            assertNotNull("办成以后不再多加一个", screen.findText("101 粉丝 · 7 个作品"))
+            assertNotNull("办成以后不再多加一个", screen.findText("101 粉丝\u20037 个作品"))
             screen.clickFollow()
             assertTrue(!screen.isFollowing())
-            assertNotNull(screen.findText("100 粉丝 · 7 个作品"))
+            assertNotNull(screen.findText("100 粉丝\u20037 个作品"))
             assertEquals(1, calls.count { it == "getImage" })
         }
     }
@@ -317,16 +317,16 @@ class ImageInfoTest : ImagePageTestBase() {
         logIn()
         image = { onlineImage().run { copy(user = user.copy(following = true)) } }
         onPage { screen ->
-            assertNotNull(screen.findText("100 粉丝 · 7 个作品"))
+            assertNotNull(screen.findText("100 粉丝\u20037 个作品"))
             screen.clickFollow()
-            assertNotNull(screen.findText("99 粉丝 · 7 个作品"))
+            assertNotNull(screen.findText("99 粉丝\u20037 个作品"))
         }
     }
 
     @Test
     fun aFailedCountIsLeftBlank() {
         failing += "getUserFollowers"
-        onPage { screen -> assertNotNull(screen.findText("— 粉丝 · 7 个作品")) }
+        onPage { screen -> assertNotNull(screen.findText("— 粉丝\u20037 个作品")) }
     }
 
     /** 自己的图不能关注自己，作者注销了也没法关注 */

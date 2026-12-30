@@ -70,6 +70,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.iwara.AwaraUserRoleBadges
 
 /**
@@ -417,10 +418,9 @@ private fun ExistingAuthorGroupSection(
                         )
                         Text(
                             text =
-                                stringResource(
-                                    R.string.download_author_group,
+                                joinFacts(
                                     "@${group.authorId}",
-                                    group.count,
+                                    stringResource(R.string.download_video_count, group.count),
                                 ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -63,7 +63,7 @@
   UI.coverArt = (seed, variant) => `<div class="art" style="${AW.coverStyle(seed, variant)}"></div>`;
 
   const videoMetaLeft = (item, extra) =>
-    extra && extra.stripText ? extra.stripText : `${heart} ${esc(item.likes)} · ${esc(item.time)}`;
+    extra && extra.stripText ? extra.stripText : `${heart} ${esc(item.likes)}\u2003${esc(item.time)}`;
 
   const isBlocked = (author) => AW.D.blocklist.includes(author);
   /** 黑名单作者的作品换成的占位，点了照样进详情 */
@@ -97,7 +97,7 @@
       <div class="vrow-body">
         <div class="vrow-title clamp2">${esc(item.title)}</div>
         ${extra.noAuthor ? '' : `<div class="vrow-by">${avatar(item.author, 'xs')}<span class="ellipsis">${esc(user(item.author).name)}</span></div>`}
-        <div class="vrow-meta">${extra.meta || `${heart} ${esc(item.likes)} · ${esc(item.time)}`}</div>
+        <div class="vrow-meta">${extra.meta || `${heart} ${esc(item.likes)}\u2003${esc(item.time)}`}</div>
         ${extra.progressLine ? `<div class="progress-line"><i style="width:${Math.round(seen * 100)}%"></i></div>` : ''}
       </div>
     </article>`;
@@ -197,7 +197,7 @@
     return `<article class="icard" data-act="openImage" data-id="${id}">
       <div class="icover" style="aspect-ratio:${item.ratio}">${UI.coverArt(item.art, 2)}
         ${item.count > 1 ? `<span class="icount">${icon('images', 'fill')}${item.count}</span>` : ''}
-        <div class="vstrip"><span>${heart} ${esc(item.likes)} · ${esc(item.time)}</span></div>
+        <div class="vstrip"><span>${heart} ${esc(item.likes)}\u2003${esc(item.time)}</span></div>
       </div>
       <div class="vtitle clamp2">${esc(item.title)}</div>
       <div class="vby">${avatar(item.author, 'xs')}<span>${esc(user(item.author).name)}</span></div>

@@ -43,6 +43,7 @@ import me.rerere.awara.data.SearchCategory
 import me.rerere.awara.data.download.MetadataScanProgress
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.canLinkAuthor
+import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.common.LocalSearchInput
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.component.common.UiStateBox
@@ -249,9 +250,8 @@ fun AuthorFolderRow(
 ) {
     val displayName = group.authorName.ifBlank { stringResource(R.string.download_unknown_author) }
     val statsText =
-        stringResource(
-            R.string.download_author_folder_stats,
-            group.count,
+        joinFacts(
+            stringResource(R.string.download_video_count, group.count),
             prettyFileSize(group.totalBytes),
             formatDownloadDate(group.latestDownloadTime),
         )

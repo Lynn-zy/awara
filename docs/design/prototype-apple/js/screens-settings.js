@@ -57,7 +57,7 @@
     actions.push({ label: '关闭', role: 'cancel' });
     UI.alert({
       title: '发现新版本',
-      message: `<span class="num">${update.version}</span> · 当前版本 1.6.0 · 安装包 ${update.sizeMb} MB`,
+      message: `<span class="num">${update.version}</span>\u2003当前版本 1.6.0\u2003安装包 ${update.sizeMb} MB`,
       body: CHANGELOG.map(([heading, items]) => `<div class="changelog-heading">${heading}</div><ul class="changelog-list">${items.map((text) => `<li>${esc(text)}</li>`).join('')}</ul>`).join(''),
       actions,
       stacked: true,
