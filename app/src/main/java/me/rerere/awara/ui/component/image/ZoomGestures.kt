@@ -9,10 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -41,23 +39,12 @@ private sealed interface Touch {
 }
 
 /**
- * 让一张图片能双指缩放、双击放大、拖动平移，并按 [state] 画出来。
+ * 让一张图片能双指缩放、双击放大、拖动平移。只接手势，画在哪里由大图预览按 [state] 决定。
  *
  * 放进左右翻页里时，没放大的拖动留给外面；放大后先平移图片，拖到边以后再拖才留给外面翻页。
- * 放大的图片裁在自己的区域里：翻页容器上下会多留一截给阴影，不裁就会盖住旁边的顶栏。
  *
  * @param onTap 点了一下。为了区分双击，会等一小会儿才调用
  */
-@Composable
-fun Modifier.zoomable(state: ZoomableState, onTap: (() -> Unit)? = null): Modifier =
-    zoomGestures(state, onTap).clipToBounds().graphicsLayer {
-        scaleX = state.transform.scale
-        scaleY = state.transform.scale
-        translationX = state.transform.offset.x
-        translationY = state.transform.offset.y
-    }
-
-/** 只接手势，不管画。飞行中的大图预览自己决定画在哪里。参数同 [zoomable]。 */
 @Composable
 internal fun Modifier.zoomGestures(state: ZoomableState, onTap: (() -> Unit)?): Modifier {
     val currentOnTap by rememberUpdatedState(onTap)

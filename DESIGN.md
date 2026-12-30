@@ -227,7 +227,7 @@
 | `AwaraFeedTopBar`、`AwaraTitleTabs`、`AwaraFeedToolRow`、`AwaraBrowseModeControl`、`AwaraFeedHeaderState` | 发现页、订阅页两段顶栏与工具行 | `component/awara/AwaraFeedHeader.kt`、`AwaraFeedHeaderState.kt` | 列表顶部按 `AwaraFeedTopBarDefaults.expandedHeight` 留白且收起时不要改，避免列表跳动 |
 | `AwaraBottomBar`、`AwaraBottomBarItem` | 手机竖屏底部主导航 | `component/awara/AwaraBottomBar.kt` | 点已选中的项仍触发 `onSelect`（用于回顶），拖回原处不触发 |
 | `AwaraNavigationRail`、`Modifier.besideNavigationRail` | 宽屏代替底栏的侧边导航 | `component/awara/AwaraNavigationRail.kt` | 复用 `AwaraBottomBarItem`；侧栏旁内容必须加 `besideNavigationRail()`，避免刘海双重留白 |
-| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹；页内 `AwaraWorkShelfRow` 横滑时优先滚货架，滚到尽头继续拖才翻页；相邻的页要提前准备好（例如看图）时传 `preloadedPages` |
+| `AwaraPager` | 一切左右滑动切换的页面容器 | `component/awara/AwaraPager.kt` | 必须传 `isListMoving` 报告当前页列表是否在滚动或越界回弹；页内 `AwaraWorkShelfRow` 横滑时优先滚货架，滚到尽头继续拖才翻页；相邻的页要提前准备好（例如看图）时传 `preloadedPages`；要露出前后两页的边，传 `contentPadding` 和 `pageSpacing` |
 | `AwaraTabRow` | 内容分区标签栏（简介\|评论、关注\|粉丝、扫描结果等） | `component/awara/AwaraTabRow.kt` | 占满页面宽度放，左右边距自带；内容在分页器里时用接 `PagerState` 的重载；标签多时传 `scrollable = true` |
 | `HandlePageBack`、`rememberPageBack` | 页面级返回拦截与顶栏返回按钮 | `component/awara/PageBack.kt` | 固定顺序：收键盘 → 关页内浮层 → 退全屏 → 退多选 → 关行内搜索 → 离开页面；弹窗、菜单和抽屉自带窗口不需传入 |
 | `PageNavHost` | 应用根导航容器（页面只注册 `page()`） | `PageNavHost.kt` | 提供转场、预测性返回预览与 `LocalIsCurrentPage` |
@@ -307,10 +307,9 @@
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
 | `LocalImagePreview`、`rememberImagePreviewSource`、`Modifier.imagePreviewSource` | 点小图放大到全屏（评论图片、头像、头图） | `component/image/ImagePreviewState.kt`、`ImagePreviewSource.kt` | 每个页面由 `PageNavHost` 包好了 `ImagePreviewHost`；`imagePreviewSource` 标在图片本身上，不要标在带边框的容器上；抽屉和弹窗里要自己再包一层 |
+| `PreviewGallery` | 一组图点开后能左右翻（图片详情） | `component/image/ImagePreviewState.kt` | 传给 `LocalImagePreview` 的 `open(gallery, page)`；`onTurn` 里让页面跟着翻到同一张，关闭时才缩得回去；`thumbnail` 传已经加载过的图，原图下载好以前先顶着 |
 | `Modifier.staysAboveImagePreview` | 压在小图上面的悬浮条、输入栏 | `component/image/ImagePreviewSource.kt` | 图从它下面飞出、飞回它下面 |
-| `Modifier.zoomable`、`rememberZoomableState` | 页面里直接看大图，可以放进 `AwaraPager` | `component/image/ZoomGestures.kt`、`ZoomableState.kt` | 图片加载出来后把它的大小传给 `rememberZoomableState`，否则按铺满算边界 |
 | `OnBlackBackdrop`、`rememberFullImagePainter`、`FullImageStatus` | 黑底看大图：固定深色配色、解码到放大也清楚的大小、加载圈和单张重试 | `component/image/FullImage.kt` | 大图预览和图片详情共用 |
-| `AwaraMediaIconButton` | 压在图片上的图标按钮（返回、分享、更多） | `component/awara/AwaraMediaIconButton.kt` | 自带深色圆底，图片再亮也看得清；触控 `48.dp` |
 | `rememberImageSaver` | 把图片存进相册 | `component/image/ImageSaver.kt` | 自带旧系统的权限申请和结果提示，保存中 `isSaving` 为真 |
 
 ### 共用手势、动效与排版辅助

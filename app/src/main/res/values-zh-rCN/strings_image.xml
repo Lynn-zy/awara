@@ -6,7 +6,7 @@
     <string name="image_no_description">作者没有填写简介</string>
     <string name="image_follow_author">关注作者</string>
     <string name="image_page_description">%1$s，第 %2$d 张，共 %3$d 张</string>
-    <string name="image_toggle_info">显示或隐藏按钮和图片信息</string>
+    <string name="image_open_full">查看大图</string>
     <string name="image_copy_page_link">复制链接</string>
     <string name="image_previous">上一张</string>
     <string name="image_next">下一张</string>

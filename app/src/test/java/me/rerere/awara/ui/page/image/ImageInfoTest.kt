@@ -286,6 +286,26 @@ class ImageInfoTest : ImagePageTestBase() {
         assertEquals("search?tag={tag}" to "tag_one", destination())
     }
 
+    /** 拉开时头像和名字变大，按在这一行哪里都能进主页 */
+    @Test
+    fun theAuthorGrowsWithTheSheetAndTheWholeRowIsClickable() = onPage(reducedMotion = false) { screen ->
+        fun name() = requireNotNull(screen.findUnmergedText("名字$AUTHOR_ID")).boundsInRoot
+        val small = name()
+        val facts = { requireNotNull(screen.findUnmergedText("10")).boundsInRoot }
+        assertEquals("收起时和数据排在一行", small.center.y, facts().center.y, 6f)
+        val finger = screen.press(400f, screen.sheetTop + 20f)
+        finger.moveTo(400f, screen.sheetTop - 100f)
+        val growing = name()
+        finger.moveTo(400f, 900f)
+        finger.lift()
+        screen.settle()
+        val large = name()
+        assertTrue("跟着手指变大 $small $growing $large", small.height < growing.height && growing.height < large.height)
+        screen.press(700f, large.center.y).lift()
+        screen.settle()
+        assertEquals("user/{name}" to AUTHOR_ID, destination())
+    }
+
     @Test
     fun anEmptyDescriptionSaysSo() {
         image = { onlineImage().copy(body = " ") }

@@ -48,6 +48,7 @@ import me.rerere.awara.ui.component.awara.SheetGrabber
 import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.awara.rubberBand
 import me.rerere.awara.ui.component.awara.trackVerticalDrag
+import me.rerere.awara.ui.component.image.staysAboveImagePreview
 import me.rerere.awara.ui.style.Awara
 
 internal const val IMAGE_INFO_SHEET_TEST_TAG = "image_info_sheet"
@@ -205,15 +206,15 @@ internal fun rememberImageInfoSheetState(): ImageInfoSheetState =
  * 内容不够高时展开也不留空白，太高时 [body] 在抽屉里滚。拖动时中途能抓住反向。
  * 里面的文字跟着抽屉一起走，自己量不准手指的速度，页面要在不动的那一层挂 [measures]。
  *
- * @param shown 露出来多少，1 是全部，0 是整个藏到屏幕下面
  * @param bottomInset 系统手势条的高度
+ * @param headGrowth [head] 拉开时比收起时高多少。它要一直按拉开时的高度占位置，收起时把下面的内容往上挪这么多
  * @param body 往上拉才看得见的部分，为空时拉不开，例如还在加载
  */
 @Composable
 internal fun ImageInfoSheet(
     state: ImageInfoSheetState,
-    shown: () -> Float,
     bottomInset: Dp,
+    headGrowth: Dp,
     modifier: Modifier = Modifier,
     head: @Composable () -> Unit,
     body: (@Composable () -> Unit)?,
@@ -227,12 +228,8 @@ internal fun ImageInfoSheet(
     ) {
         if (state.isExpanded) 1f else 0f
     }
-    val translation = {
-        state.offset + (1f - shown()) * state.collapsedHeight
-    }
     val gestures =
-        if (body == null) Modifier
-        else Modifier.nestedScroll(state).dragsSheet(state, translation)
+        if (body == null) Modifier else Modifier.nestedScroll(state).dragsSheet(state)
     val color = Awara.colors.bar
     val corner = Awara.shapes.sheet
     Layout(
@@ -247,7 +244,11 @@ internal fun ImageInfoSheet(
                 {
                     Box(
                         Modifier.fillMaxWidth()
-                            .graphicsLayer { alpha = state.openness.value.coerceIn(0f, 1f) }
+                            .graphicsLayer {
+                                val open = state.openness.value.coerceIn(0f, 1f)
+                                alpha = open
+                                translationY = (open - 1f) * headGrowth.toPx()
+                            }
                             .verticalScroll(scroll)
                     ) {
                         body?.invoke()
@@ -256,7 +257,8 @@ internal fun ImageInfoSheet(
             ),
         modifier =
             modifier
-                .graphicsLayer { translationY = translation() }
+                .graphicsLayer { translationY = state.offset }
+                .staysAboveImagePreview()
                 .testTag(IMAGE_INFO_SHEET_TEST_TAG)
                 .drawBehind {
                     drawRoundRect(
@@ -274,7 +276,7 @@ internal fun ImageInfoSheet(
         val room = (constraints.maxHeight - top.height).coerceAtLeast(peek)
         val rest = bodies.single().measure(fullWidth.copy(minHeight = peek, maxHeight = room))
         state.onMeasured(
-            collapsedHeight = top.height + peek,
+            collapsedHeight = top.height - headGrowth.roundToPx() + peek,
             expandedHeight = top.height + rest.height,
         )
         layout(width, top.height + rest.height) {
@@ -284,12 +286,8 @@ internal fun ImageInfoSheet(
     }
 }
 
-/**
- * 按住抽屉拖动。
- *
- * @param translationY 抽屉现在往下挪了多少，手指的位置要减掉它
- */
-private fun Modifier.dragsSheet(state: ImageInfoSheetState, translationY: () -> Float) =
+/** 按住抽屉拖动。 */
+private fun Modifier.dragsSheet(state: ImageInfoSheetState) =
     pointerInput(state) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -297,7 +295,7 @@ private fun Modifier.dragsSheet(state: ImageInfoSheetState, translationY: () -> 
             try {
                 trackVerticalDrag(
                     down = down,
-                    renderedTranslationY = translationY,
+                    renderedTranslationY = state::offset,
                     onStart = state::startDrag,
                     onDrag = state::dragBy,
                     onEnd = state::endDrag,

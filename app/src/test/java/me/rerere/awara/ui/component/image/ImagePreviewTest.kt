@@ -343,7 +343,7 @@ class ImagePreviewTest {
         screen.waitFor(80)
         screen.press(400f, 860f).lift()
         screen.settle()
-        assertTrue(preview.shown!!.zoom.isZoomed)
+        assertTrue(preview.shown!!.current.zoom.isZoomed)
         screen.press(400f, 860f).apply { moveTo(400f, 1400f) }.lift()
         screen.settle()
         assertTrue(preview.isOpen)
@@ -359,7 +359,7 @@ class ImagePreviewTest {
         fingers.lift()
         screen.settle()
         assertTrue(preview.isOpen)
-        assertEquals(2f, preview.shown!!.zoom.transform.scale, 0.1f)
+        assertEquals(2f, preview.shown!!.current.zoom.transform.scale, 0.1f)
         assertEquals(Offset.Zero, preview.shown!!.drag.offset)
     }
 

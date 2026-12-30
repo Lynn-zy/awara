@@ -380,6 +380,7 @@
 .ip-img { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; container-type: size; }
 .ip-over { position: absolute; inset: 0; pointer-events: none; }
 .ip-bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: calc(var(--status-h) + 4px) 16px 16px 12px; background: linear-gradient(rgba(0, 0, 0, 0.5), transparent); color: #fff; }
+.ip-count { text-align: center; font-weight: 700; }
 .ip-bar .nav-btn { color: #fff; }
 /* 头像大图：填满预览框，圆角由外层从圆形连续变成直角 */
 /* 字母和头像的比例同 .avatar-xl（32 / 84），飞行中跟着一起缩放 */
@@ -426,13 +427,15 @@
 .float-dock.low { bottom: 28px; }
 
 /* ---------- 图片详情 ---------- */
-.image-layer { background: #000; color: #fff; }
-.image-stage { position: absolute; inset: 0; }
-.zoomable { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; }
-.zoom-inner { position: relative; width: 100%; max-height: 100%; transform-origin: 50% 50%; will-change: transform; }
+.image-layer { background: var(--bg-plain); }
+/* 一张张图片排开，中间一张占屏幕宽的 76%，两边露出前后两张 */
+.image-stage { position: absolute; inset: calc(var(--status-h) + 60px) 0 0; --card: 296px; --gap: 10px; }
+.image-stage .pager-track { left: calc((100% - var(--card) - var(--gap)) / 2); right: auto; width: calc(var(--card) + var(--gap)); }
+.image-stage .pager-page { display: grid; place-items: center; }
+.image-card { width: min(var(--card), calc(var(--room, 400px) * var(--ratio))); aspect-ratio: var(--ratio); }
+.image-art { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 14px; }
 .image-top { position: absolute; top: var(--status-h); left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 10px; }
-.image-top .glass-circle { color: #fff; background: rgba(0, 0, 0, 0.3); }
-.image-count { flex: 1; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.image-count { flex: 1; text-align: center; }
 .image-sheet {
   position: absolute;
   left: 0;
@@ -444,31 +447,39 @@
   flex-direction: column;
   z-index: 6;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  background: rgba(28, 28, 30, 0.72);
+  background: var(--mat-thick);
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
   backdrop-filter: blur(40px) saturate(1.8);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 -10px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 0.5px 0 var(--mat-edge), var(--shadow-sheet);
   touch-action: none;
   will-change: transform;
   --open: 0;
 }
-.reduce-transparency .image-sheet { background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.reduce-transparency .image-sheet { background: var(--bg-elevated); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .is-head { padding: 0 20px; }
-.is-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; color: rgba(235, 235, 245, 0.7); }
+/* 作者那一行：收起时头像 20、和发布时间排在一起；拉开时头像长到 44，数据淡到名字下面。占的地方一直是 44，收起时下面的内容往上挪 24 */
+.is-author { position: relative; display: block; width: 100%; height: 44px; margin-top: 6px; text-align: left; color: var(--label); }
+.is-avatar { position: absolute; left: 0; top: 0; width: 44px; height: 44px; transform-origin: 0 0; transform: scale(calc(0.4545 + 0.5455 * var(--open))); }
+.is-avatar .avatar { width: 100%; height: 100%; }
+.is-name { position: absolute; left: calc(25px + 31px * var(--open)); right: 0; top: 1px; display: flex; font-size: calc(13px + 3px * var(--open)); line-height: calc(18px + 4px * var(--open)); }
+.is-name b { font-weight: 600; }
+.is-meta { color: var(--label2); white-space: pre; }
 .is-meta i { color: var(--pink); }
-.is-author { display: inline-flex; align-items: center; gap: 5px; color: #fff; font-weight: 600; }
+.is-aside { line-height: 18px; opacity: calc(1 - 3 * var(--open)); }
+.is-under { position: absolute; left: calc(25px + 31px * var(--open)); top: calc(20px + 4px * var(--open)); opacity: calc((var(--open) - 0.35) / 0.65); }
+.is-author > i { position: absolute; right: 0; top: 12px; font-size: 20px; line-height: 20px; color: var(--label2); opacity: var(--open); }
+.is-actions, .is-more { transform: translateY(calc(-24px * (1 - var(--open)))); }
+.image-sheet.is-waiting .is-actions { transform: none; }
 .is-actions { display: flex; gap: 10px; margin-top: 14px; }
 .is-actions .btn { flex: 1; height: 40px; }
-/* 图片信息还没到：黑底中间转圈或失败提示；信息栏只露收起时的那一截 */
+/* 图片信息还没到：中间转圈或失败提示；信息栏只露收起时的那一截 */
 .image-wait { height: 100%; display: grid; place-items: center; }
 .image-stage > .load-error { height: 100%; justify-content: center; padding: 0 40px 120px; }
 /* 视频信息还没到：播放器位置黑着，左上角留返回按钮，加载中转圈 */
 .player-wait { position: relative; height: 100%; display: grid; place-items: center; }
 .player-wait .pl-btn { position: absolute; top: 4px; left: 6px; }
-/* 「喜欢」「关注作者」用中性的白色按钮，不用强调色 */
-.image-sheet .btn-tinted { background: rgba(255, 255, 255, 0.14); color: #fff; }
 .is-more { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 22px 20px 28px; opacity: var(--open); }
-.is-more p { margin: 0 0 14px; white-space: pre-line; line-height: 1.55; color: rgba(255, 255, 255, 0.86); }
+.is-more p { margin: 0 0 14px; white-space: pre-line; line-height: 1.55; color: var(--label); }
 
 /* ---------- 搜索 ---------- */
 .search-head .navrow { padding-right: 14px; }

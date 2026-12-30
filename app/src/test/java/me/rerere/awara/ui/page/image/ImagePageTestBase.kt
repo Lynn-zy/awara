@@ -44,7 +44,7 @@ internal const val AFTER_DOUBLE_TAP = 400
 /**
  * 图片详情页测试共用的图片信息和图片。屏幕 800 × 1720 px，密度 2。
  *
- * 每张图都是 400 × 200 px 的蓝色，铺满屏幕宽度后占着竖向 660 到 1060 px。
+ * 每张图都是 400 × 200 px 的蓝色。页面上宽 608 px，点开后铺满屏幕宽度，占着竖向 660 到 1060 px。
  */
 abstract class ImagePageTestBase : SitePageTestBase() {
     /** 站上的图片信息：返回图片，或者抛出请求失败的原因 */
@@ -52,6 +52,9 @@ abstract class ImagePageTestBase : SitePageTestBase() {
 
     /** 这些图加载不出来，写文件名 */
     protected val brokenFiles = mutableSetOf<String>()
+
+    /** 按顺序记下加载过哪些图，例如 `large/0.png`，头像不算 */
+    protected val loadedImages = mutableListOf<String>()
 
     /** 保存图片时下载了哪些地址 */
     protected val downloads = mutableListOf<String>()
@@ -96,7 +99,11 @@ abstract class ImagePageTestBase : SitePageTestBase() {
                 .interceptorDispatcher(Dispatchers.Main.immediate)
                 .components {
                     add { chain ->
-                        val name = chain.request.data.toString().substringAfterLast('/')
+                        val url = chain.request.data.toString()
+                        val name = url.substringAfterLast('/')
+                        if ("/image/" in url) {
+                            loadedImages += "${url.substringAfter("/image/").substringBefore('/')}/$name"
+                        }
                         if (name in brokenFiles) ErrorResult(null, chain.request, IOException("断网"))
                         else
                             SuccessResult(
@@ -167,12 +174,21 @@ abstract class ImagePageTestBase : SitePageTestBase() {
             check(screen)
         }
 
-    /** 点一下图片，等它确定不是双击 */
-    internal fun ComposeTestScreen.tapImage() {
+    /** 点开页面中间的图片 */
+    internal fun ComposeTestScreen.openImage() {
+        press(400f, 700f).lift()
+        settle()
+    }
+
+    /** 点一下大图，等它确定不是双击 */
+    internal fun ComposeTestScreen.tapFullImage() {
         press(400f, 860f).lift()
         waitFor(AFTER_DOUBLE_TAP)
         settle()
     }
+
+    /** 是不是正看着大图 */
+    internal fun ComposeTestScreen.showsFullImage() = findContentDescription("关闭") != null
 
     /** 抽屉顶上的拖动条，还在加载时没有 */
     internal fun ComposeTestScreen.grabber(): SemanticsNode? = findContentDescription(SHEET)

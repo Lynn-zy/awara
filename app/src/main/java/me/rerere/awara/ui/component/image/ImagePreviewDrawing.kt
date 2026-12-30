@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isUnspecified
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -17,28 +16,32 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 
-/**
- * 画出此刻的大图：黑底、从小图飞往全屏途中的图片，以及压在小图上面的东西。
- *
- * @param fullImage 加载出来的原图，还没有时先画缩略图
- */
-internal fun DrawScope.drawFlyingImage(
+/** 每一帧重新量小图的位置：按下的缩小会自己放开，页面也可能在收回途中滚动。整块淡入淡出时为空。 */
+private fun ImagePreviewState.measuredSlot(shown: ShownPreview): PreviewSlot? =
+    if (shown.fades) null
+    else (slotOf(shown.source) ?: shown.lastSlot).also { shown.lastSlot = it }
+
+/** 画出此刻的 [image]。正在看的这张画在小图飞往全屏的途中，翻页时旁边的画在它自己的位置。 */
+internal fun DrawScope.drawPreviewed(
     preview: ImagePreviewState,
     shown: ShownPreview,
-    fullImage: Painter?,
+    image: PreviewedImage,
 ) {
-    // 每一帧重新量小图的位置：按下的缩小会自己放开，页面也可能在收回途中滚动
-    val slot =
-        if (shown.fades) null
-        else (preview.slotOf(shown.source) ?: shown.lastSlot).also { shown.lastSlot = it }
-    drawRect(Color.Black, alpha = shown.backdropAlpha())
-    val rect = shown.rect(slot)
-    clipToSlot(shown, slot, rect) {
-        // 只画一张：缩略图垫在下面会从透明图片的边上透出一圈模糊的影子
-        val image = fullImage ?: shown.thumbnail?.let(::BitmapPainter)
-        image?.let { drawCropped(it, rect) }
+    // 只画一张：缩略图垫在下面会从透明图片的边上透出一圈模糊的影子
+    val painter = image.fullImage ?: image.thumbnail?.let(::BitmapPainter) ?: return
+    if (image !== shown.current) {
+        drawCropped(painter, image.openRect())
+        return
     }
-    if (slot != null) drawCovers(preview, slot, alpha = 1f - shown.progress.value * 2)
+    val slot = preview.measuredSlot(shown)
+    val rect = shown.rect(slot)
+    clipToSlot(shown, slot, rect) { drawCropped(painter, rect) }
+}
+
+/** 压在小图上面的东西，在图片上面再画一遍，随着放大变淡。 */
+internal fun DrawScope.drawCovers(preview: ImagePreviewState, shown: ShownPreview) {
+    val slot = preview.measuredSlot(shown) ?: return
+    drawCovers(preview, slot, alpha = 1f - shown.progress.value * 2)
 }
 
 /** 裁成此刻的圆角。小图被滚动区边缘挡住的部分一开始也不露出来，随着放大慢慢放开。 */
