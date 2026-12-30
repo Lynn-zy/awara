@@ -110,7 +110,7 @@
 补充规则：
 - **禁用透明度**：共享组件统一使用 `AwaraControlDefaults.kt` 中的 `DISABLED_CONTENT_ALPHA = 0.38f` 与 `DISABLED_CONTAINER_ALPHA = 0.12f`。
 - **壁纸取色**：Android 12+ 通过 `readWallpaperPalette()` 读取系统色板，再由 `wallpaperMaterial3Colors()` 映射到全部语义角色。成对色保持 HCT 明度差 ≥ 50，浅色 `accentSoft` 混入 25% `accent1_200`，避免偏灰壁纸下选中胶囊与底槽糊成一片。Android 12 以下及预览回退 `Material3Tokens.kt` 内的鼠尾草青与暖琥珀参考色板。
-- **视频画面与封面**：播放器与大图黑底保持纯黑；封面暗底、渐变条与角标前景固定在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`，不随深浅主题变亮。
+- **视频画面与封面**：播放器与大图黑底保持纯黑；封面暗底、渐变条、角标前景与喜欢过的心形（`#FF5C8A`）固定在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`，不随深浅主题变。
 
 ### 字阶与字体（`Awara.typography`）
 
@@ -367,7 +367,7 @@
 | 颜色与字阶结构 | 统一抽象为双风格共用的 `AwaraColors` 与 `AwaraTypography`（含 `barTitle` 与 `titleTab`），通过 `FixedTextSizeActivity` 在 Activity 级固定 `fontScale = 1f` | 30 级 M3 CSS 字阶变量映射到 `--t-*`，单页 DOM 固定像素 | 一套页面代码同时驱动 Material 3 与 Apple 两种风格；Activity 级覆写可覆盖弹窗和菜单的独立窗口 |
 | 壁纸取色 | Android 12+ 实时读系统色板映射（规则见上文「颜色角色」），Android 12 以下回退原型参考色板；阶段 1 `Theme.kt` 暂传 `wallpaperColor = false` | 固定一套鼠尾草青与暖琥珀参考色板，在控制面板实时开关 | 真实设备需要适配任意壁纸色相并守住 AA 对比度；设置页「跟随壁纸取色」在阶段 4 重做设置页时接通新体系 |
 | 横屏矮视口与软键盘 | 浮层在软键盘弹出且剩余高度不足时按先底栏再顶栏顺序让位（不重建输入框），确认弹窗内单行输入框由键盘「完成」触发首选确认；筛选抽屉矮视口放不下整块时允许标题与已选标签滚出顶部保住搜索框和候选区 | 仅做 390dp 手机竖屏演示，无横屏键盘压缩 | 防止横屏软键盘把输入框挤出屏幕，同时避免重建输入框导致焦点丢失 |
-| 窄屏省略与宽屏多列 | 列表行尾文字限宽 `156.dp` 省略；宽屏切换 `AwaraNavigationRail`，视频卡片按最小宽 `146.dp` 排 2–4 列，单列宽屏按 `360.dp` 排 1–3 列 | 仅做 390dp 手机竖屏单/双列演示 | 保证长文案不挤没标题，并在宽屏下维持不低于改版前的内容密度 |
+| 窄屏省略与宽屏多列 | 列表行尾文字限宽 `156.dp` 省略；宽屏切换 `AwaraNavigationRail`，视频卡片按最小宽 `146.dp` 排 2–4 列，单列宽屏按 `360.dp` 排 1–3 列 | 仅做 390dp 手机竖屏单/双列演示 | 保证长文案不挤没标题，宽屏下卡片不会被拉得过大 |
 | 跳页探测与标签检索 | `AwaraJumpPageDialog` 支持服务端估算总页数时超页探测（`allowProbeBeyondMaxPage`）；`WorkFilterSheet` 结合本地四语言译名词库与远端接口回退检索 | 固定总页数、内置静态标签列表 | 适配 Iwara 真实接口不总返回精确总页数以及多语言标签检索需求 |
 | 浮层淡入阴影 | 菜单、弹窗、Snackbar 与回顶按钮经 `Modifier.overlayCard` 扩出阴影缓冲区后再设图层透明度 | 直接用 CSS `box-shadow` 与 `opacity` | Android 硬件图层在半透明时会按组件边界裁切伸出的阴影形成直角灰框 |
 | 阶段 1 边界 | 正式版不暴露「界面风格」开关（仅 `BuildConfig.LAB_ENABLED` 实验室可切）；Apple 风格毛玻璃与「降低透明度」尚未实现；未重做的旧页面仍在 `material3-page-exemptions.txt` 豁免名单内 | 两套原型可直接互相切换，含全部 48 个页面 | 按 [redesign-plan.md](docs/design/redesign-plan.md) 先完成 Material 3 版并逐阶段清空豁免，Apple 风格与切换在阶段 7–8 落地 |

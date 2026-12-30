@@ -110,7 +110,7 @@ fun <T> VideoFeed(
     likeChanges: LikeChanges = koinInject(),
     coverOf: (Video) -> Any? = Video::listCover,
     onOpen: (Video) -> Unit = openRoute(Video::detailRoute),
-    onOpenAuthor: (profile: String) -> Unit = openRoute { "user/$it" },
+    onOpenAuthor: (profile: String) -> Unit = openProfile(),
 ) {
     val videos = rememberListedWorks(feed.items, blocklist) { videoOf(it).user?.id }
     val entries =
@@ -208,7 +208,7 @@ fun <T> ImageFeed(
     likeChanges: LikeChanges = koinInject(),
     coverOf: (Image) -> Any? = Image::listCover,
     onOpen: (Image) -> Unit = openRoute { "image/${it.id}" },
-    onOpenAuthor: (profile: String) -> Unit = openRoute { "user/$it" },
+    onOpenAuthor: (profile: String) -> Unit = openProfile(),
 ) {
     val images = rememberListedWorks(feed.items, blocklist) { imageOf(it).user.id }
     val entries =
@@ -360,6 +360,9 @@ private fun <T> openRoute(route: (T) -> String): (T) -> Unit {
     return { router.navigate(route(it)) }
 }
 
+@Composable
+private fun openProfile(): (profile: String) -> Unit = openRoute { "user/$it" }
+
 /**
  * 列表里的一部视频，按「作品列表布局」设置画成卡片或一行。作者在黑名单里时画成占位，点了照样能看。
  *
@@ -374,7 +377,7 @@ internal fun VideoWork(
     likeChanges: LikeChanges = koinInject(),
     coverOf: (Video) -> Any? = Video::listCover,
     onOpen: (Video) -> Unit = openRoute(Video::detailRoute),
-    onOpenAuthor: (profile: String) -> Unit = openRoute { "user/$it" },
+    onOpenAuthor: (profile: String) -> Unit = openProfile(),
 ) {
     if (rememberBlockedDisplay(blocklist)(video.user?.id) == BlockedDisplay.Folded) {
         val text = stringResource(R.string.blocked_video)

@@ -227,6 +227,15 @@ class AwaraMediaCardTest {
                 screen.settle()
                 assertEquals("$style", text, tapped)
             }
+            // 单列的作者只有一行高，点按范围不能盖到标题和下面那行
+            val title = requireNotNull(screen.findUnmergedText("单列视频")).boundsInRoot
+            val meta = requireNotNull(screen.findUnmergedContentDescription("56 人喜欢，前天")).boundsInRoot
+            for (y in listOf(title.bottom - 2, meta.top + 2)) {
+                tapped = ""
+                screen.press(title.center.x, y).lift()
+                screen.settle()
+                assertEquals("$style 点在 $y，标题到 ${title.bottom}，下面那行从 ${meta.top} 开始", "单列视频", tapped)
+            }
             for (text in listOf("刚刚", "昨天")) {
                 val center = requireNotNull(screen.findUnmergedText(text)).boundsInRoot.center
                 screen.press(center.x, center.y).lift()

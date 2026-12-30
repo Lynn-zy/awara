@@ -131,7 +131,7 @@ fun AwaraCommentItem(
             else -> stringResource(R.string.user_unknown)
         }
     val canClickAuthor = !item.authorDeleted && item.canOpenAuthorProfile && onAuthorClick != null
-    val authorProfileA11y = stringResource(R.string.comment_open_author_profile_a11y, displayName)
+    val authorProfileA11y = stringResource(R.string.open_author_profile_a11y, displayName)
 
     val markerBadge =
         when (item.authorRole) {

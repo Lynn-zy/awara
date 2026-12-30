@@ -52,7 +52,7 @@ fun AwaraBlockedWorkCard(
             maxLines = 2,
             modifier =
                 Modifier.padding(horizontal = cardStyle.gridTitleHorizontalPadding)
-                    .padding(bottom = cardStyle.gridAuthorPadding.calculateBottomPadding()),
+                    .padding(bottom = CARD_BOTTOM_PADDING),
         )
     }
 }

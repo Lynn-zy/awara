@@ -12,14 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
@@ -75,19 +79,30 @@ internal fun MediaCardAuthor(author: MediaAuthor, relativeTime: String) {
 @Composable
 internal fun MediaRowAuthor(author: MediaAuthor, contentPadding: PaddingValues) {
     val name = author.displayName()
-    Row(
-        modifier = Modifier.fillMaxWidth().opensProfile(name, author.onClick).padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ROW_AUTHOR_GAP),
-    ) {
-        AwaraAvatar(model = author.avatarModel, size = ROW_AUTHOR_AVATAR_SIZE)
-        AwaraText(
-            text = name,
-            style = AwaraMediaCardDefaults.RowAuthorStyle,
-            color = Awara.colors.labelSecondary,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
+    val platform = LocalViewConfiguration.current
+    // 这一行不到 48dp 高，系统会把点按范围往外补到 48dp，盖住标题的下沿
+    val exactTouch =
+        remember(platform) {
+            object : ViewConfiguration by platform {
+                override val minimumTouchTargetSize = DpSize.Zero
+            }
+        }
+    CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth().opensProfile(name, author.onClick).padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ROW_AUTHOR_GAP),
+        ) {
+            AwaraAvatar(model = author.avatarModel, size = ROW_AUTHOR_AVATAR_SIZE)
+            AwaraText(
+                text = name,
+                style = AwaraMediaCardDefaults.RowAuthorStyle,
+                color = Awara.colors.labelSecondary,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -105,7 +120,7 @@ private fun Modifier.opensProfile(name: String, onClick: (() -> Unit)?): Modifie
         .clickable(
             interactionSource = interactions,
             indication = if (useRipple) ripple() else null,
-            onClickLabel = stringResource(R.string.comment_open_author_profile_a11y, name),
+            onClickLabel = stringResource(R.string.open_author_profile_a11y, name),
             role = Role.Button,
             onClick = onClick,
         )

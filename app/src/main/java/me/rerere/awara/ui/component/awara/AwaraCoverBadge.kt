@@ -139,6 +139,8 @@ fun AwaraCoverBadge(
  * 自己喜欢过的，心形换成 [likedColor]，数字不变色。
  *
  * @param likesText 点赞数文案，为空时不显示心形图标与点赞数
+ * @param isLiked 自己喜欢过
+ * @param likedColor 喜欢过时心形的颜色，封面上和页面底色上要用不一样的
  * @param relativeTime 相对时间文案，为空时不显示
  * @param textStyle 文本样式
  * @param contentColor 图标与文字前景色

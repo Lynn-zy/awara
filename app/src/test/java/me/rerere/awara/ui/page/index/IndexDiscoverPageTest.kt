@@ -47,6 +47,7 @@ import me.rerere.awara.ui.component.common.DialogHolder
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
+import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.component.iwara.param.FilterKeys
 import me.rerere.awara.ui.component.iwara.param.FilterValue
 import me.rerere.awara.ui.page.index.pager.IndexDiscoverPage
@@ -740,6 +741,22 @@ class IndexDiscoverPageTest {
         vm.selectBrowseMode(BrowseMode.Paged)
         screen.settle()
         assertEquals("在别处切换，这里也跟着变", 1, screen.shownPage())
+    }
+
+    /** 发现页的作品换了账号也留着，但不能把上一个人喜欢过哪些带给下一个人 */
+    @Test
+    fun theNextAccountDoesNotSeeWhatThePreviousOneLiked() {
+        fun state(accountId: String?) =
+            IndexVM.IndexState(
+                accountId = accountId,
+                videos = PagedFeedState(items = listOf(video("视频").copy(liked = true))),
+                images = PagedFeedState(items = listOf(image("图片").copy(liked = true))),
+            )
+        fun IndexVM.IndexState.liked() = (videos.items + images.items).map { it.liked }
+
+        assertEquals(listOf(false, false), state("a").forAccount(null).liked())
+        assertEquals(listOf(false, false), state("a").forAccount("b").liked())
+        assertEquals("启动时先有列表、后认出账号", listOf(true, true), state(null).forAccount("a").liked())
     }
 
     // ---- 上次看到这里 ----

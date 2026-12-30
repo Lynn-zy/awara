@@ -14,7 +14,7 @@
     <string name="comment_composer_sending">Sending…</string>
     <string name="comment_login_to_post">Sign in to comment</string>
     <string name="comment_user_deleted">Deleted user</string>
-    <string name="comment_open_author_profile_a11y">View %1$s\'s profile</string>
+    <string name="open_author_profile_a11y">View %1$s\'s profile</string>
     <plurals name="comment_count">
         <item quantity="one">%1$d comment</item>
         <item quantity="other">%1$d comments</item>

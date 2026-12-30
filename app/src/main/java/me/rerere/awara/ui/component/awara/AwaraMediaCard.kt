@@ -45,6 +45,9 @@ import me.rerere.awara.ui.style.AwaraStyle
 
 private val WATCH_PROGRESS_BAR_HEIGHT = 3.dp
 
+/** 双列卡片底下自己留的空，算在卡片的点按范围里 */
+internal val CARD_BOTTOM_PADDING = 6.dp
+
 /** 名字和时间叠在头像旁边是一组，行距比平时收一点 */
 private val GRID_AUTHOR_LINE_HEIGHT = 1.3.em
 
@@ -55,7 +58,7 @@ internal data class MediaCardStyleSpec(
     val gridRowSpacing: Dp,
     val gridTitleTopSpacing: Dp,
     val gridTitleHorizontalPadding: Dp,
-    /** 作者那一块四周的留白，也算在点按范围里 */
+    /** 作者那一块四周的留白，也算在点按范围里。底下是 [CARD_BOTTOM_PADDING] */
     val gridAuthorPadding: PaddingValues,
     val rowVerticalPadding: Dp,
     val rowAuthorTopSpacing: Dp,
@@ -71,7 +74,7 @@ internal fun currentMediaCardStyle(): MediaCardStyleSpec =
                 gridRowSpacing = 8.dp,
                 gridTitleTopSpacing = 9.dp,
                 gridTitleHorizontalPadding = 2.dp,
-                gridAuthorPadding = PaddingValues(start = 2.dp, top = 7.dp, end = 2.dp, bottom = 6.dp),
+                gridAuthorPadding = PaddingValues(2.dp, 7.dp, 2.dp, CARD_BOTTOM_PADDING),
                 rowVerticalPadding = 9.dp,
                 rowAuthorTopSpacing = 6.dp,
                 rowMetaTopSpacing = 3.dp,
@@ -82,7 +85,7 @@ internal fun currentMediaCardStyle(): MediaCardStyleSpec =
                 gridRowSpacing = 10.dp,
                 gridTitleTopSpacing = 7.dp,
                 gridTitleHorizontalPadding = 0.dp,
-                gridAuthorPadding = PaddingValues(top = 6.dp, bottom = 6.dp),
+                gridAuthorPadding = PaddingValues(top = 6.dp, bottom = CARD_BOTTOM_PADDING),
                 rowVerticalPadding = 8.dp,
                 rowAuthorTopSpacing = 5.dp,
                 rowMetaTopSpacing = 2.dp,

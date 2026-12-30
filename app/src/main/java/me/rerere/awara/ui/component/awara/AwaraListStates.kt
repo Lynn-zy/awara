@@ -263,11 +263,7 @@ fun AwaraVideoRowSkeleton(
             )
 
             Spacer(modifier = Modifier.height(cardStyle.rowAuthorTopSpacing))
-            SkeletonAuthorLine(
-                textStyle = AwaraMediaCardDefaults.RowAuthorStyle,
-                nameWidthFraction = 0.42f,
-                pulseAlpha = pulseAlpha,
-            )
+            SkeletonRowAuthor(pulseAlpha)
 
             Spacer(modifier = Modifier.height(cardStyle.rowMetaTopSpacing))
             AwaraSkeletonTextLine(
@@ -553,14 +549,9 @@ private fun MediaGridCardSkeletonFrame(
 }
 
 @Composable
-private fun SkeletonAuthorLine(
-    textStyle: TextStyle,
-    nameWidthFraction: Float,
-    pulseAlpha: State<Float>?,
-    modifier: Modifier = Modifier,
-) {
+private fun SkeletonRowAuthor(pulseAlpha: State<Float>?) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ROW_AUTHOR_GAP),
     ) {
@@ -570,8 +561,8 @@ private fun SkeletonAuthorLine(
             pulseAlpha = pulseAlpha,
         )
         AwaraSkeletonTextLine(
-            widthFraction = nameWidthFraction,
-            style = textStyle,
+            widthFraction = 0.42f,
+            style = AwaraMediaCardDefaults.RowAuthorStyle,
             pulseAlpha = pulseAlpha,
             modifier = Modifier.weight(1f),
         )

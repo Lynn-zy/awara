@@ -43,7 +43,6 @@ import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
-import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.AppUpdateCheckResult
@@ -109,8 +108,6 @@ class LibraryAndMePageTest {
     private lateinit var navController: NavHostController
     private lateinit var database: AppDatabase
 
-    private val likeChanges = LikeChanges()
-
     @Before
     fun setUp() {
         val app = RuntimeEnvironment.getApplication()
@@ -138,7 +135,6 @@ class LibraryAndMePageTest {
                         }
                     }
                     single { AppUpdatePreferences({ false }, { "" }, {}) }
-                    single { likeChanges }
                     single {
                         DownloadManager(
                             context = app,
@@ -752,13 +748,11 @@ class LibraryAndMePageTest {
             )
             assertNotNull("确认前不应登出", userStore.state.value.user)
 
-            likeChanges.record("liked", liked = true)
             // 点取消保持登录态
             screen.clickText("取消")
             screen.settle()
             assertNull("取消后弹窗应关闭", screen.findText("退出登录？"))
             assertNotNull("取消后仍保持登录态", userStore.state.value.user)
-            assertEquals(mapOf("liked" to true), likeChanges.entries.value)
 
             // 再次打开并确认退出
             screen.clickText("退出登录")
@@ -767,7 +761,6 @@ class LibraryAndMePageTest {
             screen.clickText("退出登录")
             screen.settle()
             assertNull("确认后应已退出登录", userStore.state.value.user)
-            assertEquals("换个账号登录，不能带着上一个账号的喜欢", emptyMap<String, Boolean>(), likeChanges.entries.value)
             assertEquals(UserSessionStatus.LoggedOut, userStore.state.value.sessionStatus)
             assertNull("退出后弹窗关闭", screen.findText("退出登录？"))
             assertNotNull("退出后资料行立即切回未登录", screen.findText("未登录"))

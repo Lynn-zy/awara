@@ -533,7 +533,7 @@ internal fun MediaCardsAndListStatesShowcase(
 }
 
 /**
- * 一屏密度对照视图：按改版后发现页真实比例排布 48dp 工具行与双列视频网格，用于同设备核对一屏可见作品数。
+ * 一屏密度对照视图：按改版后发现页真实比例排布 48dp 工具行与双列视频网格，看卡片铺满一屏时的样子。
  *
  * @param workMode 是否启用工作模式封面遮罩
  * @param gridState 双列网格滚动状态，供顶栏抬升与下拉刷新联动
