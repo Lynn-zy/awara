@@ -237,7 +237,7 @@
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
 | `AwaraText` | 页面内所有文本 | `component/awara/AwaraText.kt` | 配合 `Awara.typography` 与 `Awara.colors` |
-| `AwaraButton`、`AwaraButtonVariant`、`AwaraButtonSize` | 常规操作按钮 | `component/awara/AwaraButton.kt` | 六变体（`Primary` / `Secondary` / `Subtle` / `Liked` / `Text` / `Destructive`）三尺寸，触控不小于 `48.dp`；`Liked` 是已经喜欢的浅粉底，没喜欢时用 `Subtle`；没加载出来时用 `AwaraButtonSkeleton` 占位 |
+| `AwaraButton`、`AwaraButtonVariant`、`AwaraButtonSize` | 常规操作按钮 | `component/awara/AwaraButton.kt` | 六变体（`Primary` / `Secondary` / `Subtle` / `Like` / `Text` / `Destructive`）三尺寸，触控不小于 `48.dp`；喜欢按钮用 `Like`，已经喜欢传 `selected = true` 变浅粉底；没加载出来时用 `AwaraButtonSkeleton` 占位 |
 | `AwaraIconButton` | 顶栏与工具区纯图标按钮 | `component/awara/AwaraIconButton.kt` | 触控 `48.dp`，必须提供 `contentDescription`，支持 `selected` 态 |
 | `AwaraSegmentedControl` | 互斥显示方式或短选项切换 | `component/awara/AwaraSegmentedControl.kt` | 默认包裹文字，占满一行传 `Modifier.fillMaxWidth()`；工具行传 `compact = true` |
 | `AwaraFilterChip`、`AwaraCompactChoiceChip` | 排序与筛选触发按钮、年份/月份/作品 Tag 筛选条目 | `component/awara/AwaraFilterChip.kt` | 打开菜单或删标签等动作项传 `role = Role.Button`，筛选开关用默认 `Role.Checkbox`；等宽网格用 `AwaraCompactChoiceChip` |

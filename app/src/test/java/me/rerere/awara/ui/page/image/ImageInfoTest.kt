@@ -2,6 +2,8 @@ package me.rerere.awara.ui.page.image
 
 import android.os.Looper
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import java.io.IOException
 import java.time.Instant
 import kotlin.math.abs
@@ -70,7 +72,8 @@ class ImageInfoTest : ImagePageTestBase() {
         val halfway = screen.sheetTop
         assertTrue("在半路 $halfway", halfway < collapsed)
         val finger = screen.press(400f, halfway + 30f)
-        assertTrue("按住就停", abs(screen.sheetTop - halfway) < 40f)
+        finger.hold(160)
+        assertEquals("按住就停", halfway, screen.sheetTop, 1f)
         var last = screen.sheetTop
         finger.moveTo(400f, halfway + 200f) {
             assertTrue("跳了 ${screen.sheetTop - last}", abs(screen.sheetTop - last) < 40f)
@@ -79,6 +82,69 @@ class ImageInfoTest : ImagePageTestBase() {
         finger.lift()
         screen.settle()
         assertEquals(collapsed, screen.sheetTop, 1f)
+    }
+
+    /** 按在里面的文字上也一样能抓住。没拖动就松手，接着走完 */
+    @Test
+    fun aMovingSheetStopsUnderAFingerOnItsText() {
+        image = { onlineImage().copy(body = longText()) }
+        onPage(reducedMotion = false) { screen ->
+            val collapsed = screen.sheetTop
+            screen.clickContentDescription(SHEET)
+            screen.frames(4)
+            val halfway = screen.sheetTop
+            assertTrue("在半路 $halfway", halfway < collapsed)
+            val finger = screen.press(400f, 1700f)
+            finger.hold(160)
+            assertEquals("按住就停", halfway, screen.sheetTop, 1f)
+            finger.lift()
+            screen.settle()
+            val expanded = screen.sheetTop
+            assertTrue("松手后展开到头 $expanded", expanded < halfway - 100f)
+
+            screen.clickContentDescription(SHEET)
+            screen.frames(4)
+            val closing = screen.sheetTop
+            var last = closing
+            screen.press(400f, 1600f).apply {
+                moveTo(400f, 1400f) {
+                    assertTrue("跳了 ${screen.sheetTop - last}", abs(screen.sheetTop - last) < 40f)
+                    last = screen.sheetTop
+                }
+                liftAt(400f, 1370f)
+            }
+            screen.settle()
+            assertEquals("收到一半往上拽，又展开", expanded, screen.sheetTop, 1f)
+        }
+    }
+
+    @Test
+    fun aSheetPushedBackCanBePulledDownAgain() = pushBackAndPullDown(DESCRIPTION)
+
+    /** 推回去时文字会跟着滚一点，也不能因此收不起来 */
+    @Test
+    fun aSheetWithLongTextPushedBackCanBePulledDownAgain() = pushBackAndPullDown(longText())
+
+    /** 往下拖一点又推回去，手指没松开，再往下拖还能收起 */
+    private fun pushBackAndPullDown(description: String) {
+        image = { onlineImage().copy(body = description) }
+        onPage(reducedMotion = false) { screen ->
+            val collapsed = screen.sheetTop
+            screen.clickContentDescription(SHEET)
+            screen.settle()
+            val expanded = screen.sheetTop
+            screen.press(400f, 1500f).apply {
+                moveTo(400f, 1620f)
+                assertTrue("跟着往下", screen.sheetTop > expanded + 60f)
+                moveTo(400f, 1500f)
+                assertEquals("推回去了", expanded, screen.sheetTop, 1f)
+                moveTo(400f, 1650f)
+                assertTrue("又跟着往下", screen.sheetTop > expanded + 100f)
+                liftAt(400f, 1680f)
+            }
+            screen.settle()
+            assertEquals(collapsed, screen.sheetTop, 1f)
+        }
     }
 
     @Test
@@ -124,6 +190,16 @@ class ImageInfoTest : ImagePageTestBase() {
         }
     }
 
+    /** 还没有内容可看，拖动条点了没用，读屏也不说能展开 */
+    @Test
+    fun theSheetCannotOpenWhileLoading() {
+        held += "getImage"
+        onPage(viewModel()) { screen ->
+            assertNotNull(screen.findTestTag(IMAGE_INFO_SHEET_TEST_TAG))
+            assertNull(screen.grabber())
+        }
+    }
+
     /** 屏幕宽的时候抽屉靠右，左边的图片露出来 */
     @Test
     @Config(sdk = [33], qualifiers = "zh-rCN-w800dp-h1720dp-mdpi")
@@ -132,14 +208,19 @@ class ImageInfoTest : ImagePageTestBase() {
         assertTrue("左边露出 ${sheet.left}", sheet.left >= 800f / 3)
     }
 
+    private fun ComposeTestScreen.isSelected(text: String) =
+        requireNotNull(findText(text)).config.getOrNull(SemanticsProperties.Selected) == true
+
     @Test
     fun likingShowsAtOnceAndIsTakenBackWhenItFails() {
         logIn()
         held += "likeImage"
         onPage { screen ->
             assertNotNull(screen.findText("10"))
+            assertTrue(!screen.isSelected("喜欢"))
             screen.click("喜欢")
             assertNotNull(screen.findText("11"))
+            assertTrue("读屏要说出已经喜欢了", screen.isSelected("喜欢"))
             assertEquals(listOf(HapticFeedbackType.ToggleOn), haptics.vibrations)
             answer("likeImage", Unit, failure = IOException("断网"))
             screen.settle()

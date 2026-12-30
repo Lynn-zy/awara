@@ -61,6 +61,18 @@ private val COLOR_BELOW_SCREEN = 60.dp
 /** 往上往下拖过头时的阻力，数值照原型 */
 private const val BEYOND_ENDS_ELASTICITY = 0.5f
 
+/** 这一次按下，手指在动什么。先动了谁就一直算谁，松手才重新算。 */
+private enum class Grip {
+    Nothing,
+
+    /** 按下时抽屉还在动，停在了手指下面，还没有拖 */
+    CaughtSheet,
+    Sheet,
+
+    /** 带着里面的文字滚。滚到顶也不接着收抽屉，要松手再拖 */
+    Text,
+}
+
 /** 图片信息抽屉停在哪里、被拖到了哪里。用 [rememberImageInfoSheetState] 创建。 */
 @Stable
 internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection {
@@ -80,8 +92,7 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
     /** 手指把抽屉拖到了离展开多远的地方，还没有算阻力 */
     private var fingerOffset = 0f
 
-    /** 这一次按下以后，手指已经带着里面的文字滚过了。滚到顶也不接着收抽屉，要松手再拖 */
-    private var hasScrolledContent = false
+    private var grip = Grip.Nothing
 
     /** 完全收起了，抽屉里往上拉才看得见的部分这时不放到屏幕上：读屏走不进去，也点不到 */
     val hidesBody by derivedStateOf { !this.isExpanded && openness.value <= 0f }
@@ -103,12 +114,27 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
         isExpanded = false
     }
 
+    /** 手指按下。抽屉还在动就停在手指下面，不等拖起来：先继续走的话，拖起来时会跳一截。 */
+    fun press() {
+        grip = Grip.Nothing
+        if (openness.isSettling && offset > 0f) {
+            startDrag()
+            grip = Grip.CaughtSheet
+        }
+    }
+
+    /** 手指离开。按停以后一直没拖，就接着走完。 */
+    fun lift() {
+        if (grip == Grip.CaughtSheet) endDrag(null)
+    }
+
     fun startDrag() {
         openness.grab()
         fingerOffset = offset
     }
 
     fun dragBy(deltaY: Float) {
+        grip = Grip.Sheet
         fingerOffset += deltaY
         val beyond =
             when {
@@ -136,10 +162,7 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
         val used = available.y.coerceAtLeast(-offset)
         dragBy(used)
         // 到顶了，剩下的留给里面的文字
-        if (offset <= 0f) {
-            hasScrolledContent = true
-            endDrag(0f)
-        }
+        if (offset <= 0f) endDrag(0f)
         return Offset(0f, used)
     }
 
@@ -150,15 +173,14 @@ internal class ImageInfoSheetState(isExpanded: Boolean) : NestedScrollConnection
         source: NestedScrollSource,
     ): Offset {
         if (source != NestedScrollSource.UserInput) return Offset.Zero
-        if (consumed.y != 0f) hasScrolledContent = true
-        if (hasScrolledContent || available.y <= 0f) return Offset.Zero
+        if (consumed.y != 0f && grip != Grip.Sheet) grip = Grip.Text
+        if (grip == Grip.Text || available.y <= 0f) return Offset.Zero
         if (!openness.isDragging) startDrag()
         dragBy(available.y)
         return Offset(0f, available.y)
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
-        hasScrolledContent = false
         if (!openness.isDragging) return Velocity.Zero
         endDrag(available.y)
         return available
@@ -185,6 +207,7 @@ internal fun rememberImageInfoSheetState(): ImageInfoSheetState =
  *
  * @param shown 露出来多少，1 是全部，0 是整个藏到屏幕下面
  * @param bottomInset 系统手势条的高度
+ * @param body 往上拉才看得见的部分，为空时拉不开，例如还在加载
  */
 @Composable
 internal fun ImageInfoSheet(
@@ -193,7 +216,7 @@ internal fun ImageInfoSheet(
     bottomInset: Dp,
     modifier: Modifier = Modifier,
     head: @Composable () -> Unit,
-    body: @Composable () -> Unit,
+    body: (@Composable () -> Unit)?,
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -207,6 +230,9 @@ internal fun ImageInfoSheet(
     val translation = {
         state.offset + (1f - shown()) * state.collapsedHeight
     }
+    val gestures =
+        if (body == null) Modifier
+        else Modifier.nestedScroll(state).dragsSheet(state, translation)
     val color = Awara.colors.bar
     val corner = Awara.shapes.sheet
     Layout(
@@ -214,7 +240,7 @@ internal fun ImageInfoSheet(
             listOf(
                 {
                     Column(Modifier.fillMaxWidth()) {
-                        Grabber(state)
+                        if (body == null) SheetGrabber() else Grabber(state)
                         head()
                     }
                 },
@@ -224,14 +250,14 @@ internal fun ImageInfoSheet(
                             .graphicsLayer { alpha = state.openness.value.coerceIn(0f, 1f) }
                             .verticalScroll(scroll)
                     ) {
-                        body()
+                        body?.invoke()
                     }
                 },
             ),
         modifier =
             modifier
-                .testTag(IMAGE_INFO_SHEET_TEST_TAG)
                 .graphicsLayer { translationY = translation() }
+                .testTag(IMAGE_INFO_SHEET_TEST_TAG)
                 .drawBehind {
                     drawRoundRect(
                         color = color,
@@ -239,18 +265,7 @@ internal fun ImageInfoSheet(
                         cornerRadius = CornerRadius(corner.toPx()),
                     )
                 }
-                .nestedScroll(state)
-                .pointerInput(state) {
-                    awaitEachGesture {
-                        trackVerticalDrag(
-                            down = awaitFirstDown(requireUnconsumed = false),
-                            renderedTranslationY = translation,
-                            onStart = state::startDrag,
-                            onDrag = state::dragBy,
-                            onEnd = state::endDrag,
-                        )
-                    }
-                },
+                .then(gestures),
     ) { (heads, bodies), constraints ->
         val width = constraints.maxWidth
         val fullWidth = Constraints(minWidth = width, maxWidth = width)
@@ -268,6 +283,32 @@ internal fun ImageInfoSheet(
         }
     }
 }
+
+/**
+ * 按住抽屉拖动。
+ *
+ * @param translationY 抽屉现在往下挪了多少，手指的位置要减掉它
+ */
+private fun Modifier.dragsSheet(state: ImageInfoSheetState, translationY: () -> Float) =
+    pointerInput(state) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            state.press()
+            try {
+                trackVerticalDrag(
+                    down = down,
+                    renderedTranslationY = translationY,
+                    onStart = state::startDrag,
+                    onDrag = state::dragBy,
+                    onEnd = state::endDrag,
+                )
+                // 没拖起来，或者手指带着里面的文字在滚，也等到离开屏幕
+                while (currentEvent.changes.any { it.pressed }) awaitPointerEvent()
+            } finally {
+                state.lift()
+            }
+        }
+    }
 
 /** 顶上的拖动条，点一下也能展开和收起。 */
 @Composable

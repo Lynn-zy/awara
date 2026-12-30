@@ -135,13 +135,19 @@ private fun Facts(image: ImageWork, modifier: Modifier = Modifier) {
     ) {
         AuthorLink(image.user)
         AwaraText("· ${formatPublishedAgo(image.createdAt)} ·", style = style, color = muted)
-        Image(
-            imageVector = Awara.icons.likeFilled,
-            contentDescription = stringResource(R.string.like),
-            modifier = Modifier.size(14.dp),
-            colorFilter = ColorFilter.tint(Awara.colors.like),
-        )
-        AwaraText(formatCompactCount(image.numLikes), style = style, color = muted)
+        // 放在一起，折行时爱心和数字不会分到两行
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                imageVector = Awara.icons.likeFilled,
+                contentDescription = stringResource(R.string.like),
+                modifier = Modifier.size(14.dp),
+                colorFilter = ColorFilter.tint(Awara.colors.like),
+            )
+            AwaraText(formatCompactCount(image.numLikes), style = style, color = muted)
+        }
         val views = stringResource(R.string.image_views, formatCompactCount(image.numViews))
         AwaraText("· $views", style = style, color = muted)
     }
@@ -176,8 +182,9 @@ private fun LikeButton(isLiked: Boolean, flip: () -> Unit, modifier: Modifier) =
         text = stringResource(R.string.like),
         onClick = reactionClick(isLiked, flip),
         modifier = modifier,
-        variant = if (isLiked) AwaraButtonVariant.Liked else AwaraButtonVariant.Subtle,
+        variant = AwaraButtonVariant.Like,
         icon = if (isLiked) Awara.icons.likeFilled else Awara.icons.like,
+        selected = isLiked,
     )
 
 @Composable

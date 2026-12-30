@@ -125,7 +125,8 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
             AwaraSnackbarHost(
                 snackbar,
                 // 提示条自己会避开手势条，抽屉的高度里也算了一份
-                extraBottomPadding = if (showsControls) sheetHeight - bottomInset() else 0.dp,
+                extraBottomPadding =
+                    if (showsControls) (sheetHeight - bottomInset()).coerceAtLeast(0.dp) else 0.dp,
             )
         }
     ) {
@@ -186,7 +187,7 @@ private fun ImageNotReady(vm: ImageVM, onLeave: () -> Unit) {
                     state = rememberImageInfoSheetState(),
                     shown = { 1f },
                     head = { ImageInfoHeadSkeleton() },
-                    body = {},
+                    body = null,
                 )
             }
             is ImageContent.Failed ->
@@ -291,7 +292,7 @@ private fun InfoSheet(
     state: ImageInfoSheetState,
     shown: () -> Float,
     head: @Composable (titleLines: Int) -> Unit,
-    body: @Composable (bottomInset: Dp) -> Unit,
+    body: (@Composable (bottomInset: Dp) -> Unit)?,
 ) {
     val bottomInset = bottomInset()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -311,7 +312,7 @@ private fun InfoSheet(
             bottomInset = bottomInset,
             modifier = width.align(Alignment.BottomEnd).heightIn(max = maxHeight * fraction),
             head = { head(if (isShort) 1 else 2) },
-            body = { body(bottomInset) },
+            body = body?.let { { it(bottomInset) } },
         )
     }
 }

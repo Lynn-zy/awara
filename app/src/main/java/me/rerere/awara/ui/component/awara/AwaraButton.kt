@@ -58,8 +58,8 @@ enum class AwaraButtonVariant {
     /** 中性辅助操作（中性浅灰底）。 */
     Subtle,
 
-    /** 已经喜欢（浅粉底）。没喜欢时用 [Subtle]。 */
-    Liked,
+    /** 喜欢按钮：没喜欢时和 [Subtle] 一样，选中是浅粉底。 */
+    Like,
 
     /** 轻量文字操作（透明底）。 */
     Text,
@@ -332,17 +332,17 @@ private fun resolveButtonColors(
         return disabledBg to colors.label.copy(alpha = DISABLED_CONTENT_ALPHA)
     }
     if (selected && variant != AwaraButtonVariant.Destructive) {
-        return if (variant == AwaraButtonVariant.Secondary) {
-            colors.accentFill to colors.onAccent
-        } else {
-            colors.accentSoft to colors.onAccentSoft
+        return when (variant) {
+            AwaraButtonVariant.Secondary -> colors.accentFill to colors.onAccent
+            AwaraButtonVariant.Like -> colors.likeSoft to colors.onLikeSoft
+            else -> colors.accentSoft to colors.onAccentSoft
         }
     }
     return when (variant) {
         AwaraButtonVariant.Primary -> colors.accentFill to colors.onAccent
         AwaraButtonVariant.Secondary -> colors.accentSoft to colors.onAccentSoft
-        AwaraButtonVariant.Subtle -> colors.fillSecondary to colors.label
-        AwaraButtonVariant.Liked -> colors.likeSoft to colors.onLikeSoft
+        AwaraButtonVariant.Subtle,
+        AwaraButtonVariant.Like -> colors.fillSecondary to colors.label
         AwaraButtonVariant.Text -> Color.Transparent to colors.accent
         AwaraButtonVariant.Destructive -> Color.Transparent to colors.danger
     }

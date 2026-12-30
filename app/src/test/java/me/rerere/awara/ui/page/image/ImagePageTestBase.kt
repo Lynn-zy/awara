@@ -174,11 +174,11 @@ abstract class ImagePageTestBase : SitePageTestBase() {
         settle()
     }
 
-    /** 抽屉顶上的拖动条，它的位置就是抽屉顶边的位置 */
+    /** 抽屉顶上的拖动条，还在加载时没有 */
     internal fun ComposeTestScreen.grabber(): SemanticsNode? = findContentDescription(SHEET)
 
     internal val ComposeTestScreen.sheetTop: Float
-        get() = requireNotNull(grabber()) { "没有信息抽屉" }.boundsInRoot.top
+        get() = requireNotNull(findTestTag(IMAGE_INFO_SHEET_TEST_TAG)) { "没有信息抽屉" }.boundsInRoot.top
 
     internal fun ComposeTestScreen.click(text: String) {
         clickText(text)
