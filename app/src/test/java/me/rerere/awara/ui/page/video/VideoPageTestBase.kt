@@ -2,17 +2,21 @@ package me.rerere.awara.ui.page.video
 
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.dto.CommentCreationDto
+import me.rerere.awara.data.dto.PlaylistCreationDto
 import me.rerere.awara.data.dto.ProfileDto
 import me.rerere.awara.data.entity.Comment
 import me.rerere.awara.data.entity.DownloadItem
 import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.Playlist
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.entity.VideoLike
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
@@ -50,6 +54,10 @@ abstract class VideoPageTestBase : SitePageTestBase() {
     protected var relatedVideos = emptyList<Video>()
     protected var authorVideos = emptyList<Video>()
     protected var playlists = emptyList<Playlist>()
+    protected var videoLikesUsers = emptyList<User>()
+    protected val failingPlaylistIds = mutableSetOf<String>()
+    protected val playlistMutations = mutableListOf<String>()
+    protected val createdPlaylistTitles = mutableListOf<String>()
     protected var followers = 1200
 
     private val http =
@@ -94,6 +102,59 @@ abstract class VideoPageTestBase : SitePageTestBase() {
             "getProfile" ->
                 ProfileDto(onlineVideo().user, header = null, updatedAt = Instant.EPOCH, body = "")
             "getLightPlaylists" -> playlists
+            "addVideoToPlaylist" -> {
+                val playlistId = arguments[0] as String
+                playlistMutations += "add:$playlistId"
+                if (playlistId in failingPlaylistIds) throw IOException("播单写入失败")
+                playlists =
+                    playlists.map {
+                        if (it.id == playlistId) {
+                            it.copy(
+                                added = true,
+                                numVideos = it.numVideos + if (it.added == true) 0 else 1,
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                retrofit2.Response.success(Unit)
+            }
+            "removeVideoFromPlaylist" -> {
+                val playlistId = arguments[0] as String
+                playlistMutations += "remove:$playlistId"
+                if (playlistId in failingPlaylistIds) throw IOException("播单移除失败")
+                playlists =
+                    playlists.map {
+                        if (it.id == playlistId) {
+                            it.copy(
+                                added = false,
+                                numVideos =
+                                    (it.numVideos - if (it.added == true) 1 else 0)
+                                        .coerceAtLeast(0),
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                retrofit2.Response.success(Unit)
+            }
+            "createPlaylist" -> {
+                val dto = arguments[0] as PlaylistCreationDto
+                createdPlaylistTitles += dto.title
+                val created =
+                    Playlist("pl_created_${createdPlaylistTitles.size}", 0, dto.title, null, added = false)
+                playlists = listOf(created) + playlists
+                created
+            }
+            "getVideoLikes" -> {
+                val page = arguments[1] as Int
+                val limit = arguments[2] as Int
+                val slice =
+                    videoLikesUsers.drop(page * limit).take(limit).map { user ->
+                        VideoLike(user = user)
+                    }
+                Pager(videoLikesUsers.size, limit, page, slice)
+            }
             else -> Pager<Any>(0, 32, 0, emptyList())
         }
 

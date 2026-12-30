@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
+import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
@@ -309,18 +310,19 @@ class VideoDetailStatesTest : VideoPageTestBase() {
         for (hasLocalFile in listOf(false, true)) {
             if (hasLocalFile) downloaded()
             fillBothTabs()
+            playlists = listOf(Playlist("p", 1, "收藏", null, added = true))
             isOffline = true
             val vm = viewModel()
             vm.settled()
             assertNull(vm.comments.feed.loadedPage)
-            assertNotNull(vm.state.playlistLoadError)
+            assertTrue(vm.state.playlist.isEmpty())
 
             isOffline = false
             vm.retryDetails()
             vm.settled()
             val case = if (hasLocalFile) "有本地文件" else "只能在线看"
             assertEquals("$case，评论", 30, vm.comments.feed.items.size)
-            assertNull("$case，播单", vm.state.playlistLoadError)
+            assertEquals("$case，播单", listOf("p"), vm.state.playlist.map { it.id })
 
             calls.clear()
             vm.retryDetails()

@@ -38,5 +38,3 @@ user/UserConversationDialog.kt
 user/UserPage.kt
 user/UserProfileHeader.kt
 user/UserProfileTabs.kt
-video/pager/PlaylistSheet.kt
-video/pager/VideoLikesSheet.kt

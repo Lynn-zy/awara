@@ -35,7 +35,7 @@ import retrofit2.Retrofit
 @Config(sdk = [33])
 class VideoLikesTest {
     @Test
-    fun loadsPaginatedVideoLikesPreservesPageOnFailureAndResetsAfterLikeToggle() = runBlocking {
+    fun loadsPaginatedVideoLikesPreservesPageOnFailureAndKeepsLoadedPageOnLike() = runBlocking {
         val server = MockWebServer()
         server.start(InetAddress.getByName("127.0.0.1"), 0)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -101,6 +101,7 @@ class VideoLikesTest {
             server.enqueue(MockResponse().setResponseCode(500).setBody("""{"message":"server_error"}"""))
             server.enqueue(MockResponse().setResponseCode(200).setBody(page2Json))
             server.enqueue(MockResponse().setResponseCode(201))
+            server.enqueue(MockResponse().setResponseCode(200).setBody(page1Json))
 
             val client = OkHttpClient()
             val api =
@@ -125,6 +126,7 @@ class VideoLikesTest {
                 VideoSocialActionDelegate(
                     videoId = "vid-123",
                     mediaRepo = MediaRepo(client, api),
+                    userRepo = UserRepo(api),
                     scope = scope,
                     readState = { currentState },
                     updateState = { transform -> currentState = transform(currentState) },
@@ -158,7 +160,7 @@ class VideoLikesTest {
             assertEquals(listOf("u2"), currentState.videoLikes.users.map { it.id })
             assertNull(currentState.videoLikes.error)
 
-            // 点赞后 numLikes +1 且复位页码到第 1 页并清空已加载标记
+            // 点赞后 numLikes +1，不清空当前已打开点赞列表的 loadedPage；下次重开抽屉由 openVideoLikes 复位第 1 页
             VideoReactionDelegate(
                     videoId = "vid-123",
                     mediaRepo = MediaRepo(client, api),
@@ -171,9 +173,15 @@ class VideoLikesTest {
                 .likeOrUnlike()
             awaitCondition { currentState.details.interactiveVideo?.liked == true }
             assertEquals(26, currentState.details.interactiveVideo?.numLikes)
-            assertEquals(1, currentState.videoLikes.page)
-            assertNull(currentState.videoLikes.loadedPage)
+            assertEquals(2, currentState.videoLikes.page)
+            assertEquals(2, currentState.videoLikes.loadedPage)
             assertFalse(currentState.videoLikes.loading)
+
+            // 下次打开抽屉时重新加载第 1 页
+            delegate.openVideoLikes()
+            awaitCondition { !currentState.videoLikes.loading && currentState.videoLikes.loadedPage == 1 }
+            assertEquals(1, currentState.videoLikes.page)
+            assertEquals(listOf("u1"), currentState.videoLikes.users.map { it.id })
         } finally {
             scope.cancel()
             server.shutdown()

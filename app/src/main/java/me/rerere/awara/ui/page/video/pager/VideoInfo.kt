@@ -63,12 +63,16 @@ import me.rerere.awara.util.shareLink
  * 间距和文字样式取自 [AwaraVideoIntroDefaults]，和骨架屏一致，加载完不跳。
  *
  * @param video 界面上的视频信息，来自 [VideoVM.VideoState.shownVideo]
+ * @param onLikesClick 点「N 人喜欢」时打开点赞列表抽屉
+ * @param onPlaylistClick 点「播单」时打开保存到播单抽屉
  * @param onDownloadClick 点「下载」时做什么，来自 [VideoDownloadHost]
  */
 @Composable
 internal fun VideoInfo(
     vm: VideoVM,
     video: Video,
+    onLikesClick: () -> Unit,
+    onPlaylistClick: () -> Unit,
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -85,7 +89,7 @@ internal fun VideoInfo(
     ) {
         AwaraText(text = video.title.trim(), style = AwaraVideoIntroDefaults.TitleStyle)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.StatTopSpacing))
-        VideoStats(vm, video)
+        VideoStats(video, onLikesClick)
         val description = video.body.orEmpty().trim()
         if (description.isNotEmpty()) {
             Spacer(Modifier.height(AwaraVideoIntroDefaults.DescriptionTopSpacing))
@@ -99,7 +103,7 @@ internal fun VideoInfo(
             )
         }
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowTopSpacing))
-        VideoActions(vm, video, onDownloadClick)
+        VideoActions(vm, video, onPlaylistClick, onDownloadClick)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.ActionRowBottomSpacing))
         val author = video.user
         if (author == null || author.deletedAt != null) {
@@ -116,8 +120,7 @@ internal fun VideoInfo(
 
 /** 播放次数、发布时间和点赞数。点「N 人喜欢」看是谁，没登录时看不了。 */
 @Composable
-private fun VideoStats(vm: VideoVM, video: Video) {
-    var showsLikers by remember { mutableStateOf(false) }
+private fun VideoStats(video: Video, onLikesClick: () -> Unit) {
     val views = formatCompactCount(video.numViews)
     val stats = stringResource(R.string.video_stats, views, formatPublishedAgo(video.createdAt))
     FlowRow(
@@ -131,7 +134,7 @@ private fun VideoStats(vm: VideoVM, video: Video) {
         )
         val likes = stringResource(R.string.video_stat_likes, formatCompactCount(video.numLikes))
         if (currentAccountGate().hasAccount) {
-            LikersLink(likes, onClick = { showsLikers = true })
+            LikersLink(likes, onClick = onLikesClick)
         } else {
             AwaraText(
                 text = likes,
@@ -139,13 +142,6 @@ private fun VideoStats(vm: VideoVM, video: Video) {
                 color = Awara.colors.labelSecondary,
             )
         }
-    }
-    if (showsLikers) {
-        VideoLikesSheet(
-            vm = vm,
-            fallbackTotalCount = video.numLikes,
-            onDismissRequest = { showsLikers = false },
-        )
     }
 }
 
@@ -187,11 +183,15 @@ private fun LikersLink(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit) {
+private fun VideoActions(
+    vm: VideoVM,
+    video: Video,
+    onPlaylistClick: () -> Unit,
+    onDownloadClick: () -> Unit,
+) {
     val state = vm.state
     val context = LocalContext.current
     val account = currentAccountGate()
-    var showsPlaylists by remember { mutableStateOf(false) }
     AwaraVideoActionRow(
         likeCountText = formatCompactCount(video.numLikes),
         liked = video.liked,
@@ -203,11 +203,10 @@ private fun VideoActions(vm: VideoVM, video: Video, onDownloadClick: () -> Unit)
                 else -> AwaraVideoDownloadState.NotDownloaded
             },
         onLikeClick = reactionClick(video.liked, vm::likeOrUnlike),
-        onPlaylistClick = { account.run { showsPlaylists = true } },
+        onPlaylistClick = { account.run { onPlaylistClick() } },
         onDownloadClick = onDownloadClick,
         onShareClick = { context.shareLink("https://www.iwara.tv/video/${vm.id}") },
     )
-    if (showsPlaylists) PlaylistSheet(vm = vm, onDismissRequest = { showsPlaylists = false })
 }
 
 @Composable

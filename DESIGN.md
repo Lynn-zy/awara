@@ -242,6 +242,7 @@
 | `AwaraSegmentedControl` | 互斥显示方式或短选项切换 | `component/awara/AwaraSegmentedControl.kt` | 默认包裹文字，占满一行传 `Modifier.fillMaxWidth()`；工具行传 `compact = true` |
 | `AwaraFilterChip`、`AwaraCompactChoiceChip` | 排序与筛选触发按钮、年份/月份/作品 Tag 筛选条目 | `component/awara/AwaraFilterChip.kt` | 打开菜单或删标签等动作项传 `role = Role.Button`，筛选开关用默认 `Role.Checkbox`；等宽网格用 `AwaraCompactChoiceChip` |
 | `AwaraSwitch` | 布尔设置开关 | `component/awara/AwaraSwitch.kt` | 整行可点时优先用 `AwaraListGroupScope.switchItem`，或传 `tapsHandledByParent = true` |
+| `AwaraCheckbox`、`AwaraCheckboxRow` | 复选框视觉指示与单行复选项（弹窗勾选、用户协议确认） | `component/awara/AwaraCheckbox.kt` | Material 3 为 4dp 圆角方框、Apple 为圆形勾选圈；`AwaraCheckboxRow` 触控高 48dp 并自带开/关震动 |
 | `AwaraSearchField` | 搜索页、行内搜索、抽屉内搜索（标签、播单、关联作者） | `component/awara/AwaraSearchField.kt` | 高 `48.dp` 胶囊，自带聚焦防遮挡与清除按钮 |
 | `AwaraTextField` | 需要填写与校验的字段（跳页、命名格式、登录、发私信、扫描规则） | `component/awara/AwaraTextField.kt` | 悬浮标签与错误说明；在 `AwaraAlertDialog` 内且单行时自动绑定键盘「完成」确认 |
 | `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 没设置头像、账号已注销、加载不出来都显示网站的默认头像，全应用不用名字首字母；没登录时用 `AwaraGuestAvatar` |
@@ -269,6 +270,7 @@
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
 | `AwaraListGroup`、`AwaraItemTone` | 分组单列入口、设置页分组、「库」「我的」列表 | `component/awara/AwaraListGroup.kt` | 提供 `item`、`switchItem`（整行合并开关语义）、`customItem`；行尾文字自动限宽省略 |
+| `AwaraUserRow`、`AwaraUserRowDivider`、`AwaraUserListSkeleton` | 平铺用户列表行（点赞列表、关注/粉丝、好友、用户搜索）与等高骨架屏 | `component/awara/AwaraUserRow.kt` | 44dp `AwaraAvatar`、名字与身份徽标、`@用户名` 副标题及右侧可选关注按钮；行间缩进分隔线从头像右侧起始 |
 | `AwaraProfileRow`、`AwaraProfileSubtitleTone` | 「我的」页顶部账号资料与会话状态卡 | `component/awara/AwaraProfileRow.kt` | 不可点状态（如恢复中）传 `onClick = null`；警示与过期态用 `Warning` / `Danger` |
 | `AwaraStatTiles`、`AwaraStatTileItem` | 水平等宽数字统计块（关注、粉丝、好友） | `component/awara/AwaraStatTiles.kt` | 未加载或失败传 `count = null` 显示占位横线，不传 `0` |
 
@@ -296,7 +298,8 @@
 | --- | --- | --- | --- |
 | `AwaraAlertDialog`、`AwaraDialogAction`、`AwaraDialogMediaPreview` | 确认弹窗、带单行输入或作品小封面的弹窗 | `component/awara/AwaraAlertDialog.kt` | 超过 2 个按钮或 `stackedActions = true` 自动纵向排列；危险操作只用红字；按钮点击不自动改外部 `visible` |
 | `AwaraDropdownMenu`、`AwaraMenuScope` | 排序、倍速、播放清晰度、更多操作等锚点菜单 | `component/awara/AwaraDropdownMenu.kt` | 放在触发按钮同一 `Box` 内自动锚定；内部由 `MenuSlide.kt`（`MenuSlideState`、`slidesToSelect`）提供短菜单按住滑选，需滚动时自动让给滚动 |
-| `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList` | 筛选、保存到播单、点赞列表、下载画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；抽屉内弹提示用自带的 `snackbarHost` 槽，避免被抽屉窗口遮挡；`AwaraSheetChoiceList` 单选传 `singleChoice = true`，不能选的项传 `enabled = false`，行尾说明用 `trailingText` |
+| `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList`、`AwaraSheetCheckList`、`AwaraCountPill` | 筛选、保存到播单、点赞列表、下载画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt`、`AwaraSheetCheckList.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；抽屉内弹提示用自带的 `snackbarHost` 槽，避免被抽屉窗口遮挡；`AwaraSheetChoiceList` 单选传 `singleChoice = true`，不能选的项传 `enabled = false`，行尾说明用 `trailingText`；`AwaraSheetCheckList` 供可滚动左侧勾选框列表与骨架屏复用；`AwaraCountPill` 用于标题旁数字胶囊 |
+| `SaveToPlaylistSheet` | 全站共用的「保存到播单」抽屉（视频详情、播单详情、搜索结果） | `component/iwara/SaveToPlaylistSheet.kt` | 按 `videoId` 驱动，不绑定页面 ViewModel；打开按当前归属初始化草稿，点「完成」仅提交差量，部分失败保留成功项并支持重试，内置新建播单弹窗；挂在可滚动项内时传入长生命周期 `scope` 避免滚动回收取消保存 |
 | `AwaraFullScreenSheet` | 多字段表单（发起私信、命名格式、扫描规则） | `component/awara/AwaraFullScreenSheet.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；表单内弹提示用自带的 `snackbarHost` 槽 |
 | `AwaraSnackbarHost`、`rememberAwaraSnackbarState` | 短暂提示反馈（取代 Toast） | `component/awara/AwaraSnackbar.kt` | 最多 1 个操作按钮；停留时间按内容自动选（一行 3 秒、两行 3.8 秒、带按钮 4.4 秒），常驻传 `persistent = true` |
 | `AwaraLoadingIndicator` | 独立居中/下拉刷新（`prominent = true`）或轻量局部加载（`prominent = false`） | `component/awara/AwaraLoadingIndicator.kt` | 随下拉手势驱动时传 `progress`，减少动态效果自动降级为柔和呼吸 |
@@ -334,7 +337,7 @@
 | 旧组件 | 换成 |
 | --- | --- |
 | `Button`、`BackButton`、`BetterTabBar` | `AwaraButton`、`AwaraTopBar` 的返回键、`AwaraTabRow` |
-| `DialogProvider`（`LocalDialogProvider`）、`TwoStageBottomSheet`、`SelectButton` | `AwaraAlertDialog`、`AwaraBottomSheet`、`AwaraDropdownMenu` |
+| `DialogProvider`（`LocalDialogProvider`）、`SelectButton` | `AwaraAlertDialog`、`AwaraDropdownMenu` |
 | `MessageProvider`（`LocalMessageProvider`）、Toast | `AwaraSnackbarHost` |
 | `Spin`、`Skeleton`、`EmptyStatus`、`ErrorStatus` | `AwaraLoadingIndicator`、`AwaraSkeleton*`、`AwaraEmptyState`、`AwaraErrorState` |
 | `SearchInput` / `LocalSearchInput`、`SwipeRefresh` | `AwaraSearchField`、`AwaraPullToRefresh` |

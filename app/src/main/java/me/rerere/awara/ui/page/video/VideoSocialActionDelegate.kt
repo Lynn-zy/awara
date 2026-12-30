@@ -4,255 +4,110 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.awara.data.entity.Playlist
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.repo.MediaRepo
+import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.onError
 import me.rerere.awara.data.source.onException
 import me.rerere.awara.data.source.onSuccess
 import me.rerere.awara.data.source.runAPICatching
-import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
+import me.rerere.awara.ui.component.iwara.OptimisticSwitch
+import me.rerere.awara.ui.component.iwara.UiText
 import me.rerere.awara.ui.page.video.VideoVM.VideoState
 
 private const val TAG = "VideoSocialAction"
 
-/** 按关键词过滤播单列表（大小写不敏感包含匹配，空关键词返回原列表）。 */
-internal fun filterPlaylistsByQuery(
-    playlists: List<Playlist>,
-    query: String,
-): List<Playlist> {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return playlists
-    return playlists.filter { it.title.contains(trimmed, ignoreCase = true) }
-}
+/** 点赞列表抽屉内某次关注/取消关注请求失败的通知。 */
+internal data class LikesFollowFailure(
+    val following: Boolean,
+    val reason: UiText,
+)
 
-/** 生成指定播单增减当前视频后的乐观状态副本。 */
-internal fun applyPlaylistMembershipDelta(
-    playlists: List<Playlist>,
-    playlistId: String,
-    added: Boolean,
-): List<Playlist> =
-    playlists.map { item ->
-        if (item.id != playlistId) {
-            item
-        } else {
-            val wasAdded = item.added == true
-            val delta =
-                when {
-                    !wasAdded && added -> 1
-                    wasAdded && !added -> -1
-                    else -> 0
-                }
-            item.copy(
-                added = added,
-                numVideos = (item.numVideos + delta).coerceAtLeast(0),
-            )
-        }
-    }
+/** 点赞列表在已有旧页数据时翻页失败的一次性通知。 */
+internal data class LikesPageFailure(
+    val targetPage: Int,
+    val reason: UiText,
+)
 
 /**
- * 封装视频详情页的播单成员维护和点赞用户列表。
+ * 封装视频详情页的播单预拉同步、点赞用户分页列表与点赞列表内的乐观关注。
+ *
+ * 播单的编辑、差量提交与新建统一由共享组件 [me.rerere.awara.ui.component.iwara.SaveToPlaylistSheet] 承担，
+ * 本协作者仅负责详情页预拉与状态回写，以及点赞列表分页与按用户独立的 [OptimisticSwitch]。
  */
 internal class VideoSocialActionDelegate(
     private val videoId: String,
     private val mediaRepo: MediaRepo,
+    private val userRepo: UserRepo,
     private val scope: CoroutineScope,
     private val readState: () -> VideoState,
     private val updateState: ((VideoState) -> VideoState) -> Unit,
-    private val emitEvent: suspend (VideoEvent) -> Unit = {},
+    private val onLikesFollowFailed: suspend (LikesFollowFailure) -> Unit = {},
+    private val onLikesPageFailed: suspend (LikesPageFailure) -> Unit = {},
 ) {
     private var videoLikesJob: Job? = null
     private var playlistMutationVersion = 0L
 
-    /**
-     * 创建新的播放列表；[addCurrentVideo] 为 true 时自动将当前视频加入刚创建的播单。
-     *
-     * 实际网络与状态更新运行在 ViewModel 作用域内，关闭抽屉不会中断后续自动加入当前视频流程。
-     *
-     * @return 创建请求本身是否成功（供弹窗决定是否收起输入框与清空文本）
-     */
-    suspend fun createPlaylist(title: String, addCurrentVideo: Boolean = true): Boolean {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty() || readState().playlistCreating) return false
-        return scope
-            .async {
-                updateState { it.copy(playlistCreating = true) }
-                try {
-                    var createdPlaylist: Playlist? = null
-                    runAPICatching { mediaRepo.createPlaylist(trimmed) }
-                        .onSuccess { createdPlaylist = it }
-                        .onError { error ->
-                            Log.w(TAG, "createPlaylist(error): $error")
-                            emitEvent(VideoEvent.PlaylistCreateFailed(error.message))
-                        }
-                        .onException { exception ->
-                            if (exception.exception is CancellationException) throw exception.exception
-                            Log.w(TAG, "createPlaylist(exception)", exception.exception)
-                            emitEvent(VideoEvent.PlaylistCreateFailed(exception.exception.message))
-                        }
+    /** 每个用户已确认的关注状态；翻页后仍保留，确保在途 [OptimisticSwitch] 不丢失基准态。 */
+    private val confirmedFollowByUserId = mutableMapOf<String, Boolean>()
+    private val followSwitches = mutableMapOf<String, OptimisticSwitch>()
 
-                    val created = createdPlaylist ?: return@async false
-                    playlistMutationVersion++
-                    val shouldAdd = addCurrentVideo && readState().details.interactiveVideo != null
-                    if (!shouldAdd) {
-                        insertOrUpdatePlaylistTop(created.copy(added = false))
-                        emitEvent(
-                            VideoEvent.PlaylistCreated(
-                                title = created.title,
-                                addedCurrentVideo = false,
-                            )
-                        )
-                        return@async true
-                    }
-
-                    var addedOk = false
-                    runAPICatching { mediaRepo.addVideoToPlaylist(created.id, videoId) }
-                        .onSuccess { addedOk = true }
-                        .onError { Log.w(TAG, "autoAddToCreatedPlaylist(error): $it") }
-                        .onException { exception ->
-                            if (exception.exception is CancellationException) throw exception.exception
-                            Log.w(TAG, "autoAddToCreatedPlaylist(exception)", exception.exception)
-                        }
-
-                    playlistMutationVersion++
-                    if (addedOk) {
-                        insertOrUpdatePlaylistTop(
-                            created.copy(added = true, numVideos = maxOf(created.numVideos, 1))
-                        )
-                        emitEvent(
-                            VideoEvent.PlaylistCreated(
-                                title = created.title,
-                                addedCurrentVideo = true,
-                            )
-                        )
-                    } else {
-                        insertOrUpdatePlaylistTop(created.copy(added = false))
-                        emitEvent(VideoEvent.PlaylistCreatedButAddFailed(title = created.title))
-                    }
-                    true
-                } finally {
-                    updateState { it.copy(playlistCreating = false) }
-                }
-            }
-            .await()
+    /** 抽屉保存或新建播单后写回详情页已确认播单列表，并推进代次防止早先的预拉响应覆盖。 */
+    fun onPlaylistsUpdated(playlists: List<Playlist>) {
+        playlistMutationVersion++
+        updateState { current -> current.copy(playlist = playlists) }
     }
 
-    /** 加载当前视频所属的轻量播放列表；存在并发写操作或代次落后时跳过覆写以免覆盖最新状态。 */
+    /** 加载当前视频所属的轻量播放列表（驱动详情页「播单」按钮高亮）；代次落后时跳过覆写。 */
     fun loadPlaylistForVideo() {
-        val showInitialLoading = readState().playlist.isEmpty()
         val requestVersion = playlistMutationVersion
         scope.launch {
-            if (showInitialLoading) {
-                updateState { it.copy(playlistInitialLoading = true, playlistLoadError = null) }
-            }
-            try {
-                runAPICatching { mediaRepo.getLightPlaylist(videoId) }
-                    .onSuccess { playlists ->
-                        Log.i(TAG, "loadPlaylistForVideo: ${playlists.size} items")
-                        updateState { current ->
-                            if (
-                                requestVersion != playlistMutationVersion ||
-                                    current.playlistPendingIds.isNotEmpty()
-                            ) {
-                                current.copy(playlistLoadError = null)
-                            } else {
-                                current.copy(playlist = playlists, playlistLoadError = null)
-                            }
-                        }
+            runAPICatching { mediaRepo.getLightPlaylist(videoId) }
+                .onSuccess { playlists ->
+                    Log.i(TAG, "loadPlaylistForVideo: ${playlists.size} items")
+                    updateState { current ->
+                        if (requestVersion != playlistMutationVersion) current
+                        else current.copy(playlist = playlists)
                     }
-                    .onError { error ->
-                        Log.w(TAG, "loadPlaylistForVideo: $error")
-                        updateState { it.copy(playlistLoadError = error.message) }
-                    }
-                    .onException { exception ->
-                        if (exception.exception is CancellationException) throw exception.exception
-                        Log.w(TAG, "loadPlaylistForVideo: ${exception.exception}")
-                        val reason =
-                            exception.exception.message ?: exception.exception.javaClass.simpleName
-                        updateState { it.copy(playlistLoadError = reason) }
-                    }
-            } finally {
-                if (showInitialLoading) {
-                    updateState { it.copy(playlistInitialLoading = false) }
                 }
-            }
+                .onError { error -> Log.w(TAG, "loadPlaylistForVideo: $error") }
+                .onException { exception ->
+                    if (exception.exception is CancellationException) throw exception.exception
+                    Log.w(TAG, "loadPlaylistForVideo: ${exception.exception}")
+                }
         }
     }
 
     /**
-     * 单行乐观切换当前视频与指定播单的归属关系：
-     * 立即更新当前行并锁定该行防连点，不阻塞其他播单操作；若请求失败则精确回滚该行并发出失败事件。
+     * 打开点赞列表抽屉时重置到第 1 页并重新请求，避免闪烁旧页、残留旧滚动位置或断网重开错报「翻页失败」。
      */
-    fun updatePlaylistMembership(playlistId: String, add: Boolean) {
-        readState().details.interactiveVideo ?: return
-        val snapshot = readState()
-        if (playlistId in snapshot.playlistPendingIds) return
-        val target = snapshot.playlist.firstOrNull { it.id == playlistId } ?: return
-        val previousAdded = target.added == true
-        val previousNumVideos = target.numVideos
-        val actionName = if (add) "addVideoToPlaylist" else "removeVideoFromPlaylist"
-
-        playlistMutationVersion++
+    fun openVideoLikes() {
         updateState { current ->
             current.copy(
-                playlist = applyPlaylistMembershipDelta(current.playlist, playlistId, add),
-                playlistPendingIds = current.playlistPendingIds + playlistId,
+                videoLikes =
+                    current.videoLikes.copy(
+                        users = emptyList(),
+                        page = 1,
+                        loadedPage = null,
+                        loading = true,
+                        error = null,
+                        failedPage = null,
+                    )
             )
         }
-
-        scope.launch {
-            var failed = false
-            try {
-                runAPICatching {
-                        // 保留 MediaRepo 当前参数位置契约：首位传 playlistId、次位传 videoId
-                        if (add) {
-                            mediaRepo.addVideoToPlaylist(playlistId, videoId)
-                        } else {
-                            mediaRepo.removeVideoFromPlaylist(playlistId, videoId)
-                        }
-                    }
-                    .onSuccess { Log.i(TAG, "$actionName: $playlistId") }
-                    .onError {
-                        failed = true
-                        Log.w(TAG, "$actionName(error): $it")
-                    }
-                    .onException {
-                        if (it.exception is CancellationException) throw it.exception
-                        failed = true
-                        Log.w(TAG, "$actionName(exception)", it.exception)
-                    }
-                if (failed) {
-                    updateState { current ->
-                        current.copy(
-                            playlist =
-                                current.playlist.map { item ->
-                                    if (item.id == playlistId) {
-                                        item.copy(
-                                            added = previousAdded,
-                                            numVideos = previousNumVideos,
-                                        )
-                                    } else {
-                                        item
-                                    }
-                                }
-                        )
-                    }
-                    emitEvent(VideoEvent.PlaylistToggleFailed(title = target.title, added = add))
-                }
-            } finally {
-                updateState { current ->
-                    current.copy(playlistPendingIds = current.playlistPendingIds - playlistId)
-                }
-            }
-        }
+        loadVideoLikes(page = 1, force = true)
     }
 
     /**
-     * 分页加载点赞当前视频的用户列表；[force] 为 false 且目标页已加载时跳过重复请求。
+     * 分页加载点赞当前视频的用户列表。
      *
-     * 请求进行中不提前覆盖当前展示页码，失败时保留既有页码与用户列表并暴露错误供重试。
+     * 翻页请求期间保留旧页数据与旧页码，失败时保留旧页并通过 [onLikesPageFailed] 发出一次性翻页失败通知。
+     *
+     * @param page 1 基目标页码
+     * @param force 为 false 且目标页已加载无误时跳过重复请求
      */
     fun loadVideoLikes(page: Int = 1, force: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
@@ -267,6 +122,7 @@ internal class VideoSocialActionDelegate(
                     current.videoLikes.copy(
                         loading = true,
                         error = null,
+                        failedPage = null,
                     )
             )
         }
@@ -281,30 +137,52 @@ internal class VideoSocialActionDelegate(
                             )
                         }
                         .onSuccess { pager ->
+                            val users = pager.results.map { it.user }
+                            val pendingIds = readState().videoLikes.wantedFollowByUserId.keys
+                            val mergedUsers =
+                                users.map { user ->
+                                    if (user.id in pendingIds && user.id in confirmedFollowByUserId) {
+                                        // 保持与 OptimisticSwitch 基准态一致，避免在途失败时回退到新旧分叉的状态
+                                        user.copy(following = confirmedFollowByUserId.getValue(user.id))
+                                    } else {
+                                        confirmedFollowByUserId[user.id] = user.following
+                                        user
+                                    }
+                                }
                             updateState { current ->
                                 current.copy(
                                     videoLikes =
                                         current.videoLikes.copy(
-                                            users = pager.results.map { it.user },
+                                            users = mergedUsers,
                                             page = targetPage,
                                             loadedPage = targetPage,
+                                            pageRevision = current.videoLikes.pageRevision + 1,
                                             totalCount = pager.count.coerceAtLeast(0),
-                                            pageSize = pager.limit.takeIf { it > 0 } ?: current.videoLikes.pageSize,
+                                            pageSize =
+                                                pager.limit.takeIf { it > 0 }
+                                                    ?: current.videoLikes.pageSize,
                                             error = null,
+                                            failedPage = null,
                                         )
                                 )
                             }
                         }
                         .onError { error ->
                             Log.w(TAG, "loadVideoLikes: $error")
+                            val reason = UiText.ApiError(error)
+                            val hadOldPage = readState().videoLikes.users.isNotEmpty()
                             updateState { current ->
                                 current.copy(
                                     videoLikes =
                                         current.videoLikes.copy(
                                             page = current.videoLikes.loadedPage ?: 1,
-                                            error = error.message,
+                                            error = reason,
+                                            failedPage = targetPage,
                                         )
                                 )
+                            }
+                            if (hadOldPage) {
+                                onLikesPageFailed(LikesPageFailure(targetPage, reason))
                             }
                         }
                         .onException { exception ->
@@ -312,17 +190,20 @@ internal class VideoSocialActionDelegate(
                                 throw exception.exception
                             }
                             Log.w(TAG, "loadVideoLikes: ${exception.exception}")
-                            val reason =
-                                exception.exception.message
-                                    ?: exception.exception.javaClass.simpleName
+                            val reason = UiText.fromException(exception.exception)
+                            val hadOldPage = readState().videoLikes.users.isNotEmpty()
                             updateState { current ->
                                 current.copy(
                                     videoLikes =
                                         current.videoLikes.copy(
                                             page = current.videoLikes.loadedPage ?: 1,
                                             error = reason,
+                                            failedPage = targetPage,
                                         )
                                 )
+                            }
+                            if (hadOldPage) {
+                                onLikesPageFailed(LikesPageFailure(targetPage, reason))
                             }
                         }
                 } finally {
@@ -335,10 +216,83 @@ internal class VideoSocialActionDelegate(
             }
     }
 
-    private fun insertOrUpdatePlaylistTop(playlist: Playlist) {
+    /**
+     * 切换点赞列表中指定用户的关注状态，走 [OptimisticSwitch]：
+     * 点了立刻变，连点只补发最后一次，失败变回服务器确认态并发出失败通知。
+     */
+    fun toggleLikedUserFollow(user: User) {
+        if (user.id.isBlank() || user.deletedAt != null) return
+        if (user.id !in confirmedFollowByUserId) {
+            confirmedFollowByUserId[user.id] = user.following
+        }
+        followSwitchFor(user.id).flip()
+    }
+
+    /**
+     * 别处取消或更新了对 [userId] 的关注（如拉黑用户或作者卡片切换关注）时同步点赞列表状态。
+     *
+     * @param clearPending 为 true 时一并清除在途未决意图（用于拉黑强制取关，避免下一轮循环重新关注）
+     */
+    fun syncUserFollowing(userId: String, following: Boolean, clearPending: Boolean = false) {
+        if (userId in confirmedFollowByUserId) {
+            confirmedFollowByUserId[userId] = following
+        }
         updateState { current ->
-            val rest = current.playlist.filterNot { it.id == playlist.id }
-            current.copy(playlist = listOf(playlist) + rest, playlistLoadError = null)
+            val nextWanted =
+                if (clearPending) current.videoLikes.wantedFollowByUserId - userId
+                else current.videoLikes.wantedFollowByUserId
+            val hasUser = current.videoLikes.users.any { it.id == userId }
+            if (!hasUser && nextWanted == current.videoLikes.wantedFollowByUserId) {
+                current
+            } else {
+                current.copy(
+                    videoLikes =
+                        current.videoLikes.copy(
+                            users =
+                                if (hasUser) {
+                                    current.videoLikes.users.map { item ->
+                                        if (item.id == userId) item.copy(following = following)
+                                        else item
+                                    }
+                                } else {
+                                    current.videoLikes.users
+                                },
+                            wantedFollowByUserId = nextWanted,
+                        )
+                )
+            }
         }
     }
+
+    private fun followSwitchFor(userId: String): OptimisticSwitch =
+        followSwitches.getOrPut(userId) {
+            OptimisticSwitch(
+                scope = scope,
+                confirmed = { confirmedFollowByUserId[userId] },
+                wanted = { readState().videoLikes.wantedFollowByUserId[userId] },
+                setWanted = { wanted ->
+                    updateState { current ->
+                        val nextWanted =
+                            if (wanted == null) {
+                                current.videoLikes.wantedFollowByUserId - userId
+                            } else {
+                                current.videoLikes.wantedFollowByUserId + (userId to wanted)
+                            }
+                        current.copy(
+                            videoLikes = current.videoLikes.copy(wantedFollowByUserId = nextWanted)
+                        )
+                    }
+                },
+                send = { following ->
+                    if (following) userRepo.followUser(userId) else userRepo.unfollowUser(userId)
+                },
+                setConfirmed = { following ->
+                    confirmedFollowByUserId[userId] = following
+                    syncUserFollowing(userId, following)
+                },
+                onFailed = { following, reason ->
+                    onLikesFollowFailed(LikesFollowFailure(following, reason))
+                },
+            )
+        }
 }

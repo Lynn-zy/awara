@@ -58,7 +58,7 @@ class VideoIntroTest : VideoPageTestBase() {
     @Composable
     private fun Page(vm: VideoVM) = Themed {
         VideoPagePhoneLayout(vm, rememberVideoPageState(), size) {}
-        VideoEventMessages(vm.events, isPlaylistSheetOpen = { false })
+        VideoEventMessages(vm.events)
     }
 
     private fun onPage(vm: VideoVM = viewModel(), check: (ComposeTestScreen) -> Unit) {
