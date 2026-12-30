@@ -30,8 +30,12 @@ import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 
-private val BUTTON_SIZE = 48.dp
 private val BUTTON_ELEVATION = 6.dp
+
+object AwaraFloatingLikeButtonDefaults {
+    /** 按钮的宽和高。页面按它给别的东西让位置 */
+    val Size = 48.dp
+}
 
 /**
  * 悬浮的喜欢按钮，只有图标，喜欢数由页面写在别处。压在图片和抽屉上面，所以底色不透明、带影子。
@@ -53,7 +57,7 @@ fun AwaraFloatingLikeButton(
         animateDpAsState(
             targetValue =
                 when {
-                    !isMaterial -> BUTTON_SIZE / 2
+                    !isMaterial -> AwaraFloatingLikeButtonDefaults.Size / 2
                     pressed && !motion.reduced -> Awara.shapes.small
                     else -> Awara.shapes.large
                 },
@@ -87,7 +91,7 @@ fun AwaraFloatingLikeButton(
                     role = Role.Button,
                     onClick = onClick,
                 )
-                .size(BUTTON_SIZE),
+                .size(AwaraFloatingLikeButtonDefaults.Size),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

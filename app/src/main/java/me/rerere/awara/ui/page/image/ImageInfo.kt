@@ -80,7 +80,7 @@ internal fun ImageInfoBody(image: ImageWork, bottomInset: Dp) {
         modifier =
             Modifier.fillMaxWidth()
                 .padding(horizontal = Awara.spacing.pageEdge)
-                .padding(top = 16.dp, bottom = bottomInset + 20.dp),
+                .padding(top = 16.dp, bottom = bottomInset + Awara.spacing.group),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val description = image.body.orEmpty().trim()

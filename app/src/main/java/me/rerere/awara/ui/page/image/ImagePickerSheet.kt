@@ -1,7 +1,6 @@
 package me.rerere.awara.ui.page.image
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,11 +9,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -25,8 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -43,13 +38,13 @@ import me.rerere.awara.ui.component.awara.AwaraButton
 import me.rerere.awara.ui.component.awara.AwaraButtonSize
 import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraCoverBadge
+import me.rerere.awara.ui.component.awara.AwaraCoverCheckMark
 import me.rerere.awara.ui.component.awara.performToggle
 import me.rerere.awara.ui.style.Awara
 
 /** 一格最窄这么宽，手机竖着正好三列 */
 private val CELL_MIN_WIDTH = 100.dp
 private val CELL_GAP = 8.dp
-private val MARK_SIZE = 24.dp
 private val PICKED_OUTLINE = 3.dp
 
 /** 选了哪几张图保存。用 [rememberImagePickerState] 创建。 */
@@ -133,7 +128,7 @@ internal fun ImagePickerSheet(
                 PaddingValues(
                     start = Awara.spacing.pageEdge,
                     end = Awara.spacing.pageEdge,
-                    bottom = 12.dp,
+                    bottom = Awara.spacing.content,
                 ),
             horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
             verticalArrangement = Arrangement.spacedBy(CELL_GAP),
@@ -184,39 +179,6 @@ private fun PickableImage(file: File, number: Int, isPicked: Boolean, onToggle: 
             modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
             emphasized = true,
         )
-        PickedMark(isPicked, Modifier.align(Alignment.TopEnd).padding(6.dp))
-    }
-}
-
-/** 图片右上角的勾选圈。底下的图什么颜色都有，没选时用半透明的黑底加白边。 */
-@Composable
-private fun PickedMark(isPicked: Boolean, modifier: Modifier) {
-    val colors = Awara.colors
-    val background by
-        animateColorAsState(
-            targetValue = if (isPicked) colors.accentFill else Color.Black.copy(alpha = 0.32f),
-            animationSpec = Awara.motion.fade.spec(),
-            label = "picked_mark",
-        )
-    Box(
-        modifier =
-            modifier
-                .size(MARK_SIZE)
-                .clip(CircleShape)
-                .background(background)
-                .then(
-                    if (isPicked) Modifier
-                    else Modifier.border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape)
-                ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (isPicked) {
-            Image(
-                imageVector = Awara.icons.check,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                colorFilter = ColorFilter.tint(colors.onAccent),
-            )
-        }
+        AwaraCoverCheckMark(isPicked, Modifier.align(Alignment.TopEnd).padding(6.dp))
     }
 }

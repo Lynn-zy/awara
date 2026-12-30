@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -33,8 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
@@ -46,17 +44,18 @@ import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
 import me.rerere.awara.ui.component.awara.AwaraEmptyState
 import me.rerere.awara.ui.component.awara.AwaraErrorState
 import me.rerere.awara.ui.component.awara.AwaraFloatingLikeButton
+import me.rerere.awara.ui.component.awara.AwaraFloatingLikeButtonDefaults
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraPage
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraSnackbarState
-import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.FingerSpeed
 import me.rerere.awara.ui.component.awara.measures
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
 import me.rerere.awara.ui.component.awara.rememberPageBack
 import me.rerere.awara.ui.component.image.LocalImagePreview
+import me.rerere.awara.ui.component.image.PageNumber
 import me.rerere.awara.ui.component.image.rememberImageSaver
 import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.page.image.ImageVM.ImageContent
@@ -81,7 +80,7 @@ private val SHEET_WIDTH_WHEN_WIDE = 400.dp
 private val TOP_BAR_HEIGHT = 52.dp
 
 /** 喜欢按钮有这么高伸在抽屉上面，提示条和顶栏都要让开它 */
-private val LIKE_BUTTON_OVERHANG = 24.dp
+private val LIKE_BUTTON_OVERHANG = AwaraFloatingLikeButtonDefaults.Size / 2
 
 @Composable
 fun ImagePage(vm: ImageVM = koinViewModel()) {
@@ -240,7 +239,8 @@ private fun TopBar(onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit
                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                     )
                 )
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .height(TOP_BAR_HEIGHT)
+                .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AwaraIconButton(
@@ -250,19 +250,6 @@ private fun TopBar(onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit
         )
         trailing()
     }
-}
-
-/** 「2 / 5」，只有一张时空着。 */
-@Composable
-private fun PageNumber(number: Int, count: Int, modifier: Modifier) {
-    val style =
-        Awara.typography.headline.copy(
-            fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum",
-            textAlign = TextAlign.Center,
-        )
-    if (count > 1) AwaraText("$number / $count", modifier, style, maxLines = 1)
-    else Spacer(modifier)
 }
 
 /** 保存图片。只有一张时直接存，有好几张时先问存哪些。 */

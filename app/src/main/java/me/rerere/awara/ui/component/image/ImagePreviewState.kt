@@ -28,6 +28,7 @@ import androidx.compose.ui.util.lerp
 import coil.ImageLoader
 import coil.imageLoader
 import coil.memory.MemoryCache
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -47,6 +48,9 @@ private const val DRAG_FADE_FRACTION = 0.6f
 
 /** 往下拖时图片最多缩小多少 */
 private const val DRAG_SHRINK = 0.3f
+
+/** 一组图里留着正在看的和左右各这么多张。再少的话，翻到一半退回来时会放掉还在屏幕边上的那张 */
+private const val PAGES_KEPT_EACH_SIDE = 2
 
 /** 图片的像素有显示宽度的这么多，看着就不糊 */
 private const val SHARP_ENOUGH = 0.5f
@@ -119,19 +123,19 @@ internal constructor(
     /** 打开一组图里的第 [page] 张，可以左右翻。 */
     fun open(gallery: PreviewGallery, page: Int) {
         val source = gallery.sourceOf(page)
-        val current = shown
+        val showing = shown
         isOpen = true
         if (
-            current != null &&
-                current.source === source &&
-                current.current.image == gallery.images[page]
+            showing != null &&
+                showing.source === source &&
+                showing.current.image == gallery.images[page]
         ) {
-            current.current.zoom.settleToRest()
-            current.drag.settle(Offset.Zero, motion)
-            scope.launch { current.progress.animateTo(1f, progressSpec()) }
+            showing.current.zoom.settleToRest()
+            showing.drag.settle(Offset.Zero, motion)
+            scope.launch { showing.progress.animateTo(1f, progressSpec()) }
             return
         }
-        current?.putBack()
+        showing?.putBack()
         val opened =
             ShownPreview(gallery, page, scope) { key ->
                 imageLoader().memoryCache?.get(key)?.bitmap?.asImageBitmap()
@@ -172,6 +176,7 @@ internal constructor(
         turned.gallery.sourceOf(from).isAway = false
         turned.gallery.sourceOf(to).isAway = !turned.fades
         turned.lastSlot = null
+        turned.forgetFarFrom(to)
         turned.gallery.onTurn(to)
     }
 
@@ -244,6 +249,11 @@ internal class ShownPreview(
 
     fun pageAt(page: Int): PreviewedImage =
         pages.getOrPut(page) { PreviewedImage(gallery.images[page], ZoomableState(scope), cached) }
+
+    /** 放掉离第 [page] 张远的，翻回来再从缓存里读。一张原图几十 MB，整组都留着会占满内存 */
+    fun forgetFarFrom(page: Int) {
+        pages.keys.retainAll { abs(it - page) <= PAGES_KEPT_EACH_SIDE }
+    }
 
     val current: PreviewedImage
         get() = pageAt(pager.currentPage)

@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil.compose.AsyncImagePainter
@@ -61,7 +60,6 @@ import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraPager
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
-import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.component.awara.HandlePageBack
 import me.rerere.awara.ui.component.awara.LinearVelocityTracker
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
@@ -144,7 +142,8 @@ private fun FlyingImage(
         Spacer(Modifier.fillMaxSize().drawBehind { drawCovers(preview, shown) })
         if (!preview.isOpen) return@Box
         PreviewBar(
-            pageNumber = if (count > 1) "${shown.pager.currentPage + 1} / $count" else "",
+            pageNumber = shown.pager.currentPage + 1,
+            pageCount = count,
             isSaving = isSaving,
             onClose = preview::close,
             onCopyLink = onCopyLink,
@@ -213,7 +212,8 @@ private fun ShownPreview.controlsAlpha(): Float {
 /** 顶上的关闭、页码、复制链接和保存。后面垫一层往下变淡的黑色，很高的白色图片上也看得清。 */
 @Composable
 private fun PreviewBar(
-    pageNumber: String,
+    pageNumber: Int,
+    pageCount: Int,
     isSaving: Boolean,
     onClose: () -> Unit,
     onCopyLink: () -> Unit,
@@ -245,13 +245,7 @@ private fun PreviewBar(
             onClick = onClose,
             tint = Color.White,
         )
-        AwaraText(
-            text = pageNumber,
-            modifier = Modifier.weight(1f),
-            style = Awara.typography.headline.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center),
-            color = Color.White,
-            maxLines = 1,
-        )
+        PageNumber(pageNumber, pageCount, Modifier.weight(1f), color = Color.White)
         AwaraIconButton(
             icon = Awara.icons.link,
             contentDescription = stringResource(R.string.copy_image_link),

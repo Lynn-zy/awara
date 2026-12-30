@@ -248,6 +248,7 @@
 | `AwaraAvatar` | 卡片作者、资料行、评论与用户列表头像 | `component/awara/AwaraAvatar.kt` | 没设置头像、账号已注销、加载不出来都显示网站的默认头像，全应用不用名字首字母；没登录时用 `AwaraGuestAvatar` |
 | `AwaraCountBadge` | 未读私信/通知数、待处理好友请求数 | `component/awara/AwaraCountBadge.kt` | `count <= 0` 不渲染，大于 99 显示 `99+`；按钮或格子角标传 `compact = true` |
 | `AwaraCoverBadge` | 封面角标（私享、图集张数、单列时长） | `component/awara/AwaraCoverBadge.kt` | `pill = true` 为胶囊（私享、多图），`pill = false` 为小圆角矩形（单列时长） |
+| `AwaraCoverCheckMark` | 封面角上的勾选圈（选几张图片保存） | `component/awara/AwaraCoverBadge.kt` | 只管画，点按、震动和读屏由外层的 `toggleable` 处理 |
 | `AwaraLabelTag`、`AwaraLabelTagTone`、`AwaraLabelBadge`、`AwaraUserNameLine` | 用户名旁小标签（身份徽标、评论「作者」「我」、作者页「已拉黑」）与不挤掉徽标的名字行 | `component/awara/AwaraLabelTag.kt` | 名字超长时优先省略名字保住徽标；360dp 窄屏配合英/日文多枚长徽标放不下时自动折行显示徽标 |
 | `AwaraUserRoleBadges`、`rememberUserRoleLabelBadges`、`resolveUserRoleBadges` | 全站统一的 Iwara 身份与账号状态徽标（取代已删除的 `UserStatus`） | `component/iwara/UserRoleBadge.kt` | `limited`（受限）仅作者主页传 `showLimited = true`，列表、评论与作者卡片隐藏；`officer` 为「高级版主」，`restricted` 为「封禁」 |
 | `AwaraFollowButton`、`AwaraFollowState` | 全站共用的关注按钮（作者卡片、点赞列表、关注/粉丝列表、用户搜索） | `component/awara/AwaraFollowButton.kt` | 三态（`NotFollowing` / `Following` / `Loading`）按当前语言锁定等宽，切态宽度不跳，触控高 48dp |
@@ -315,7 +316,7 @@
 | `PreviewGallery` | 一组图点开后能左右翻（图片详情） | `component/image/ImagePreviewState.kt` | 传给 `LocalImagePreview` 的 `open(gallery, page)`；`onTurn` 里让页面跟着翻到同一张，关闭时才缩得回去；`thumbnail` 传已经加载过的图，原图下载好以前先顶着 |
 | `Modifier.staysAboveImagePreview` | 压在小图上面的悬浮条、输入栏 | `component/image/ImagePreviewSource.kt` | 图从它下面飞出、飞回它下面 |
 | `Modifier.slidesOutForImagePreview` | 看大图时要让出位置的抽屉（图片详情的信息抽屉） | `component/image/ImagePreviewSource.kt` | 跟着图片放大往下滑出屏幕，往下拖着关闭时跟着回来；页面上别的东西要跟着变，读 `LocalImagePreview.current.openness` |
-| `OnBlackBackdrop`、`rememberFullImagePainter`、`FullImageStatus` | 黑底看大图：固定深色配色、解码到放大也清楚的大小、加载圈和单张重试 | `component/image/FullImage.kt` | 大图预览和图片详情共用 |
+| `OnBlackBackdrop`、`rememberFullImagePainter`、`FullImageStatus` | 黑底看大图：固定深色配色、解码到放大也清楚的大小、加载圈和单张重试 | `component/image/FullImage.kt` | 大图预览用。`FullImageStatus` 自带深色底，图片详情的浅色背景上也用它 |
 | `rememberImageSaver` | 把一张或一批图片存进相册 | `component/image/ImageSaver.kt` | 自带旧系统的权限申请、进度和结果提示，保存中 `isSaving` 为真；一批里有没存成的，提示条上能只重试那几张 |
 
 ### 共用手势、动效与排版辅助

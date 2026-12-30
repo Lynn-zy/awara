@@ -1,7 +1,11 @@
 package me.rerere.awara.ui.component.awara
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -11,10 +15,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,6 +36,8 @@ import me.rerere.awara.ui.theme.AwaraFonts
 // 封面属于始终深色的媒体画面，按设计规范单独保留半透明胶囊底与白色前景
 internal val MediaPillBackgroundMaterial = Color(0xC7101012) // rgba(16, 16, 18, 0.78)
 internal val MediaPillBackgroundApple = Color(0x8C000000) // rgba(0, 0, 0, 0.55)
+private val UncheckedMarkBackground = Color(0x52000000) // rgba(0, 0, 0, 0.32)
+private val UncheckedMarkBorder = Color(0xE6FFFFFF) // rgba(255, 255, 255, 0.9)
 
 internal const val TABULAR_NUMS_FEATURE = "tnum"
 
@@ -188,5 +196,42 @@ internal fun LikesAndTimeMetaRow(
             color = contentColor,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * 封面角上的勾选圈，挑选作品或图片时用。只管画，点按和读屏由放封面的那一层处理。
+ *
+ * 底下的图什么颜色都有，没选时用半透明的黑底加白边。
+ */
+@Composable
+fun AwaraCoverCheckMark(checked: Boolean, modifier: Modifier = Modifier) {
+    val colors = Awara.colors
+    val background by
+        animateColorAsState(
+            targetValue = if (checked) colors.accentFill else UncheckedMarkBackground,
+            animationSpec = Awara.motion.fade.spec(),
+            label = "cover_check_mark",
+        )
+    Box(
+        modifier =
+            modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(background)
+                .then(
+                    if (checked) Modifier
+                    else Modifier.border(2.dp, UncheckedMarkBorder, CircleShape)
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Image(
+                imageVector = Awara.icons.check,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                colorFilter = ColorFilter.tint(colors.onAccent),
+            )
+        }
     }
 }
