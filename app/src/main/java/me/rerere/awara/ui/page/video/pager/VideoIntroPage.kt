@@ -10,6 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -79,10 +83,34 @@ internal fun VideoIntroPage(
                             )
                         }
                     !isReady -> IntroSkeleton()
-                    video != null ->
+                    video != null -> {
+                        // 播单与点赞抽屉挂在网格外，避免下滑回收简介行时销毁抽屉状态或漏掉迟到的反馈提示
+                        var showsPlaylists by remember(video.id) { mutableStateOf(false) }
+                        var showsLikers by remember(video.id) { mutableStateOf(false) }
                         VideoDownloadHost(vm, video, snackbar) { onDownloadClick ->
-                            VideoIntroList(vm, video, gridState, snackbar, onDownloadClick)
+                            VideoIntroList(
+                                vm = vm,
+                                video = video,
+                                gridState = gridState,
+                                onLikesClick = { showsLikers = true },
+                                onPlaylistClick = { showsPlaylists = true },
+                                onDownloadClick = onDownloadClick,
+                            )
                         }
+                        PlaylistSheet(
+                            visible = showsPlaylists,
+                            vm = vm,
+                            snackbar = snackbar,
+                            onDismissRequest = { showsPlaylists = false },
+                        )
+                        VideoLikesSheet(
+                            visible = showsLikers,
+                            vm = vm,
+                            fallbackTotalCount = video.numLikes,
+                            snackbar = snackbar,
+                            onDismissRequest = { showsLikers = false },
+                        )
+                    }
                     details is VideoDetailsState.Local -> LocalFileNotice(vm, details)
                 }
             }

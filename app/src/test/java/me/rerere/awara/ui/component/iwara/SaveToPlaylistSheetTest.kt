@@ -2,12 +2,14 @@ package me.rerere.awara.ui.component.iwara
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import java.io.IOException
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.OverlayTestScreen
@@ -493,6 +495,130 @@ class SaveToPlaylistSheetTest : VideoPageTestBase() {
             screen.settle()
             assertEquals("已加入播单", screen.playlistButtonState())
             assertNotNull(screen.findText("已加入 1 个播单"))
+        }
+    }
+
+    @Test
+    fun dismissingWhileSavingAndScrollingAwayStillCommitsAndShowsSuccessNotice() {
+        logIn()
+        fillBothTabs()
+        playlists = listOf(Playlist("p1", 3, "慢网络播单", null, added = false))
+        val vm = viewModel()
+        onVideoPage(vm) { screen ->
+            screen.openPlaylistSheet()
+            screen.clickText("慢网络播单")
+            screen.settle()
+
+            held += "addVideoToPlaylist"
+            screen.clickText("完成")
+            screen.frames(2)
+
+            // 保存尚未返回时按返回关闭抽屉，再往下滑让简介信息行滚出屏幕被回收
+            screen.pressBack()
+            screen.settle()
+            assertNull("抽屉已关闭", screen.findText("保存到播单"))
+
+            val cx = screen.screenWidthPx / 2f
+            repeat(4) {
+                screen.press(cx, screen.screenHeightPx * 0.85f).apply {
+                    moveTo(cx, screen.screenHeightPx * 0.2f, steps = 10)
+                    lift()
+                }
+                screen.settle()
+            }
+            assertNull("简介信息行已滚出视口被回收", screen.findContentDescription("播单"))
+
+            // 后台请求随后返回：不应因列表项回收被取消，归属与提示均正常落地
+            answer("addVideoToPlaylist", retrofit2.Response.success(Unit))
+            screen.settle()
+            assertTrue(
+                "ViewModel 播单归属已更新",
+                vm.state.playlist.any { it.id == "p1" && it.added == true },
+            )
+            assertNotNull("下滑后仍弹出成功提示", screen.findText("已加入 1 个播单"))
+        }
+    }
+
+    @Test
+    fun dismissingWhileSavingAndScrollingAwayStillShowsFailureNotice() {
+        logIn()
+        fillBothTabs()
+        playlists = listOf(Playlist("p1", 3, "失败播单", null, added = false))
+        onVideoPage { screen ->
+            screen.openPlaylistSheet()
+            screen.clickText("失败播单")
+            screen.settle()
+
+            held += "addVideoToPlaylist"
+            screen.clickText("完成")
+            screen.frames(2)
+
+            screen.pressBack()
+            screen.settle()
+
+            val cx = screen.screenWidthPx / 2f
+            repeat(4) {
+                screen.press(cx, screen.screenHeightPx * 0.85f).apply {
+                    moveTo(cx, screen.screenHeightPx * 0.2f, steps = 10)
+                    lift()
+                }
+                screen.settle()
+            }
+            assertNull("简介信息行已滚出视口被回收", screen.findContentDescription("播单"))
+
+            answer("addVideoToPlaylist", Unit, failure = IOException("断网"))
+            screen.settle()
+            assertNotNull("下滑后仍弹出部分失败提示", screen.findText("以下播单保存失败：失败播单"))
+        }
+    }
+
+    @Test
+    fun externalScopeKeepsSaveAliveAfterSheetLeavesComposition() {
+        val vm = viewModel()
+        playlists = listOf(Playlist("p1", 2, "外层作用域播单", null, added = false))
+        var visible by mutableStateOf(true)
+        var mounted by mutableStateOf(true)
+        var syncedCount = 0
+        runOverlayCompose(
+            content = {
+                Themed {
+                    val snackbar = rememberAwaraSnackbarState()
+                    val outerScope = rememberCoroutineScope()
+                    if (mounted) {
+                        SaveToPlaylistSheet(
+                            visible = visible,
+                            videoId = VIDEO_ID,
+                            initialPlaylists = playlists,
+                            snackbar = snackbar,
+                            onPlaylistsChanged = { list ->
+                                syncedCount = list.count { it.added == true }
+                            },
+                            onDismissRequest = { visible = false },
+                            scope = outerScope,
+                            mediaRepo = vm.mediaRepo,
+                        )
+                    }
+                    AwaraSnackbarHost(snackbar)
+                }
+            }
+        ) { screen ->
+            screen.settle()
+            screen.clickText("外层作用域播单")
+            screen.settle()
+
+            held += "addVideoToPlaylist"
+            screen.clickText("完成")
+            screen.frames(2)
+
+            // 关闭抽屉并强制把 SaveToPlaylistSheet 移出组合树
+            visible = false
+            mounted = false
+            screen.settle()
+
+            answer("addVideoToPlaylist", retrofit2.Response.success(Unit))
+            screen.settle()
+            assertEquals("离开组合后仍通过外层作用域写回归属", 1, syncedCount)
+            assertNotNull("离开组合后仍经外部 snackbar 提示", screen.findText("已加入 1 个播单"))
         }
     }
 }

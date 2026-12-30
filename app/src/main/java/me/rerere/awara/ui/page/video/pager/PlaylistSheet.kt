@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.page.video.pager
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewModelScope
 import me.rerere.awara.ui.component.awara.AwaraSnackbarState
 import me.rerere.awara.ui.component.iwara.SaveToPlaylistSheet
 import me.rerere.awara.ui.page.video.VideoVM
@@ -27,6 +28,7 @@ internal fun PlaylistSheet(
         snackbar = snackbar,
         onPlaylistsChanged = vm::onPlaylistsUpdated,
         onDismissRequest = onDismissRequest,
+        scope = vm.viewModelScope,
         mediaRepo = vm.mediaRepo,
     )
 }

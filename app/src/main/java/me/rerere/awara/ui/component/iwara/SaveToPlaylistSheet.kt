@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Playlist
@@ -76,6 +78,7 @@ private val PLAYLIST_PLACEHOLDER_MIN_HEIGHT = 240.dp
  * @param initialPlaylists 调用方已有缓存（如详情页预加载的播单），为空时先显示骨架屏
  * @param snackbar 外部页面提示条，用于保存成功关闭抽屉后提示加入了几个播单
  * @param onPlaylistsChanged 服务器确认态变化时回调，供调用方刷新「播单」按钮高亮等状态
+ * @param scope 保存与列表刷新使用的协程作用域；调用方若可能随滚动回收，应传入更长生命周期的作用域（如 ViewModel 作用域）
  * @param mediaRepo 可选注入的播单仓库；传 null 时经 Koin 获取
  */
 @Composable
@@ -87,16 +90,19 @@ fun SaveToPlaylistSheet(
     initialPlaylists: List<Playlist> = emptyList(),
     snackbar: AwaraSnackbarState? = null,
     onPlaylistsChanged: (List<Playlist>) -> Unit = {},
+    scope: CoroutineScope = rememberCoroutineScope(),
     mediaRepo: MediaRepo? = null,
 ) {
     val resolvedMediaRepo = mediaRepo ?: koinInject()
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val icons = Awara.icons
     val keyboardController = LocalSoftwareKeyboardController.current
     val currentOnPlaylistsChanged by rememberUpdatedState(onPlaylistsChanged)
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    var inComposition by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { inComposition = false } }
     val controller =
-        remember(videoId, resolvedMediaRepo) {
+        remember(videoId, resolvedMediaRepo, scope) {
             PlaylistPickerController(
                 videoId = videoId,
                 mediaRepo = resolvedMediaRepo,
@@ -167,11 +173,13 @@ fun SaveToPlaylistSheet(
         if (controller.isSaving || controller.isCreating) return
         keyboardController?.hide()
         scope.launch {
-            when (val outcome = controller.saveChanges()) {
+            val outcome = controller.saveChanges()
+            val sheetOpen = inComposition && currentVisible
+            when (outcome) {
                 PlaylistSaveOutcome.Busy -> Unit
-                PlaylistSaveOutcome.NoChanges -> if (currentVisible) onDismissRequest()
+                PlaylistSaveOutcome.NoChanges -> if (sheetOpen) currentOnDismissRequest()
                 is PlaylistSaveOutcome.Succeeded -> {
-                    if (currentVisible) onDismissRequest()
+                    if (sheetOpen) currentOnDismissRequest()
                     val message =
                         if (outcome.addedCount > 0) {
                             context.getString(R.string.playlist_sheet_subtitle_added, outcome.addedCount)
@@ -181,7 +189,7 @@ fun SaveToPlaylistSheet(
                     snackbar?.show(message = message, icon = icons.playlistCheck)
                 }
                 PlaylistSaveOutcome.PartialFailure -> {
-                    if (currentVisible) {
+                    if (sheetOpen) {
                         // LazyColumn 按 key 锚定原首项，插在顶部的失败横幅需在下次布局后滚回第 0 项才可见
                         listState.requestScrollToItem(0)
                     } else if (controller.failedItems.isNotEmpty()) {
