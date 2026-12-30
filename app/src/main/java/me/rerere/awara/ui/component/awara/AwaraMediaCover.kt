@@ -34,13 +34,16 @@ private val MediaCanvasBackground = Color(0xFF18181B)
 private val MediaStripGradientEnd = Color(0xA8000000) // rgba(0, 0, 0, 0.66)
 private val MediaFallbackIconTint = Color(0x8FFFFFFF)
 
+/** 封面上喜欢过的心形。比主题里的喜欢色亮，盖在暗底上才看得清 */
+internal val CoverLikedColor = Color(0xFFFF5C8A)
+
 /** 封面底部浮层形态，在类型层面隔离双列渐变信息条与单列右下时长角标。 */
 internal sealed interface CoverBottomOverlay {
     data object None : CoverBottomOverlay
 
     data class InfoStrip(
         val likesText: String,
-        val relativeTime: String,
+        val isLiked: Boolean,
         val duration: String? = null,
     ) : CoverBottomOverlay
 
@@ -164,9 +167,8 @@ private fun CoverInfoStrip(
     modifier: Modifier = Modifier,
 ) {
     val hasLikes = overlay.likesText.isNotBlank()
-    val hasTime = overlay.relativeTime.isNotBlank()
     val hasDuration = !overlay.duration.isNullOrBlank()
-    if (!hasLikes && !hasTime && !hasDuration) return
+    if (!hasLikes && !hasDuration) return
 
     val stripStyle =
         Awara.typography.caption.copy(
@@ -198,10 +200,11 @@ private fun CoverInfoStrip(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (hasLikes || hasTime) {
+        if (hasLikes) {
             LikesAndTimeMetaRow(
                 likesText = overlay.likesText,
-                relativeTime = overlay.relativeTime,
+                isLiked = overlay.isLiked,
+                likedColor = CoverLikedColor,
                 textStyle = stripStyle,
                 contentColor = Color.White,
                 modifier = Modifier.weight(1f),

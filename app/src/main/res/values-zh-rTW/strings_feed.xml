@@ -7,6 +7,7 @@
     <string name="media_image_count_accessibility">共 %1$d 張圖片</string>
     <string name="media_watch_progress_accessibility">已觀看 %1$d%%</string>
     <string name="media_likes_accessibility">%1$s 人喜歡</string>
+    <string name="media_likes_including_mine_accessibility">%1$s 人喜歡，包括你</string>
     <string name="media_likes_and_time_accessibility">%1$s，%2$s</string>
     <string name="feed_empty">還沒有作品</string>
     <string name="time_weeks_ago">%1$d 週前</string>

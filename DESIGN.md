@@ -134,8 +134,8 @@
 | `body` | `16.sp` | `1.48` | Normal (400) | `0.sp` | Plain | 正文与输入框文字；加字重 `Medium` 用于列表项标题（`AwaraListGroup`） |
 | `callout` | `15.sp` | `1.44` | Normal (400) | `0.sp` | Plain | 比正文小一档的内容、单列作品标题 |
 | `subhead` | `14.sp` | `1.42` | Normal (400) | `0.sp` | Plain | 列表项说明、按钮/筛选条目/标签文案、双列作品标题 |
-| `footnote` | `13.sp` | `1.38` | Normal (400) | `0.sp` | Plain | 脚注、单列作者与元信息、提示说明 |
-| `caption` | `12.sp` | `1.34` | Normal (400) | `0.3.sp` | Plain | 时间、计数、双列作者名、辅助错误文案、M3 底栏文字、常规数字徽标（`compact = false`） |
+| `footnote` | `13.sp` | `1.38` | Normal (400) | `0.sp` | Plain | 脚注、双列与单列的作者名、单列元信息、提示说明 |
+| `caption` | `12.sp` | `1.34` | Normal (400) | `0.3.sp` | Plain | 时间、计数、辅助错误文案、M3 底栏文字、常规数字徽标（`compact = false`） |
 | `caption2` | `11.sp` | `1.35` | SemiBold (600) | `0.4.sp` | Plain | 封面角标、紧凑红点数字角标（`compact = true`）；Apple 风格也用于底栏文字 |
 
 ### 圆角（`Awara.shapes`）
@@ -164,7 +164,7 @@
 | `hairline` | `1.dp` | 分隔线粗细 |
 
 作品列表与骨架屏的排版尺寸统一收在 `AwaraMediaCardDefaults`（`ui/component/awara/AwaraMediaCard.kt`），骨架屏直接引用，避免加载完成后跳高：
-- **双列卡片**：封面比例 `220:160`、网格左右边距 `12.dp`、顶部微距 `4.dp`、列间距 `10.dp`、M3 行间距 `14.dp`（图片瀑布流纵距 `14.dp`）。
+- **双列卡片**：封面比例 `220:160`、网格左右边距 `12.dp`、顶部微距 `4.dp`、列间距 `10.dp`、M3 行间距 `8.dp`（图片瀑布流纵距 `8.dp`）。卡片底下自己还留了 `6.dp`，算在作者的点按范围里，看上去一共隔 `14.dp`。作者头像 `30.dp`，右边叠着名字和发布时间。
 - **单列列表**：左侧封面 `140×102.dp`、水平内边距 `16.dp`、M3 垂直内边距 `9.dp`、封面与正文间距 `12.dp`。
 
 ### 动效档位、按压反馈与震动
@@ -282,7 +282,7 @@
 
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
-| `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入 |
+| `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入；作者那一块单独可点，`onAuthorClick` 为空（账号注销、没有主页）时和点作品一样；`isLiked` 让心形变粉红 |
 | `VideoFeed`、`ImageFeed`、`FeedInsertion` | 视频/图片作品列表页（发现、订阅、搜索、最爱、播单、作者作品） | `component/iwara/WorkFeed.kt` | 接 `PagedFeedState`，列表状态、黑名单过滤、骨架屏与瀑布续加载均已内置；顶栏高度传给 `topPadding` 且收起时不要改 |
 | `AwaraLastSeenDivider`、`rememberLastSeenInsertion` | 订阅页及发现页按日期排序时的「上次看到这里」分隔线 | `component/awara/AwaraLastSeenDivider.kt`、`component/iwara/LastSeenInsertion.kt` | 单列传 `inRows = true`；无法区分新旧的排序或筛选把 `list` 传 `null` |
 | `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 自动在页码条与回顶按钮间切换；列表底部按 `WorkFeedFloatingBarDefaults.clearance` 留白；列表不是作品（评论）时用同一文件里的 `FeedFloatingBar`，位置自己定 |
@@ -351,6 +351,7 @@
 以下公共组件与工具没有新替代品，重做页面时继续沿用：
 - `RichText`（`ui/component/iwara/RichText.kt`）：简介、评论、私信的 Markdown 渲染。
 - `WorkModeCoverBox`（`ui/component/common/WorkModeMask.kt`）：工作模式封面遮罩（不经 `AwaraVideoCard`/`AwaraImageCard`/`AwaraVideoRow` 画封面时直接包裹）。
+- `shownLikesOf`（`ui/hooks/ShownLikes.kt`）：列表里一部作品显示多少喜欢、自己喜欢过没有。在详情页点成的喜欢和取消记在 `LikeChanges` 里，列表不用刷新就跟着变。画作品卡片时用它，不直接读 `numLikes` 和 `liked`。
 - `rememberBlockedDisplay`、`rememberListedWorks`（`ui/hooks/OnlineBlocklist.kt`）：黑名单里的人的内容该照常显示、换成占位还是不显示。不走 `VideoFeed` / `ImageFeed` 的在线列表用后者去掉完全隐藏的，再用 `ListedMediaCard` 画。
 - `rememberDownloadPermissionGate`、`DownloadPermissionDialog`（`ui/component/iwara/DownloadPermissionGate.kt`）：下载前检查通知和存储权限，没有时说明原因再去要，给了以后接着做原来的事。
 - `Context.openUrl`（`util/ContextUtil.kt`）：打开链接，非 Iwara 外部网页自动先弹外链确认。

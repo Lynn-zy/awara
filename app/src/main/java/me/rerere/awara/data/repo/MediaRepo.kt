@@ -82,6 +82,9 @@ enum class SearchSort(val apiValue: String) {
 }
 
 class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: IwaraAPI) {
+    /** 这里点成的喜欢和取消，列表据此跟着变 */
+    val likeChanges = LikeChanges()
+
     suspend fun getVideoList(queryMap: Map<String, String>) = iwaraAPI.getVideoList(queryMap)
 
     suspend fun getImageList(queryMap: Map<String, String>) = iwaraAPI.getImageList(queryMap)
@@ -105,10 +108,16 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
     suspend fun getRelatedVideos(id: String) = iwaraAPI.getRelatedVideo(id)
 
     /** 点赞视频；服务端返回非 2xx 时抛出异常。 */
-    suspend fun likeVideo(id: String) = iwaraAPI.likeVideo(id).requireSuccess()
+    suspend fun likeVideo(id: String) {
+        iwaraAPI.likeVideo(id).requireSuccess()
+        likeChanges.record(id, liked = true)
+    }
 
     /** 取消点赞视频；服务端返回非 2xx 时抛出异常。 */
-    suspend fun unlikeVideo(id: String) = iwaraAPI.unlikeVideo(id).requireSuccess()
+    suspend fun unlikeVideo(id: String) {
+        iwaraAPI.unlikeVideo(id).requireSuccess()
+        likeChanges.record(id, liked = false)
+    }
 
     /**
      * 分页获取点赞指定视频的用户列表。
@@ -122,10 +131,16 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
         iwaraAPI.getVideoLikes(id = id, page = page, limit = limit)
 
     /** 点赞图片；服务端返回非 2xx 时抛出异常。 */
-    suspend fun likeImage(id: String) = iwaraAPI.likeImage(id).requireSuccess()
+    suspend fun likeImage(id: String) {
+        iwaraAPI.likeImage(id).requireSuccess()
+        likeChanges.record(id, liked = true)
+    }
 
     /** 取消点赞图片；服务端返回非 2xx 时抛出异常。 */
-    suspend fun unlikeImage(id: String) = iwaraAPI.unlikeImage(id).requireSuccess()
+    suspend fun unlikeImage(id: String) {
+        iwaraAPI.unlikeImage(id).requireSuccess()
+        likeChanges.record(id, liked = false)
+    }
 
     suspend fun getImage(id: String) = iwaraAPI.getImage(id)
 

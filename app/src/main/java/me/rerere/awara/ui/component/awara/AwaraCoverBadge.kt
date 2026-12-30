@@ -135,7 +135,8 @@ fun AwaraCoverBadge(
 }
 
 /**
- * 封面信息条与单列元信息行共用的「♥ 点赞数　相对时间」单行展示，并为点赞数补足无障碍语义。
+ * 封面信息条的「♥ 点赞数」和单列元信息行的「♥ 点赞数　相对时间」，并为点赞数补足无障碍语义。
+ * 自己喜欢过的，心形换成 [likedColor]，数字不变色。
  *
  * @param likesText 点赞数文案，为空时不显示心形图标与点赞数
  * @param relativeTime 相对时间文案，为空时不显示
@@ -145,17 +146,23 @@ fun AwaraCoverBadge(
 @Composable
 internal fun LikesAndTimeMetaRow(
     likesText: String,
-    relativeTime: String,
+    isLiked: Boolean,
+    likedColor: Color,
     textStyle: TextStyle,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    relativeTime: String = "",
 ) {
     val hasLikes = likesText.isNotBlank()
     val hasTime = relativeTime.isNotBlank()
     if (!hasLikes && !hasTime) return
 
     val likesDescription =
-        if (hasLikes) stringResource(R.string.media_likes_accessibility, likesText) else null
+        when {
+            !hasLikes -> null
+            isLiked -> stringResource(R.string.media_likes_including_mine_accessibility, likesText)
+            else -> stringResource(R.string.media_likes_accessibility, likesText)
+        }
     val accessibleDescription =
         when {
             likesDescription != null && hasTime ->
@@ -179,7 +186,7 @@ internal fun LikesAndTimeMetaRow(
             Icon(
                 imageVector = Awara.icons.likeFilled,
                 contentDescription = null,
-                tint = contentColor,
+                tint = if (isLiked) likedColor else contentColor,
                 modifier = Modifier.size(12.dp),
             )
             Spacer(modifier = Modifier.width(3.dp))

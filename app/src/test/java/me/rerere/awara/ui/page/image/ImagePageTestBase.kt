@@ -21,7 +21,6 @@ import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.image.ImageGallery
-import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.Pager
 import me.rerere.awara.ui.page.SitePageTestBase
@@ -164,7 +163,7 @@ abstract class ImagePageTestBase : SitePageTestBase() {
     protected fun viewModel() =
         ImageVM(
             savedStateHandle = SavedStateHandle(mapOf("id" to IMAGE_ID)),
-            mediaRepo = MediaRepo(OkHttpClient(), api),
+            mediaRepo = mediaRepo,
             userRepo = UserRepo(api),
             appDatabase = db,
             userBlocker = GlobalContext.get().get(),

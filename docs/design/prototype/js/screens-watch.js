@@ -866,11 +866,7 @@
         </div>
       </div>`;
   };
-  const bump = (text) => {
-    if (/k$/.test(text)) return text;
-    const number = Number(text.replace(/,/g, ''));
-    return Number.isFinite(number) ? String(number + 1) : text;
-  };
+  const bump = UI.bumpCount;
 
   // 播放器收起时（横屏视频一直是这个高度）是 16:9：390 × 9 / 16
   const PLAYER_MIN_H = 219;
@@ -1263,6 +1259,7 @@
       if (!AW.loggedIn()) { AW.Nav.push('login'); return; }
       const liked = !AW.R.liked.has(id);
       if (liked) AW.R.liked.add(id); else AW.R.liked.delete(id);
+      UI.syncLiked(id);
       element.classList.toggle('on', liked);
       element.classList.toggle('is-on', liked);
       const count = liked ? bump(video(id).likes) : video(id).likes;
@@ -1811,6 +1808,7 @@
       const id = element.dataset.id;
       const liked = !AW.R.liked.has(id);
       if (liked) AW.R.liked.add(id); else AW.R.liked.delete(id);
+      UI.syncLiked(id);
       element.classList.toggle('on', liked);
       element.setAttribute('aria-pressed', liked);
       element.innerHTML = imageLikeHtml(liked);

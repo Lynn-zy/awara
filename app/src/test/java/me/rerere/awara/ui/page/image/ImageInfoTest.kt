@@ -11,7 +11,11 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
 import me.rerere.awara.ui.component.awara.runOverlayCompose
+import me.rerere.awara.ui.component.common.UiState
+import me.rerere.awara.ui.component.iwara.ImageFeed
+import me.rerere.awara.ui.component.iwara.PagedFeedState
 import me.rerere.awara.ui.style.ComposeTestScreen
+import me.rerere.awara.ui.style.runCompose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -250,6 +254,19 @@ class ImageInfoTest : ImagePageTestBase() {
             screen.settle()
             assertNotNull(screen.findText(facts(likes = 10)))
             assertNotNull(screen.findTextStartingWith("喜欢失败"))
+        }
+    }
+
+    /** 列表里的作品是点之前拿到的，退回去要已经变了 */
+    @Test
+    fun whatWasLikedHereShowsInTheListsToo() {
+        logIn()
+        onPage { it.clickLike() }
+        val feed = PagedFeedState(items = listOf(onlineImage()), loadedPage = 1, uiState = UiState.Success)
+        runCompose(
+            content = { Themed { ImageFeed(feed, { it }, onRetry = {}, onLoadNext = {}) } }
+        ) { screen ->
+            assertNotNull(screen.findUnmergedContentDescription("11 人喜欢，包括你"))
         }
     }
 

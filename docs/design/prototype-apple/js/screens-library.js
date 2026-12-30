@@ -1007,7 +1007,7 @@
       const entries = AW.D.history.filter((entry) => !state.query || video(entry.video).title.toLowerCase().includes(state.query.toLowerCase()));
       const groups = ['今天', '昨天', '更早'].map((name) => [name, entries.filter((entry) => entry.group === name)]).filter(([, list]) => list.length);
       const extra = (entry) => (AW.S.layout === 'grid'
-        ? { progress: entry.progress, stripText: entry.done ? '看完' : `看到 ${entry.watched}` }
+        ? { progress: entry.progress, stripText: entry.done ? '看完' : `看到 ${entry.watched}`, time: entry.at }
         : { progress: entry.progress, progressLine: true, meta: `${entry.done ? '看完' : `看到 ${entry.watched}`}\u2003${esc(entry.at)}` });
       const body = groups.length
         ? groups.map(([name, list]) => `<div class="list-section t-headline">${name}</div>${UI.works(list.map((entry) => entry.video), { everyone: true, flow: false, extra: (id) => extra(list.find((entry) => entry.video === id)) })}`).join('')

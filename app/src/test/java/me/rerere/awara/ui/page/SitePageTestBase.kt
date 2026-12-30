@@ -23,6 +23,7 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.data.user.UserBlocker
@@ -43,6 +44,7 @@ import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.theme.LocalDarkMode
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -107,6 +109,9 @@ abstract class SitePageTestBase {
             }
         } as IwaraAPI
 
+    /** 详情页和列表用的是同一个，和应用里一样 */
+    protected open val mediaRepo by lazy { MediaRepo(OkHttpClient(), api) }
+
     protected val blocklist = UserBlocklist(readText = { "" }, writeText = {})
     protected val browseMode = BrowseModeStore(readValue = { 0 }, writeValue = {})
 
@@ -124,6 +129,7 @@ abstract class SitePageTestBase {
             modules(
                 module {
                     single { blocklist }
+                    single { mediaRepo.likeChanges }
                     single { UserBlocker(blocklist, UserRepo(api)) }
                     single { TagI18NResolver(app) }
                 }

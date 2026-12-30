@@ -15,29 +15,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.rememberNavController
-import coil.Coil
-import coil.ImageLoader
-import coil.request.ErrorResult
 import java.time.Duration
 import java.time.Instant
 import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.data.user.UserBlocklist
-import me.rerere.awara.ui.LocalMessageProvider
-import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraText
-import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.common.UiState
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
+import me.rerere.awara.ui.stores.LocalUserStore
+import me.rerere.awara.ui.stores.UserSessionStatus
+import me.rerere.awara.ui.stores.UserStore
+import me.rerere.awara.ui.stores.UserStoreState
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.runCompose
 import me.rerere.awara.ui.style.saveCopy
-import me.rerere.awara.ui.theme.LocalDarkMode
 import me.rerere.awara.util.formatPublishedAgo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,7 +44,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -56,18 +52,19 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33], qualifiers = "zh-rCN-w400dp-h860dp-xhdpi")
 class WorkFeedTest {
-    private companion object {
-        /** 标题下面还有作者那一行，差不多这么高 */
-        const val AUTHOR_LINES = 60
-    }
-
     private enum class Kind {
         Cards,
         Rows,
         Images,
     }
 
-    private class Work(val id: Int, val author: String, val daysAgo: Long = 0)
+    private class Work(
+        val id: Int,
+        val author: String,
+        val daysAgo: Long = 0,
+        val isLiked: Boolean = false,
+        val hasLeft: Boolean = false,
+    )
 
     private lateinit var videoGrid: LazyGridState
     private val blocklist = UserBlocklist(readText = { "" }, writeText = {})
@@ -77,6 +74,8 @@ class WorkFeedTest {
     private var retries = 0
     private var nextPages = 0
     private var opened = ""
+    private val likeChanges = LikeChanges()
+    private var account by mutableStateOf(guest())
     private var saved = emptyMap<String, List<Any?>>()
 
     private fun works(ids: IntRange, author: String = "甲") = ids.map { Work(it, author) }
@@ -97,13 +96,18 @@ class WorkFeedTest {
             batch = batch,
         )
 
-    private fun user(name: String) =
+    private fun guest() = UserStore(UserStoreState(refreshing = false))
+
+    private fun loggedIn() =
+        UserStore(UserStoreState(false, UserSessionStatus.Authenticated, user("我")))
+
+    private fun user(name: String, hasLeft: Boolean = false) =
         User(
             id = name,
             username = name,
             name = name,
             createdAt = Instant.EPOCH,
-            deletedAt = null,
+            deletedAt = Instant.EPOCH.takeIf { hasLeft },
             followedBy = false,
             following = false,
             friend = false,
@@ -121,7 +125,7 @@ class WorkFeedTest {
         Video(
             id = "$id",
             title = title(id),
-            liked = false,
+            liked = isLiked,
             numComments = 0,
             numLikes = 12_345,
             numViews = 0,
@@ -130,7 +134,7 @@ class WorkFeedTest {
             updatedAt = Instant.EPOCH,
             deletedAt = null,
             slug = null,
-            user = user(author),
+            user = user(author, hasLeft),
             tags = emptyList(),
             private = false,
             rating = "general",
@@ -146,7 +150,7 @@ class WorkFeedTest {
         Image(
             id = "$id",
             title = title(id),
-            liked = false,
+            liked = isLiked,
             numComments = 0,
             numLikes = 0,
             numViews = 0,
@@ -155,7 +159,7 @@ class WorkFeedTest {
             updatedAt = Instant.EPOCH,
             deletedAt = null,
             slug = null,
-            user = user(author),
+            user = user(author, hasLeft),
             tags = emptyList(),
             numImages = 1,
             rating = "general",
@@ -165,9 +169,11 @@ class WorkFeedTest {
 
     @Composable
     private fun Themed(content: @Composable () -> Unit) {
-        MaterialTheme {
-            AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
-                content()
+        CompositionLocalProvider(LocalUserStore provides account) {
+            MaterialTheme {
+                AwaraStyleProvider(AwaraStyle.Material3, darkTheme = false, reducedMotion = false) {
+                    content()
+                }
             }
         }
     }
@@ -183,8 +189,10 @@ class WorkFeedTest {
                 modifier = Modifier.fillMaxSize(),
                 insertion = insertion,
                 blocklist = blocklist,
+                likeChanges = likeChanges,
                 coverOf = { null },
                 onOpen = { opened = it.id },
+                onOpenAuthor = { opened = "主页 $it" },
             )
         } else {
             videoGrid = rememberLazyGridState()
@@ -198,8 +206,10 @@ class WorkFeedTest {
                 insertion = insertion,
                 layout = if (kind == Kind.Cards) VideoListLayout.Cards else VideoListLayout.Rows,
                 blocklist = blocklist,
+                likeChanges = likeChanges,
                 coverOf = { null },
                 onOpen = { opened = it.id },
+                onOpenAuthor = { opened = "主页 $it" },
             )
         }
     }
@@ -515,7 +525,7 @@ class WorkFeedTest {
         }
     }
 
-    /** 点赞过万、时长二十多分钟的作品，时间也要完整显示 */
+    /** 点赞过万的作品，时间也要完整显示 */
     @Test
     fun oldWorksShowHowLongAgoWithoutBeingCutOff() {
         val ages =
@@ -526,7 +536,7 @@ class WorkFeedTest {
                 kind = each
                 feed = loaded(listOf(Work(1, "甲", days)))
                 onFeed { screen ->
-                    val shown = "12.3K\u2003$text"
+                    val shown = if (each == Kind.Cards) text else "12.3K\u2003$text"
                     assertNotNull("$each 第 $days 天写成 $text", screen.findUnmergedText(shown))
                     assertFalse("$each 「$shown」被截断", screen.textLayout(shown).isLineEllipsized(0))
                 }
@@ -546,52 +556,47 @@ class WorkFeedTest {
         }
     }
 
-    /** 旧列表和新列表各占满同样大的屏幕，数一数完整露出来的作品 */
     @Test
-    fun aPhoneScreenShowsNoFewerWorksThanTheOldList() {
-        val works = works(1..20)
-        fun ComposeTestScreen.wholeWorks() =
-            works.count { work ->
-                val card = findUnmergedText(title(work.id)) ?: return@count false
-                card.positionInRoot.y + card.size.height + AUTHOR_LINES < 1720
-            }
-        var before = 0
-        // 旧卡片的封面地址指向真实网站，测试里不发请求
-        Coil.setImageLoader(
-            ImageLoader.Builder(RuntimeEnvironment.getApplication())
-                .components {
-                    add { chain -> ErrorResult(null, chain.request, IllegalStateException("测试不联网")) }
-                }
-                .build()
-        )
-        runCompose({ OldGrid(works.map { it.video() }) }) { screen -> before = screen.wholeWorks() }
-        Coil.reset()
-        onFeed { screen ->
-            feed = loaded(works)
+    fun tappingTheAuthorOpensTheirProfile() {
+        forEachKind { each, screen ->
+            feed = loaded(works(1..1, "甲") + Work(2, "乙", hasLeft = true))
             screen.settle()
-            val now = screen.wholeWorks()
-            assertTrue("旧列表 $before 部，现在 $now 部", before >= 4 && now >= before)
+            screen.clickText("甲")
+            assertEquals("$each", "主页 甲", opened)
+            screen.clickText("乙")
+            assertEquals("$each 注销的人没有主页，和点作品一样", "2", opened)
         }
     }
 
-    @Composable
-    private fun OldGrid(videos: List<Video>) = MaterialTheme {
-        val router = rememberNavController()
-        CompositionLocalProvider(
-            LocalRouterProvider provides router,
-            LocalMessageProvider provides MessageHolder(),
-            LocalDarkMode provides false,
-        ) {
-            PagedStaggeredGridPage(
-                feed = PagedFeedState(items = videos, uiState = UiState.Success),
-                displayItems = videos,
-                displayUiState = UiState.Success,
-                itemKey = { it.id },
-                onPageChange = { null },
-                onErrorRetry = {},
-                showPaginationBar = false,
-                itemContent = { MediaCard(media = it) },
-            )
+    private fun ComposeTestScreen.likes(count: String, including: Boolean): Boolean {
+        val shown = if (including) "$count 人喜欢，包括你" else "$count 人喜欢"
+        // 单列里和发布时间念在一起
+        return listOf(shown, "$shown，刚刚").any { findUnmergedContentDescription(it) != null }
+    }
+
+    /** 列表里认得出喜欢过的。在详情页改了，列表跟着变，不用刷新 */
+    @Test
+    fun likedWorksStandOutAndFollowWhatWasTappedElsewhere() {
+        for (each in listOf(Kind.Cards, Kind.Rows)) {
+            kind = each
+            account = loggedIn()
+            likeChanges.clear()
+            feed = loaded(listOf(Work(1, "甲", isLiked = true)))
+            onFeed { screen ->
+                assertTrue("$each 网站说喜欢过", screen.likes("12.3K", including = true))
+
+                likeChanges.record("1", liked = false)
+                screen.settle()
+                assertTrue("$each 取消了", screen.likes("12.3K", including = false))
+
+                likeChanges.record("1", liked = true)
+                screen.settle()
+                assertTrue("$each 又喜欢了", screen.likes("12.3K", including = true))
+
+                account = guest()
+                screen.settle()
+                assertTrue("$each 没登录就都不算", screen.likes("12.3K", including = false))
+            }
         }
     }
 

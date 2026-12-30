@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -48,11 +49,13 @@ import me.rerere.awara.data.entity.thumbnailUrl
 import me.rerere.awara.data.entity.toAvatarUrl
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraBlockedWorkCard
+import me.rerere.awara.ui.component.awara.CoverLikedColor
 import me.rerere.awara.ui.component.common.SkeletonBox
 import me.rerere.awara.ui.component.common.WorkModeCoverBox
 import me.rerere.awara.ui.detailRoute
 import me.rerere.awara.ui.hooks.BlockedDisplay
 import me.rerere.awara.ui.hooks.rememberBlockedDisplay
+import me.rerere.awara.ui.hooks.shownLikesOf
 import me.rerere.awara.util.formatRelativeTimeText
 
 /**
@@ -100,6 +103,7 @@ internal fun ListedMediaCard(media: Media) {
 @Composable
 fun MediaCard(modifier: Modifier = Modifier, media: Media) {
     val router = LocalRouterProvider.current
+    val likes = shownLikesOf(media)
     val painter = rememberAsyncImagePainter(model = media.thumbnailUrl())
     Card(
         modifier = modifier,
@@ -139,12 +143,15 @@ fun MediaCard(modifier: Modifier = Modifier, media: Media) {
                     modifier = Modifier.padding(4.dp).align(Alignment.TopEnd),
                     icon = {
                         Icon(
-                            imageVector = Icons.Outlined.FavoriteBorder,
+                            imageVector =
+                                if (likes.isLiked) Icons.Filled.Favorite
+                                else Icons.Outlined.FavoriteBorder,
                             contentDescription = null,
+                            tint = if (likes.isLiked) CoverLikedColor else LocalContentColor.current,
                             modifier = Modifier.size(11.dp),
                         )
                     },
-                    text = media.numLikes.toString(),
+                    text = likes.count.toString(),
                 )
 
                 val durationText = (media as? Video)?.formattedDuration

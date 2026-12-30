@@ -526,13 +526,29 @@ private fun MediaGridCardSkeletonFrame(
             pulseAlpha = pulseAlpha,
             modifier = Modifier.padding(horizontal = cardStyle.gridTitleHorizontalPadding),
         )
-        Spacer(modifier = Modifier.height(cardStyle.gridAuthorTopSpacing))
-        SkeletonAuthorLine(
-            textStyle = AwaraMediaCardDefaults.GridAuthorStyle,
-            nameWidthFraction = 0.42f,
-            pulseAlpha = pulseAlpha,
-            modifier = Modifier.padding(horizontal = cardStyle.gridTitleHorizontalPadding),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(cardStyle.gridAuthorPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CARD_AUTHOR_GAP),
+        ) {
+            AwaraSkeleton(
+                modifier = Modifier.size(CARD_AUTHOR_AVATAR_SIZE),
+                shape = CircleShape,
+                pulseAlpha = pulseAlpha,
+            )
+            Column(Modifier.weight(1f)) {
+                AwaraSkeletonTextLine(
+                    widthFraction = 0.62f,
+                    style = AwaraMediaCardDefaults.GridAuthorStyle,
+                    pulseAlpha = pulseAlpha,
+                )
+                AwaraSkeletonTextLine(
+                    widthFraction = 0.4f,
+                    style = AwaraMediaCardDefaults.GridTimeStyle,
+                    pulseAlpha = pulseAlpha,
+                )
+            }
+        }
     }
 }
 
@@ -546,10 +562,10 @@ private fun SkeletonAuthorLine(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(ROW_AUTHOR_GAP),
     ) {
         AwaraSkeleton(
-            modifier = Modifier.size(CARD_AUTHOR_AVATAR_SIZE),
+            modifier = Modifier.size(ROW_AUTHOR_AVATAR_SIZE),
             shape = CircleShape,
             pulseAlpha = pulseAlpha,
         )

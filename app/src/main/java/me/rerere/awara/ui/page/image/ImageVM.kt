@@ -23,6 +23,7 @@ import me.rerere.awara.data.entity.HistoryType
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.thumbnailUrl
+import me.rerere.awara.data.entity.withLiked
 import me.rerere.awara.data.history.HistoryRetention
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
@@ -261,10 +262,4 @@ class ImageVM(
 
         data class FollowFailed(val following: Boolean, val reason: UiText) : ImageEvent
     }
-}
-
-/** 喜欢或取消喜欢以后的样子，点赞数跟着加减。 */
-private fun Image.withLiked(liked: Boolean): Image {
-    if (liked == this.liked) return this
-    return copy(liked = liked, numLikes = (numLikes + if (liked) 1 else -1).coerceAtLeast(0))
 }

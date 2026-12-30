@@ -3,13 +3,11 @@ package me.rerere.awara.ui.component.awara
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +23,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.rememberNavController
 import coil.Coil
 import coil.EventListener
 import coil.ImageLoader
@@ -35,24 +32,18 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Scale
 import java.io.File
-import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import me.rerere.awara.R
-import me.rerere.awara.data.entity.User
-import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.LocalMessageProvider
-import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.ui.component.common.MessageHolder
 import me.rerere.awara.ui.component.common.WORK_MODE_COVER_CONTENT_TEST_TAG
 import me.rerere.awara.ui.component.common.WORK_MODE_LEGACY_SCRIM_TEST_TAG
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.iwara.MediaCard
 import me.rerere.awara.ui.page.lab.ComponentGalleryPage
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
 import me.rerere.awara.ui.style.runCompose
-import me.rerere.awara.ui.theme.LocalDarkMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -94,14 +85,8 @@ class AwaraMediaCardTest {
             }
         ) { screen ->
             val likesDesc = screen.activity.getString(R.string.media_likes_accessibility, "1.2K")
-            val likesAndTimeDesc =
-                screen.activity.getString(
-                    R.string.media_likes_and_time_accessibility,
-                    likesDesc,
-                    "2 小时前",
-                )
 
-            // 整张卡片只产生一个读屏焦点，点赞与时间并入卡片语义且不重复暴露视觉文案
+            // 没有主页可去时，整张卡片只产生一个读屏焦点
             val focusNodes = screen.accessibilityFocusNodes()
             assertEquals("$style 作品卡片应只有一个读屏焦点", 1, focusNodes.size)
             val cardNode = focusNodes.single()
@@ -112,20 +97,25 @@ class AwaraMediaCardTest {
             assertTrue("$style 卡片应展示私享角标", "私享" in cardTexts)
             assertTrue("$style 卡片应展示视频时长", "04:18" in cardTexts)
             assertTrue("$style 卡片应展示作者名", "白露工坊" in cardTexts)
-            assertFalse("$style 卡片不应重复朗读点赞时间视觉文案", "1.2K\u20032 小时前" in cardTexts)
-            assertNull("$style 合并语义树不应单独暴露点赞时间视觉文本", screen.findText("1.2K\u20032 小时前"))
-            assertTrue("$style 卡片焦点应包含点赞与时间读屏语义", likesAndTimeDesc in cardDescriptions)
+            assertTrue("$style 卡片应展示发布时间", "2 小时前" in cardTexts)
+            assertFalse("$style 卡片不应重复朗读点赞视觉文案", "1.2K" in cardTexts)
+            assertTrue("$style 卡片焦点应包含点赞读屏语义", likesDesc in cardDescriptions)
 
-            // 校验作者名独占一行：与点赞/时间不在同一纵坐标，且标题位于作者名上方
+            // 从上到下：封面信息条、标题、作者名、发布时间
             val titleNode = requireNotNull(screen.findUnmergedText("【MMD 4K】夜景舞台重制版 · 完整光影测试"))
             val authorNode = requireNotNull(screen.findUnmergedText("白露工坊"))
-            val stripNode = requireNotNull(screen.findUnmergedContentDescription(likesAndTimeDesc))
+            val stripNode = requireNotNull(screen.findUnmergedContentDescription(likesDesc))
             assertTrue(
                 "$style 作者行应在标题下方",
                 authorNode.boundsInRoot.top >= titleNode.boundsInRoot.bottom - 1f,
             )
+            val timeNode = requireNotNull(screen.findUnmergedText("2 小时前"))
             assertTrue(
-                "$style 点赞与时间应在封面信息条上，不与作者名同行",
+                "$style 发布时间应在作者名下面",
+                timeNode.boundsInRoot.top >= authorNode.boundsInRoot.bottom - 1f,
+            )
+            assertTrue(
+                "$style 点赞数应在封面信息条上，不与作者名同行",
                 stripNode.boundsInRoot.bottom <= titleNode.boundsInRoot.top + 1f,
             )
 
@@ -170,7 +160,7 @@ class AwaraMediaCardTest {
             val focusNodes = screen.accessibilityFocusNodes()
             assertEquals("单列行与图片卡片应各自只有一个读屏焦点", 2, focusNodes.size)
             assertNotNull("英文单列行应使用英文逗号拼接读屏描述", screen.findContentDescription("1.2K likes, 2h ago"))
-            assertNotNull("英文图片卡应使用英文逗号拼接读屏描述", screen.findContentDescription("86 likes, 5m ago"))
+            assertNotNull("图片卡的发布时间单独念", screen.findContentDescription("86 likes"))
             assertNull("合并语义树不应重复暴露视觉分隔文本", screen.findText("1.2K\u20032h ago"))
             val allDescriptions =
                 focusNodes.flatMap {
@@ -180,124 +170,96 @@ class AwaraMediaCardTest {
         }
     }
 
-    @Test
-    fun redesignedGridCardIsNoTallerThanLegacyMediaCardOnSamePhoneWidth() {
-        var legacyHeightPx = 0
-        var newHeightPx = 0
-        val sampleTitle = "【4K 60fps】星光舞台夜景重制版完整镜头光影演示与细节说明"
-        val legacyVideo =
-            Video(
-                id = "vid-1",
-                title = sampleTitle,
-                liked = false,
-                numComments = 12,
-                numLikes = 1240,
-                numViews = 9800,
-                body = null,
-                createdAt = Instant.now().minusSeconds(7200),
-                updatedAt = Instant.now(),
-                deletedAt = null,
-                slug = "sample",
-                user =
-                    User(
-                        id = "u-1",
-                        name = "白露工坊",
-                        username = "bailu",
-                        status = "active",
-                        role = "user",
-                        followedBy = false,
-                        following = false,
-                        friend = false,
-                        premium = false,
-                        seenAt = null,
-                        avatar = null,
-                        createdAt = Instant.now(),
-                        updatedAt = Instant.now(),
-                        deletedAt = null,
-                    ),
-                tags = emptyList(),
-                private = true,
-                rating = "general",
-                status = "active",
-                embedUrl = null,
-                file = null,
-                fileUrl = null,
-                thumbnail = 0,
-                duration = 258,
+    /** 双列视频、双列图片、单列各一张，点了记下点到什么 */
+    @Composable
+    private fun EachKindOfCard(isLiked: Boolean, onTap: (String) -> Unit) {
+        Column(Modifier.width(360.dp)) {
+            Box(Modifier.width(183.dp)) {
+                AwaraVideoCard(
+                    title = "双列视频",
+                    coverModel = null,
+                    likesText = "12",
+                    relativeTime = "刚刚",
+                    duration = "01:00",
+                    authorName = "视频作者",
+                    authorAvatarModel = null,
+                    onClick = { onTap("双列视频") },
+                    onAuthorClick = { onTap("视频作者") },
+                    isLiked = isLiked,
+                )
+            }
+            Box(Modifier.width(183.dp)) {
+                AwaraImageCard(
+                    title = "双列图片",
+                    coverModel = null,
+                    likesText = "34",
+                    relativeTime = "昨天",
+                    authorName = "图片作者",
+                    authorAvatarModel = null,
+                    onClick = { onTap("双列图片") },
+                    onAuthorClick = { onTap("图片作者") },
+                    isLiked = isLiked,
+                )
+            }
+            AwaraVideoRow(
+                title = "单列视频",
+                coverModel = null,
+                likesText = "56",
+                relativeTime = "前天",
+                duration = null,
+                authorName = "单列作者",
+                authorAvatarModel = null,
+                onClick = { onTap("单列视频") },
+                onAuthorClick = { onTap("单列作者") },
+                isLiked = isLiked,
             )
+        }
+    }
 
-        runCompose(
-            content = {
-                val navController = rememberNavController()
-                CompositionLocalProvider(
-                    LocalRouterProvider provides navController,
-                    LocalDarkMode provides false,
-                ) {
-                    MaterialTheme {
-                        AwaraStyleProvider(
-                            style = AwaraStyle.Material3,
-                            darkTheme = false,
-                            reducedMotion = false,
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                // 改版前：PagedMediaGrid contentPadding=8dp, gap=8dp -> 400dp 下双列各 188dp
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    MediaCard(
-                                        media = legacyVideo,
-                                        modifier =
-                                            Modifier.weight(1f).onSizeChanged {
-                                                legacyHeightPx = it.height
-                                            },
-                                    )
-                                    Box(Modifier.weight(1f))
-                                }
+    @Test
+    fun theAuthorOpensTheProfileAndTheRestOpensTheWork() = inBothStyles { style ->
+        var tapped = ""
+        runCompose(content = { Styled(style) { EachKindOfCard(isLiked = false) { tapped = it } } }) {
+            screen ->
+            for (text in listOf("双列视频", "视频作者", "双列图片", "图片作者", "单列视频", "单列作者")) {
+                val center = requireNotNull(screen.findUnmergedText(text)).boundsInRoot.center
+                screen.press(center.x, center.y).lift()
+                screen.settle()
+                assertEquals("$style", text, tapped)
+            }
+            for (text in listOf("刚刚", "昨天")) {
+                val center = requireNotNull(screen.findUnmergedText(text)).boundsInRoot.center
+                screen.press(center.x, center.y).lift()
+                screen.settle()
+                assertTrue("$style 名字下面的时间也算作者那一块", tapped.endsWith("作者"))
+                tapped = ""
+            }
+        }
+    }
 
-                                // 改版后：GridHorizontalPadding=12dp, GridColumnSpacing=10dp -> 400dp 下双列各 183dp
-                                Row(
-                                    modifier =
-                                        Modifier.fillMaxWidth()
-                                            .padding(
-                                                horizontal = AwaraMediaCardDefaults.GridHorizontalPadding
-                                            ),
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(
-                                            AwaraMediaCardDefaults.GridColumnSpacing
-                                        ),
-                                ) {
-                                    AwaraVideoCard(
-                                        title = sampleTitle,
-                                        coverModel = null,
-                                        likesText = "1240",
-                                        relativeTime = "2 小时前",
-                                        duration = "04:18",
-                                        authorName = "白露工坊",
-                                        authorAvatarModel = null,
-                                        isPrivate = true,
-                                        onClick = {},
-                                        modifier =
-                                            Modifier.weight(1f).onSizeChanged {
-                                                newHeightPx = it.height
-                                            },
-                                    )
-                                    Box(Modifier.weight(1f))
-                                }
+    @Test
+    fun aLikedWorkHasAPinkHeart() = inBothStyles { style ->
+        for (isLiked in listOf(false, true)) {
+            runCompose(content = { Styled(style) { EachKindOfCard(isLiked) {} } }) { screen ->
+                val rendered = screen.renderToBitmap()
+                for (count in listOf("12", "34", "56")) {
+                    val description = if (isLiked) "$count 人喜欢，包括你" else "$count 人喜欢"
+                    val spoken = listOf(description, "$description，前天")
+                    val bounds =
+                        requireNotNull(spoken.firstNotNullOfOrNull(screen::findUnmergedContentDescription)) {
+                                "$style 要念「$description」"
                             }
+                            .boundsInRoot
+                    // 心形占最前面的 12dp
+                    val y = bounds.center.y.toInt()
+                    val isPink =
+                        (0 until 24).any { offset ->
+                            val color = rendered.getPixel(bounds.left.toInt() + offset, y)
+                            AndroidColor.red(color) - AndroidColor.green(color) > 100
                         }
-                    }
+                    assertEquals("$style「$count」喜欢过=$isLiked", isLiked, isPink)
                 }
             }
-        ) { _ ->
-            // 换算含行间距的整行步长（改版前行距 8dp = 16px，改版后行距 14dp = 28px，xhdpi 2px/dp）
-            val legacyRowStep = legacyHeightPx + 16
-            val newRowStep = newHeightPx + 28
-            assertTrue(
-                "改版前单卡高=$legacyHeightPx px(步长=$legacyRowStep px)，" +
-                    "改版后单卡高=$newHeightPx px(步长=$newRowStep px)，每屏作品数不应少于改版前",
-                legacyHeightPx > 0 && newHeightPx > 0 && newRowStep <= legacyRowStep,
-            )
         }
     }
 

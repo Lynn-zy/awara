@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.entity.toAvatarUrl
+import me.rerere.awara.data.repo.LikeChanges
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.LocalRouterProvider
 import me.rerere.awara.ui.component.awara.AwaraAlertDialog
@@ -43,6 +44,7 @@ import me.rerere.awara.ui.stores.UserSessionStatus
 import me.rerere.awara.ui.stores.UserStoreState
 import me.rerere.awara.ui.stores.collectAsState
 import me.rerere.awara.ui.style.Awara
+import org.koin.compose.koinInject
 
 /**
  * 「我的」：资料行、社交数字块、私信与通知、黑名单与设置及关于、退出登录。
@@ -60,6 +62,7 @@ internal fun MePage(
     onRefresh: suspend () -> RefreshResult,
 ) {
     val userStore = LocalUserStore.current
+    val likeChanges = koinInject<LikeChanges>()
     val userState = userStore.collectAsState()
     val router = LocalRouterProvider.current
     val message = LocalMessageProvider.current
@@ -93,6 +96,7 @@ internal fun MePage(
                     onClick = {
                         showsLogoutConfirm = false
                         userStore.logout()
+                        likeChanges.clear()
                         message.info { AwaraText(loggedOutText) }
                     },
                 ),
