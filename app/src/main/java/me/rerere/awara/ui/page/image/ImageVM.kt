@@ -35,6 +35,7 @@ import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.iwara.OptimisticSwitch
 import me.rerere.awara.ui.component.iwara.UiText
+import me.rerere.awara.ui.component.iwara.WorkLikers
 
 private const val TAG = "ImageVM"
 
@@ -85,6 +86,16 @@ class ImageVM(
             onFailed = { following, reason ->
                 events.emit(ImageEvent.FollowFailed(following, reason))
             },
+        )
+
+    /** 喜欢这组图片的人 */
+    internal val likers =
+        WorkLikers(
+            scope = viewModelScope,
+            userRepo = userRepo,
+            fetchPage = { page, limit -> mediaRepo.getImageLikes(id, page, limit) },
+            shownAuthor = { state.shownImage?.user?.takeIf { it.deletedAt == null } },
+            followOrUnfollowAuthor = ::followOrUnfollow,
         )
 
     private val followableAuthor

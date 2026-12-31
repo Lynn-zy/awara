@@ -546,9 +546,9 @@
     <string name="copied_to_clipboard">クリップボードにコピーしました</string>
     <string name="video_liked_users_title">いいねしたユーザー</string>
     <string name="video_liked_users_empty">この動画にいいねしたユーザーはまだいません</string>
-    <string name="video_liked_users_page_indicator">%1$d / %2$d ページ</string>
-    <string name="video_liked_users_prev_page">前のページ</string>
-    <string name="video_liked_users_next_page">次のページ</string>
+    <string name="liked_users_page_indicator">%1$d / %2$d ページ</string>
+    <string name="liked_users_prev_page">前のページ</string>
+    <string name="liked_users_next_page">次のページ</string>
     <string name="tag_detail_title">タグ情報</string>
     <string name="tag_detail_translation">翻訳</string>
     <string name="tag_detail_original_id">元のタグ</string>

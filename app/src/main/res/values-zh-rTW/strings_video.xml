@@ -48,7 +48,7 @@
     <string name="playlist_sheet_saved_none">未加入播單</string>
     <string name="playlist_save_partial_failed">以下播單儲存失敗：%1$s</string>
     <string name="playlist_save_failed_separator">、</string>
-    <string name="video_liked_users_self_subtitle">@%1$s · 我</string>
-    <string name="video_liked_users_self_only">我</string>
-    <string name="video_liked_users_page_failed">翻頁失敗：%1$s</string>
+    <string name="liked_users_self_subtitle">@%1$s · 我</string>
+    <string name="liked_users_self_only">我</string>
+    <string name="liked_users_page_failed">翻頁失敗：%1$s</string>
 </resources>

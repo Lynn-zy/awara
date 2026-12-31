@@ -260,6 +260,8 @@
 | `WorkAuthorCard` | 把作者数据接到 `AwaraAuthorCard` 上，视频和图片详情共用 | `component/iwara/WorkAuthorCard.kt` | 身份徽标、点进主页、能不能关注、没登录去登录页都已内置；作者注销时只说明一句 |
 | `AwaraTagFlow`、`AwaraTagChip`、`AwaraTagTranslationToggle`、`AwaraTagItem` | 作品标签折行流式区与「译 / 原」显示切换 | `component/awara/AwaraTagSection.kt` | 标签短按搜索、可选长按查看详情；32dp 视觉胶囊配 48dp 触控热区 |
 | `WorkTags`、`TagInfoSheet` | 视频和图片详情共用的标签区：译名、点按搜索、长按看标签信息 | `component/iwara/WorkTags.kt`、`TagInfoSheet.kt` | 传作品的 `tags` 就行，译名和跳转搜索已内置，不用再接 `AwaraTagFlow` |
+| `AwaraInlineLink` | 夹在一行小字里能点的几个字（「942 人喜欢」） | `component/awara/AwaraInlineLink.kt` | 强调色，Material 3 加粗，Apple 风格右边带小箭头；视觉只有一行字高，触控自动扩到 48dp |
+| `WorkFacts` | 视频和图片详情标题下面的一行数据，最后是能点的喜欢数 | `component/iwara/WorkFacts.kt` | 点喜欢数看是谁喜欢了，配合 `WorkLikersSheet` 用；没登录时是普通文字，点不了 |
 | `OptimisticSwitch`、`reactionClick`、`canChangeFollowing` | 点一下就变、失败再变回来的开关：喜欢、关注 | `component/iwara/OptimisticSwitch.kt`、`Reactions.kt` | `OptimisticSwitch` 放在 ViewModel 里，连点只发最后要的样子；`reactionClick` 管没登录去登录页和震动；`canChangeFollowing` 为假时不显示关注按钮 |
 | `AwaraWorkShelf`、`AwaraWorkShelfHeader`、`AwaraWorkShelfRow`、`AwaraWorkShelfItem`、`AwaraWorkShelfSkeleton` | 视频简介「作者的其他视频」与已下载「作者专辑」共用的横排作品货架 | `component/awara/AwaraWorkShelf.kt` | 150×84dp 封面配右下时长与两行标题；置于 `AwaraPager` 内自动登记横向滚动区，先滚货架滚到头再翻页；货架还在滑时竖着滑，页面立刻跟手（`ShelfFling.kt`） |
 | `AwaraVideoIntroSkeleton`、`AwaraVideoIntroDefaults` | 视频简介区整块骨架屏与排版间距/字阶单一真源 | `component/awara/AwaraVideoIntroSkeleton.kt`、`AwaraVideoIntroDefaults.kt` | 与真实简介共用间距和字阶（M3 视频标题为 `title3` 加粗 700、字距 `-0.015em`），替换后不跳高 |
@@ -304,6 +306,7 @@
 | `AwaraDropdownMenu`、`AwaraMenuScope` | 排序、倍速、播放清晰度、更多操作等锚点菜单 | `component/awara/AwaraDropdownMenu.kt` | 放在触发按钮同一 `Box` 内自动锚定；内部由 `MenuSlide.kt`（`MenuSlideState`、`slidesToSelect`）提供短菜单按住滑选，需滚动时自动让给滚动 |
 | `AwaraBottomSheet`、`AwaraSheetSectionTitle`、`AwaraSheetChoiceList`、`AwaraSheetCheckList`、`AwaraCountPill` | 筛选、保存到播单、点赞列表、下载画质选择等底部抽屉 | `component/awara/AwaraBottomSheet.kt`、`AwaraSheetPrimitives.kt`、`AwaraSheetCheckList.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；抽屉内弹提示用自带的 `snackbarHost` 槽，避免被抽屉窗口遮挡；`AwaraSheetChoiceList` 单选传 `singleChoice = true`，不能选的项传 `enabled = false`，行尾说明用 `trailingText`；`AwaraSheetCheckList` 供可滚动左侧勾选框列表与骨架屏复用；`AwaraCountPill` 用于标题旁数字胶囊 |
 | `SaveToPlaylistSheet` | 全站共用的「保存到播单」抽屉（视频详情、播单详情、搜索结果） | `component/iwara/SaveToPlaylistSheet.kt` | 按 `videoId` 驱动，不绑定页面 ViewModel；打开按当前归属初始化草稿，点「完成」仅提交差量，部分失败保留成功项并支持重试，内置新建播单弹窗；挂在可滚动项内时传入长生命周期 `scope` 避免滚动回收取消保存 |
+| `WorkLikersSheet`、`WorkLikers` | 视频和图片详情共用的「谁喜欢了」抽屉 | `component/iwara/WorkLikersSheet.kt`、`WorkLikers.kt` | `WorkLikers` 放在 ViewModel 里，告诉它去哪里拿名单、作者是谁；翻页、关注、失败提示都已内置；作者也在名单里时，和作者卡片用同一个关注开关 |
 | `AwaraFullScreenSheet` | 多字段表单（发起私信、命名格式、扫描规则） | `component/awara/AwaraFullScreenSheet.kt` | 内置 `LazyColumn` 时传 `scrollable = false`；表单内弹提示用自带的 `snackbarHost` 槽 |
 | `AwaraSnackbarHost`、`rememberAwaraSnackbarState` | 短暂提示反馈（取代 Toast） | `component/awara/AwaraSnackbar.kt` | 最多 1 个操作按钮；停留时间按内容自动选（一行 3 秒、两行 3.8 秒、带按钮 4.4 秒），常驻传 `persistent = true`；显示进度时用 `update` 原地换文字 |
 | `AwaraLoadingIndicator` | 独立居中/下拉刷新（`prominent = true`）或轻量局部加载（`prominent = false`） | `component/awara/AwaraLoadingIndicator.kt` | 随下拉手势驱动时传 `progress`，减少动态效果自动降级为柔和呼吸 |

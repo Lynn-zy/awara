@@ -77,7 +77,13 @@ private fun imageLabViewModel(
     blocker: UserBlocker,
 ): ImageVM {
     var requests = 0
-    val api = labApi { method, _ ->
+    val likers = LabLikers()
+    fun react(change: () -> Unit = {}): Response<Unit> {
+        if (scene == ImageLabScene.ReactionsFail) throw IOException("连接超时")
+        change()
+        return Response.success(Unit)
+    }
+    val api = labApi { method, arguments ->
         when (method) {
             "getImage" -> {
                 requests++
@@ -91,13 +97,11 @@ private fun imageLabViewModel(
                 labImage(scene)
             }
             "likeImage",
-            "unlikeImage",
-            "followUser",
-            "unfollowUser" ->
-                if (scene == ImageLabScene.ReactionsFail) throw IOException("连接超时")
-                else Response.success(Unit)
+            "unlikeImage" -> react()
+            "followUser" -> react { likers.follow(arguments[0] as String) }
+            "unfollowUser" -> react { likers.unfollow(arguments[0] as String) }
             "getUserFollowers" -> Pager<Any>(12_345, 1, 0, emptyList())
-            "getImageLikes" -> Pager<Any>(labImage(scene).numLikes, 1, 0, emptyList())
+            "getImageLikes" -> likers.page(arguments)
             "getImageList" -> Pager(86, 1, 0, listOf(labImage(scene)))
             else -> throw IOException("实验页没有这个接口：$method")
         }

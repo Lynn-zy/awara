@@ -546,9 +546,9 @@
     <string name="copied_to_clipboard">已複製到剪貼簿</string>
     <string name="video_liked_users_title">誰喜歡了這部影片</string>
     <string name="video_liked_users_empty">暫時還沒有使用者喜歡這部影片</string>
-    <string name="video_liked_users_page_indicator">第 %1$d / %2$d 頁</string>
-    <string name="video_liked_users_prev_page">上一頁</string>
-    <string name="video_liked_users_next_page">下一頁</string>
+    <string name="liked_users_page_indicator">第 %1$d / %2$d 頁</string>
+    <string name="liked_users_prev_page">上一頁</string>
+    <string name="liked_users_next_page">下一頁</string>
     <string name="tag_detail_title">標籤資訊</string>
     <string name="tag_detail_translation">譯名</string>
     <string name="tag_detail_original_id">原始標籤</string>

@@ -23,9 +23,11 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import me.rerere.awara.data.entity.User
+import me.rerere.awara.data.entity.WorkLike
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.IwaraAPI
+import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.user.UserBlocker
 import me.rerere.awara.data.user.UserBlocklist
 import me.rerere.awara.di.AppDatabase
@@ -191,6 +193,19 @@ abstract class SitePageTestBase {
             updatedAt = Instant.EPOCH,
             avatar = null,
         )
+
+    /**
+     * 喜欢名单接口返回的一页。
+     *
+     * @param arguments 接口的参数：作品 id、从 0 开始的页码、每页几个
+     * @param total 只要一条的是来问总数的，告诉它这么多
+     */
+    protected fun likersPage(arguments: Array<Any?>, likers: List<User>, total: Int): Pager<WorkLike> {
+        val page = arguments[1] as Int
+        val limit = arguments[2] as Int
+        val shown = likers.drop(page * limit).take(limit).map(::WorkLike)
+        return Pager(if (limit == 1) total else likers.size, limit, page, shown)
+    }
 
     protected fun logIn(id: String = "me") {
         val me = user(id)

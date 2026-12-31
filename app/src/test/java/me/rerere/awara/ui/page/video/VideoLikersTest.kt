@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
     shadows = [DefaultSettingsMmkv::class],
     instrumentedPackages = [MMKV_PACKAGE],
 )
-class VideoLikesSheetTest : VideoPageTestBase() {
+class VideoLikersTest : VideoPageTestBase() {
 
     @After fun resetSettings() = DefaultSettingsMmkv.ints.clear()
 
@@ -60,7 +60,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
         }
     }
 
-    private fun OverlayTestScreen.openLikesSheet() {
+    private fun OverlayTestScreen.openLikers() {
         val link =
             requireNotNull(
                 allNodes().firstOrNull { node ->
@@ -109,7 +109,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun displaysTotalCountBadgesSelfWithoutFollowAndNavigatesOnRowClick() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             listOf(
                 sampleUser(id = "me", name = "我自己", username = "my_handle"),
                 sampleUser(
@@ -129,7 +129,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
                 ),
             )
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull(screen.findText("谁喜欢了这个视频"))
             assertNotNull("标题旁总数", screen.findText("3"))
             assertNotNull("自己副标题带「我」", screen.findText("@my_handle · 我"))
@@ -165,12 +165,12 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun followUpdatesOptimisticallyCoalescesRapidTapsAndRevertsWithNoticeOnFailure() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             listOf(
                 sampleUser(id = "u1", name = "用户一号", username = "user_one", following = false),
             )
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             val followBtn =
                 requireNotNull(
                     screen.allNodes().firstOrNull { node ->
@@ -241,12 +241,12 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun paginationKeepsOldPageWhileLoadingScrollsToTopOnArrivalAndRetriesOnFailure() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             List(26) { index ->
                 sampleUser(id = "u$index", name = "点赞用户 $index", username = "liker_$index")
             }
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull(screen.findText("26"))
             assertNotNull(screen.findText("第 1 / 2 页"))
             assertNotNull(screen.findText("点赞用户 0"))
@@ -292,10 +292,10 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun loadingErrorAndEmptyStatesRenderProperly() {
         logIn(id = "me")
-        videoLikesUsers = emptyList()
+        likers = emptyList()
         held += "getVideoLikes"
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull(screen.findText("谁喜欢了这个视频"))
             assertNull("加载中无翻页按钮", screen.findContentDescription("下一页"))
 
@@ -315,12 +315,12 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun dragDownDismissesOnlyAfterLikesListReachesTop() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             List(20) { index ->
                 sampleUser(id = "u$index", name = "滚屏用户 $index", username = "scroll_$index")
             }
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             val topBounds = requireNotNull(screen.findText("滚屏用户 0")).boundsInRoot
             val cx = topBounds.center.x
 
@@ -356,13 +356,13 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun reopeningLikesSheetScrollsToTopClearsOldPageErrorAndShowsErrorStateWhenOffline() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             List(26) { index ->
                 sampleUser(id = "u$index", name = "重开用户 $index", username = "reopen_$index")
             }
         onPage { screen ->
             // 1. 滚动后触发翻页失败，再关闭抽屉重开：回到第 0 项，且不误弹上次翻页失败条
-            screen.openLikesSheet()
+            screen.openLikers()
             val firstBounds = requireNotNull(screen.findText("重开用户 0")).boundsInRoot
             screen.press(firstBounds.center.x, 1200f).apply {
                 moveTo(firstBounds.center.x, 450f, steps = 10)
@@ -382,7 +382,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
             screen.pressBack()
             screen.settle()
             failing.clear()
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull("重开后回到开头展示用户 0", screen.findText("重开用户 0"))
             assertNull("重开后不再误弹上次翻页失败提示", screen.findText("翻页失败：断网"))
 
@@ -390,7 +390,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
             screen.pressBack()
             screen.settle()
             failing += "getVideoLikes"
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull("断网重开显示加载失败态", screen.findText("加载失败"))
             assertNull("不应误判为翻页失败", screen.findText("翻页失败：断网"))
         }
@@ -400,9 +400,9 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     fun followingVideoAuthorInsideLikesSheetSyncsWithAuthorCardWithoutDuplicateRequest() {
         logIn(id = "me")
         val author = requireNotNull(onlineVideo().user)
-        videoLikesUsers = listOf(author)
+        likers = listOf(author)
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             held += "followUser"
             calls.clear()
             val followBtn =
@@ -434,7 +434,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun lateLikeConfirmationDoesNotClearOpenLikesSheetPagination() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             List(45) { index ->
                 sampleUser(id = "lk_$index", name = "点赞用户 $index", username = "lk_$index")
             }
@@ -452,7 +452,7 @@ class VideoLikesSheetTest : VideoPageTestBase() {
             screen.settle()
 
             // 点赞请求还在路上就立刻打开点赞列表
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull("打开时展示总数 45", screen.findText("45"))
             assertNotNull("打开时展示第 1 / 3 页", screen.findText("第 1 / 3 页"))
 
@@ -467,12 +467,12 @@ class VideoLikesSheetTest : VideoPageTestBase() {
     @Test
     fun pageFailureTranslatesServerErrorCodeWithUiText() {
         logIn(id = "me")
-        videoLikesUsers =
+        likers =
             List(25) { index ->
                 sampleUser(id = "u_$index", name = "用户 $index", username = "u_$index")
             }
         onPage { screen ->
-            screen.openLikesSheet()
+            screen.openLikers()
             assertNotNull(screen.findText("第 1 / 2 页"))
 
             held += "getVideoLikes"

@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.resolveUserDisplayName
 import me.rerere.awara.data.entity.toAvatarUrl
@@ -30,9 +33,12 @@ import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
 import me.rerere.awara.ui.component.awara.AwaraSnackbarHost
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroSkeleton
 import me.rerere.awara.ui.component.awara.rememberAwaraSnackbarState
+import me.rerere.awara.ui.component.iwara.LikersFailure
+import me.rerere.awara.ui.component.iwara.WorkLikersSheet
 import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
+import me.rerere.awara.ui.page.video.VideoVM.VideoEvent
 import me.rerere.awara.ui.style.Awara
 
 /**
@@ -103,11 +109,14 @@ internal fun VideoIntroPage(
                             snackbar = snackbar,
                             onDismissRequest = { showsPlaylists = false },
                         )
-                        VideoLikesSheet(
+                        WorkLikersSheet(
                             visible = showsLikers,
-                            vm = vm,
-                            fallbackTotalCount = video.numLikes,
-                            snackbar = snackbar,
+                            likers = vm.likers,
+                            title = stringResource(R.string.video_liked_users_title),
+                            emptyMessage = stringResource(R.string.video_liked_users_empty),
+                            fallbackTotal = video.numLikes,
+                            authorFollowFailures = remember(vm) { vm.events.followFailures() },
+                            pageSnackbar = snackbar,
                             onDismissRequest = { showsLikers = false },
                         )
                     }
@@ -118,6 +127,9 @@ internal fun VideoIntroPage(
         AwaraSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+private fun Flow<VideoEvent>.followFailures(): Flow<LikersFailure.Follow> =
+    filterIsInstance<VideoEvent.FollowFailed>().map { LikersFailure.Follow(it.following, it.reason) }
 
 /** 骨架比页面高时裁掉下面，不能把最后几行压扁。 */
 @Composable

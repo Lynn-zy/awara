@@ -48,7 +48,7 @@
     <string name="playlist_sheet_saved_none">どのプレイリストにも入っていません</string>
     <string name="playlist_save_partial_failed">保存できませんでした：%1$s</string>
     <string name="playlist_save_failed_separator">、</string>
-    <string name="video_liked_users_self_subtitle">@%1$s · あなた</string>
-    <string name="video_liked_users_self_only">あなた</string>
-    <string name="video_liked_users_page_failed">ページを読み込めませんでした：%1$s</string>
+    <string name="liked_users_self_subtitle">@%1$s · あなた</string>
+    <string name="liked_users_self_only">あなた</string>
+    <string name="liked_users_page_failed">ページを読み込めませんでした：%1$s</string>
 </resources>

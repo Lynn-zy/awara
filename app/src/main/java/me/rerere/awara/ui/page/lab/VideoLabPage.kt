@@ -30,7 +30,6 @@ import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.entity.Video
-import me.rerere.awara.data.entity.VideoLike
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
@@ -183,31 +182,7 @@ private fun videoLabApi(scene: VideoLabScene): IwaraAPI {
             Playlist("pl_3", 8, "舞蹈动作参考", null, added = false),
             Playlist("pl_4", 19, "晚间收藏", null, added = false),
         )
-    val likers =
-        List(26) { idx ->
-            val role =
-                when (idx) {
-                    1 -> "admin"
-                    2 -> "officer"
-                    else -> "user"
-                }
-            labUser("liker_$idx")
-                .copy(
-                    id = "liker_$idx",
-                    username = "liker_$idx",
-                    name =
-                        when (idx) {
-                            0 -> "测试观众一号"
-                            1 -> "站务管理员"
-                            2 -> "非常非常长名字的高级版主用户测试省略"
-                            else -> "喜欢者 ${idx + 1}"
-                        },
-                    role = role,
-                    premium = idx % 3 == 0,
-                    following = idx % 4 == 0,
-                )
-        }
-    val followedIds = likers.filter { it.following }.mapTo(mutableSetOf()) { it.id }
+    val likers = LabLikers()
 
     /** 只在 [VideoLabScene.PartsFail] 里第一次失败 */
     fun failOnce(method: String) {
@@ -254,12 +229,12 @@ private fun videoLabApi(scene: VideoLabScene): IwaraAPI {
             "unlikeVideo" -> react()
             "followUser" -> {
                 if (scene == VideoLabScene.PartsFail) throw IOException("连接超时")
-                followedIds += arguments[0] as String
+                likers.follow(arguments[0] as String)
                 Response.success(Unit)
             }
             "unfollowUser" -> {
                 if (scene == VideoLabScene.PartsFail) throw IOException("连接超时")
-                followedIds -= arguments[0] as String
+                likers.unfollow(arguments[0] as String)
                 Response.success(Unit)
             }
             "getVideoComments" -> comments.page(arguments[1] as Map<*, *>)
@@ -302,15 +277,7 @@ private fun videoLabApi(scene: VideoLabScene): IwaraAPI {
                 playlists.add(0, created)
                 created
             }
-            "getVideoLikes" -> {
-                val page = arguments[1] as Int
-                val limit = arguments[2] as Int
-                val slice =
-                    likers.drop(page * limit).take(limit).map { user ->
-                        VideoLike(user = user.copy(following = user.id in followedIds))
-                    }
-                Pager(likers.size, limit, page, slice)
-            }
+            "getVideoLikes" -> likers.page(arguments)
             else -> throw IOException("实验页没有这个接口：$method")
         }
     }

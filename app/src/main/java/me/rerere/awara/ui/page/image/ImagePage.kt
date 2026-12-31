@@ -36,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.toImageOriginal
@@ -57,6 +59,8 @@ import me.rerere.awara.ui.component.awara.rememberPageBack
 import me.rerere.awara.ui.component.image.LocalImagePreview
 import me.rerere.awara.ui.component.image.PageNumber
 import me.rerere.awara.ui.component.image.rememberImageSaver
+import me.rerere.awara.ui.component.iwara.LikersFailure
+import me.rerere.awara.ui.component.iwara.WorkLikersSheet
 import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.page.image.ImageVM.ImageContent
 import me.rerere.awara.ui.page.image.ImageVM.ImageEvent
@@ -98,6 +102,7 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
     val saver = rememberImageSaver(snackbar)
     val context = LocalContext.current
     val picker = rememberImagePickerState()
+    var showsLikers by remember { mutableStateOf(false) }
     val pager = rememberPagerState { image.files.size }
     val sheet = rememberImageInfoSheetState()
     val back =
@@ -139,7 +144,9 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
         }
         InfoSheet(
             state = sheet,
-            head = { titleLines -> ImageInfoHead(vm, image, titleLines) },
+            head = { titleLines ->
+                ImageInfoHead(vm, image, titleLines, onLikesClick = { showsLikers = true })
+            },
             body = { bottomInset -> ImageInfoBody(image, bottomInset) },
             edgeAction = {
                 AwaraFloatingLikeButton(
@@ -152,6 +159,16 @@ private fun ImageDetail(vm: ImageVM, image: Image, onLeave: () -> Unit) {
             state = picker,
             files = image.files,
             onSave = { picked -> saver.save(picked.map { it.toImageOriginal() }) },
+        )
+        WorkLikersSheet(
+            visible = showsLikers,
+            likers = vm.likers,
+            title = stringResource(R.string.image_liked_users_title),
+            emptyMessage = stringResource(R.string.image_liked_users_empty),
+            fallbackTotal = image.numLikes,
+            authorFollowFailures = remember(vm) { vm.events.followFailures() },
+            pageSnackbar = snackbar,
+            onDismissRequest = { showsLikers = false },
         )
     }
 }
@@ -319,6 +336,9 @@ private fun InfoSheet(
         )
     }
 }
+
+private fun Flow<ImageEvent>.followFailures(): Flow<LikersFailure.Follow> =
+    filterIsInstance<ImageEvent.FollowFailed>().map { LikersFailure.Follow(it.following, it.reason) }
 
 /** 喜欢、关注没办成时说明原因，界面这时已经变回去了。 */
 @Composable

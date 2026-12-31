@@ -554,9 +554,9 @@
     <string name="copied_to_clipboard">Copied to clipboard</string>
     <string name="video_liked_users_title">Liked by</string>
     <string name="video_liked_users_empty">No users have liked this video yet</string>
-    <string name="video_liked_users_page_indicator">Page %1$d / %2$d</string>
-    <string name="video_liked_users_prev_page">Previous page</string>
-    <string name="video_liked_users_next_page">Next page</string>
+    <string name="liked_users_page_indicator">Page %1$d / %2$d</string>
+    <string name="liked_users_prev_page">Previous page</string>
+    <string name="liked_users_next_page">Next page</string>
     <string name="tag_detail_title">Tag details</string>
     <string name="tag_detail_translation">Translation</string>
     <string name="tag_detail_original_id">Original tag</string>

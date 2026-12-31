@@ -31,6 +31,7 @@ import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.iwara.BrowseModeStore
 import me.rerere.awara.ui.component.iwara.UiText
+import me.rerere.awara.ui.component.iwara.WorkLikers
 import me.rerere.awara.ui.component.iwara.comment.CommentThreads
 import me.rerere.awara.ui.component.player.PlayerState
 
@@ -58,12 +59,6 @@ class VideoVM(
         private set
 
     val events = MutableSharedFlow<VideoEvent>()
-
-    /** 点赞列表抽屉内关注/取关失败通知，由抽屉自带的提示条展示。 */
-    internal val likesFollowFailures = MutableSharedFlow<LikesFollowFailure>(extraBufferCapacity = 4)
-
-    /** 点赞列表翻页失败的一次性通知，避免关闭重开时误弹旧错。 */
-    internal val likesPageFailures = MutableSharedFlow<LikesPageFailure>(extraBufferCapacity = 2)
 
     /** 视频下面的评论 */
     val comments =
@@ -100,16 +95,12 @@ class VideoVM(
             },
         )
 
-    private val socialActions: VideoSocialActionDelegate =
-        VideoSocialActionDelegate(
+    private val playlists =
+        VideoPlaylistDelegate(
             videoId = id,
             mediaRepo = mediaRepo,
-            userRepo = userRepo,
             scope = viewModelScope,
-            readState = { state },
             updateState = { transform -> state = transform(state) },
-            onLikesFollowFailed = { failure -> likesFollowFailures.emit(failure) },
-            onLikesPageFailed = { failure -> likesPageFailures.emit(failure) },
         )
 
     private val reactions: VideoReactionDelegate =
@@ -121,6 +112,16 @@ class VideoVM(
             readState = { state },
             updateState = { transform -> state = transform(state) },
             emitEvent = { event -> events.emit(event) },
+        )
+
+    /** 喜欢这个视频的人 */
+    internal val likers =
+        WorkLikers(
+            scope = viewModelScope,
+            userRepo = userRepo,
+            fetchPage = { page, limit -> mediaRepo.getVideoLikes(id, page, limit) },
+            shownAuthor = { state.details.followableAuthor?.copy(following = state.isFollowing) },
+            followOrUnfollowAuthor = reactions::followOrUnfollow,
         )
 
     private val around =
@@ -135,10 +136,7 @@ class VideoVM(
 
     init {
         viewModelScope.launch {
-            userBlocker.unfollowed.collect { userId ->
-                reactions.onUnfollowed(userId)
-                socialActions.syncUserFollowing(userId, following = false, clearPending = true)
-            }
+            userBlocker.unfollowed.collect(reactions::onUnfollowed)
         }
         viewModelScope.launch {
             downloadManager.observeVideoStatus(id).collect { state = state.copy(download = it) }
@@ -189,7 +187,7 @@ class VideoVM(
         around.loadAuthor()
         around.loadLikeCount()
         around.loadRelated()
-        socialActions.loadPlaylistForVideo()
+        loadPlaylistForVideo()
     }
 
     /** 重新加载作者的其他视频和粉丝数。 */
@@ -224,40 +222,13 @@ class VideoVM(
     }
 
     /** 抽屉内保存或新建播单后同步最新播单归属，及时更新详情页「播单」按钮状态。 */
-    fun onPlaylistsUpdated(playlists: List<Playlist>) = socialActions.onPlaylistsUpdated(playlists)
+    fun onPlaylistsUpdated(updated: List<Playlist>) = playlists.onPlaylistsUpdated(updated)
 
     /** 加载当前视频所属的轻量播放列表信息。 */
-    fun loadPlaylistForVideo() = socialActions.loadPlaylistForVideo()
+    fun loadPlaylistForVideo() = playlists.loadPlaylistForVideo()
 
     /** 喜欢或取消喜欢，[VideoState.shownVideo] 立刻变。 */
     fun likeOrUnlike() = reactions.likeOrUnlike()
-
-    /** 打开点赞列表抽屉时从第 1 页刷新，若上次停在后面页则先复位避免闪烁旧页。 */
-    fun openVideoLikes() = socialActions.openVideoLikes()
-
-    /** 分页加载点赞当前视频的用户列表。 */
-    fun loadVideoLikes(page: Int = 1, force: Boolean = false) =
-        socialActions.loadVideoLikes(page = page, force = force)
-
-    /**
-     * 在点赞列表抽屉中切换指定用户的关注状态。
-     * 若该用户即当前视频作者，复用作者唯一的 [OptimisticSwitch]，避免点赞列表与作者卡片并发竞态。
-     */
-    fun toggleLikedUserFollow(user: User) {
-        if (user.id == state.details.followableAuthor?.id) {
-            reactions.followOrUnfollow()
-        } else {
-            socialActions.toggleLikedUserFollow(user)
-        }
-    }
-
-    /** 点赞列表中指定用户当前应显示的关注态（若是当前视频作者则直接共享作者实时状态）。 */
-    internal fun isLikedUserFollowing(user: User): Boolean =
-        if (user.id == state.details.followableAuthor?.id) {
-            state.isFollowing
-        } else {
-            state.videoLikes.isFollowing(user)
-        }
 
     /** 关注或取消关注作者，[VideoState.isFollowing] 立刻变。 */
     fun followOrUnfollow() = reactions.followOrUnfollow()
@@ -486,27 +457,6 @@ class VideoVM(
         }
     }
 
-    /** 点赞当前视频的用户分页展示状态。 */
-    data class VideoLikesState(
-        val users: List<User> = emptyList(),
-        val page: Int = 1,
-        val loadedPage: Int? = null,
-        val pageRevision: Int = 0,
-        val totalCount: Int = 0,
-        val pageSize: Int = VIDEO_LIKES_PAGE_LIMIT,
-        val loading: Boolean = false,
-        val error: UiText? = null,
-        val failedPage: Int? = null,
-        val wantedFollowByUserId: Map<String, Boolean> = emptyMap(),
-    ) {
-        /** 结合总数与每页条数计算总页数，最小为 1。 */
-        val totalPages: Int
-            get() = if (totalCount <= 0) 1 else ((totalCount - 1) / pageSize) + 1
-
-        /** 返回用户在点赞列表界面上应显示的关注状态（优先反映未决点击意图）。 */
-        fun isFollowing(user: User): Boolean = wantedFollowByUserId[user.id] ?: user.following
-    }
-
     data class VideoState(
         val details: VideoDetailsState = VideoDetailsState.Idle,
         val relatedVideos: VideoSection = VideoSection.Waiting,
@@ -519,7 +469,6 @@ class VideoVM(
         val wantedLike: Boolean? = null,
         /** 刚点了关注或取消关注、服务器还没答复时，用户想要的样子 */
         val wantedFollow: Boolean? = null,
-        val videoLikes: VideoLikesState = VideoLikesState(),
         val download: VideoDownloadStatus = VideoDownloadStatus(),
         val playlist: List<Playlist> = emptyList(),
     ) {
@@ -555,9 +504,5 @@ class VideoVM(
 
         /** 在播放器里换画质时没拿到播放地址 */
         data class SourceFailed(val reason: String) : VideoEvent()
-    }
-
-    companion object {
-        internal const val VIDEO_LIKES_PAGE_LIMIT = 20
     }
 }

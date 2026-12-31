@@ -16,7 +16,6 @@ import me.rerere.awara.data.entity.DownloadType
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
-import me.rerere.awara.data.entity.VideoLike
 import me.rerere.awara.data.repo.CommentRepo
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.repo.UserRepo
@@ -54,7 +53,7 @@ abstract class VideoPageTestBase : SitePageTestBase() {
     protected var relatedVideos = emptyList<Video>()
     protected var authorVideos = emptyList<Video>()
     protected var playlists = emptyList<Playlist>()
-    protected var videoLikesUsers = emptyList<User>()
+    protected var likers = emptyList<User>()
 
     /** 喜欢名单的总数，不写就和视频信息里的一样 */
     protected var likeTotal: Int? = null
@@ -150,17 +149,8 @@ abstract class VideoPageTestBase : SitePageTestBase() {
                 playlists = listOf(created) + playlists
                 created
             }
-            "getVideoLikes" -> {
-                val page = arguments[1] as Int
-                val limit = arguments[2] as Int
-                val slice =
-                    videoLikesUsers.drop(page * limit).take(limit).map { user ->
-                        VideoLike(user = user)
-                    }
-                // 只要一条的是来问总数的
-                val total = if (limit == 1) likeTotal ?: (video() as Video).numLikes else videoLikesUsers.size
-                Pager(total, limit, page, slice)
-            }
+            "getVideoLikes" ->
+                likersPage(arguments, likers, likeTotal ?: (video() as Video).numLikes)
             else -> Pager<Any>(0, 32, 0, emptyList())
         }
 

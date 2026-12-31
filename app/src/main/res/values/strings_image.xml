@@ -4,6 +4,8 @@
     <string name="image_deleted">Image deleted or not found</string>
     <string name="image_views">%1$s views</string>
     <string name="image_likes">%1$s likes</string>
+    <string name="image_liked_users_title">Liked by</string>
+    <string name="image_liked_users_empty">No one has liked these images yet</string>
     <string name="image_no_description">The author left no description</string>
     <string name="image_page_description">%1$s, image %2$d of %3$d</string>
     <string name="image_open_full">View full image</string>

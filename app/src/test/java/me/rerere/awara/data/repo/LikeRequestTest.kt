@@ -20,7 +20,14 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Retrofit
 
-/** 点成的喜欢和取消要记下来，列表才跟得上。 */
+/** 网站返回的第 2 页，一共 25 个人 */
+private const val LIKERS =
+    """{"count":25,"limit":20,"page":1,"results":[{"createdAt":"2026-11-01T00:00:00.000Z","user":{
+        "id":"u1","name":"Alice","username":"alice","status":"active","role":"user","followedBy":false,
+        "following":false,"friend":false,"premium":false,"seenAt":"2026-11-01T00:00:00.000Z","avatar":null,
+        "createdAt":"2025-01-01T00:00:00.000Z","updatedAt":"2025-01-01T00:00:00.000Z"}}]}"""
+
+/** 喜欢、取消和喜欢名单的请求。点成的要记下来，列表才跟得上。 */
 class LikeRequestTest {
     private val server = MockWebServer()
     private lateinit var repo: MediaRepo
@@ -50,6 +57,20 @@ class LikeRequestTest {
             val failure = runCatching { repo.likeImage("image") }.exceptionOrNull()
             assertTrue("$failure", failure is HttpException)
             assertEquals(mapOf("video" to true, "image" to false), repo.likeChanges.entries.value)
+        }
+
+    /** 视频和图片的名单只有地址不一样，页码都从 0 开始 */
+    @Test
+    fun theLikersOfVideosAndImagesComeFromTheirOwnAddress() =
+        runBlocking<Unit> {
+            val pages = listOf("video" to repo::getVideoLikes, "image" to repo::getImageLikes)
+            for ((kind, getLikes) in pages) {
+                server.enqueue(MockResponse().setBody(LIKERS))
+                val pager = getLikes("abc", 1, 20)
+                assertEquals("/$kind/abc/likes?page=1&limit=20", server.takeRequest().path)
+                assertEquals(25, pager.count)
+                assertEquals(listOf("u1"), pager.results.map { it.user.id })
+            }
         }
 
     /** 点完喜欢马上返回，页面没了的时候网站还没答复 */
