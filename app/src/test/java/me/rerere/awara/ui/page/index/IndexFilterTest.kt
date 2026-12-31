@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.page.index
 
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import java.lang.reflect.Proxy
 import java.time.Instant
 import me.rerere.awara.data.entity.File
@@ -87,7 +88,7 @@ class IndexFilterTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         // 翻到第 2 页后再提交视频筛选，确认应用时应自动去重/覆盖单值键并重置回第 1 页
-        vm.updateVideoPage(2)
+        vm.videoLoader.jumpPage(2)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, vm.state.videos.page)
         assertEquals("1", videoQueries.last()["page"])
@@ -112,7 +113,7 @@ class IndexFilterTest {
         assertEquals("ecchi", filteredVideoQuery[FilterKeys.RATING])
 
         // 翻到第 2 页后切换排序，也应重置回第 1 页
-        vm.updateVideoPage(2)
+        vm.videoLoader.jumpPage(2)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, vm.state.videos.page)
 
@@ -123,7 +124,7 @@ class IndexFilterTest {
         assertEquals("likes", videoQueries.last()["sort"])
 
         // 传入空列表清空筛选并重新应用后，不应再携带旧筛选参数
-        vm.updateVideoPage(2)
+        vm.videoLoader.jumpPage(2)
         shadowOf(Looper.getMainLooper()).idle()
         vm.applyVideoFilters(emptyList())
         shadowOf(Looper.getMainLooper()).idle()
@@ -134,7 +135,7 @@ class IndexFilterTest {
         assertNull(videoQueries.last()[FilterKeys.RATING])
 
         // 图片页共用筛选逻辑，同样验证去重与回第 1 页
-        vm.updateImagePage(2)
+        vm.imageLoader.jumpPage(2)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, vm.state.images.page)
 
@@ -200,6 +201,7 @@ class IndexFilterTest {
                 writeIgnoredVersion = {},
             )
         return IndexVM(
+            SavedStateHandle(),
             userRepo = UserRepo(fakeIwaraApi),
             mediaRepo = MediaRepo(OkHttpClient(), fakeIwaraApi),
             updateChecker = fakeUpdateApi,

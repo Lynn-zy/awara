@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ import me.rerere.awara.data.source.APIResult
 import me.rerere.awara.data.source.AppUpdateCheckResult
 import me.rerere.awara.data.source.AppUpdateInfo
 import me.rerere.awara.data.source.AppUpdatePreferences
+import me.rerere.awara.data.source.Pager
 import me.rerere.awara.data.source.UpdateAPI
 import me.rerere.awara.data.source.runAPICatching
 import me.rerere.awara.data.user.UserBlocklist
@@ -47,8 +49,16 @@ import me.rerere.awara.ui.component.iwara.param.toParams
 private const val TAG = "IndexVM"
 private const val INDEX_PAGE_LIMIT = 24
 
-/** 首页 ViewModel：通过三个独立 `PagedListLoader` 复用共享分页加载与下拉刷新状态机，同时托管计数与更新检测。 */
+/** 订阅是谁的、各看到了第几页，应用被系统回收后还在 */
+private const val SUBSCRIPTION_ACCOUNT = "subscription.account"
+private const val SUBSCRIPTION_VIDEO_PAGE = "subscription.video_page"
+private const val SUBSCRIPTION_IMAGE_PAGE = "subscription.image_page"
+
+private val SUBSCRIBED = mapOf("subscribed" to "true")
+
+/** 首页 ViewModel：发现和订阅的视频、图片各用一个 `PagedListLoader` 加载，同时托管计数与更新检测。 */
 class IndexVM(
+    private val savedState: SavedStateHandle,
     private val userRepo: UserRepo,
     private val mediaRepo: MediaRepo,
     private val updateChecker: UpdateAPI,
@@ -74,66 +84,74 @@ class IndexVM(
     var imageSort: String by mutableStateOf(DefaultWorkSortItems.first().apiValue)
     val imageFilters: MutableList<FilterValue> = mutableStateListOf()
 
-    private val subscriptionLoader =
+    val videoLoader =
+        feedLoader(
+            getState = { state.videos },
+            updateState = { state = state.copy(videos = it) },
+            request = mediaRepo::getVideoList,
+            conditions = { mapOf("sort" to videoSort) + videoFilters.toParams() },
+        )
+
+    val imageLoader =
+        feedLoader(
+            getState = { state.images },
+            updateState = { state = state.copy(images = it) },
+            request = mediaRepo::getImageList,
+            conditions = { mapOf("sort" to imageSort) + imageFilters.toParams() },
+        )
+
+    val subscriptionVideoLoader =
+        feedLoader(
+            getState = { state.subscriptionVideos },
+            updateState = {
+                state = state.copy(subscriptionVideos = it)
+                savePage(SUBSCRIPTION_VIDEO_PAGE, it)
+            },
+            request = mediaRepo::getVideoList,
+            conditions = { SUBSCRIBED },
+        )
+
+    val subscriptionImageLoader =
+        feedLoader(
+            getState = { state.subscriptionImages },
+            updateState = {
+                state = state.copy(subscriptionImages = it)
+                savePage(SUBSCRIPTION_IMAGE_PAGE, it)
+            },
+            request = mediaRepo::getImageList,
+            conditions = { SUBSCRIBED },
+        )
+
+    /** @param conditions 除了页码以外的查询条件，每次请求时现取 */
+    private fun <T : Media> feedLoader(
+        getState: () -> PagedFeedState<T>,
+        updateState: (PagedFeedState<T>) -> Unit,
+        request: suspend (Map<String, String>) -> Pager<T>,
+        conditions: () -> Map<String, String>,
+    ) =
         PagedListLoader(
             scope = viewModelScope,
-            fallbackErrorResId = R.string.load_failed,
-            getState = { state.subscriptions },
-            updateState = { state = state.copy(subscriptions = it) },
+            getState = getState,
+            updateState = updateState,
             fetchPage = { page ->
-                val param =
+                val paging =
                     mapOf(
-                        "subscribed" to "true",
                         "limit" to INDEX_PAGE_LIMIT.toString(),
                         "page" to (page - 1).toString(),
                     )
-                when (state.subscriptionType) {
-                    SubscriptionType.VIDEO -> mediaRepo.getVideoList(param)
-                    SubscriptionType.IMAGE -> mediaRepo.getImageList(param)
-                }
+                request(paging + conditions())
             },
             waterfall = waterfall,
         )
 
-    private val videoLoader =
-        PagedListLoader(
-            scope = viewModelScope,
-            fallbackErrorResId = R.string.load_failed,
-            getState = { state.videos },
-            updateState = { state = state.copy(videos = it) },
-            fetchPage = { page ->
-                mediaRepo.getVideoList(
-                    mapOf(
-                        "limit" to INDEX_PAGE_LIMIT.toString(),
-                        "page" to (page - 1).toString(),
-                        "sort" to videoSort,
-                    ) + videoFilters.toParams()
-                )
-            },
-            waterfall = waterfall,
-        )
-
-    private val imageLoader =
-        PagedListLoader(
-            scope = viewModelScope,
-            fallbackErrorResId = R.string.load_failed,
-            getState = { state.images },
-            updateState = { state = state.copy(images = it) },
-            fetchPage = { page ->
-                mediaRepo.getImageList(
-                    mapOf(
-                        "limit" to INDEX_PAGE_LIMIT.toString(),
-                        "page" to (page - 1).toString(),
-                        "sort" to imageSort,
-                    ) + imageFilters.toParams()
-                )
-            },
-            waterfall = waterfall,
-        )
+    /** 第一批没到时不记：恢复途中又被回收，也要回得到原来那一页。 */
+    private fun savePage(key: String, feed: PagedFeedState<*>) {
+        if (feed.loadedPage != null) savedState[key] = feed.page
+    }
 
     init {
-        loadVideoList()
-        loadImageList()
+        videoLoader.load()
+        imageLoader.load()
         checkUpdate()
     }
 
@@ -180,10 +198,6 @@ class IndexVM(
     /** 切换「瀑布 | 分页」。这是全站共用的设置，别的列表也会跟着变。 */
     fun selectBrowseMode(mode: BrowseMode) = browseMode.select(mode)
 
-    /** 加载当前页订阅流。 */
-    fun loadSubscriptions(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
-        subscriptionLoader.load(force = force, refresh = refresh)
-
     /**
      * 首页显示时调用：账号换了就放弃上一个账号的请求和内容、加载新账号的订阅，没换只更新计数。
      *
@@ -192,12 +206,24 @@ class IndexVM(
     fun syncAccount(userId: String?) {
         val switched = userId != state.accountId
         if (switched) {
-            subscriptionLoader.cancel()
+            subscriptionVideoLoader.cancel()
+            subscriptionImageLoader.cancel()
             state = state.forAccount(userId)
-            if (userId != null) subscriptionLoader.reloadFromFirstPage()
+            if (userId != null) loadSubscriptions(userId)
         }
         countsJob?.cancel()
         countsJob = userId?.let { viewModelScope.launch { fetchCounts(it) } }
+    }
+
+    /** 上次看订阅的也是 [userId] 时接着看原来那一页，例如应用被系统回收后恢复。 */
+    private fun loadSubscriptions(userId: String) {
+        if (savedState.get<String>(SUBSCRIPTION_ACCOUNT) != userId) {
+            savedState[SUBSCRIPTION_ACCOUNT] = userId
+            savedState[SUBSCRIPTION_VIDEO_PAGE] = 1
+            savedState[SUBSCRIPTION_IMAGE_PAGE] = 1
+        }
+        subscriptionVideoLoader.resume(savedState[SUBSCRIPTION_VIDEO_PAGE] ?: 1)
+        subscriptionImageLoader.resume(savedState[SUBSCRIPTION_IMAGE_PAGE] ?: 1)
     }
 
     /**
@@ -254,45 +280,11 @@ class IndexVM(
         }
     }
 
-    /** 跳转订阅分页页码。 */
-    fun jumpToSubscriptionPage(page: Int) = subscriptionLoader.jumpPage(page)
-
-    /** 瀑布模式下接上订阅的下一页。 */
-    fun loadNextSubscriptions() = subscriptionLoader.loadNext()
-
-    /** 切换订阅流媒体类型，清掉另一种作品并从第 1 页重新加载。 */
-    fun changeSubscriptionType(type: SubscriptionType) {
-        if (type == state.subscriptionType) return
-        state =
-            state.copy(
-                subscriptionType = type,
-                subscriptions = state.subscriptions.copy(items = emptyList()),
-            )
-        subscriptionLoader.reloadFromFirstPage()
-    }
-
-    /** 加载首页视频列表。 */
-    fun loadVideoList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
-        videoLoader.load(force = force, refresh = refresh)
-
-    /** 瀑布模式下接上视频的下一页。 */
-    fun loadNextVideos() = videoLoader.loadNext()
-
-    /** 加载首页图片列表。 */
-    fun loadImageList(force: Boolean = false, refresh: Boolean = false): Deferred<RefreshResult>? =
-        imageLoader.load(force = force, refresh = refresh)
-
-    /** 瀑布模式下接上图片的下一页。 */
-    fun loadNextImages() = imageLoader.loadNext()
-
     /** 更新视频排序方式并回到第 1 页重新加载。 */
     fun updateVideoSort(sort: String) {
         videoSort = sort
         videoLoader.reloadFromFirstPage()
     }
-
-    /** 跳转视频列表页码。 */
-    fun updateVideoPage(page: Int) = videoLoader.jumpPage(page)
 
     /**
      * 原子应用新的视频筛选条件（自动去重并替换单值键），重置回第 1 页并强制重新加载。
@@ -313,9 +305,6 @@ class IndexVM(
         imageLoader.reloadFromFirstPage()
     }
 
-    /** 跳转图片列表页码。 */
-    fun updateImagePage(page: Int) = imageLoader.jumpPage(page)
-
     /**
      * 原子应用新的图片筛选条件（自动去重并替换单值键），重置回第 1 页并强制重新加载。
      *
@@ -332,12 +321,10 @@ class IndexVM(
     /** @property accountId 订阅和计数属于哪个账号，没登录时为空 */
     data class IndexState(
         val accountId: String? = null,
-        val subscriptions: PagedFeedState<Media> = emptySubscriptions(BrowseMode.Paged),
-        val subscriptionType: SubscriptionType = SubscriptionType.VIDEO,
-        val videos: PagedFeedState<Video> =
-            PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
-        val images: PagedFeedState<Image> =
-            PagedFeedState(limit = INDEX_PAGE_LIMIT, allowProbeBeyondMaxPage = true),
+        val subscriptionVideos: PagedFeedState<Video> = emptyFeed(),
+        val subscriptionImages: PagedFeedState<Image> = emptyFeed(),
+        val videos: PagedFeedState<Video> = emptyFeed(),
+        val images: PagedFeedState<Image> = emptyFeed(),
         val followingCount: Int? = null,
         val followerCount: Int? = null,
         val friendsCount: Int? = null,
@@ -353,7 +340,8 @@ class IndexVM(
                 val hadAccount = accountId != null
                 IndexState(
                     accountId = userId,
-                    subscriptions = emptySubscriptions(subscriptions.mode),
+                    subscriptionVideos = emptyFeed(subscriptionVideos.mode),
+                    subscriptionImages = emptyFeed(subscriptionImages.mode),
                     videos =
                         if (hadAccount) videos.mapItems { it.copy(liked = false) } else videos,
                     images =
@@ -365,17 +353,12 @@ class IndexVM(
         private companion object {
             fun <T> PagedFeedState<T>.mapItems(change: (T) -> T) = copy(items = items.map(change))
 
-            fun emptySubscriptions(mode: BrowseMode) =
-                PagedFeedState<Media>(
+            fun <T> emptyFeed(mode: BrowseMode = BrowseMode.Paged) =
+                PagedFeedState<T>(
                     limit = INDEX_PAGE_LIMIT,
                     allowProbeBeyondMaxPage = true,
                     mode = mode,
                 )
         }
-    }
-
-    enum class SubscriptionType(val id: Int) {
-        VIDEO(R.string.video),
-        IMAGE(R.string.image),
     }
 }

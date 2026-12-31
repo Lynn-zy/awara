@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.core.graphics.Insets
+import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
@@ -822,6 +823,7 @@ class LibraryAndMePageTest {
             }
         val vm =
             IndexVM(
+                savedState = SavedStateHandle(),
                 userRepo = UserRepo(api),
                 mediaRepo = MediaRepo(OkHttpClient(), api),
                 updateChecker = updateApi,

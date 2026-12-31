@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.navigationevent.DirectNavigationEventInput
@@ -236,6 +237,7 @@ class IndexNavigationTest {
     private fun viewModel(): IndexVM {
         val api = api()
         return IndexVM(
+            SavedStateHandle(),
             UserRepo(api),
             MediaRepo(OkHttpClient(), api),
             updateApi,
@@ -557,7 +559,7 @@ class IndexNavigationTest {
     }
 
     @Test
-    fun onlyDiscoverShowsWhereTheUserLeftOff() {
+    fun whereTheUserLeftOffStaysPutWhileMovingAround() {
         val divider = "上次看到这里 · 2020-05-01"
         lastSeen.markSeen(LastSeenList.DiscoverVideos, Instant.EPOCH)
         lastSeen.startVisit()
@@ -565,7 +567,7 @@ class IndexNavigationTest {
             assertTrue(screen.shows(divider))
             screen.open("订阅")
             assertTrue(screen.shows("订阅作品 0"))
-            assertFalse("订阅页在阶段 2 接入", screen.shows(divider))
+            assertFalse("订阅单独记", screen.shows(divider))
             screen.open("发现")
             assertTrue("切走再回来还在", screen.shows(divider))
             navController.navigate("setting")
@@ -757,24 +759,7 @@ class IndexNavigationTest {
             screen.settle()
             heldSubscriptions.forEach { it.resume(videos("a 的订阅")) }
             screen.settle()
-            assertTrue(vm.state.subscriptions.items.isEmpty())
-        }
-    }
-
-    @Test
-    fun anotherAccountStartsWithVideoSubscriptions() {
-        val userStore = loggedIn("a")
-        val vm = viewModel()
-        onIndex(userStore, vm = vm) { screen, _ ->
-            vm.changeSubscriptionType(IndexVM.SubscriptionType.IMAGE)
-            screen.settle()
-            userStore.logout()
-            screen.settle()
-            userStore.logIn("b")
-            screen.settle()
-            screen.open("订阅")
-            assertEquals(IndexVM.SubscriptionType.VIDEO, vm.state.subscriptionType)
-            assertTrue(screen.shows("订阅作品 0"))
+            assertTrue(vm.state.subscriptionVideos.items.isEmpty())
         }
     }
 

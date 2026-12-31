@@ -1,6 +1,7 @@
 package me.rerere.awara.ui.page.index
 
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import java.lang.reflect.Proxy
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Video
@@ -126,6 +127,7 @@ class IndexVMUpdateTest {
                 writeIgnoredVersion = { storedIgnoredVersion = it },
             )
         return IndexVM(
+            savedState = SavedStateHandle(),
             userRepo = UserRepo(fakeIwaraApi),
             mediaRepo = MediaRepo(OkHttpClient(), fakeIwaraApi),
             updateChecker = fakeUpdateApi,

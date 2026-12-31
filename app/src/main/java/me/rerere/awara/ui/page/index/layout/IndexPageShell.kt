@@ -59,14 +59,11 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     val state = rememberIndexTabsState()
     val hasAccount = userState.hasAccount
     val tabs = IndexTab.entries.filter { hasAccount || !it.needsAccount }
-    // 换了账号，订阅列表不能停在上一个账号滚到的位置
+    // 换了账号，订阅页不能停在上一个账号看到的地方
     var scrolledBy by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) {
         if (userId == null) return@LaunchedEffect
-        if (scrolledBy != null && scrolledBy != userId) {
-            state.subscriptionVideos.requestStart()
-            state.subscriptionImages.requestStart()
-        }
+        if (scrolledBy != null && scrolledBy != userId) state.subscription.startOver()
         scrolledBy = userId
     }
     // 刚启动时还不知道有没有账号，先不改选中项，免得恢复后回不到原来那一页
@@ -81,7 +78,7 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
     val scope = rememberCoroutineScope()
     val returnSpring = Awara.motion.page
     val returnToTop: () -> Unit = {
-        scope.launch { state.returnToTop(returnSpring, vm.state.subscriptionType) }
+        scope.launch { state.returnToTop(returnSpring) }
     }
     val select: (Int) -> Unit = { index ->
         val tab = tabs[index]
@@ -122,11 +119,11 @@ internal fun IndexPageShell(vm: IndexVM, useNavigationRail: Boolean) {
                 pageStates.SaveableStateProvider(current) {
                     when (current) {
                         IndexTab.Discover ->
-                            IndexDiscoverPage(vm, state, returnToTop) {
+                            IndexDiscoverPage(vm, state.discover, returnToTop) {
                                 IndexTopActions(userId, counts)
                             }
                         IndexTab.Subscription ->
-                            IndexSubscriptionPage(vm, index, state, returnToTop) {
+                            IndexSubscriptionPage(vm, index, state.subscription, returnToTop) {
                                 IndexTopActions(userId, counts)
                             }
                         IndexTab.Library -> LibraryPage(state.libraryScroll)

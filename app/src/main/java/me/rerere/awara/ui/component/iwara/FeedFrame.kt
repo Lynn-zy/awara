@@ -40,15 +40,15 @@ private const val ENTER_THRESHOLD = 0.004f
 /**
  * 换了一批内容就回到开头。
  *
- * 在画出新内容之前就滚好，不会闪一下旧位置。批次归零有两种情况：显示着的时候归零，是整个列表重新开始，要回到开头；
- * 刚显示就是零，是应用被回收后恢复，第一批到的时候留在恢复出来的位置。
+ * 在画出新内容之前就滚好，不会闪一下旧位置。批次归零是整个列表重新开始，要回到开头。
+ * 刚显示时还没有内容或者只是第一批，是应用被回收后恢复，留在恢复出来的位置。
  */
 @Composable
 internal fun ReturnToStartEffect(batch: Int, returnToStart: () -> Unit) {
     var shown by rememberSaveable { mutableIntStateOf(batch) }
     var isFirstFrame by remember { mutableStateOf(true) }
     SideEffect {
-        val isRestored = isFirstFrame && batch == 0
+        val isRestored = isFirstFrame && batch <= 1
         if (shown != 0 && shown != batch && !isRestored) returnToStart()
         shown = batch
         isFirstFrame = false
