@@ -18,6 +18,7 @@ import me.rerere.awara.data.lastseen.LastSeenStore
 import me.rerere.awara.ui.component.awara.AwaraLastSeenDivider
 import me.rerere.awara.ui.component.awara.FeedScroll
 import me.rerere.awara.ui.component.awara.GridFeedScroll
+import me.rerere.awara.ui.hooks.rememberListedWorks
 import me.rerere.awara.util.formatDayAndTime
 import org.koin.compose.koinInject
 
@@ -45,9 +46,12 @@ fun rememberLastSeenInsertion(
     // 换了条件、新内容还没到时，列表里是旧条件的作品
     val loadedPage = feed.loadedPage ?: return null
     val page = if (feed.mode == BrowseMode.Waterfall) 1 else loadedPage
-    return remember(list, store, visit, feed.items, page, conditions, scroll) {
+    val newestWorkAt =
+        rememberListedWorks(feed.items) { it.user?.id }.maxOfOrNull(Media::createdAt)
+    return remember(list, store, visit, feed.items, newestWorkAt, page, conditions, scroll) {
+        newestWorkAt?.let { store.onWorksLoaded(list, it) }
         val firstSeen = store.boundary(list, feed.items, page, conditions, Media::createdAt)
-        val lastSeen = store.atVisitStart(list)
+        val lastSeen = store.divider(list)
         if (firstSeen == null || lastSeen == null) return@remember null
         FeedInsertion(firstSeen.id) {
             AwaraLastSeenDivider(

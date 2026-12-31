@@ -415,18 +415,18 @@ class LastSeenInsertionTest {
             screen.assertDividerBetween(message, above = 39, below = 38)
         assertUnmoved("刚打开")
 
-        show(works(41, 18))
+        show(works(40, 17))
         screen.settle()
-        assertUnmoved("刷新到一部更新的")
+        assertUnmoved("刷新了，没有更新的")
         assertEquals(
             "$kind 看到就存下来，不等离开",
-            Work(41).media().createdAt,
-            launch().atVisitStart(LastSeenList.DiscoverVideos)?.newestWorkAt,
+            Work(40).media().createdAt,
+            launch().divider(LastSeenList.DiscoverVideos)?.newestWorkAt,
         )
-        show(works(17, 1), page = 2)
+        show(works(16, 1), page = 2)
         screen.settle()
         assertNull("$kind 第 2 页都看过", screen.divider())
-        show(works(41, 18))
+        show(works(40, 17))
         screen.settle()
         assertUnmoved("翻页再翻回来")
         isShown = false
@@ -444,6 +444,45 @@ class LastSeenInsertionTest {
         store.onAppReturned()
         screen.settle()
         assertUnmoved("离开 30 分钟")
+    }
+
+    /** 从第 1 页往后看，再回到第 1 页，来了新作品 */
+    @Test
+    fun newWorksMoveTheDividerBelowThem() = forEachKind { screen ->
+        lastVisit(newest = 58)
+        show(works(60, 37))
+        screen.settle()
+        show(works(36, 13), page = 2)
+        screen.settle()
+        now += Duration.ofMinutes(40)
+        show(works(62, 39))
+        screen.settle()
+        screen.assertDividerBetween("翻回第 1 页", above = 61, below = 60)
+        val movedAt = now.atZone(ZoneId.systemDefault())
+        val text = "上次看到这里 · 今天 %02d:%02d".format(movedAt.hour, movedAt.minute)
+        assertEquals("$kind 写的是刚才看的时间", text, screen.dividerText())
+
+        isOnPage = false
+        screen.settle()
+        isOnPage = true
+        screen.settle()
+        screen.assertDividerBetween("离开再回来", above = 61, below = 60)
+        show(works(63, 40))
+        screen.settle()
+        screen.assertDividerBetween("在第 1 页刷新", above = 63, below = 62)
+    }
+
+    /** 只来了完全隐藏的，在用户看来就是没有新作品 */
+    @Test
+    fun hiddenNewWorksDoNotMoveTheDivider() = forEachKind { screen ->
+        lastVisit(newest = 38)
+        blocklist.block(user("乙"))
+        show(works(40, 17))
+        screen.settle()
+        show(listOf(Work(41, "乙")) + works(40, 18))
+        screen.settle()
+        screen.assertDividerBetween("来的作品被拉黑", above = 39, below = 38)
+        blocklist.unblock("乙")
     }
 
     @Test

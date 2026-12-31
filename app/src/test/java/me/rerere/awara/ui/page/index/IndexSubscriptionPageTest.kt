@@ -5,6 +5,7 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.lifecycle.SavedStateHandle
+import java.time.Duration
 import java.time.Instant
 import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
@@ -63,6 +64,9 @@ class IndexSubscriptionPageTest : SitePageTestBase() {
 
     /** 关注的人一共发了几页作品 */
     private var pages = SERVER_PAGES
+
+    /** 打开页面以后又发了几部，排在 0 号前面，编号是 -1、-2…… */
+    private var posted = 0
     private val savedLastSeen = mutableMapOf<String, String>()
     private val lastSeen =
         LastSeenStore(
@@ -87,19 +91,21 @@ class IndexSubscriptionPageTest : SitePageTestBase() {
     private fun <T : Media> works(
         arguments: Array<Any?>,
         kind: String,
-        work: (title: String) -> T,
+        work: (title: String, publishedAt: Instant) -> T,
     ): Pager<T> {
         val query = arguments[0] as Map<*, *>
         val page = query["page"].toString().toInt()
         val isSubscribed = query["subscribed"] == "true"
         if (isSubscribed) requests += "$kind ${page + 1}"
         val prefix = if (isSubscribed) "订阅" else "全站"
-        val shown = if (page < pages) List(PAGE_SIZE) { page * PAGE_SIZE + it } else emptyList()
+        val shown =
+            if (page < pages) List(PAGE_SIZE) { page * PAGE_SIZE + it - posted } else emptyList()
         val count = minOf(page + 2, pages) * PAGE_SIZE
-        return Pager(count, PAGE_SIZE, page, shown.map { work("$prefix$kind $it") })
+        val works = shown.map { work("$prefix$kind $it", Instant.EPOCH - Duration.ofHours(it.toLong())) }
+        return Pager(count, PAGE_SIZE, page, works)
     }
 
-    private fun video(title: String) =
+    private fun video(title: String, publishedAt: Instant) =
         Video(
             id = title,
             title = title,
@@ -108,7 +114,7 @@ class IndexSubscriptionPageTest : SitePageTestBase() {
             numLikes = 0,
             numViews = 0,
             body = null,
-            createdAt = Instant.EPOCH,
+            createdAt = publishedAt,
             updatedAt = Instant.EPOCH,
             deletedAt = null,
             slug = null,
@@ -123,7 +129,7 @@ class IndexSubscriptionPageTest : SitePageTestBase() {
             thumbnail = 0,
         )
 
-    private fun image(title: String): Image {
+    private fun image(title: String, publishedAt: Instant): Image {
         val file = File(title, "image/png", "$title.png", path = "", type = "image")
         return Image(
             id = title,
@@ -133,7 +139,7 @@ class IndexSubscriptionPageTest : SitePageTestBase() {
             numLikes = 0,
             numViews = 0,
             body = null,
-            createdAt = Instant.EPOCH,
+            createdAt = publishedAt,
             updatedAt = Instant.EPOCH,
             deletedAt = null,
             slug = null,
@@ -380,6 +386,20 @@ class IndexSubscriptionPageTest : SitePageTestBase() {
             screen.open("图片")
             assertFalse("b 没看过图片", screen.shows(divider))
         }
+    }
+
+    @Test
+    fun newWorksAreAboveWhereTheUserLeftOff() = onSubscriptions { screen ->
+        val divider = "上次看到这里 · 2020-05-01"
+        assertFalse("第一次看", screen.shows(divider))
+        screen.nextPage()
+        posted = 2
+        screen.clickContentDescription("上一页")
+        screen.settle()
+        val top = screen.topOf(divider)
+        assertNotNull("翻回来时多了两部", top)
+        assertTrue("新来的在上面", screen.topOf("订阅视频 -1")!! < top!!)
+        assertTrue("看过的在下面", screen.topOf("订阅视频 0")!! > top)
     }
 
     @Test

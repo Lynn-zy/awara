@@ -113,7 +113,7 @@ private fun IndexVM.discoverList(kind: IndexMediaKind, feeds: IndexFeedsState): 
             )
     }
 
-/** 从新到旧排、又没有限定年份，才分得出哪些是上次浏览之后发布的。 */
+/** 从新到旧排、又没有限定年份，才分得出哪些是上次看过之后发布的。 */
 private fun showsLastSeen(sort: String, filters: List<FilterValue>): Boolean =
     sort == SearchSort.DATE.apiValue && filters.none { it.key == FilterKeys.DATE }
 

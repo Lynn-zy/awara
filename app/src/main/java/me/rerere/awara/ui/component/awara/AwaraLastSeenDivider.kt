@@ -22,7 +22,7 @@ import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 
 /**
- * 作品列表里的「上次看到这里 · 今天 08:12」，占一整行，上面是上次浏览之后发布的作品。
+ * 作品列表里的「上次看到这里 · 今天 08:12」，占一整行，上面是上次看过之后发布的作品。
  *
  * @param time 上次浏览的时间
  * @param inRows 列表是不是单列。单列的作品贴着屏幕边，分隔线要自己留出左右边距
