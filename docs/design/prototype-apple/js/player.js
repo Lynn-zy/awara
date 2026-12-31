@@ -9,7 +9,7 @@
     { id: '540', scale: 0.42 },
     { id: '360', scale: 0.26 },
   ];
-  const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const SPEEDS = [0.5, 1, 1.5, 2];
   // 播完行为按这个顺序轮换；图标照「音乐」：重复关闭时变淡，循环是单曲重复，连播是无限
   const END_BEHAVIORS = {
     pause: { label: '播完暂停', icon: 'repeat', off: true },
@@ -30,6 +30,12 @@
     duration: 219,
     time: 0,
     playing: false,
+    // 这个视频放过没有：没放过时只有顶栏和右下角的播放按钮，点画面任何地方都是开始放
+    started: false,
+    // 放不了的原因，没出错时为 null
+    failed: null,
+    // 从上次的位置接着放时，提示定位到了第几秒；3 秒后清掉
+    resumedAt: null,
     speed: 1,
     quality: 'Source',
     endBehavior: 'pause',
@@ -156,7 +162,7 @@
   const openQualityMenu = (anchor) => AW.UI.menu(anchor, [
     ...(P.localQuality ? [{ label: `${qualityLabel(P.localQuality)}（本地视频）`, checked: P.isLocal, handler: () => P.setQuality(null) }] : []),
     ...QUALITIES.map(({ id }) => ({ label: qualityLabel(id), checked: !P.isLocal && id === P.quality, handler: () => P.setQuality(id) })),
-  ], { title: '播放清晰度' });
+  ], { title: '播放清晰度', dark: true });
 
   const currentArt = () => (P.videoId ? AW.video(P.videoId).art : [200, 210, 230]);
   const shownTime = () => (P.scrubTime !== null ? P.scrubTime : P.time);
@@ -190,6 +196,7 @@
     if (!clockId && P.views.size) { clockLast = performance.now(); clockId = requestAnimationFrame(tick); }
   };
 
+  let resumedTimer = 0;
   /**
    * 载入视频：按设置决定是否自动播放；记住位置时从上次进度开始。首帧总会画出来。
    * @param {string} videoId 视频 ID
@@ -206,6 +213,11 @@
     P.duration = AW.parseDuration(item.duration);
     P.time = resume !== undefined ? resume : AW.S.rememberPosition && item.seen && item.seen < 1 ? item.seen * P.duration : 0;
     P.playing = AW.S.autoPlay;
+    P.started = P.playing;
+    P.failed = null;
+    P.resumedAt = resume === undefined && P.time > 0 ? P.time : null;
+    clearTimeout(resumedTimer);
+    resumedTimer = setTimeout(() => { P.resumedAt = null; emit(); }, 3000);
     P.abA = null;
     P.abB = null;
     P.scrubTime = null;
@@ -219,10 +231,27 @@
     const item = videoId && AW.video(videoId);
     return !!item && item.height > item.width;
   };
-  P.play = () => { if (P.time >= P.duration) P.time = 0; P.playing = true; emit(); };
+  const isEnded = () => !P.playing && !P.failed && P.time >= P.duration;
+  P.play = () => { if (P.time >= P.duration) P.time = 0; P.playing = true; P.started = true; emit(); };
   P.pause = () => { P.playing = false; emit(); };
   P.toggle = () => (P.playing ? P.pause() : P.play());
-  P.seek = (time) => { P.time = M.clamp(time, 0, P.duration); emit(); };
+  P.seek = (time) => { P.time = M.clamp(time, 0, P.duration); P.resumedAt = null; emit(); };
+  /** 放失败以后重试：先缓冲，再从原来的位置接着放 */
+  P.retry = () => {
+    P.failed = null;
+    P.buffering = true;
+    emit();
+    setTimeout(() => { P.buffering = false; P.play(); }, 900);
+  };
+  /** 控制面板用：直接看平时不容易碰到的几种状态 */
+  P.simulate = (stage) => {
+    P.playing = false;
+    P.resumedAt = null;
+    if (stage === 'first') { P.time = 0; P.started = false; }
+    if (stage === 'failed') P.failed = '网络连接超时';
+    if (stage === 'ended') P.time = P.duration;
+    emit();
+  };
   P.setSpeed = (speed) => { P.speed = speed; emit(); P.feedback(`${speed.toFixed(speed % 1 ? 2 : 1).replace(/0$/, '')}x 倍速`); };
   /** 换画质；id 为 null 时放本地文件 */
   P.setQuality = (id) => {
@@ -263,7 +292,7 @@
     { label: P.abB === null ? '设 B 点' : `B 点 · ${AW.formatTime(P.abB)}`, checked: P.abB !== null, disabled: P.abA === null, handler: P.toggleAbB },
     { separator: true },
     { label: '清除 A-B 循环', destructive: true, disabled: P.abA === null, handler: P.clearAb },
-  ], { title: 'A-B 循环' });
+  ], { title: 'A-B 循环', dark: true });
   /** 画面缩放按钮：双指缩放过就先复位到「适应」，否则按 适应 → 填充 → 100% 轮换（和应用的 cycleOrResetMode 一致） */
   P.cycleScale = () => {
     const order = Object.keys(SCALE_MODES);
@@ -293,15 +322,15 @@
       <div class="pl-spinner"><span class="spinner"></span></div>
       <div class="pl-mask">${icon('eye-slash')}<span>工作模式已隐藏画面，点击播放</span></div>
       <div class="pl-gesture"></div>
-      <div class="pl-fx left"><div class="pl-fx-bubble">${icon('rewind', 'fill')}<span>10 秒</span></div></div>
-      <div class="pl-fx right"><div class="pl-fx-bubble"><span>10 秒</span>${icon('fast-forward', 'fill')}</div></div>
+      <div class="pl-fx left"><div class="pl-fx-bubble">${icon('rewind', 'fill')}<span>10 秒</span></div><em class="num"></em></div>
+      <div class="pl-fx right"><div class="pl-fx-bubble"><span>10 秒</span>${icon('fast-forward', 'fill')}</div><em class="num"></em></div>
       <div class="pl-toast"></div>
       <div class="pl-boost"><span class="pl-chevrons"><i></i><i></i><i></i></span><span class="num"></span></div>
       <div class="pl-level"><span class="pl-level-icon"></span><span class="pl-level-bar"><i></i></span><span class="pl-level-text num"></span></div>
       <div class="pl-cdn t-caption2"></div>
       <div class="pl-chrome shown">
         <div class="pl-shade"></div>
-        <div class="pl-top">
+        <div class="pl-top ${mode === 'port' ? 'two-rows' : ''}">
           <button class="pl-btn" data-pl="back" aria-label="返回">${icon('caret-left', 'bold')}</button>
           <div class="pl-title ellipsis">${esc(item.fullTitle || item.title)}</div>
           ${full ? `<button class="pl-btn" data-pl="scale" aria-label="画面缩放模式">${icon('frame-corners')}</button>
@@ -323,6 +352,10 @@
           ${mode === 'port' ? '</div>' : ''}
         </div>
       </div>
+      <div class="pl-resumed num"></div>
+      <button class="pl-start" data-pl="start" aria-label="播放">${icon('play', 'fill')}</button>
+      <button class="pl-replay" data-pl="start" aria-label="重新播放">${icon('arrow-counter-clockwise', 'bold')}</button>
+      <div class="pl-error">${icon('warning-circle')}<p></p><button class="pl-retry" data-pl="retry">${icon('arrow-clockwise', 'bold')}重试</button></div>
       <div class="pl-preview"><canvas></canvas><span class="num"></span><em class="num"></em></div>
       <div class="pl-mini"><i></i></div>`;
   };
@@ -367,6 +400,8 @@
       if (show && P.playing) hideTimer = setTimeout(() => showChrome(false), 3200);
     };
     const poke = () => { if (chromeShown) showChrome(true); };
+    /** 第一次放、播完重放：控件一起收起来 */
+    const start = () => { P.play(); showChrome(false); };
 
     const view = {
       mode,
@@ -421,6 +456,13 @@
         });
         container.querySelectorAll('.pl-total').forEach((element) => { element.textContent = ` / ${AW.formatTime(P.duration)}`; });
         container.classList.toggle('buffering', P.buffering);
+        container.classList.toggle('idle', !P.started && !P.failed);
+        container.classList.toggle('ended', isEnded());
+        container.classList.toggle('failed', !!P.failed);
+        q('.pl-error p').textContent = `视频加载失败：${P.failed}`;
+        const resumed = q('.pl-resumed');
+        resumed.classList.toggle('show', P.resumedAt !== null);
+        if (P.resumedAt !== null) resumed.textContent = `已定位到 ${AW.formatTime(P.resumedAt)}`;
         container.classList.toggle('masked', AW.S.workMode && !P.revealed);
         applyPicture();
         const cdn = q('.pl-cdn');
@@ -475,6 +517,7 @@
     const fx = (side, seconds) => {
       const element = q(`.pl-fx.${side}`);
       element.querySelector('span').textContent = `${seconds} 秒`;
+      element.querySelector('em').textContent = AW.formatTime(P.time);
       element.classList.remove('show');
       void element.offsetWidth;
       element.classList.add('show');
@@ -485,7 +528,9 @@
       const fraction = (clientX - rect.left) / rect.width;
       const side = fraction < 0.38 ? 'left' : fraction > 0.62 ? 'right' : 'center';
       const now = performance.now();
-      if (container.classList.contains('masked')) { P.revealed = true; P.play(); emit(); return; }
+      if (container.classList.contains('masked')) { P.revealed = true; start(); return; }
+      if (P.failed) { showChrome(!chromeShown); return; }
+      if (!P.started || isEnded()) { start(); return; }
       if (streak && now < streak.until && side === streak.side && AW.S.doubleTapSeek) {
         streak.total += 10;
         streak.until = now + 700;
@@ -723,7 +768,7 @@
           const left = AW.S.seekPreviewPosition === 'follow'
             ? M.clamp((clientX - box.left) / scale - width / 2, 8, box.width / scale - width - 8)
             : (box.width / scale - width) / 2;
-          showPreview(P.scrubTime, { left });
+          showPreview(P.scrubTime, { left, delta: formatDelta(P.scrubTime - P.time) });
         }
         view.tickTime();
         view.draw();
@@ -760,9 +805,11 @@
       const handlers = {
         back: () => (mode === 'inline' ? AW.Nav.back() : P.exitFullscreen()),
         play: () => P.toggle(),
+        start,
+        retry: () => P.retry(),
         prev: () => P.step(-1),
         next: () => P.step(1),
-        speed: () => AW.UI.menu(button, SPEEDS.map((speed) => ({ label: `${speed}x`, checked: speed === P.speed, handler: () => P.setSpeed(speed) })), { title: '播放倍速' }),
+        speed: () => AW.UI.menu(button, SPEEDS.map((speed) => ({ label: `${speed}x`, checked: speed === P.speed, handler: () => P.setSpeed(speed) })), { title: '播放倍速', dark: true }),
         quality: () => openQualityMenu(button),
         end: () => P.cycleEnd(),
         ab: () => openAbMenu(button),
