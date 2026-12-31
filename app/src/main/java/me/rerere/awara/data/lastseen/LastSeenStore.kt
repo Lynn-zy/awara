@@ -19,6 +19,10 @@ data class LastSeenList(val name: String, val accountId: String? = null) {
     companion object {
         val DiscoverVideos = LastSeenList("discover_videos")
         val DiscoverImages = LastSeenList("discover_images")
+
+        fun subscribedVideos(accountId: String) = LastSeenList("subscribed_videos", accountId)
+
+        fun subscribedImages(accountId: String) = LastSeenList("subscribed_images", accountId)
     }
 }
 

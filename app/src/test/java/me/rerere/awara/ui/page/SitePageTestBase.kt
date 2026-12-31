@@ -212,6 +212,11 @@ abstract class SitePageTestBase {
         userStore = UserStore(UserStoreState(false, UserSessionStatus.Authenticated, me))
     }
 
+    /** 应用刚打开，登录还在恢复，不知道是谁 */
+    protected fun startRecovering() {
+        userStore = UserStore(UserStoreState(true, UserSessionStatus.Recovering))
+    }
+
     /** 现在在哪一页，例如 `search?tag={tag}`，还有路由里的参数 */
     protected fun destination(): Pair<String?, String?> {
         val entry = requireNotNull(router.currentBackStackEntry)

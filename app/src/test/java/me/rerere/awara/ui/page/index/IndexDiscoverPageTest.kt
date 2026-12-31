@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.compose.rememberNavController
 import coil.Coil
 import coil.ImageLoader
@@ -201,6 +202,7 @@ class IndexDiscoverPageTest {
                 ) = AppUpdateCheckResult.UpToDate
             }
         return IndexVM(
+            SavedStateHandle(),
             UserRepo(api),
             MediaRepo(OkHttpClient(), api),
             updates,
@@ -217,9 +219,9 @@ class IndexDiscoverPageTest {
         val spring = Awara.motion.page
         IndexDiscoverPage(
             vm = vm,
-            tabs = tabs,
+            state = tabs.discover,
             onReturnToTop = {
-                scope.launch { tabs.returnToTop(spring, vm.state.subscriptionType) }
+                scope.launch { tabs.returnToTop(spring) }
             },
             actions = {},
         )
@@ -258,7 +260,7 @@ class IndexDiscoverPageTest {
     }
 
     private val header
-        get() = tabs.discoverHeader
+        get() = tabs.discover.header
 
     private fun ComposeTestScreen.topOf(work: String): Float? =
         findUnmergedText(work)?.positionInRoot?.y
@@ -378,7 +380,7 @@ class IndexDiscoverPageTest {
             screen.settle()
             assertEquals("$style 往上滚叫回来", 0f, header.toolRowCollapse, 0f)
 
-            val distance = requireNotNull(tabs.videos.distanceFromStart)
+            val distance = requireNotNull(tabs.discover.videos.distanceFromStart)
             assertTrue("$style 离顶部还远：$distance", distance > 100 * density)
             // 离开头的距离是估算的，会跳几个像素，量卡片在屏幕上的位置才准
             val card = (0..60).map { "视频 $it" }.first { (screen.topOf(it) ?: 0f) in 600f..1300f }
@@ -472,9 +474,9 @@ class IndexDiscoverPageTest {
     fun returningToTheTopFollowsThePrototypeCurve() = inBothStyles { screen ->
         // 滚出去不到两屏，和量原型时差不多
         screen.dragVertically(1500f, 100f)
-        val distance = requireNotNull(tabs.videos.distanceFromStart)
+        val distance = requireNotNull(tabs.discover.videos.distanceFromStart)
         screen.clickContentDescription("回到顶部")
-        val curve = recordFrames(screen, 34) { (tabs.videos.distanceFromStart ?: 0f) / distance }
+        val curve = recordFrames(screen, 34) { (tabs.discover.videos.distanceFromStart ?: 0f) / distance }
         assertSameCurve(
             prototype = if (style == AwaraStyle.Material3) M3_RETURN else APPLE_RETURN,
             actual = curve,
@@ -564,7 +566,7 @@ class IndexDiscoverPageTest {
 
     @Test
     fun aPageThatDoesNotExistKeepsTheListAndSaysWhy() = onDiscover { screen ->
-        vm.updateVideoPage(SERVER_PAGES - 1)
+        vm.videoLoader.jumpPage(SERVER_PAGES - 1)
         screen.settle()
         holdsRequests = true
         screen.clickContentDescription("下一页")
@@ -657,7 +659,7 @@ class IndexDiscoverPageTest {
         assertNotNull("视频在转圈", screen.findTestTag(PAGINATION_SPINNER_TEST_TAG))
         screen.clickText("图片")
         screen.frames(14)
-        assertEquals(1, tabs.mediaPager.currentPage)
+        assertEquals(1, tabs.discover.pager.currentPage)
         assertNull("图片没有在翻页", screen.findTestTag(PAGINATION_SPINNER_TEST_TAG))
         assertEquals(1, screen.shownPage())
     }
@@ -736,8 +738,12 @@ class IndexDiscoverPageTest {
         vm.syncAccount(null)
         screen.clickText("瀑布")
         screen.settle()
-        assertEquals(BrowseMode.Waterfall, vm.state.subscriptions.mode)
-        assertEquals("换账号后也不变", BrowseMode.Waterfall, vm.state.forAccount("b").subscriptions.mode)
+        assertEquals(BrowseMode.Waterfall, vm.state.subscriptionVideos.mode)
+        assertEquals(
+            "换账号后也不变",
+            BrowseMode.Waterfall,
+            vm.state.forAccount("b").subscriptionVideos.mode,
+        )
         vm.selectBrowseMode(BrowseMode.Paged)
         screen.settle()
         assertEquals("在别处切换，这里也跟着变", 1, screen.shownPage())
@@ -874,9 +880,9 @@ class IndexDiscoverPageTest {
         screen.frames(3)
         val catcher = screen.press(400f, 900f)
         catcher.hold(32)
-        val caught = requireNotNull(tabs.videos.distanceFromStart)
+        val caught = requireNotNull(tabs.discover.videos.distanceFromStart)
         catcher.hold(64)
-        assertEquals("$style 按住就停", caught, tabs.videos.distanceFromStart!!, 0.5f)
+        assertEquals("$style 按住就停", caught, tabs.discover.videos.distanceFromStart!!, 0.5f)
         catcher.lift()
     }
 
@@ -894,7 +900,7 @@ class IndexDiscoverPageTest {
         screen.flingList()
         val finger = screen.press(700f, 900f)
         finger.moveTo(400f, 915f, steps = 6)
-        val position = tabs.mediaPager.run { currentPage + currentPageOffsetFraction }
+        val position = tabs.discover.pager.run { currentPage + currentPageOffsetFraction }
         assertEquals("$style 页面跟着手指走", 300f / 800f, position, 0.05f)
         finger.liftAt(340f, 918f)
         screen.settle()
@@ -907,13 +913,13 @@ class IndexDiscoverPageTest {
     fun draggingDownDuringAFlingStillScrollsTheList() = inBothStyles { screen ->
         screen.flingList()
         val finger = screen.press(400f, 900f)
-        val caught = requireNotNull(tabs.videos.distanceFromStart)
+        val caught = requireNotNull(tabs.discover.videos.distanceFromStart)
         finger.moveTo(430f, 700f, steps = 8)
         finger.hold(96)
-        assertEquals("$style 列表跟手", caught + 200f, tabs.videos.distanceFromStart!!, 40f)
+        assertEquals("$style 列表跟手", caught + 200f, tabs.discover.videos.distanceFromStart!!, 40f)
         finger.lift()
         screen.settle()
-        assertEquals("$style 没有换页", 0, tabs.mediaPager.currentPage)
+        assertEquals("$style 没有换页", 0, tabs.discover.pager.currentPage)
     }
 
     /** 换页还没停稳就竖着滑，新的一页照样滚，换页也接着走完。 */
@@ -923,16 +929,16 @@ class IndexDiscoverPageTest {
         sideways.moveTo(420f, 900f, steps = 5)
         sideways.liftAt(360f, 900f)
         screen.frames(3)
-        val offset = tabs.mediaPager.run { currentPage + currentPageOffsetFraction }
+        val offset = tabs.discover.pager.run { currentPage + currentPageOffsetFraction }
         assertTrue("$style 还没停稳 $offset", offset > 0.4f && offset < 0.98f)
         val finger = screen.press(600f, 1200f)
         finger.moveTo(590f, 900f, steps = 8)
-        val scrolled = requireNotNull(tabs.images.distanceFromStart)
+        val scrolled = requireNotNull(tabs.discover.images.distanceFromStart)
         assertEquals("$style 图片列表跟手", 300f, scrolled, 60f)
         finger.lift()
         screen.settle()
-        assertEquals("$style 停在图片", 1, tabs.mediaPager.currentPage)
-        assertEquals("$style 对齐", 0f, tabs.mediaPager.currentPageOffsetFraction, 0f)
+        assertEquals("$style 停在图片", 1, tabs.discover.pager.currentPage)
+        assertEquals("$style 对齐", 0f, tabs.discover.pager.currentPageOffsetFraction, 0f)
     }
 
     @Test
@@ -958,7 +964,7 @@ class IndexDiscoverPageTest {
     /** 从哪边甩出去的惯性，按住另一边都要停 */
     @Test
     fun aFlingStopsNoMatterWhichPartIsTouched() = inBothStyles { screen ->
-        fun distance() = requireNotNull(tabs.videos.distanceFromStart)
+        fun distance() = requireNotNull(tabs.discover.videos.distanceFromStart)
         fun assertHeld(message: String, y: Float) {
             val before = distance()
             screen.frames(1)
@@ -988,10 +994,10 @@ class IndexDiscoverPageTest {
         screen.clickContentDescription("回到顶部")
         screen.frames(5)
         val finger = screen.press(400f, 90f)
-        val caught = requireNotNull(tabs.videos.distanceFromStart)
+        val caught = requireNotNull(tabs.discover.videos.distanceFromStart)
         finger.moveTo(400f, 10f, steps = 8)
         finger.hold(100)
-        val dragged = requireNotNull(tabs.videos.distanceFromStart)
+        val dragged = requireNotNull(tabs.discover.videos.distanceFromStart)
         assertTrue("$style 跟着手指往下滚，$caught → $dragged", dragged > caught)
         finger.lift()
     }
@@ -1035,16 +1041,16 @@ class IndexDiscoverPageTest {
         screen.frames(5)
         val finger = screen.press(400f, 900f)
         finger.hold(32)
-        val caught = requireNotNull(tabs.videos.distanceFromStart)
+        val caught = requireNotNull(tabs.discover.videos.distanceFromStart)
         assertTrue("$style 还在半路 $caught", caught > 0f)
         finger.hold(200)
-        assertEquals("$style 按住就停", caught, tabs.videos.distanceFromStart!!, 0.5f)
+        assertEquals("$style 按住就停", caught, tabs.discover.videos.distanceFromStart!!, 0.5f)
         finger.lift()
     }
 
     @Test
     fun switchingBackHalfwayTurnsAroundInPlace() = inBothStyles { screen ->
-        fun position() = tabs.mediaPager.currentPage + tabs.mediaPager.currentPageOffsetFraction
+        fun position() = tabs.discover.pager.currentPage + tabs.discover.pager.currentPageOffsetFraction
         for (frames in listOf(2, 5, 9)) {
             screen.clickText("图片")
             screen.frames(frames)

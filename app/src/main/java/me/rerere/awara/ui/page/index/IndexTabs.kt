@@ -21,7 +21,6 @@ import me.rerere.awara.R
 import me.rerere.awara.ui.component.awara.AwaraFeedHeaderState
 import me.rerere.awara.ui.component.awara.GridFeedScroll
 import me.rerere.awara.ui.component.awara.MasonryFeedScroll
-import me.rerere.awara.ui.component.awara.WorkFeedScroll
 import me.rerere.awara.ui.component.awara.rememberAwaraFeedHeaderState
 import me.rerere.awara.ui.page.index.pager.IndexMediaKind
 import me.rerere.awara.ui.style.AwaraSpring
@@ -49,6 +48,32 @@ internal enum class IndexTab(
     Me(R.string.index_nav_me, { it.profile }, { it.profileFilled }),
 }
 
+/** 发现页或订阅页在看视频还是图片，两个列表各滚到了哪里，顶栏收到了哪里。 */
+@Stable
+internal class IndexFeedsState(
+    val pager: PagerState,
+    val header: AwaraFeedHeaderState,
+    val videos: GridFeedScroll,
+    val images: MasonryFeedScroll,
+) {
+    /** 正在看的列表滚回顶部，顶栏同时完整露出。 */
+    suspend fun returnToTop(spring: AwaraSpring) {
+        header.show()
+        when (IndexMediaKind.entries[pager.currentPage]) {
+            IndexMediaKind.VIDEO -> videos.returnToStart(spring)
+            IndexMediaKind.IMAGE -> images.returnToStart(spring)
+        }
+    }
+
+    /** 回到刚打开时的样子：看视频，两个列表都在开头。 */
+    fun startOver() {
+        pager.requestScrollToPage(0)
+        header.show()
+        videos.requestStart()
+        images.requestStart()
+    }
+}
+
 /**
  * 当前在哪个一级页，以及每一页滚到了哪里。
  *
@@ -57,40 +82,22 @@ internal enum class IndexTab(
 @Stable
 internal class IndexTabsState(
     selected: MutableState<IndexTab>,
-    val mediaPager: PagerState,
-    val videos: GridFeedScroll,
-    val images: MasonryFeedScroll,
-    val discoverHeader: AwaraFeedHeaderState,
-    val subscriptionVideos: GridFeedScroll,
-    val subscriptionImages: MasonryFeedScroll,
+    val discover: IndexFeedsState,
+    val subscription: IndexFeedsState,
     val libraryScroll: ScrollState,
     val meScroll: ScrollState,
 ) {
     var selected by selected
 
-    /** 订阅页正显示着的列表。 */
-    fun subscription(type: IndexVM.SubscriptionType): WorkFeedScroll =
-        when (type) {
-            IndexVM.SubscriptionType.VIDEO -> subscriptionVideos
-            IndexVM.SubscriptionType.IMAGE -> subscriptionImages
-        }
-
     /**
-     * 当前页的列表滚回顶部，发现页的顶栏同时完整露出。
+     * 当前页的列表滚回顶部。
      *
      * @param spring 减少动态效果时直接到位
-     * @param subscriptionType 订阅页正在看视频还是图片
      */
-    suspend fun returnToTop(spring: AwaraSpring, subscriptionType: IndexVM.SubscriptionType) {
+    suspend fun returnToTop(spring: AwaraSpring) {
         when (selected) {
-            IndexTab.Discover -> {
-                discoverHeader.show()
-                when (IndexMediaKind.entries[mediaPager.currentPage]) {
-                    IndexMediaKind.VIDEO -> videos.returnToStart(spring)
-                    IndexMediaKind.IMAGE -> images.returnToStart(spring)
-                }
-            }
-            IndexTab.Subscription -> subscription(subscriptionType).returnToStart(spring)
+            IndexTab.Discover -> discover.returnToTop(spring)
+            IndexTab.Subscription -> subscription.returnToTop(spring)
             IndexTab.Library -> libraryScroll.animateScrollTo(0, spring.spec())
             IndexTab.Me -> meScroll.animateScrollTo(0, spring.spec())
         }
@@ -100,26 +107,27 @@ internal class IndexTabsState(
 @Composable
 internal fun rememberIndexTabsState(): IndexTabsState {
     val selected = rememberSaveable { mutableStateOf(IndexTab.Discover) }
-    val mediaPager = rememberPagerState { IndexMediaKind.entries.size }
-    val videoGrid = rememberLazyGridState()
-    val imageGrid = rememberLazyStaggeredGridState()
-    val discoverHeader = rememberAwaraFeedHeaderState()
-    val subscriptionVideoGrid = rememberLazyGridState()
-    val subscriptionImageGrid = rememberLazyStaggeredGridState()
-    val overscrolls = List(4) { rememberOverscrollEffect() }
+    val discover = rememberIndexFeedsState()
+    val subscription = rememberIndexFeedsState()
     val libraryScroll = rememberScrollState()
     val meScroll = rememberScrollState()
+    return remember { IndexTabsState(selected, discover, subscription, libraryScroll, meScroll) }
+}
+
+@Composable
+private fun rememberIndexFeedsState(): IndexFeedsState {
+    val pager = rememberPagerState { IndexMediaKind.entries.size }
+    val header = rememberAwaraFeedHeaderState()
+    val videoGrid = rememberLazyGridState()
+    val videoOverscroll = rememberOverscrollEffect()
+    val imageGrid = rememberLazyStaggeredGridState()
+    val imageOverscroll = rememberOverscrollEffect()
     return remember {
-        IndexTabsState(
-            selected,
-            mediaPager,
-            GridFeedScroll(videoGrid, overscrolls[0]),
-            MasonryFeedScroll(imageGrid, overscrolls[1]),
-            discoverHeader,
-            GridFeedScroll(subscriptionVideoGrid, overscrolls[2]),
-            MasonryFeedScroll(subscriptionImageGrid, overscrolls[3]),
-            libraryScroll,
-            meScroll,
+        IndexFeedsState(
+            pager = pager,
+            header = header,
+            videos = GridFeedScroll(videoGrid, videoOverscroll),
+            images = MasonryFeedScroll(imageGrid, imageOverscroll),
         )
     }
 }

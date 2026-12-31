@@ -177,7 +177,7 @@
   const PAGE_BAR_OFFSET = 56;
   const rotate = (list, by) => list.map((_, i) => list[(i + by) % list.length]);
   const allImageIds = () => Object.keys(AW.D.images);
-  const totalPages = (page) => (page.name === 'discover' ? 48 : 12);
+  const totalPages = (page) => (page.name === 'discover' ? 48 : AW.R.followedUsers.size ? 12 : 1);
 
   /**
    * 发现页、订阅页视频和图片两页列表的内容。下拉刷新只换这一层，不重建页面。
@@ -188,6 +188,10 @@
     const [videos, images] = page.state.lists;
     const discover = page.name === 'discover';
     const flow = AW.S.feedMode === 'flow';
+    if (!discover && !AW.R.followedUsers.size) {
+      const text = '还没有关注任何人<br>关注后，他们的新作品会出现在这里';
+      return [UI.remote('works', () => UI.empty('film-strip', text)), UI.remote('masonry', () => UI.empty('images', text))];
+    }
     const shiftOf = (list) => (list.refreshes || 0) * 2;
     const source = rotate(discover ? AW.siteVideoIds() : AW.siteVideoIds().filter((id) => AW.R.followedUsers.has(AW.video(id).author)), shiftOf(videos));
     const videoIds = flow ? source : discover ? rotate(source, (videos.pageNo - 1) * 5).slice(0, 16) : rotate(source, (videos.pageNo - 1) * 3);

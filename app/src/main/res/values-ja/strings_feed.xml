@@ -10,6 +10,7 @@
     <string name="media_likes_including_mine_accessibility">%1$s いいね、自分もいいね済み</string>
     <string name="media_likes_and_time_accessibility">%1$s、%2$s</string>
     <string name="feed_empty">まだ作品がありません</string>
+    <string name="subscription_empty_no_following">まだ誰もフォローしていません\nフォローすると、新しい作品がここに表示されます</string>
     <string name="time_weeks_ago">%1$d週間前</string>
     <string name="time_months_ago">%1$dか月前</string>
     <string name="time_years_ago">%1$d年前</string>

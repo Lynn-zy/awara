@@ -2,7 +2,10 @@ package me.rerere.awara.ui.component.iwara
 
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import me.rerere.awara.data.source.Pager
@@ -338,5 +341,72 @@ class PagedListLoaderTest {
         assertNull(state.probeTarget)
         assertEquals(4, state.page)
         assertEquals(listOf("p4"), state.items)
+    }
+
+    /** 能用瀑布看的列表，每页两部，一共 10 页 */
+    private class Works(scope: CoroutineScope) {
+        val mode = MutableStateFlow(BrowseMode.Waterfall)
+        var state = PagedFeedState<String>()
+        val requested = mutableListOf<Int>()
+        var isOffline = false
+        var running = 0
+        var mostAtOnce = 0
+        val loader =
+            PagedListLoader(
+                scope = scope,
+                getState = { state },
+                updateState = { state = it },
+                fetchPage = { page ->
+                    requested += page
+                    mostAtOnce = maxOf(mostAtOnce, ++running)
+                    yield()
+                    running--
+                    if (isOffline) throw IOException("断网")
+                    Pager(count = 20, limit = 2, page = page - 1, listOf("${page}a", "${page}b"))
+                },
+                waterfall = WaterfallOptions(mode, keyOf = { it }),
+            )
+    }
+
+    private fun onWorks(block: suspend (Works) -> Unit) = runBlocking {
+        // 列表会一直跟着浏览方式变，测试完要停下
+        val following = Job()
+        block(Works(CoroutineScope(coroutineContext + following)))
+        following.cancel()
+    }
+
+    @Test
+    fun resumingAWaterfallLoadsEveryPageUpToThere() = onWorks { works ->
+        works.loader.resume(page = 3)?.await()
+        assertEquals(listOf(1, 2, 3), works.requested)
+        assertEquals(listOf("1a", "1b", "2a", "2b", "3a", "3b"), works.state.items)
+        works.loader.loadNext()?.await()
+        assertEquals("接着第 4 页", 4, works.requested.last())
+
+        works.mode.value = BrowseMode.Paged
+        yield()
+        assertEquals("换成分页只留第 1 页", listOf("1a", "1b"), works.state.items)
+    }
+
+    @Test
+    fun retryingAFailedResumeStillGoesBackToTheSamePlace() = onWorks { works ->
+        works.isOffline = true
+        works.loader.resume(page = 2)?.await()
+        assertTrue(works.state.uiState is UiState.Error)
+        works.isOffline = false
+        works.loader.load(force = true)?.await()
+        assertEquals(listOf("1a", "1b", "2a", "2b"), works.state.items)
+
+        works.requested.clear()
+        works.loader.load(refresh = true)?.await()
+        assertEquals("下拉刷新照旧从第 1 页来", listOf(1), works.requested)
+    }
+
+    @Test
+    fun resumingFarDownAWaterfallAsksForAFewPagesAtATime() = onWorks { works ->
+        works.loader.resume(page = 9)?.await()
+        assertEquals((1..9).toList(), works.requested)
+        assertEquals(18, works.state.items.size)
+        assertEquals(5, works.mostAtOnce)
     }
 }

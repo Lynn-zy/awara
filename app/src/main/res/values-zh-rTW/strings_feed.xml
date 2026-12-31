@@ -10,6 +10,7 @@
     <string name="media_likes_including_mine_accessibility">%1$s 人喜歡，包括你</string>
     <string name="media_likes_and_time_accessibility">%1$s，%2$s</string>
     <string name="feed_empty">還沒有作品</string>
+    <string name="subscription_empty_no_following">還沒有關注任何人\n關注後，他們的新作品會出現在這裡</string>
     <string name="time_weeks_ago">%1$d 週前</string>
     <string name="time_months_ago">%1$d 個月前</string>
     <string name="time_years_ago">%1$d 年前</string>

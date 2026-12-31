@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -216,6 +218,9 @@ class RefreshRunner<R>(
 
 private val PROBE_INVALID_PAGE_HTTP_STATUSES = setOf(400, 404, 422)
 
+/** 恢复瀑布列表时一次同时请求这么多页，免得一下子发出太多请求 */
+private const val PAGES_AT_ONCE = 5
+
 /** 瀑布模式连续几页没有可显示的内容时停止自动加载 */
 private const val MAX_HIDDEN_PAGES_IN_ROW = 3
 
@@ -246,6 +251,9 @@ class PagedListLoader<T>(
     /** 瀑布模式下，最近连续几页没有带来可显示的内容 */
     private var hiddenPagesInRow = 0
 
+    /** 瀑布模式重新加载时，从第 1 页一直加载到第几页 */
+    private var resumedPages = 1
+
     /** 瀑布列表开头有多少条来自第 1 页；私享或已删除的作品会让一页不满 */
     private var firstPageSize = 0
 
@@ -257,7 +265,7 @@ class PagedListLoader<T>(
     }
 
     /**
-     * 分页模式加载当前页，瀑布模式从第 1 页重新加载。
+     * 分页模式加载当前页，瀑布模式从第 1 页重新加载，[resume] 失败后重试时仍然加载到原来那一页。
      *
      * 已有请求在路上且 `force = false` 时忽略并返回 `null`，但下拉刷新可以打断瀑布正在加载的下一页。
      *
@@ -268,7 +276,8 @@ class PagedListLoader<T>(
         val current = getState()
         val interruptsNextPage = refresh && current.tail == FeedTail.Loading
         if (runner.isRunning && !force && !interruptsNextPage) return null
-        val targetPage = if (current.mode == BrowseMode.Waterfall) 1 else current.page
+        val targetPage =
+            if (current.mode == BrowseMode.Waterfall) resumedPages else current.page
         val keepsList = refresh && current.isSettled
         return loadBatch(targetPage, refresh = keepsList, keepsLoadedPage = keepsList)
     }
@@ -313,7 +322,17 @@ class PagedListLoader<T>(
     /** 重置回第 1 页并强制重新加载（如切换排序、过滤条件或订阅类型时调用）。原来的总数不再对应新条件，一起清掉。 */
     fun reloadFromFirstPage(): Deferred<RefreshResult>? {
         updateState(getState().copy(total = 0))
-        return loadBatch(targetPage = 1, refresh = false, keepsLoadedPage = false)
+        return resume(1)
+    }
+
+    /**
+     * 从第 [page] 页接着看：第一次加载，或者应用被系统回收后恢复。
+     *
+     * 瀑布模式把前面几页也一起加载，全到了再显示，列表才回得到原来的位置。
+     */
+    fun resume(page: Int): Deferred<RefreshResult>? {
+        resumedPages = page
+        return loadBatch(page, refresh = false, keepsLoadedPage = false)
     }
 
     /**
@@ -361,7 +380,7 @@ class PagedListLoader<T>(
         )
     }
 
-    /** 加载一批新内容替换整个列表。 */
+    /** 加载一批新内容替换整个列表。瀑布模式是从第 1 页到 [targetPage] 页。 */
     private fun loadBatch(
         targetPage: Int,
         refresh: Boolean,
@@ -381,7 +400,10 @@ class PagedListLoader<T>(
         return runner.run(
             force = true,
             refresh = refresh,
-            request = { fetchPage(targetPage) },
+            request = {
+                if (before.mode == BrowseMode.Waterfall) fetchUpTo(targetPage)
+                else fetchPage(targetPage)
+            },
             onSuccess = { pager -> showBatch(pager, targetPage) },
             onFailure = { isRefresh, uiText, throwable ->
                 val current = getState()
@@ -408,7 +430,18 @@ class PagedListLoader<T>(
         )
     }
 
+    /** 瀑布的前 [lastPage] 页，接成一批。 */
+    private suspend fun fetchUpTo(lastPage: Int): Pager<T> = coroutineScope {
+        val pages =
+            (1..lastPage).chunked(PAGES_AT_ONCE).flatMap { group ->
+                group.map { async { fetchPage(it) } }.awaitAll()
+            }
+        firstPageSize = pages.first().results.size
+        pages.last().copy(results = pages.flatMap { it.results })
+    }
+
     private fun showBatch(pager: Pager<T>, page: Int) {
+        resumedPages = 1
         val current = getState()
         val shownPage = current.loadedPage
         val shown =
@@ -434,15 +467,14 @@ class PagedListLoader<T>(
         onSuccess?.invoke(pager)
     }
 
-    /** 把 [firstPage] 里的第 1 页作为瀑布的开头。 */
-    private fun startWaterfall(firstPage: PagedFeedState<T>): PagedFeedState<T> {
+    /** 把 [start] 里的内容作为瀑布的开头。 */
+    private fun startWaterfall(start: PagedFeedState<T>): PagedFeedState<T> {
         val options = requireNotNull(waterfall)
-        val items = firstPage.items.distinctBy(options.keyOf)
-        firstPageSize = items.size
+        val items = start.items.distinctBy(options.keyOf)
         hiddenPagesInRow = if (items.any(options.isVisible)) 0 else 1
-        return firstPage.copy(
+        return start.copy(
             items = items,
-            tail = if (items.isEmpty()) FeedTail.End else tailAfterPage(firstPage),
+            tail = if (items.isEmpty()) FeedTail.End else tailAfterPage(start),
         )
     }
 
@@ -485,7 +517,12 @@ class PagedListLoader<T>(
                 batch = current.batch + 1,
                 batchEntrance = BatchEntrance.InPlace,
             )
-        updateState(if (mode == BrowseMode.Waterfall) startWaterfall(firstPage) else firstPage)
+        if (mode == BrowseMode.Waterfall) {
+            firstPageSize = firstPage.items.size
+            updateState(startWaterfall(firstPage))
+        } else {
+            updateState(firstPage)
+        }
     }
 
     /** 放弃路上的请求，恢复成 [loadedPage] 加载完的样子。 */

@@ -90,6 +90,7 @@ class FeedInsertion(val beforeKey: String, val content: @Composable () -> Unit)
  * @param gridState 滚动位置；两种布局共用，切换后停在原来的作品附近
  * @param topPadding 盖在列表上面的顶栏的高度，顶栏收起时也不要改，否则列表会跳
  * @param bottomPadding 列表最后要为底部导航、页码条留出的高度
+ * @param emptyText 一部作品都没有时说什么
  * @param coverOf 封面图片，Coil 能加载的类型都可以
  * @param onOpen 点一部作品，默认打开它的详情页
  */
@@ -105,6 +106,7 @@ fun <T> VideoFeed(
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
+    emptyText: String = stringResource(R.string.feed_empty),
     layout: VideoListLayout = rememberVideoListLayout(),
     blocklist: UserBlocklist = koinInject(),
     likeChanges: LikeChanges = koinInject(),
@@ -134,6 +136,7 @@ fun <T> VideoFeed(
             feed = feed,
             hasVisibleItems = videos.isNotEmpty(),
             emptyIcon = Awara.icons.movie,
+            emptyText = emptyText,
             topPadding = topPadding,
             bottomPadding = bottomPadding,
             onRetry = onRetry,
@@ -204,6 +207,7 @@ fun <T> ImageFeed(
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     insertion: FeedInsertion? = null,
+    emptyText: String = stringResource(R.string.feed_empty),
     blocklist: UserBlocklist = koinInject(),
     likeChanges: LikeChanges = koinInject(),
     coverOf: (Image) -> Any? = Image::listCover,
@@ -231,6 +235,7 @@ fun <T> ImageFeed(
             feed = feed,
             hasVisibleItems = images.isNotEmpty(),
             emptyIcon = Awara.icons.images,
+            emptyText = emptyText,
             topPadding = topPadding,
             bottomPadding = bottomPadding,
             onRetry = onRetry,

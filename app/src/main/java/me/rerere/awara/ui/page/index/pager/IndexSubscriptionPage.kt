@@ -1,163 +1,98 @@
 package me.rerere.awara.ui.page.index.pager
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import me.rerere.awara.R
-import me.rerere.awara.ui.component.awara.AwaraBrowseModeControl
-import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
-import me.rerere.awara.ui.component.awara.AwaraErrorState
-import me.rerere.awara.ui.component.awara.AwaraFilterChip
-import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
-import me.rerere.awara.ui.component.awara.AwaraPage
-import me.rerere.awara.ui.component.awara.AwaraPullToRefresh
-import me.rerere.awara.ui.component.awara.AwaraTopBar
-import me.rerere.awara.ui.component.awara.WorkFeedScroll
-import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
-import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBar
-import me.rerere.awara.ui.component.iwara.WorkFeedFloatingBarDefaults
-import me.rerere.awara.ui.page.index.IndexTabsState
+import me.rerere.awara.data.lastseen.LastSeenList
+import me.rerere.awara.ui.component.awara.AwaraFeedToolRow
+import me.rerere.awara.ui.component.common.UiState
+import me.rerere.awara.ui.component.iwara.UiText
+import me.rerere.awara.ui.page.index.IndexFeedsState
 import me.rerere.awara.ui.page.index.IndexVM
-import me.rerere.awara.ui.page.index.IndexVM.SubscriptionType
 import me.rerere.awara.ui.stores.LocalUserStore
 import me.rerere.awara.ui.stores.UserSessionStatus
 import me.rerere.awara.ui.stores.collectAsState
-import me.rerere.awara.ui.style.Awara
 
 /**
- * 订阅页。登录还没恢复时显示进度或重试，恢复后才有列表。
+ * 订阅页：关注的人发布的视频和图片，标出上次看到哪里。骨架见 [IndexFeedPage]。
+ *
+ * 登录还没恢复时列表显示加载中，恢复失败显示原因和重试。
  *
  * @param index 当前账号能看到的内容
- * @param onReturnToTop 列表滚回顶部
+ * @param onReturnToTop 当前列表滚回顶部
  */
 @Composable
 internal fun IndexSubscriptionPage(
     vm: IndexVM,
     index: IndexVM.IndexState,
-    tabs: IndexTabsState,
+    state: IndexFeedsState,
     onReturnToTop: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val userStore = LocalUserStore.current
-    val userState = userStore.collectAsState()
-    val hasUser = userState.user != null
-    val scroll = tabs.subscription(index.subscriptionType)
-    AwaraPage(
-        topBar = {
-            AwaraTopBar(stringResource(R.string.index_nav_subscription), actions = actions)
-        },
-        floatingBar = {
-            if (hasUser) {
-                WorkFeedFloatingBar(
-                    feed = index.subscriptions,
-                    scroll = scroll,
-                    onPageChange = vm::jumpToSubscriptionPage,
-                    onReturnToTop = onReturnToTop,
-                )
+    val session = userStore.collectAsState().sessionStatus
+    val feeds =
+        IndexMediaKind.entries.map { kind ->
+            val feed = vm.subscriptionFeed(kind, index, state)
+            if (index.accountId == null && session == UserSessionStatus.RecoveryFailed) {
+                feed.waitingForLogin(onRetry = { userStore.requestRecovery() })
+            } else {
+                feed
             }
-        },
-    ) { innerPadding ->
-        when {
-            hasUser -> SubscriptionList(vm, index, scroll, innerPadding)
-            else ->
-                Box(
-                    Modifier.fillMaxSize().padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (userState.sessionStatus == UserSessionStatus.RecoveryFailed) {
-                        AwaraErrorState(
-                            reason = stringResource(R.string.user_session_recovery_failed),
-                            onRetry = { userStore.requestRecovery() },
-                        )
-                    } else {
-                        AwaraLoadingIndicator()
-                    }
-                }
         }
-    }
-}
-
-@Composable
-private fun SubscriptionList(
-    vm: IndexVM,
-    index: IndexVM.IndexState,
-    scroll: WorkFeedScroll,
-    innerPadding: PaddingValues,
-) {
-    val feed = index.subscriptions
-    val direction = LocalLayoutDirection.current
-    val bottomPadding =
-        innerPadding.calculateBottomPadding() + WorkFeedFloatingBarDefaults.clearance
-    AwaraPullToRefresh(
-        onRefresh = { vm.loadSubscriptions(refresh = true)?.await() ?: RefreshResult.Ignored },
-        listState = scroll.list,
-        modifier =
-            Modifier.padding(
-                start = innerPadding.calculateStartPadding(direction),
-                top = innerPadding.calculateTopPadding(),
-                end = innerPadding.calculateEndPadding(direction),
-            ),
-        enabled = !feed.waitsForFirstBatch,
-        header = { SubscriptionToolRow(vm, index) },
-    ) {
-        IndexMediaList(
-            feed = feed,
-            scroll = scroll,
-            onRetry = { vm.loadSubscriptions(force = true) },
-            onLoadNext = { vm.loadNextSubscriptions() },
-            modifier = Modifier.fillMaxSize(),
-            bottomPadding = bottomPadding,
+    val emptyText =
+        if (index.followingCount == 0) R.string.subscription_empty_no_following
+        else R.string.feed_empty
+    IndexFeedPage(
+        feeds = feeds,
+        state = state,
+        emptyText = stringResource(emptyText),
+        onReturnToTop = onReturnToTop,
+        actions = actions,
+    ) { shown ->
+        AwaraFeedToolRow(
+            browseMode = shown.works.mode,
+            onBrowseModeChange = vm::selectBrowseMode,
+            collapseProgress = { state.header.toolRowCollapse },
         )
     }
 }
 
-/** 左边选看视频还是图片，右边是全站共用的「瀑布 | 分页」。 */
-@Composable
-private fun SubscriptionToolRow(vm: IndexVM, index: IndexVM.IndexState) {
-    var showsTypes by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Awara.spacing.pageEdge),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            AwaraFilterChip(
-                label = stringResource(index.subscriptionType.id),
-                selected = false,
-                onClick = { showsTypes = true },
-                role = Role.Button,
+private fun IndexVM.subscriptionFeed(
+    kind: IndexMediaKind,
+    index: IndexVM.IndexState,
+    feeds: IndexFeedsState,
+): IndexFeed =
+    when (kind) {
+        IndexMediaKind.VIDEO ->
+            IndexFeed(
+                works = index.subscriptionVideos,
+                scroll = feeds.videos,
+                loader = subscriptionVideoLoader,
+                lastSeenList = index.accountId?.let(LastSeenList::subscribedVideos),
             )
-            val types = SubscriptionType.entries.map { it to stringResource(it.id) }
-            AwaraDropdownMenu(
-                expanded = showsTypes,
-                onDismissRequest = { showsTypes = false },
-            ) {
-                types.forEach { (type, label) ->
-                    item(
-                        label = label,
-                        selected = type == index.subscriptionType,
-                        onClick = { vm.changeSubscriptionType(type) },
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        AwaraBrowseModeControl(index.subscriptions.mode, vm::selectBrowseMode)
+        IndexMediaKind.IMAGE ->
+            IndexFeed(
+                works = index.subscriptionImages,
+                scroll = feeds.images,
+                loader = subscriptionImageLoader,
+                lastSeenList = index.accountId?.let(LastSeenList::subscribedImages),
+            )
     }
+
+/** 登录没恢复时拿不到订阅，重试和下拉都是再恢复一次登录。 */
+private fun IndexFeed.waitingForLogin(onRetry: () -> Unit): IndexFeed {
+    val reason = UiText.Resource(R.string.user_session_recovery_failed)
+    return IndexFeed(
+        works = works.copy(uiState = UiState.Error(reason = reason)),
+        scroll = scroll,
+        onPageChange = { null },
+        onRefresh = {
+            onRetry()
+            null
+        },
+        onRetry = onRetry,
+        onLoadNext = {},
+    )
 }
