@@ -195,28 +195,28 @@ class PlayerModularPolicyTest {
     @Test
     fun stackedBottomControlsAndSafeGestureAreaMatchGeometryRules() {
         assertFalse(
-            shouldUseStackedBottomControls(
+            shouldUseStackedControls(
                 fullscreen = false,
                 playerSize = IntSize(1080, 1920),
                 orientation = Configuration.ORIENTATION_PORTRAIT,
             )
         )
         assertTrue(
-            shouldUseStackedBottomControls(
+            shouldUseStackedControls(
                 fullscreen = true,
                 playerSize = IntSize(1080, 1920),
                 orientation = Configuration.ORIENTATION_LANDSCAPE,
             )
         )
         assertFalse(
-            shouldUseStackedBottomControls(
+            shouldUseStackedControls(
                 fullscreen = true,
                 playerSize = IntSize(1920, 1080),
                 orientation = Configuration.ORIENTATION_PORTRAIT,
             )
         )
         assertTrue(
-            shouldUseStackedBottomControls(
+            shouldUseStackedControls(
                 fullscreen = true,
                 playerSize = IntSize.Zero,
                 orientation = Configuration.ORIENTATION_PORTRAIT,

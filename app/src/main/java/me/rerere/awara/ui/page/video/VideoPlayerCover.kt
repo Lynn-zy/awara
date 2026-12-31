@@ -22,10 +22,10 @@ import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraIconButton
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.component.awara.OnBlackBackdrop
 import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 import me.rerere.awara.ui.style.Awara
-import me.rerere.awara.ui.style.AwaraStyleProvider
 
 /** 播放器还没有东西可放时，盖在它上面显示什么。 */
 internal sealed interface PlayerCover {
@@ -68,7 +68,7 @@ internal fun VideoPlayerCover(
     onRetrySource: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AwaraStyleProvider(Awara.style, darkTheme = true, reducedMotion = Awara.motion.reduced) {
+    OnBlackBackdrop {
         Box(modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures() }) {
             when (cover) {
                 PlayerCover.Loading ->

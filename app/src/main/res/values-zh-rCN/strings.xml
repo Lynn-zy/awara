@@ -10,8 +10,6 @@
     <string name="player_scale_mode_original">100%</string>
     <string name="player_scale_mode_action">画面缩放模式</string>
     <string name="player_rotate_screen">旋转屏幕</string>
-    <string name="player_double_tap_rewind">-%1$ds</string>
-    <string name="player_double_tap_forward">+%1$ds</string>
     <string name="player_gesture_zoom">%1$.1fx</string>
     <string name="setting_player_sensor_rotation_title">启用重力感应旋屏</string>
     <string name="setting_player_sensor_rotation_text">全屏横屏播放时根据设备方向自动切换正反横屏</string>
@@ -161,8 +159,7 @@
     <string name="download_link_author_search_clear">清空筛选</string>
     <string name="player_ab_loop_action">A-B 循环</string>
     <string name="player_end_behavior_pause">播完暂停</string>
-    <string name="player_auto_replay">自动重播</string>
-    <string name="player_end_behavior_play_next">播放下一个</string>
+    <string name="player_end_behavior_play_next">自动连播</string>
     <string name="player_previous_video">上一个视频</string>
     <string name="player_next_video">下一个视频</string>
     <string name="player_resumed_position">已定位到 %1$s</string>

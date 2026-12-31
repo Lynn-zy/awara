@@ -13,16 +13,13 @@ import androidx.compose.ui.res.stringResource as composeStringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.DownloadItem
-import me.rerere.awara.data.entity.VideoFile
 import me.rerere.awara.data.entity.playableVideoFiles
 import me.rerere.awara.data.entity.qualityKey
-import me.rerere.awara.ui.component.player.PlayerActionTextButton
-import me.rerere.awara.ui.component.player.PlayerCompactDropdownMenu
-import me.rerere.awara.ui.component.player.PlayerCompactDropdownMenuItem
+import me.rerere.awara.ui.component.awara.AwaraDropdownMenu
+import me.rerere.awara.ui.component.player.PlayerOptionButton
 import me.rerere.awara.ui.component.player.PlayerState
 import me.rerere.awara.ui.component.player.matchVideoQuality
 import me.rerere.awara.ui.component.player.videoQualityDisplayName
-import me.rerere.awara.ui.page.video.VideoVM.OnlineUrlsState
 import me.rerere.awara.ui.page.video.VideoVM.VideoDetailsState
 
 /**
@@ -47,14 +44,18 @@ internal fun VideoPlayerQualityAction(
             onlineUrlsState.errorOrNull != null
     if (!showQualityAction) return
 
-    val displayQualityText = resolveDisplayQualityText(details, localDownload, playerState.currentQuality)
+    var expanded by remember { mutableStateOf(false) }
+    val title = composeStringResource(R.string.video_quality_choose_playback)
+    val localLabel = localDownload?.let { localQualityLabel(it) }
+    // 菜单的内容不是可组合函数，画质的叫法要先取好
+    val onlineLabels = playableUrls.map { videoQualityDisplayName(it.name) }
+    val retry = composeStringResource(R.string.retry)
     Box {
-        var expandedVideoQuality by remember { mutableStateOf(false) }
-        PlayerActionTextButton(
-            text = displayQualityText,
-            modifier = Modifier.widthIn(max = 128.dp).testTag("player_quality_selector"),
+        PlayerOptionButton(
+            text = playingQualityLabel(details, localDownload, playerState.currentQuality),
+            description = title,
             onClick = {
-                expandedVideoQuality = true
+                expanded = true
                 if (
                     details.urls.isEmpty() &&
                         details.interactiveVideo != null &&
@@ -63,40 +64,105 @@ internal fun VideoPlayerQualityAction(
                     onRequestOnlineUrls()
                 }
             },
+            modifier = Modifier.widthIn(max = 140.dp).testTag("player_quality_selector"),
+            outlined = true,
         )
-        PlayerCompactDropdownMenu(
-            expanded = expandedVideoQuality,
-            onDismissRequest = { expandedVideoQuality = false },
-            preferAbove = false,
+        AwaraDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
             modifier = Modifier.testTag("player_quality_menu"),
+            title = title,
         ) {
-            if (localDownload != null) {
-                LocalPlaybackQualityMenuItem(
-                    videoId = videoId,
-                    details = details,
-                    localDownload = localDownload,
-                    playerState = playerState,
-                    onSelectLocalPlayback = onSelectLocalPlayback,
-                    onDismiss = { expandedVideoQuality = false },
+            if (localDownload != null && localLabel != null) {
+                item(
+                    label = localLabel,
+                    selected = details.isLocalPlayback,
+                    onClick = {
+                        playLocal(videoId, details, localDownload, playerState, onSelectLocalPlayback)
+                    },
                 )
             }
-
-            OnlineQualityMenuItems(
-                videoId = videoId,
-                details = details,
-                playableUrls = playableUrls,
-                onlineUrlsState = onlineUrlsState,
-                playerState = playerState,
-                onSelectOnlinePlayback = onSelectOnlinePlayback,
-                onRequestOnlineUrls = onRequestOnlineUrls,
-                onDismiss = { expandedVideoQuality = false },
-            )
+            when {
+                playableUrls.isNotEmpty() ->
+                    playableUrls.zip(onlineLabels).forEach { (file, label) ->
+                        item(
+                            label = label,
+                            selected =
+                                !details.isLocalPlayback &&
+                                    matchVideoQuality(file.qualityKey, playerState.currentQuality),
+                            onClick = {
+                                onSelectOnlinePlayback()
+                                switchPlayerItemsPreservingPosition(
+                                    playerState = playerState,
+                                    items =
+                                        buildOnlinePlayerItems(
+                                            videoId = videoId,
+                                            title = details.displayVideo?.title,
+                                            files = playableUrls,
+                                        ),
+                                    targetQuality = file.name,
+                                    persistQualitySelection = true,
+                                )
+                            },
+                        )
+                    }
+                onlineUrlsState.isLoading -> item(label = "…", onClick = {}, enabled = false)
+                onlineUrlsState.errorOrNull != null ->
+                    item(
+                        label = retry,
+                        onClick = {
+                            // 点了重试菜单不收，等着看有哪些画质
+                            expanded = true
+                            onRequestOnlineUrls()
+                        },
+                    )
+            }
         }
     }
 }
 
+/** 换成放本地文件，从现在的位置接着放；已经在放就只收起控件。 */
+private fun playLocal(
+    videoId: String,
+    details: VideoDetailsState,
+    localDownload: DownloadItem,
+    playerState: PlayerState,
+    onSelectLocalPlayback: () -> Unit,
+) {
+    if (details.isLocalPlayback) {
+        playerState.controllerState.hide()
+        return
+    }
+    val item =
+        buildLocalPlayerItem(
+            videoId = videoId,
+            title = details.displayVideo?.title ?: localDownload.title,
+            localDownload = localDownload,
+        ) ?: return
+    onSelectLocalPlayback()
+    switchPlayerItemsPreservingPosition(
+        playerState = playerState,
+        items = listOf(item),
+        targetQuality = item.quality,
+        persistQualitySelection = false,
+    )
+}
+
+/** 菜单里本地文件那一项，例如「原画（本地视频）」。 */
 @Composable
-private fun resolveDisplayQualityText(
+private fun localQualityLabel(localDownload: DownloadItem): String {
+    val local = composeStringResource(R.string.video_local_playback)
+    val quality = localDownload.quality.takeIf { it.isNotBlank() } ?: return local
+    return composeStringResource(
+        R.string.video_quality_local_option,
+        videoQualityDisplayName(quality),
+        local,
+    )
+}
+
+/** 按钮上写的，现在放的是哪个画质。 */
+@Composable
+private fun playingQualityLabel(
     details: VideoDetailsState,
     localDownload: DownloadItem?,
     currentQuality: String,
@@ -113,107 +179,6 @@ private fun resolveDisplayQualityText(
                 videoQualityDisplayName(it),
             )
         } ?: composeStringResource(R.string.video_local_playback)
-}
-
-@Composable
-private fun LocalPlaybackQualityMenuItem(
-    videoId: String,
-    details: VideoDetailsState,
-    localDownload: DownloadItem,
-    playerState: PlayerState,
-    onSelectLocalPlayback: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val localItemLabel =
-        localDownload.quality
-            .takeIf { it.isNotBlank() }
-            ?.let {
-                "${videoQualityDisplayName(it)} (${composeStringResource(R.string.video_local_playback)})"
-            } ?: composeStringResource(R.string.video_local_playback)
-
-    PlayerCompactDropdownMenuItem(
-        text = localItemLabel,
-        selected = details.isLocalPlayback,
-        minWidth = 96.dp,
-        onClick = {
-            onDismiss()
-            if (details.isLocalPlayback) {
-                playerState.controllerState.hide()
-                return@PlayerCompactDropdownMenuItem
-            }
-            val localItem =
-                buildLocalPlayerItem(
-                    videoId = videoId,
-                    title = details.displayVideo?.title ?: localDownload.title,
-                    localDownload = localDownload,
-                ) ?: return@PlayerCompactDropdownMenuItem
-            onSelectLocalPlayback()
-            switchPlayerItemsPreservingPosition(
-                playerState = playerState,
-                items = listOf(localItem),
-                targetQuality = localItem.quality,
-                persistQualitySelection = false,
-            )
-        },
-    )
-}
-
-@Composable
-private fun OnlineQualityMenuItems(
-    videoId: String,
-    details: VideoDetailsState,
-    playableUrls: List<VideoFile>,
-    onlineUrlsState: OnlineUrlsState,
-    playerState: PlayerState,
-    onSelectOnlinePlayback: () -> Unit,
-    onRequestOnlineUrls: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    when {
-        playableUrls.isNotEmpty() -> {
-            playableUrls.forEach { url ->
-                val isSelected =
-                    !details.isLocalPlayback &&
-                        matchVideoQuality(url.qualityKey, playerState.currentQuality)
-                PlayerCompactDropdownMenuItem(
-                    text = videoQualityDisplayName(url.name),
-                    selected = isSelected,
-                    minWidth = 96.dp,
-                    onClick = {
-                        onDismiss()
-                        onSelectOnlinePlayback()
-                        val items =
-                            buildOnlinePlayerItems(
-                                videoId = videoId,
-                                title = details.displayVideo?.title,
-                                files = playableUrls,
-                            )
-                        switchPlayerItemsPreservingPosition(
-                            playerState = playerState,
-                            items = items,
-                            targetQuality = url.name,
-                            persistQualitySelection = true,
-                        )
-                    },
-                )
-            }
-        }
-        onlineUrlsState.isLoading -> {
-            PlayerCompactDropdownMenuItem(
-                text = "…",
-                enabled = false,
-                minWidth = 96.dp,
-                onClick = {},
-            )
-        }
-        onlineUrlsState.errorOrNull != null -> {
-            PlayerCompactDropdownMenuItem(
-                text = composeStringResource(R.string.retry),
-                minWidth = 96.dp,
-                onClick = onRequestOnlineUrls,
-            )
-        }
-    }
 }
 
 private fun switchPlayerItemsPreservingPosition(

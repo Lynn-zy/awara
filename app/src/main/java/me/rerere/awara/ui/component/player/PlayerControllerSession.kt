@@ -1,8 +1,5 @@
 package me.rerere.awara.ui.component.player
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -13,13 +10,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /**
  * 播放器控制层会话级瞬态 UI 状态与交互调度器。
  *
- * 集中托管菜单展开状态、双击快进/缩放/循环反馈浮层、起播光环动效与手势防误触门控，
+ * 集中托管菜单展开状态、双击快进/缩放/循环反馈浮层与手势防误触门控，
  * 使视觉层与手势层通过统一入口协同更新并记录交互时间戳。
  */
 @Stable
@@ -35,11 +30,6 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
     var scaleFeedback by mutableStateOf<PlayerScaleFeedback?>(null)
         private set
     var loopFeedback by mutableStateOf<PlayerLoopFeedback?>(null)
-        private set
-    val tapVeilProgress = Animatable(0f)
-    var tapVeilActive by mutableStateOf(false)
-        private set
-    var tapVeilCenter by mutableStateOf(Offset.Zero)
         private set
     var delayedLoading by mutableStateOf(false)
     var suppressTap by mutableStateOf(false)
@@ -60,7 +50,6 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         scaleFeedback = null
         loopFeedback = null
         loopMenuExpanded = false
-        tapVeilActive = false
     }
 
     fun clearDoubleTapSeekFeedback() {
@@ -131,7 +120,7 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         markInteraction()
     }
 
-    fun triggerSideDoubleTapSeek(state: PlayerState, zone: PlayerDoubleTapZone, tapOffset: Offset) {
+    fun triggerSideDoubleTapSeek(state: PlayerState, zone: PlayerDoubleTapZone) {
         if (!state.player.isCurrentMediaItemSeekable) return
         val previous = doubleTapSeekFeedback?.takeIf { it.zone == zone }
         val result =
@@ -149,7 +138,6 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
                 anchorPositionMs = result.anchorPositionMs,
                 effectiveDeltaSeconds = result.effectiveDeltaSeconds,
                 targetPositionMs = result.targetPositionMs,
-                tapOffset = tapOffset,
                 pulseVersion = doubleTapPulseSeq,
             )
         scaleFeedback = null
@@ -170,9 +158,9 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         val zone = resolveDoubleTapZone(tapOffset.x, playerWidth)
         when (resolveDoubleTapAction(zone, doubleTapSeekEnabled)) {
             PlayerDoubleTapAction.SEEK_BACKWARD ->
-                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.LEFT, tapOffset)
+                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.LEFT)
             PlayerDoubleTapAction.SEEK_FORWARD ->
-                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.RIGHT, tapOffset)
+                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.RIGHT)
             PlayerDoubleTapAction.TOGGLE_PLAY_PAUSE -> {
                 doubleTapSeekFeedback = null
                 markInteraction()
@@ -181,26 +169,16 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         }
     }
 
-    fun handleSingleTap(
-        state: PlayerState,
-        interaction: PlayerTapInteractionState,
-        coroutineScope: CoroutineScope,
-        tapOffset: Offset,
-    ) {
+    fun handleSingleTap(state: PlayerState, interaction: PlayerTapInteractionState) {
         if (suppressTap) {
             suppressTap = false
             return
         }
-        if (interaction.blockLoadingInteraction) {
-            // 初始 loading 转圈期间（即使首帧已提前显示）点击播放器区域不显示底部进度条。
-            return
-        }
-        when {
-            interaction.showPlayPrompt ->
-                triggerImmediatePlay(state, coroutineScope, tapOffset, replay = false)
-            interaction.replayOnSingleTap ->
-                triggerImmediatePlay(state, coroutineScope, tapOffset, replay = true)
-            else -> {
+        when (interaction.tapAction) {
+            PlayerTapAction.None -> Unit
+            PlayerTapAction.Start -> start(state)
+            PlayerTapAction.Replay -> replay(state)
+            PlayerTapAction.ToggleControls -> {
                 doubleTapSeekFeedback = null
                 markInteraction()
                 state.controllerState.toggle()
@@ -208,45 +186,19 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         }
     }
 
-    fun triggerInitialPlayFromBadge(
-        state: PlayerState,
-        coroutineScope: CoroutineScope,
-        playerSize: IntSize,
-    ) {
-        val fallbackCenter =
-            if (playerSize.width > 0 && playerSize.height > 0) {
-                Offset(playerSize.width * 0.85f, playerSize.height * 0.82f)
-            } else {
-                Offset.Zero
-            }
-        triggerImmediatePlay(state, coroutineScope, fallbackCenter, replay = false)
-    }
-
-    /** 响应画面中央重播按钮：保持与播完单击画面一致的柔白蒙层反馈、从头重播并收起控制栏。 */
-    fun triggerReplayFromCenterOverlay(
-        state: PlayerState,
-        coroutineScope: CoroutineScope,
-        playerSize: IntSize,
-    ) {
-        val center =
-            if (playerSize.width > 0 && playerSize.height > 0) {
-                Offset(playerSize.width * 0.5f, playerSize.height * 0.5f)
-            } else {
-                Offset.Zero
-            }
-        triggerImmediatePlay(state, coroutineScope, center, replay = true)
-    }
-
-    private fun triggerImmediatePlay(
-        state: PlayerState,
-        coroutineScope: CoroutineScope,
-        tapOffset: Offset,
-        replay: Boolean,
-    ) {
+    /** 第一次放，控件一起收起来。 */
+    fun start(state: PlayerState) {
         doubleTapSeekFeedback = null
         markInteraction()
-        triggerInitialPlayTapVeil(coroutineScope, tapOffset)
-        if (replay) state.replay() else state.play()
+        state.play()
+        state.controllerState.hide()
+    }
+
+    /** 播完以后从头放，控件一起收起来。 */
+    fun replay(state: PlayerState) {
+        doubleTapSeekFeedback = null
+        markInteraction()
+        state.replay()
         state.controllerState.hide()
     }
 
@@ -337,26 +289,6 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         loopFeedbackVersion++
         loopFeedback = buildFeedback(loopFeedbackVersion)
         markInteraction()
-    }
-
-    private fun triggerInitialPlayTapVeil(coroutineScope: CoroutineScope, tapOffset: Offset) {
-        tapVeilCenter = tapOffset
-        tapVeilActive = true
-        coroutineScope.launch {
-            try {
-                tapVeilProgress.snapTo(0f)
-                tapVeilProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec =
-                        tween(
-                            durationMillis = INITIAL_PLAY_VEIL_DURATION_MS,
-                            easing = LinearEasing,
-                        ),
-                )
-            } finally {
-                tapVeilActive = false
-            }
-        }
     }
 }
 

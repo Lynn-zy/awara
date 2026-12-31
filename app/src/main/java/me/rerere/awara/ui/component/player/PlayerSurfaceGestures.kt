@@ -5,7 +5,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.IntSize
-import kotlinx.coroutines.CoroutineScope
 
 /**
  * 装配播放器交互表面手势链：按 `双指缩放 -> 单/双击与快速连击 -> 边缘保护滑动与长按倍速` 顺序挂载修饰符，
@@ -29,7 +28,7 @@ internal fun Modifier.playerControllerSurfaceGestures(
     rootHeight: Float,
     safeBounds: PlayerGestureSafeBounds,
     sliderInteractionKey: Any,
-    coroutineScope: CoroutineScope,
+    onBoosted: () -> Unit,
 ): Modifier {
     val initialInteraction = initialInteractionState.value
     fun canInteractWithSurface(): Boolean =
@@ -68,10 +67,8 @@ internal fun Modifier.playerControllerSurfaceGestures(
             activeRapidSeekZone = {
                 if (doubleTapSeekEnabled) session.doubleTapSeekFeedback?.zone else null
             },
-            onRapidSeekTap = { zone, tapOffset ->
-                if (doubleTapSeekEnabled) {
-                    session.triggerSideDoubleTapSeek(state, zone, tapOffset)
-                }
+            onRapidSeekTap = { zone ->
+                if (doubleTapSeekEnabled) session.triggerSideDoubleTapSeek(state, zone)
             },
             onDoubleTap = { tapOffset ->
                 session.handleDoubleTap(
@@ -81,14 +78,7 @@ internal fun Modifier.playerControllerSurfaceGestures(
                     tapOffset = tapOffset,
                 )
             },
-            onTap = { tapOffset ->
-                session.handleSingleTap(
-                    state = state,
-                    interaction = initialInteractionState.value,
-                    coroutineScope = coroutineScope,
-                    tapOffset = tapOffset,
-                )
-            },
+            onTap = { session.handleSingleTap(state, initialInteractionState.value) },
         )
         .playerControlGestures(
             previewState = previewState,
@@ -122,5 +112,6 @@ internal fun Modifier.playerControllerSurfaceGestures(
                 session.handleGestureActiveChanged(active, previewState.isActive, state)
             },
             onSuppressTap = { session.suppressTap = true },
+            onBoosted = onBoosted,
         )
 }

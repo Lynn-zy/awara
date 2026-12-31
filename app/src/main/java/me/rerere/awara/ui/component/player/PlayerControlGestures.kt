@@ -210,9 +210,9 @@ internal fun Modifier.playerTapGestures(
     isSuppressed: () -> Boolean,
     onPressStart: () -> Unit,
     activeRapidSeekZone: () -> PlayerDoubleTapZone?,
-    onTap: (Offset) -> Unit,
+    onTap: () -> Unit,
     onDoubleTap: (Offset) -> Unit,
-    onRapidSeekTap: (PlayerDoubleTapZone, Offset) -> Unit,
+    onRapidSeekTap: (PlayerDoubleTapZone) -> Unit,
 ): Modifier =
     pointerInput(enabled, enableDoubleTap, gestureKey) {
         if (!enabled) return@pointerInput
@@ -225,7 +225,7 @@ internal fun Modifier.playerTapGestures(
             if (isSuppressed()) return@awaitEachGesture
 
             if (!enableDoubleTap) {
-                onTap(firstUp.position)
+                onTap()
                 return@awaitEachGesture
             }
 
@@ -234,7 +234,7 @@ internal fun Modifier.playerTapGestures(
             if (rapidZone != null && rapidZone != PlayerDoubleTapZone.CENTER) {
                 val tapZone = resolveDoubleTapZone(firstUp.position.x, size.width.toFloat())
                 if (tapZone == rapidZone) {
-                    onRapidSeekTap(rapidZone, firstUp.position)
+                    onRapidSeekTap(rapidZone)
                     return@awaitEachGesture
                 }
             }
@@ -242,7 +242,7 @@ internal fun Modifier.playerTapGestures(
             val secondDown = awaitSecondDown(firstUp)
             if (secondDown == null) {
                 if (!isSuppressed()) {
-                    onTap(firstUp.position)
+                    onTap()
                 }
                 return@awaitEachGesture
             }
@@ -257,7 +257,7 @@ internal fun Modifier.playerTapGestures(
             if (firstZone == secondZone && distance <= maxDoubleTapDistance) {
                 onDoubleTap(secondUp.position)
             } else {
-                onTap(secondUp.position)
+                onTap()
             }
         }
     }
@@ -310,6 +310,7 @@ internal fun Modifier.playerControlGestures(
     onSeekCommit: (Long) -> Unit,
     onGestureActiveChanged: (Boolean) -> Unit,
     onSuppressTap: () -> Unit,
+    onBoosted: () -> Unit,
 ): Modifier =
     pointerInput(previewState, controls, gestureKey) {
         val touchSlop = viewConfiguration.touchSlop
@@ -344,7 +345,7 @@ internal fun Modifier.playerControlGestures(
                     if (event == null) {
                         onSuppressTap()
                         if (!canInteract() || !canBoost()) break
-                        controls.startTemporarySpeed()
+                        if (controls.startTemporarySpeed()) onBoosted()
                         speedHeld = true
                         controlStarted = true
                         lastPointer.consume()

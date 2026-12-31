@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_end_behavior_loop">循環播放</string>
+    <string name="player_end_behavior_action">播完行為</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暫停</string>
+    <string name="player_replay">重新播放</string>
+    <string name="player_enter_fullscreen">全螢幕</string>
+    <string name="player_exit_fullscreen">退出全螢幕</string>
+    <string name="player_progress">播放進度</string>
+    <string name="player_progress_state">%1$s，共 %2$s</string>
+    <string name="player_surface">影片畫面</string>
+    <string name="player_show_controls">顯示控制項</string>
+    <string name="player_hide_controls">隱藏控制項</string>
+    <string name="player_rewind_seconds">快退 %1$d 秒</string>
+    <string name="player_forward_seconds">快轉 %1$d 秒</string>
+    <string name="player_seconds">%1$d 秒</string>
+    <string name="video_quality_local_option">%1$s（%2$s）</string>
+    <string name="player_ab_not_set">未設定</string>
+</resources>

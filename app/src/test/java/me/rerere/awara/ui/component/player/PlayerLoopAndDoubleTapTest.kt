@@ -1,12 +1,5 @@
 package me.rerere.awara.ui.component.player
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.FitScreen
-import androidx.compose.material.icons.outlined.QueuePlayNext
-import androidx.compose.material.icons.outlined.RepeatOne
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import me.rerere.awara.data.PlaybackEndBehavior
@@ -420,17 +413,7 @@ class PlayerLoopAndDoubleTapTest {
     }
 
     @Test
-    fun endBehaviorAndScaleModeIconMappingsMatchSpec() {
-        assertEquals(RepeatOffIcon, resolveEndBehaviorIcon(PlaybackEndBehavior.PAUSE))
-        assertEquals(Icons.Outlined.RepeatOne, resolveEndBehaviorIcon(PlaybackEndBehavior.AUTO_REPLAY))
-        assertEquals(Icons.Outlined.QueuePlayNext, resolveEndBehaviorIcon(PlaybackEndBehavior.PLAY_NEXT))
-
-        assertEquals(Icons.Outlined.FitScreen, resolveScaleModeIcon(PlayerScaleMode.FIT, isCustomTransform = false))
-        assertEquals(Icons.Outlined.ZoomOutMap, resolveScaleModeIcon(PlayerScaleMode.FILL, isCustomTransform = false))
-        assertEquals(Icons.Outlined.AspectRatio, resolveScaleModeIcon(PlayerScaleMode.ORIGINAL, isCustomTransform = false))
-        assertEquals(Icons.Outlined.RestartAlt, resolveScaleModeIcon(PlayerScaleMode.FIT, isCustomTransform = true))
-        assertEquals(Icons.Outlined.RestartAlt, resolveScaleModeIcon(PlayerScaleMode.FILL, isCustomTransform = true))
-
+    fun abLoopLabelAndEndBehaviorButtonVisibility() {
         assertEquals("A-B", resolveAbLoopButtonLabel(PlayerAbLoopState()))
         assertEquals("A-", resolveAbLoopButtonLabel(PlayerAbLoopState(startMs = 5_000L)))
         assertEquals("A-B", resolveAbLoopButtonLabel(PlayerAbLoopState(startMs = 5_000L, endMs = 15_000L)))

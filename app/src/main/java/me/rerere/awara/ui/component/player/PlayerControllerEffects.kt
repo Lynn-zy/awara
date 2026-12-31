@@ -255,7 +255,6 @@ internal fun BindPlayerFeedbackEffects(
     LaunchedEffect(fullscreen) { session.handleFullscreenChange(fullscreen, state) }
     LaunchedEffect(mediaItem, session.mediaGeneration) {
         session.resetForNewMedia()
-        session.tapVeilProgress.snapTo(0f)
     }
     LaunchedEffect(doubleTapSeekEnabled) {
         if (!doubleTapSeekEnabled) {

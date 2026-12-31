@@ -13,12 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,22 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player as MediaPlayer
@@ -56,6 +47,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import me.rerere.awara.ui.style.AwaraStyle
+import me.rerere.awara.ui.style.AwaraStyleProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -204,7 +197,12 @@ class PlayerFullscreenGestureTest {
                         override val isWindowFocused: Boolean = true
                     },
             ) {
-                content()
+                AwaraStyleProvider(
+                    AwaraStyle.Material3,
+                    darkTheme = true,
+                    reducedMotion = false,
+                    content = content,
+                )
             }
         }
         activity.setContentView(
@@ -822,47 +820,6 @@ class PlayerFullscreenGestureTest {
     }
 
     @Test
-    fun fullscreenControlsOrderAndEnlargedDimensionsMatchSpec() {
-        // 保留 09afdfe 中的双击浮层椭圆宽度比例，校验全屏 46dp 放大规格、半屏 38dp 紧凑规格与 30% 浅黑纯平浮层
-        assertEquals(0.30f, DOUBLE_TAP_ELLIPSE_WIDTH_RATIO, 0.001f)
-        assertEquals(Color.Black.copy(alpha = 0.30f), PLAYER_OVERLAY_BACKGROUND)
-        assertEquals(6.dp, PLAYER_OVERLAY_CORNER_RADIUS)
-
-        val halfSpec = resolvePlayerControlDimensions(fullscreen = false)
-        assertEquals(38.dp, halfSpec.slotSize)
-        assertEquals(13.5.sp, halfSpec.actionTextSize)
-        assertEquals(12.sp, halfSpec.timeTextSize)
-        assertEquals(2.dp, halfSpec.trackHeight)
-        assertEquals(12.dp, halfSpec.thumbSize)
-        assertEquals(32.dp, halfSpec.menuItemHeight)
-        assertEquals(13.5.sp, halfSpec.menuItemTextSize)
-
-        val fullSpec = resolvePlayerControlDimensions(fullscreen = true)
-        assertEquals(46.dp, fullSpec.slotSize)
-        assertEquals(24.dp, fullSpec.backIconSize)
-        assertEquals(23.dp, fullSpec.scaleIconSize)
-        assertEquals(19.dp, fullSpec.rotateIconSize)
-        assertEquals(25.dp, fullSpec.playIconSize)
-        assertEquals(28.dp, fullSpec.fullscreenIconSize)
-        assertEquals(16.sp, fullSpec.actionTextSize)
-        assertEquals(13.sp, fullSpec.timeTextSize)
-        assertEquals(3.dp, fullSpec.trackHeight)
-        assertEquals(13.dp, fullSpec.thumbSize)
-        assertEquals(38.dp, fullSpec.menuItemHeight)
-        assertEquals(16.sp, fullSpec.menuItemTextSize)
-
-        val fullHeights = assertControlBarDimensionsLayout(fullscreen = true, widthPx = 1920, heightPx = 1080)
-        val halfHeights = assertControlBarDimensionsLayout(fullscreen = false, widthPx = 1080, heightPx = 608)
-        assertTrue("全屏顶栏高度应大于半屏紧凑顶栏", fullHeights.first > halfHeights.first)
-        assertTrue("全屏底栏高度应大于半屏紧凑底栏", fullHeights.second > halfHeights.second)
-    }
-
-    @Test
-    fun compactHalfscreenControlBarRetains38dpSlotsAnd2dpTrack() {
-        assertControlBarDimensionsLayout(fullscreen = false, widthPx = 1080, heightPx = 608)
-    }
-
-    @Test
     fun longPressSpeedFeedbackPlacesNearTopWithAnimatedChevrons() {
         assertLongPressSpeedFeedbackPlacement(fullscreen = false, widthPx = 1080, heightPx = 608)
         assertLongPressSpeedFeedbackPlacement(fullscreen = true, widthPx = 1920, heightPx = 1080)
@@ -944,253 +901,12 @@ class PlayerFullscreenGestureTest {
         }
     }
 
-    @Test
-    fun dropdownMenuItemsAdaptSizeBetweenHalfscreen32dpAndFullscreen38dp() {
-        val halfTotalPx = assertDropdownMenuItemMetrics(fullscreen = false)
-        val fullTotalPx = assertDropdownMenuItemMetrics(fullscreen = true)
-        assertTrue("全屏选择面板总高应大于半屏紧凑面板", fullTotalPx > halfTotalPx)
-    }
-
-    private fun assertDropdownMenuItemMetrics(fullscreen: Boolean): Float {
-        val dimensions = resolvePlayerControlDimensions(fullscreen)
-        var expectedRowPx = 0f
-        var expectedTotalPx = 0f
-        var measuredTotalPx = 0f
-        var selectedSpeed = 1f
-
-        runGestureHarness(
-            widthPx = if (fullscreen) 1920 else 1080,
-            heightPx = if (fullscreen) 1080 else 608,
-            content = {
-                val density = LocalDensity.current
-                expectedRowPx = with(density) { dimensions.menuItemHeight.toPx() }
-                expectedTotalPx =
-                    with(density) {
-                        (dimensions.menuItemHeight * PlayerPlaybackSpeeds.size +
-                                PLAYER_MENU_VERTICAL_PADDING * 2)
-                            .toPx()
-                    }
-                // 外层 Box 解除 ComposeView 根节点 MATCH_PARENT 固定高度约束，以测量菜单真实包裹高度。
-                CompositionLocalProvider(LocalPlayerControlDimensions provides dimensions) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier =
-                                Modifier.testTag("player_speed_menu_container")
-                                    .width(IntrinsicSize.Max)
-                                    .padding(vertical = PLAYER_MENU_VERTICAL_PADDING)
-                        ) {
-                            PlayerPlaybackSpeeds.forEach { speed ->
-                                PlayerCompactDropdownMenuItem(
-                                    text = playbackSpeedLabel(speed),
-                                    selected = speed == selectedSpeed,
-                                    onClick = { selectedSpeed = speed },
-                                    modifier = Modifier.testTag("player_speed_option_${speed}"),
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-        ) { pumpUi, dispatchTouch, _, rootSemantics ->
-            pumpUi()
-            val root = rootSemantics()
-            val containerNode = findSemanticsNodeByTag(root, "player_speed_menu_container")!!
-            measuredTotalPx = containerNode.boundsInRoot.height
-            assertEquals(expectedTotalPx, measuredTotalPx, 1.5f)
-
-            PlayerPlaybackSpeeds.forEach { speed ->
-                val optionNode = findSemanticsNodeByTag(root, "player_speed_option_${speed}")!!
-                assertEquals(expectedRowPx, optionNode.boundsInRoot.height, 1f)
-            }
-
-            // 点击 2x 项应触发回调切换倍速（decorView 使用窗口坐标）
-            val option2x = findSemanticsNodeByTag(root, "player_speed_option_2.0")!!
-            val center = option2x.boundsInWindow.center
-            dispatchTap(dispatchTouch, center.x, center.y)
-            pumpUi()
-            assertEquals(2f, selectedSpeed, 0.001f)
-        }
-        return measuredTotalPx
-    }
-
-    @Test
-    fun compactDropdownPositionProviderAlignsAboveOrBelowAndClampsToWindow() {
-        val window = IntSize(width = 1080, height = 1920)
-        val popup = IntSize(width = 240, height = 408)
-
-        // 顶部栏画质按钮：优先向下展开并右对齐锚点
-        val topAnchor = IntRect(left = 880, top = 0, right = 1056, bottom = 114)
-        val topPos =
-            PlayerCompactDropdownPositionProvider(
-                    verticalOffsetPx = 6,
-                    windowMarginPx = 24,
-                    preferAbove = false,
-                )
-                .calculatePosition(topAnchor, window, LayoutDirection.Ltr, popup)
-        assertEquals(topAnchor.right - popup.width, topPos.x)
-        assertEquals(topAnchor.bottom + 6, topPos.y)
-
-        // 底部栏倍速按钮：半屏态下方虽有空间，但 preferAbove=true 时优先在锚点上方弹出
-        val bottomAnchor = IntRect(left = 760, top = 540, right = 920, bottom = 654)
-        val bottomPos =
-            PlayerCompactDropdownPositionProvider(
-                    verticalOffsetPx = 6,
-                    windowMarginPx = 24,
-                    preferAbove = true,
-                )
-                .calculatePosition(bottomAnchor, window, LayoutDirection.Ltr, popup)
-        assertEquals(bottomAnchor.right - popup.width, bottomPos.x)
-        assertEquals(bottomAnchor.top - 6 - popup.height, bottomPos.y)
-
-        // 左边缘贴边锚点应夹紧至安全边距内
-        val nearLeftAnchor = IntRect(left = 10, top = 20, right = 120, bottom = 134)
-        val clampedPos =
-            PlayerCompactDropdownPositionProvider(
-                    verticalOffsetPx = 6,
-                    windowMarginPx = 24,
-                    preferAbove = true,
-                )
-                .calculatePosition(nearLeftAnchor, window, LayoutDirection.Ltr, popup)
-        assertEquals(24, clampedPos.x)
-        assertEquals(nearLeftAnchor.bottom + 6, clampedPos.y)
-    }
-
-    private fun assertControlBarDimensionsLayout(
-        fullscreen: Boolean,
-        widthPx: Int,
-        heightPx: Int,
-    ): Pair<Float, Float> {
-        val (player, _) = createSeekableMockPlayer()
-        val quality = if (fullscreen) "1080p" else "720p"
-        val playerState =
-            PlayerState(
-                player = player,
-                initialQuality = quality,
-                saveQualityPreference = {},
-                savePlaybackSpeedPreference = {},
-            )
-        val item =
-            PlayerState.PlayerItem(
-                quality = quality,
-                mediaItem =
-                    MediaItem.Builder()
-                        .setMediaId(if (fullscreen) "v4" else "compact")
-                        .setUri("https://example.com/$quality.mp4")
-                        .build(),
-            )
-        playerState.updatePlayerItems(listOf(item), targetPlayWhenReady = true)
-        playerState.markPlaybackStarted()
-        playerState.state = PlayerState.State.READY
-        playerState.playing = true
-        playerState.duration = 70_000L
-
-        val controls = PlayerGestureControlState(FakeGestureTarget())
-        val expectedDimensions = resolvePlayerControlDimensions(fullscreen)
-        var expectedSlotPx = 0f
-        var expectedTrackPx = 0f
-        var expectedThumbPx = 0f
-        var measuredHeights = 0f to 0f
-
-        runGestureHarness(
-            widthPx = widthPx,
-            heightPx = heightPx,
-            content = {
-                expectedSlotPx = with(LocalDensity.current) { expectedDimensions.slotSize.toPx() }
-                expectedTrackPx = with(LocalDensity.current) { expectedDimensions.trackHeight.toPx() }
-                expectedThumbPx = with(LocalDensity.current) { expectedDimensions.thumbSize.toPx() }
-                PlayerController(
-                    modifier = Modifier.fillMaxSize(),
-                    state = playerState,
-                    fullscreen = fullscreen,
-                    controls = controls,
-                    thumbnailEnabled = false,
-                    navigationIcon = {
-                        PlayerBackIconButton(
-                            onClick = {},
-                            modifier = Modifier.testTag("player_back_button"),
-                        )
-                    },
-                    onRotateScreen = if (fullscreen) ({}) else null,
-                    actions = {
-                        PlayerActionTextButton(
-                            text = quality,
-                            onClick = {},
-                            modifier = Modifier.testTag("player_quality_selector"),
-                        )
-                    },
-                    controllerTrail = {
-                        PlayerFullscreenIconButton(
-                            fullscreen = fullscreen,
-                            onClick = {},
-                            modifier = Modifier.testTag("player_fullscreen_button"),
-                        )
-                    },
-                )
-            },
-        ) { pumpUi, _, _, rootSemantics ->
-            playerState.controllerState.show()
-            pumpUi()
-            val root = rootSemantics()
-            val topBarNode = findSemanticsNodeByTag(root, "player_top_controls")!!
-            val bottomBarNode = findSemanticsNodeByTag(root, "player_bottom_controls")!!
-            val backNode = findSemanticsNodeByTag(root, "player_back_button")!!
-            val qualityNode = findSemanticsNodeByTag(root, "player_quality_selector")!!
-            val sliderNode = findSemanticsNodeByTag(root, "player_seek_slider")!!
-            val trackNode = findSemanticsNodeByTag(root, "player_buffered_track")!!
-            val thumbNode = findSemanticsNodeByTag(root, "player_seek_thumb")!!
-            val speedNode = findSemanticsNodeByTag(root, "player_speed_selector")!!
-            val fullscreenNode = findSemanticsNodeByTag(root, "player_fullscreen_button")!!
-            val playNode = findSemanticsNodeByTag(root, "player_play_pause")!!
-
-            if (fullscreen) {
-                val scaleNode = findSemanticsNodeByTag(root, "player_scale_mode_button")!!
-                val rotateNode = findSemanticsNodeByTag(root, "player_rotate_screen_button")!!
-
-                // 右上角顺序从左到右：缩放 -> 旋转 -> 清晰度
-                assertTrue(
-                    "缩放按钮应在旋转按钮左侧",
-                    scaleNode.boundsInRoot.right <= rotateNode.boundsInRoot.left + 1f,
-                )
-                assertTrue(
-                    "旋转按钮应在清晰度按钮左侧",
-                    rotateNode.boundsInRoot.right <= qualityNode.boundsInRoot.left + 1f,
-                )
-                assertEquals(expectedSlotPx, scaleNode.boundsInRoot.width, 1f)
-                assertEquals(expectedSlotPx, rotateNode.boundsInRoot.width, 1f)
-            }
-
-            // 右下角倍速按钮在进度条和全屏按钮之间
-            assertTrue(
-                "倍速按钮应在进度条右侧",
-                sliderNode.boundsInRoot.right <= speedNode.boundsInRoot.left + 1f,
-            )
-            assertTrue(
-                "倍速按钮应在全屏按钮左侧",
-                speedNode.boundsInRoot.right <= fullscreenNode.boundsInRoot.left + 1f,
-            )
-
-            // 半屏保持 38dp 槽位 + 2dp 轨道 + 12dp 滑块；全屏放大为 46dp 槽位 + 3dp 轨道 + 13dp 滑块
-            assertTrue(topBarNode.boundsInRoot.height >= expectedSlotPx - 1f)
-            assertTrue(bottomBarNode.boundsInRoot.height >= expectedSlotPx - 1f)
-            assertEquals(expectedSlotPx, backNode.boundsInRoot.width, 1f)
-            assertEquals(expectedSlotPx, playNode.boundsInRoot.width, 1f)
-            assertEquals(expectedSlotPx, fullscreenNode.boundsInRoot.width, 1f)
-            assertEquals(expectedSlotPx, qualityNode.boundsInRoot.height, 1f)
-            assertEquals(expectedSlotPx, speedNode.boundsInRoot.height, 1f)
-            assertEquals(expectedTrackPx, trackNode.boundsInRoot.height, 1f)
-            assertEquals(expectedThumbPx, thumbNode.boundsInRoot.width, 1f)
-            assertEquals(expectedThumbPx, thumbNode.boundsInRoot.height, 1f)
-            measuredHeights = topBarNode.boundsInRoot.height to bottomBarNode.boundsInRoot.height
-        }
-        return measuredHeights
-    }
-
     /**
      * 验证播放完毕暂停后，单击播放器画面任意空白处（0ms 响应，不等待双击超时）可直接从头重播、
-     * 触发柔白蒙层反馈并收起控制栏；同时验证中心重播按钮与底栏播放按钮均可从头重播。
+     * 并收起控制栏；同时验证中心重播按钮与底栏播放按钮均可从头重播。
      */
     @Test
-    fun singleTapAfterPlaybackEndedReplaysImmediatelyWithVeilAndHidesControls() {
+    fun singleTapAfterPlaybackEndedReplaysImmediatelyAndHidesControls() {
         val (player, handler) = createSeekableMockPlayer()
         val playerState =
             PlayerState(
@@ -1253,10 +969,6 @@ class PlayerFullscreenGestureTest {
             assertTrue("底层播放器应收到 play 指令", handler.playWhenReadyValue)
             assertFalse("播完单击重播后应收起顶栏", playerState.controllerState.topVisible)
             assertFalse("播完单击重播后应收起底栏", playerState.controllerState.bottomVisible)
-            assertNotNull(
-                "播完单击重播应触发柔白蒙层反馈",
-                findSemanticsNodeByTag(rootSemantics(), "player_initial_play_veil"),
-            )
 
             // 2. 再次回到播完态，点击中心重播按钮同样回到片头并收起控制栏
             handler.lastSeekPositionMs = null

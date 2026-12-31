@@ -1,14 +1,12 @@
 package me.rerere.awara.ui.component.player
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,11 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -32,17 +27,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import java.util.Locale
+import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.AwaraOnMediaDefaults
+import me.rerere.awara.ui.style.Awara
+
+/** 进度条平时的粗细 */
+private val TRACK_THICKNESS = 4.dp
+
+/** 按住时变到这么粗 */
+internal val PlayerTrackMaxThickness = 10.dp
 
 /** 使用浮点除法归一化时间，拒绝未知时长并夹紧内核可能报告的越界端点。 */
 internal fun playerProgressFraction(positionMs: Long, durationMs: Long): Float =
@@ -81,19 +101,22 @@ private fun extractUriScheme(sourceUri: String?): String? {
 }
 
 /**
- * 进度条与缓冲组件。
+ * 进度条：按住变粗，拖动时出预览，松手才跳过去。
  *
- * 规格要求：
- * 1. buffering 时不卸载 Slider，未知/非正时长禁用；
- * 2. 进度始终 0..1，时间非负；
- * 3. 监听 DragInteraction.Cancel，手势取消不误触发 onValueChangeFinished 提交 seek；
- * 4. 结合 pendingSeekTarget 防止松手后因轮询旧位置导致 slider 回弹。
+ * 拖到一半被取消（第二根手指按下、来电）时不跳。松手后先显示要去的位置，等播放器跟上，不会弹回去。
+ *
+ * @param positionMs 滑块现在指着哪里，读屏时读出来
+ * @param enabled 时长还不知道、或者视频不能跳转时不能拖
+ * @param interactionKey 变了就放弃正在进行的拖动
+ * @param onTouch 手指按上来和拖动时
+ * @param onFinished 手指离开后，不管跳没跳
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun ProgressSlider(
     state: PlayerState,
     previewState: SeekPreviewState,
+    positionMs: Long,
     fraction: Float,
     bufferedFraction: Float,
     enabled: Boolean,
@@ -126,7 +149,20 @@ internal fun ProgressSlider(
         }
     }
 
-    val dimensions = LocalPlayerControlDimensions.current
+    val label = stringResource(R.string.player_progress)
+    val spokenPosition =
+        stringResource(
+            R.string.player_progress_state,
+            formatTime(positionMs),
+            formatTime(state.duration),
+        )
+    // 0 是平时，1 是按住
+    val grab =
+        animateFloatAsState(
+            targetValue = if (touchInProgress) 1f else 0f,
+            animationSpec = Awara.motion.control.spec(),
+            label = "player_slider_grab",
+        )
     val sliderState = remember { SliderState(fraction) }
     sliderState.value = fraction
 
@@ -159,16 +195,21 @@ internal fun ProgressSlider(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 thumb = {
-                    // Material3 为滑块保留至少 20dp，需在槽内居中当前规格对应的圆球直径。
+                    // Material3 给滑块至少留 20dp，圆点画在正中间
                     Box(
                         modifier = Modifier.size(PlayerSeekThumbLayoutSize),
                         contentAlignment = Alignment.Center,
                     ) {
-                        PlayerSeekThumb(
-                            interactionSource = interactionSource,
-                            enabled = enabled,
-                            modifier =
-                                Modifier.size(dimensions.thumbSize).testTag("player_seek_thumb"),
+                        Box(
+                            Modifier.size(PlayerSeekThumbDiameter)
+                                .testTag("player_seek_thumb")
+                                .graphicsLayer {
+                                    val scale = 0.9f + 0.5f * grab.value
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .shadow(2.dp, CircleShape)
+                                .background(AwaraOnMediaDefaults.ProgressColor, CircleShape)
                         )
                     }
                 },
@@ -178,17 +219,22 @@ internal fun ProgressSlider(
                         bufferedFraction = bufferedFraction,
                         abLoopStartFraction = abLoopStartFraction,
                         abLoopEndFraction = abLoopEndFraction,
+                        thickness = { lerp(TRACK_THICKNESS, PlayerTrackMaxThickness, grab.value) },
+                        showsAbFlags = true,
                         modifier =
                             Modifier.fillMaxWidth()
-                                .height(dimensions.trackHeight)
+                                .height(PlayerTrackMaxThickness)
                                 .testTag("player_buffered_track"),
                     )
                 },
                 modifier =
-                    Modifier.fillMaxWidth().testTag("player_seek_slider").pointerInput(
-                        interactionKey,
-                        enabled,
-                    ) {
+                    Modifier.fillMaxWidth()
+                        .testTag("player_seek_slider")
+                        .semantics {
+                            contentDescription = label
+                            stateDescription = spokenPosition
+                        }
+                        .pointerInput(interactionKey, enabled) {
                         if (!enabled) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown(false, PointerEventPass.Initial)
@@ -227,95 +273,95 @@ internal fun ProgressSlider(
     }
 }
 
-/** 进度条的圆形滑块。Material3 自带的滑块是竖条，按下时还会变窄，与播放器的圆球样式不符。 */
-@Composable
-private fun PlayerSeekThumb(
-    interactionSource: MutableInteractionSource,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val isDragged by interactionSource.collectIsDraggedAsState()
-    val colors = SliderDefaults.colors()
-    val elevation =
-        when {
-            !enabled -> 0.dp
-            isDragged -> 6.dp
-            else -> 1.dp
-        }
-    Box(
-        modifier
-            .indication(
-                interactionSource,
-                ripple(bounded = false, radius = 20.dp, enablePressIndication = false),
-            )
-            .hoverable(interactionSource)
-            .shadow(elevation, CircleShape, clip = false)
-            .background(if (enabled) colors.thumbColor else colors.disabledThumbColor, CircleShape)
-    )
-}
-
-/** 三层轨道区分未播放、已缓冲与已播放；若已设置 A-B 循环则叠加区间高亮与端点标记。 */
+/**
+ * 进度条的轨道：没播的、已缓冲、已播，设了 A-B 循环时中间一段是黄色。
+ *
+ * @param thickness 轨道画多粗，画在组件的正中间；不传就和组件一样高
+ * @param isRounded 两头是不是圆的。收起控件时贴着底边的细条不用
+ * @param showsAbFlags 在 A、B 两点上各画一面写着字的小旗
+ */
 @Composable
 internal fun PlayerProgressTrack(
     playedFraction: Float,
     bufferedFraction: Float,
     modifier: Modifier = Modifier,
-    rounded: Boolean = true,
+    thickness: (() -> Dp)? = null,
+    isRounded: Boolean = true,
     abLoopStartFraction: Float? = null,
     abLoopEndFraction: Float? = null,
+    showsAbFlags: Boolean = false,
+    playedColor: Color = AwaraOnMediaDefaults.ProgressColor,
 ) {
-    val playedColor = MaterialTheme.colorScheme.primary
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Canvas(modifier) {
-        val start = if (isRtl) size.width else 0f
-        val end = if (isRtl) 0f else size.width
-        val cap = if (rounded) StrokeCap.Round else StrokeCap.Butt
-        fun clampFraction(fraction: Float): Float =
-            fraction.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-
-        fun fractionToX(clampedFraction: Float): Float = start + (end - start) * clampedFraction
-
-        fun drawProgress(fraction: Float, color: Color) {
-            val progress = clampFraction(fraction)
-            if (progress > 0f) {
-                drawLine(
-                    color,
-                    Offset(start, center.y),
-                    Offset(fractionToX(progress), center.y),
-                    strokeWidth = size.height,
-                    cap = cap,
+    val flags =
+        if (showsAbFlags && abLoopStartFraction != null) {
+            val measurer = rememberTextMeasurer()
+            val style =
+                Awara.typography.caption2.copy(
+                    color = OnPlayerAbLoopColor,
+                    fontWeight = FontWeight.Bold,
                 )
-            }
+            remember(measurer, style) { listOf("A", "B").map { measurer.measure(it, style) } }
+        } else {
+            null
         }
-        drawProgress(1f, Color.White.copy(alpha = 0.24f))
-        drawProgress(bufferedFraction, Color.White.copy(alpha = 0.6f))
-        drawProgress(playedFraction, playedColor)
+    Canvas(modifier) {
+        val trackHeight = thickness?.invoke()?.toPx() ?: size.height
+        val top = center.y - trackHeight / 2
+        val radius = if (isRounded) CornerRadius(trackHeight / 2) else CornerRadius.Zero
+        val outline =
+            Path().apply { addRoundRect(RoundRect(Rect(0f, top, size.width, top + trackHeight), radius)) }
 
-        val loopStart = abLoopStartFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
-        val loopEnd = abLoopEndFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
-        if (loopStart != null) {
-            val startX = fractionToX(loopStart)
-            val markerRadius = (size.height * 0.9f).coerceAtLeast(2.dp.toPx())
-            if (loopEnd != null && loopEnd > loopStart) {
-                val endX = fractionToX(loopEnd)
-                drawLine(
-                    color = PLAYER_AB_LOOP_TRACK_COLOR.copy(alpha = 0.85f),
-                    start = Offset(startX, center.y),
-                    end = Offset(endX, center.y),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Butt,
-                )
-                drawCircle(
-                    color = PLAYER_AB_LOOP_TRACK_COLOR,
-                    radius = markerRadius,
-                    center = Offset(endX, center.y),
-                )
-            }
-            drawCircle(
-                color = PLAYER_AB_LOOP_TRACK_COLOR,
-                radius = markerRadius,
-                center = Offset(startX, center.y),
+        fun xOf(fraction: Float): Float {
+            val clamped = fraction.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            return size.width * if (isRtl) 1f - clamped else clamped
+        }
+
+        fun drawSpan(from: Float, to: Float, color: Color) {
+            val start = xOf(from)
+            val end = xOf(to)
+            drawRect(
+                color = color,
+                topLeft = Offset(minOf(start, end), top),
+                size = Size(maxOf(start, end) - minOf(start, end), trackHeight),
             )
         }
+
+        clipPath(outline) {
+            drawSpan(0f, 1f, AwaraOnMediaDefaults.TrackColor)
+            drawSpan(0f, bufferedFraction, Color.White.copy(alpha = 0.34f))
+            drawSpan(0f, playedFraction, playedColor)
+            if (abLoopStartFraction != null && abLoopEndFraction != null) {
+                drawSpan(
+                    abLoopStartFraction,
+                    abLoopEndFraction,
+                    PlayerAbLoopColor.copy(alpha = 0.78f),
+                )
+            }
+        }
+        flags
+            ?.zip(listOf(abLoopStartFraction, abLoopEndFraction))
+            ?.forEach { (letter, fraction) -> fraction?.let { drawAbFlag(letter, xOf(it)) } }
     }
+}
+
+/** A、B 点上的小旗：一根竖线穿过轨道，上面顶着一小块写了字的牌子。 */
+private fun DrawScope.drawAbFlag(letter: TextLayoutResult, x: Float) {
+    val poleWidth = 2.dp.toPx()
+    val poleHeight = 14.dp.toPx()
+    val tagWidth = letter.size.width + 8.dp.toPx()
+    val tagTop = center.y - poleHeight / 2 - 2.dp.toPx() - letter.size.height
+    drawRoundRect(
+        color = PlayerAbLoopColor,
+        topLeft = Offset(x - poleWidth / 2, center.y - poleHeight / 2),
+        size = Size(poleWidth, poleHeight),
+        cornerRadius = CornerRadius(poleWidth / 2),
+    )
+    drawRoundRect(
+        color = PlayerAbLoopColor,
+        topLeft = Offset(x - tagWidth / 2, tagTop),
+        size = Size(tagWidth, letter.size.height.toFloat()),
+        cornerRadius = CornerRadius(3.dp.toPx()),
+    )
+    drawText(letter, topLeft = Offset(x - letter.size.width / 2f, tagTop))
 }

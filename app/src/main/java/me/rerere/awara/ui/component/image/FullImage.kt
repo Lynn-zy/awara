@@ -32,7 +32,6 @@ import me.rerere.awara.ui.component.awara.AwaraButtonVariant
 import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
 import me.rerere.awara.ui.component.awara.AwaraText
 import me.rerere.awara.ui.style.Awara
-import me.rerere.awara.ui.style.AwaraStyleProvider
 
 /** 原图解码后最长的一边不超过这么多像素。放大到 5 倍也够清楚，再大有的手机会画不出来 */
 private const val MAX_DECODED_PX = 4096
@@ -42,16 +41,6 @@ private const val LOADING_HINT_DELAY_MS = 300L
 
 /** 加载圈和失败说明压在图片上，垫一层深色才看得清 */
 private val StatusBackground = Color.Black.copy(alpha = 0.7f)
-
-/** 压在黑底上的东西一直用深色主题的颜色，不随应用的浅色主题变。 */
-@Composable
-internal fun OnBlackBackdrop(content: @Composable () -> Unit) =
-    AwaraStyleProvider(
-        style = Awara.style,
-        darkTheme = true,
-        reducedMotion = Awara.motion.reduced,
-        content = content,
-    )
 
 /** 全屏看图用的图片，解码到放大也清楚的大小。 */
 @Composable
