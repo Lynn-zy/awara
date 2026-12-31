@@ -13,7 +13,7 @@ import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.entity.VideoFile
-import me.rerere.awara.data.entity.VideoLike
+import me.rerere.awara.data.entity.WorkLike
 import me.rerere.awara.data.entity.availableVideoFiles
 import me.rerere.awara.data.entity.signature
 import me.rerere.awara.data.source.IwaraAPI
@@ -127,14 +127,18 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
      * @param limit 每页数量上限
      * @return 点赞记录分页结果
      */
-    suspend fun getVideoLikes(id: String, page: Int = 0, limit: Int = 20): Pager<VideoLike> =
+    suspend fun getVideoLikes(id: String, page: Int = 0, limit: Int = 20): Pager<WorkLike> =
         iwaraAPI.getVideoLikes(id = id, page = page, limit = limit)
+
+    /** 同 [getVideoLikes]，查图片的。 */
+    suspend fun getImageLikes(id: String, page: Int = 0, limit: Int = 20): Pager<WorkLike> =
+        iwaraAPI.getImageLikes(id = id, page = page, limit = limit)
 
     /** 现在有多少人喜欢这个视频，比详情里的新，见 [FreshCounts]。 */
     suspend fun getVideoLikeCount(id: String): Int = getVideoLikes(id, limit = 1).count
 
     /** 现在有多少人喜欢这组图片，比详情里的新，见 [FreshCounts]。 */
-    suspend fun getImageLikeCount(id: String): Int = iwaraAPI.getImageLikes(id, limit = 1).count
+    suspend fun getImageLikeCount(id: String): Int = getImageLikes(id, limit = 1).count
 
     /** 点赞图片，办成后记进 [likeChanges]；服务端返回非 2xx 时抛出异常。 */
     suspend fun likeImage(id: String) =

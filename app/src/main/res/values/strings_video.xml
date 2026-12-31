@@ -48,7 +48,7 @@
     <string name="playlist_sheet_saved_none">Not in any playlist</string>
     <string name="playlist_save_partial_failed">Could not save: %1$s</string>
     <string name="playlist_save_failed_separator">, </string>
-    <string name="video_liked_users_self_subtitle">@%1$s · You</string>
-    <string name="video_liked_users_self_only">You</string>
-    <string name="video_liked_users_page_failed">Could not load page: %1$s</string>
+    <string name="liked_users_self_subtitle">@%1$s · You</string>
+    <string name="liked_users_self_only">You</string>
+    <string name="liked_users_page_failed">Could not load page: %1$s</string>
 </resources>

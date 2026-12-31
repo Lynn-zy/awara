@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Tag
+import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.image.ImageGallery
 import me.rerere.awara.data.repo.UserRepo
 import me.rerere.awara.data.source.Pager
@@ -67,6 +68,9 @@ abstract class ImagePageTestBase : SitePageTestBase() {
     /** 这些原图下载不下来，写文件名 */
     protected val unsavable: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** 喜欢这组图片的人 */
+    protected var likers = emptyList<User>()
+
     /** 喜欢名单的总数，不写就和图片信息里的一样 */
     protected var likeTotal: Int? = null
 
@@ -91,7 +95,8 @@ abstract class ImagePageTestBase : SitePageTestBase() {
             "followUser",
             "unfollowUser" -> retrofit2.Response.success(Unit)
             "getUserFollowers" -> Pager<Any>(followers, 1, 0, emptyList())
-            "getImageLikes" -> Pager<Any>(likeTotal ?: (image() as Image).numLikes, 1, 0, emptyList())
+            "getImageLikes" ->
+                likersPage(arguments, likers, likeTotal ?: (image() as Image).numLikes)
             "getImageList" -> Pager(7, 1, 0, authorImages)
             else -> error("图片详情页不该调用 $method")
         }

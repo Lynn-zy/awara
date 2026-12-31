@@ -4,6 +4,8 @@
     <string name="image_deleted">图片已删除或不存在</string>
     <string name="image_views">浏览 %1$s</string>
     <string name="image_likes">喜欢 %1$s</string>
+    <string name="image_liked_users_title">谁喜欢了这组图片</string>
+    <string name="image_liked_users_empty">暂时还没有用户喜欢这组图片</string>
     <string name="image_no_description">作者没有填写简介</string>
     <string name="image_page_description">%1$s，第 %2$d 张，共 %3$d 张</string>
     <string name="image_open_full">查看大图</string>

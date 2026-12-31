@@ -1,33 +1,18 @@
 package me.rerere.awara.ui.page.video.pager
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.data.entity.Video
 import me.rerere.awara.ui.component.awara.AwaraFoldableText
@@ -37,13 +22,13 @@ import me.rerere.awara.ui.component.awara.AwaraVideoDownloadState
 import me.rerere.awara.ui.component.awara.AwaraVideoIntroDefaults
 import me.rerere.awara.ui.component.awara.joinFacts
 import me.rerere.awara.ui.component.iwara.WorkAuthorCard
+import me.rerere.awara.ui.component.iwara.WorkFacts
 import me.rerere.awara.ui.component.iwara.WorkTags
 import me.rerere.awara.ui.component.iwara.reactionClick
 import me.rerere.awara.ui.hooks.currentAccountGate
 import me.rerere.awara.ui.page.video.VideoSection
 import me.rerere.awara.ui.page.video.VideoVM
 import me.rerere.awara.ui.style.Awara
-import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.util.formatCompactCount
 import me.rerere.awara.util.formatPublishedAgo
 import me.rerere.awara.util.openUrl
@@ -81,7 +66,16 @@ internal fun VideoInfo(
     ) {
         AwaraText(text = video.title.trim(), style = AwaraVideoIntroDefaults.TitleStyle)
         Spacer(Modifier.height(AwaraVideoIntroDefaults.StatTopSpacing))
-        VideoStats(video, onLikesClick)
+        WorkFacts(
+            facts =
+                joinFacts(
+                    stringResource(R.string.video_stat_views, formatCompactCount(video.numViews)),
+                    formatPublishedAgo(video.createdAt),
+                ),
+            likes = stringResource(R.string.video_stat_likes, formatCompactCount(video.numLikes)),
+            likersLabel = stringResource(R.string.video_liked_users_title),
+            onLikesClick = onLikesClick,
+        )
         val description = video.body.orEmpty().trim()
         if (description.isNotEmpty()) {
             Spacer(Modifier.height(AwaraVideoIntroDefaults.DescriptionTopSpacing))
@@ -109,69 +103,6 @@ internal fun VideoInfo(
         if (video.tags.isNotEmpty()) {
             Spacer(Modifier.height(AwaraVideoIntroDefaults.AuthorToTagFlowSpacing))
             WorkTags(video.tags)
-        }
-    }
-}
-
-/** 播放次数、发布时间和点赞数。点「N 人喜欢」看是谁，没登录时看不了。 */
-@Composable
-private fun VideoStats(video: Video, onLikesClick: () -> Unit) {
-    val views = stringResource(R.string.video_stat_views, formatCompactCount(video.numViews))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(Awara.spacing.content),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        AwaraText(
-            text = joinFacts(views, formatPublishedAgo(video.createdAt)),
-            style = AwaraVideoIntroDefaults.StatStyle,
-            color = Awara.colors.labelSecondary,
-        )
-        val likes = stringResource(R.string.video_stat_likes, formatCompactCount(video.numLikes))
-        if (currentAccountGate().hasAccount) {
-            LikersLink(likes, onClick = onLikesClick)
-        } else {
-            AwaraText(
-                text = likes,
-                style = AwaraVideoIntroDefaults.StatStyle,
-                color = Awara.colors.labelSecondary,
-            )
-        }
-    }
-}
-
-/** 只有一行字高，点按范围靠平台自动扩到 48dp，上下都没有别的可点的东西。 */
-@Composable
-private fun LikersLink(text: String, onClick: () -> Unit) {
-    val isMaterial = Awara.style == AwaraStyle.Material3
-    val interactions = remember { MutableInteractionSource() }
-    val isPressed by interactions.collectIsPressedAsState()
-    Row(
-        modifier =
-            Modifier.clickable(
-                    interactionSource = interactions,
-                    indication = null,
-                    onClickLabel = stringResource(R.string.video_liked_users_title),
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .alpha(if (isPressed) Awara.press.dimAlpha else 1f),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AwaraText(
-            text = text,
-            style =
-                AwaraVideoIntroDefaults.StatStyle.copy(
-                    fontWeight = if (isMaterial) FontWeight.Bold else FontWeight.Medium
-                ),
-            color = Awara.colors.accent,
-        )
-        if (!isMaterial) {
-            Image(
-                imageVector = Awara.icons.chevronRight,
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(Awara.colors.accent),
-                modifier = Modifier.size(12.dp),
-            )
         }
     }
 }

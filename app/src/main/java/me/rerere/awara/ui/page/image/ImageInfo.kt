@@ -21,6 +21,7 @@ import me.rerere.awara.ui.component.awara.rememberAwaraRichTextTheme
 import me.rerere.awara.ui.component.awara.rememberSkeletonPulseAlphaState
 import me.rerere.awara.ui.component.iwara.RichText
 import me.rerere.awara.ui.component.iwara.WorkAuthorCard
+import me.rerere.awara.ui.component.iwara.WorkFacts
 import me.rerere.awara.ui.component.iwara.WorkTags
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.util.formatCompactCount
@@ -32,9 +33,18 @@ private val TITLE_TOP = 8.dp
 private val TITLE_TO_FACTS = 4.dp
 private val FACTS_TO_AUTHOR = 12.dp
 
-/** 收起时也看得见的部分：标题、发布时间、浏览数和喜欢数，以及作者。 */
+/**
+ * 收起时也看得见的部分：标题、发布时间、浏览数和喜欢数，以及作者。
+ *
+ * @param onLikesClick 点喜欢数时打开喜欢名单
+ */
 @Composable
-internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
+internal fun ImageInfoHead(
+    vm: ImageVM,
+    image: ImageWork,
+    titleLines: Int,
+    onLikesClick: () -> Unit,
+) {
     val state = vm.state
     Column(Modifier.fillMaxWidth().padding(horizontal = Awara.spacing.pageEdge)) {
         AwaraText(
@@ -43,19 +53,16 @@ internal fun ImageInfoHead(vm: ImageVM, image: ImageWork, titleLines: Int) {
             style = Awara.typography.headline,
             maxLines = titleLines,
         )
-        // 喜欢数会跟着点按变，放在最后，变宽了也不推动别的字
-        val facts =
-            joinFacts(
-                formatPublishedAgo(image.createdAt),
-                stringResource(R.string.image_views, formatCompactCount(image.numViews)),
-                stringResource(R.string.image_likes, formatCompactCount(image.numLikes)),
-            )
-        AwaraText(
-            text = facts,
+        WorkFacts(
+            facts =
+                joinFacts(
+                    formatPublishedAgo(image.createdAt),
+                    stringResource(R.string.image_views, formatCompactCount(image.numViews)),
+                ),
+            likes = stringResource(R.string.image_likes, formatCompactCount(image.numLikes)),
+            likersLabel = stringResource(R.string.image_liked_users_title),
+            onLikesClick = onLikesClick,
             modifier = Modifier.padding(top = TITLE_TO_FACTS),
-            style = Awara.typography.footnote,
-            color = Awara.colors.labelSecondary,
-            maxLines = 1,
         )
         WorkAuthorCard(
             author = image.user,

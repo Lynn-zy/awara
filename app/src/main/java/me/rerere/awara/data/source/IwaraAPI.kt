@@ -29,7 +29,7 @@ import me.rerere.awara.data.entity.PlaylistPager
 import me.rerere.awara.data.entity.Tag
 import me.rerere.awara.data.entity.User
 import me.rerere.awara.data.entity.Video
-import me.rerere.awara.data.entity.VideoLike
+import me.rerere.awara.data.entity.WorkLike
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -68,7 +68,7 @@ interface IwaraAPI {
         @Path("id") id: String,
         @Query("page") page: Int = 0,
         @Query("limit") limit: Int = 20,
-    ): Pager<VideoLike>
+    ): Pager<WorkLike>
 
     /** 分页查询点赞指定图片的用户列表。 */
     @GET("/image/{id}/likes")
@@ -76,7 +76,7 @@ interface IwaraAPI {
         @Path("id") id: String,
         @Query("page") page: Int = 0,
         @Query("limit") limit: Int = 20,
-    ): Pager<VideoLike>
+    ): Pager<WorkLike>
 
     @POST("/image/{id}/like") suspend fun likeImage(@Path("id") id: String): Response<Unit>
 

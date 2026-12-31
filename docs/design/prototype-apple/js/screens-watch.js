@@ -1113,9 +1113,10 @@
   const PER_PAGE = 20;
   const parseCount = (text) => (/k$/.test(text) ? Math.round(parseFloat(text) * 1000) : Number(text));
 
-  /** 点赞列表抽屉：分页的用户列表，自己点过赞时排在第一位；点用户进入主页时抽屉随之收起 */
+  /** 视频和图片共用的点赞列表抽屉：分页的用户列表，自己点过赞时排在第一位；点用户进入主页时抽屉随之收起 */
   const openLikesSheet = (id) => {
-    const item = video(id);
+    const image = AW.D.images[id];
+    const item = image || video(id);
     const liked = AW.R.liked.has(id);
     const countText = liked ? bump(item.likes) : item.likes;
     const totalPages = Math.max(1, Math.ceil(parseCount(countText) / PER_PAGE));
@@ -1133,7 +1134,7 @@
     const likersBody = () => UI.remote('people', () => `<div class="plain-list likers-list" data-likers>${rows()}</div>`);
     let stopFollow = () => {};
     UI.sheet({
-      title: '谁喜欢了这个视频',
+      title: image ? '谁喜欢了这组图片' : '谁喜欢了这个视频',
       headRight: `<span class="count-pill num">${esc(countText)}</span>`,
       body: likersBody(),
       foot: `<span class="t-footnote c2 num sheet-foot-text" data-like-page>${pageLabel()}</span>
@@ -1604,6 +1605,11 @@
   // ================= 图片详情 =================
   const imageLikeHtml = (liked) => icon('heart', liked ? 'fill' : 'bold');
   const imageLikeCount = (item, liked) => (liked ? bump(item.likes) : item.likes);
+  /** 「喜欢 N」点了看是谁，和视频的「N 人喜欢」一样；没登录时看不了 */
+  const imageLikersHtml = (item, liked) => {
+    const text = `<span>喜欢 <span data-like-count>${esc(imageLikeCount(item, liked))}</span></span>`;
+    return AW.loggedIn() ? `<button class="intro-likes" data-act="video.likes" data-id="${item.id}">${text}${icon('caret-right', 'bold')}</button>` : text;
+  };
   screens.image = {
     layerClass: 'image-layer',
     // 信息抽屉展开着，返回先收起它
@@ -1639,7 +1645,7 @@
           <div class="grabber-zone"><div class="grabber"></div></div>
           <div class="is-head">
             <div class="t-headline clamp2">${esc(item.title)}</div>
-            <div class="t-footnote c2 num is-meta">${esc(item.time)}&emsp;浏览 ${esc(item.views)}&emsp;喜欢 <span data-like-count>${esc(imageLikeCount(item, liked))}</span></div>
+            <div class="t-footnote c2 num is-meta">${esc(item.time)}&emsp;浏览 ${esc(item.views)}&emsp;${imageLikersHtml(item, liked)}</div>
             ${authorCardHtml(item.author)}
           </div>
           <div class="is-more">

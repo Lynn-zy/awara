@@ -546,9 +546,9 @@
     <string name="copied_to_clipboard">已复制到剪贴板</string>
     <string name="video_liked_users_title">谁喜欢了这个视频</string>
     <string name="video_liked_users_empty">暂时还没有用户喜欢这个视频</string>
-    <string name="video_liked_users_page_indicator">第 %1$d / %2$d 页</string>
-    <string name="video_liked_users_prev_page">上一页</string>
-    <string name="video_liked_users_next_page">下一页</string>
+    <string name="liked_users_page_indicator">第 %1$d / %2$d 页</string>
+    <string name="liked_users_prev_page">上一页</string>
+    <string name="liked_users_next_page">下一页</string>
     <string name="tag_detail_title">标签信息</string>
     <string name="tag_detail_translation">译名</string>
     <string name="tag_detail_original_id">原始标签</string>
