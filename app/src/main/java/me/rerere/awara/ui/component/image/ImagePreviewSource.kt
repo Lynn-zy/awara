@@ -48,6 +48,8 @@ fun rememberImagePreviewSource(): ImagePreviewSource = remember { ImagePreviewSo
 /**
  * 标出大图预览从哪里放大。要标在图片本身上，不要标在带边框或者留白的容器上，否则起飞时会跳一下。
  *
+ * 图片上的点按不要带水波纹（`indication = null`）。图飞走以后原处不画，水波纹要等图落回来才补播，看着像闪了一下。
+ *
  * @param cornerRadius 小图的圆角，放大时连续变成直角。圆形的传 [Dp.Infinity]
  */
 fun Modifier.imagePreviewSource(source: ImagePreviewSource, cornerRadius: Dp = 0.dp): Modifier =

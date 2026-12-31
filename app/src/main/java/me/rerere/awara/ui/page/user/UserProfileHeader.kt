@@ -483,6 +483,7 @@ internal fun UserHeaderContent(
                         user = user,
                         modifier =
                             Modifier.fillMaxSize().imagePreviewSource(avatarSource, Dp.Infinity),
+                        indication = null,
                         onClick = {
                             preview.open(
                                 PreviewImage(user?.avatar.toAvatarUrl(), displayName),

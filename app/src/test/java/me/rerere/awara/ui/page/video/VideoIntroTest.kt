@@ -166,6 +166,37 @@ class VideoIntroTest : VideoPageTestBase() {
         }
     }
 
+    /** 详情接口给的数字能旧几个小时，刚发布的视频一直是 0 和 1 */
+    @Test
+    fun theCountsAreNotTheStaleOnesFromTheDetails() {
+        logIn()
+        video = { fullVideo().copy(liked = true, numLikes = 0, numViews = 1) }
+        authorVideos = listOf(onlineVideo().copy(liked = true, numLikes = 30, numViews = 276))
+        likeTotal = 39
+        onPage { screen ->
+            assertNotNull(screen.findText("39 人喜欢"))
+            assertNotNull(screen.findTextStartingWith("276 次播放"))
+            screen.clickContentDescription("喜欢，39")
+            screen.settle()
+            assertNotNull("39 里有自己一个", screen.findText("38 人喜欢"))
+        }
+
+        held += "getVideoList"
+        onPage { screen ->
+            answer("getVideoList", Pager(1, 32, 0, authorVideos))
+            screen.settle()
+            assertNotNull("列表后到也不能盖掉名单的", screen.findText("39 人喜欢"))
+        }
+
+        failing += "getVideoLikes"
+        onPage { assertNotNull("名单拿不到就用列表里的", it.findText("30 人喜欢")) }
+        failing += "getVideoList"
+        onPage { screen ->
+            assertNotNull("都拿不到才用详情的", screen.findText("0 人喜欢"))
+            assertNotNull(screen.findTextStartingWith("1 次播放"))
+        }
+    }
+
     /** 列表里的作品是点之前拿到的，退回去要已经变了 */
     @Test
     fun whatWasLikedHereShowsInTheListsToo() {
@@ -235,6 +266,7 @@ class VideoIntroTest : VideoPageTestBase() {
             vm.syncLogin(isLoggedIn = true)
             screen.clickLike()
             screen.clickFollow()
+            likeTotal = 11 // 喜欢名单里已经有刚点的这一个
             answer("getVideo", onlineVideo("刷新后的标题"))
             screen.settle()
             assertNotNull("刷新照常生效", screen.findText("刷新后的标题"))

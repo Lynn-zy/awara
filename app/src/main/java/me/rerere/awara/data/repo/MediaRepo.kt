@@ -7,6 +7,7 @@ import kotlinx.serialization.decodeFromString
 import me.rerere.awara.data.dto.PlaylistCreationDto
 import me.rerere.awara.data.entity.FavoriteImage
 import me.rerere.awara.data.entity.FavoriteVideo
+import me.rerere.awara.data.entity.FreshCounts
 import me.rerere.awara.data.entity.Image
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.User
@@ -128,6 +129,12 @@ class MediaRepo(private val okHttpClient: OkHttpClient, private val iwaraAPI: Iw
      */
     suspend fun getVideoLikes(id: String, page: Int = 0, limit: Int = 20): Pager<VideoLike> =
         iwaraAPI.getVideoLikes(id = id, page = page, limit = limit)
+
+    /** 现在有多少人喜欢这个视频，比详情里的新，见 [FreshCounts]。 */
+    suspend fun getVideoLikeCount(id: String): Int = getVideoLikes(id, limit = 1).count
+
+    /** 现在有多少人喜欢这组图片，比详情里的新，见 [FreshCounts]。 */
+    suspend fun getImageLikeCount(id: String): Int = iwaraAPI.getImageLikes(id, limit = 1).count
 
     /** 点赞图片，办成后记进 [likeChanges]；服务端返回非 2xx 时抛出异常。 */
     suspend fun likeImage(id: String) =

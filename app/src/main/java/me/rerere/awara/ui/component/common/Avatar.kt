@@ -1,6 +1,8 @@
 package me.rerere.awara.ui.component.common
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -25,6 +27,7 @@ import coil.compose.rememberAsyncImagePainter
 fun Avatar(
     modifier: Modifier = Modifier,
     model: String,
+    indication: Indication? = LocalIndication.current,
     onClick: () -> Unit = {}
 ) {
     val state = rememberAsyncImagePainter(model = model)
@@ -32,9 +35,7 @@ fun Avatar(
         show = state.state is AsyncImagePainter.State.Loading,
         modifier = modifier
             .clip(CircleShape)
-            .clickable {
-                onClick()
-            }
+            .clickable(interactionSource = null, indication = indication, onClick = onClick)
     ) {
         Image(
             painter = state,

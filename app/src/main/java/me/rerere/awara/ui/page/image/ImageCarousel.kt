@@ -134,6 +134,8 @@ private fun ImageOnPage(
                     Modifier.aspectRatio(size.width / size.height)
                         .imagePreviewSource(source)
                         .clickable(
+                            interactionSource = null,
+                            indication = null,
                             onClickLabel = stringResource(R.string.image_open_full),
                             role = Role.Button,
                             onClick = onOpen,

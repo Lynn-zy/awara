@@ -67,6 +67,12 @@ abstract class ImagePageTestBase : SitePageTestBase() {
     /** 这些原图下载不下来，写文件名 */
     protected val unsavable: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** 喜欢名单的总数，不写就和图片信息里的一样 */
+    protected var likeTotal: Int? = null
+
+    /** 作者最新的几组图片 */
+    protected var authorImages = emptyList<Image>()
+
     /** 作者有多少粉丝 */
     protected var followers = 100
 
@@ -85,7 +91,8 @@ abstract class ImagePageTestBase : SitePageTestBase() {
             "followUser",
             "unfollowUser" -> retrofit2.Response.success(Unit)
             "getUserFollowers" -> Pager<Any>(followers, 1, 0, emptyList())
-            "getImageList" -> Pager(7, 1, 0, listOf(onlineImage()))
+            "getImageLikes" -> Pager<Any>(likeTotal ?: (image() as Image).numLikes, 1, 0, emptyList())
+            "getImageList" -> Pager(7, 1, 0, authorImages)
             else -> error("图片详情页不该调用 $method")
         }
 
