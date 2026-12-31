@@ -29,7 +29,7 @@ data class LastSeenList(val name: String, val accountId: String? = null) {
 /**
  * 各个列表上次看到哪里，只保存在本机。
  *
- * 一次浏览期间，记录随着看到的作品往前推，分界不变，所以分隔线不会动。
+ * 记录随着看到的作品往前推，分隔线只在两种时候移到记录的位置：开始新的一次浏览，或者列表里来了新作品。
  * 这个对象随应用启动创建，重新启动应用就是新的一次浏览。只在主线程使用。
  *
  * @param readText 按键读取保存的内容，没有保存过时返回空字符串
@@ -43,10 +43,12 @@ class LastSeenStore(
     /**
      * 一个列表在这次浏览里的情况。
      *
-     * @property atStart 浏览开始时的记录，第一次使用时为空
+     * @property divider 见 [LastSeenStore.divider]
+     * @property newestLoadedAt 加载过的作品里最新一部的发布时间，比它新的才是新来的
      * @property newPages 从第 1 页起已经知道有几页全是新作品，按筛选条件 [conditions] 数的
      */
-    private class ListVisit(val atStart: LastSeen?) {
+    private class ListVisit(var divider: LastSeen?) {
+        var newestLoadedAt: Instant? = null
         var conditions: Any? = null
         var newPages = 0
     }
@@ -55,11 +57,30 @@ class LastSeenStore(
     private var leftAt: Instant? = null
     private val mutableVisit = MutableStateFlow(0)
 
-    /** 第几次浏览。变了以后要重新读 [atVisitStart] 和 [boundary]。 */
+    /** 第几次浏览。变了以后要重新读 [divider] 和 [boundary]。 */
     val visit: StateFlow<Int> = mutableVisit.asStateFlow()
 
-    /** 这次浏览开始时的记录；第一次使用时为空，整次浏览都没有分隔线。 */
-    fun atVisitStart(list: LastSeenList): LastSeen? = visitOf(list).atStart
+    /** 分隔线标的是哪一次看到的；第一次使用、还没来过新作品时为空，不显示分隔线。 */
+    fun divider(list: LastSeenList): LastSeen? = visitOf(list).divider
+
+    /**
+     * 列表换上了一批作品，里面有新来的就把分隔线移到它们下面。
+     *
+     * 要赶在 [markSeen] 记下这批作品之前调用。
+     *
+     * @param newestWorkAt 这批作品里最新一部的发布时间，完全隐藏的不算
+     */
+    fun onWorksLoaded(list: LastSeenList, newestWorkAt: Instant) {
+        val visit = visitOf(list)
+        val newestLoadedAt = visit.newestLoadedAt
+        if (newestLoadedAt != null && newestWorkAt <= newestLoadedAt) return
+        visit.newestLoadedAt = newestWorkAt
+        val seen = read(list) ?: return
+        // 位置没变就留着原来的时间：隔了很久回来刷新，要看的是离开的时间
+        if (seen.newestWorkAt == visit.divider?.newestWorkAt) return
+        visit.divider = seen.copy(seenAt = now())
+        visit.newPages = 0
+    }
 
     /**
      * 分隔线放在哪一部作品前面。
@@ -67,7 +88,7 @@ class LastSeenStore(
      * @param works 正显示的一页，瀑布模式下是已经接上的全部
      * @param page [works] 是第几页，瀑布模式下是 1
      * @param conditions 筛选条件，变了以后页码对应的内容也变了
-     * @return 第一次使用，或分界不在这一页时为空
+     * @return 没有分隔线，或分界不在这一页时为空
      */
     fun <T> boundary(
         list: LastSeenList,
@@ -77,7 +98,7 @@ class LastSeenStore(
         publishedAt: (T) -> Instant,
     ): T? {
         val visit = visitOf(list)
-        val lastSeen = visit.atStart ?: return null
+        val lastSeen = visit.divider ?: return null
         if (visit.conditions != conditions) {
             visit.conditions = conditions
             visit.newPages = 0
@@ -92,7 +113,7 @@ class LastSeenStore(
      * @param newestWorkAt 屏幕上显示过的作品里最新一部的发布时间
      */
     fun markSeen(list: LastSeenList, newestWorkAt: Instant) {
-        // 先留住浏览开始时的记录，下面写入以后就读不到了
+        // 分隔线取的是浏览开始时的记录，下面写入以后就读不到了
         visitOf(list)
         val updated = read(list).afterSeeing(newestWorkAt, now())
         writeText(list.storageKey, JsonInstance.encodeToString(updated))

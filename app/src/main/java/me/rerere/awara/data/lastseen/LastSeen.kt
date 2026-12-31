@@ -34,7 +34,7 @@ fun LastSeen?.afterSeeing(newestWorkAt: Instant, now: Instant): LastSeen =
     LastSeen(maxOf(newestWorkAt, this?.newestWorkAt ?: newestWorkAt), seenAt = now)
 
 /**
- * 分界在哪一部作品前面，它上面都是上次浏览之后发布的。
+ * 分界在哪一部作品前面，它上面都是上次看过之后发布的。
  *
  * @param works 正显示的一页，从新到旧；瀑布模式下是已经接上的全部，算第 1 页
  * @param page [works] 是第几页，从 1 开始
