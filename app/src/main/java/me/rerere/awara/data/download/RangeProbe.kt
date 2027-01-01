@@ -29,6 +29,7 @@ internal sealed interface RangeProbeResult {
  */
 internal class RangeProbe(
     private val client: OkHttpClient,
+    private val budget: DownloadCdnBudget,
     private val referer: String?,
 ) {
     /** 探测主地址失败时由节点池协调有限换链/换源恢复。 */
@@ -65,7 +66,7 @@ internal class RangeProbe(
         onBindCall: ((Call) -> Unit)?,
         onUnbindCall: ((Call) -> Unit)?,
     ): RangeProbeResult =
-        DownloadCdnBudget.withPermit {
+        budget.withPermit {
             val reqBuilder =
                 buildDownloadRequestBuilder(url = url, referer = referer).header("Range", "bytes=0-0")
             probeValidator?.let { reqBuilder.header("If-Range", it) }

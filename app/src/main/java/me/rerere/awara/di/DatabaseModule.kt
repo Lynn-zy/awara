@@ -8,6 +8,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import me.rerere.awara.data.dao.DownloadDao
 import me.rerere.awara.data.dao.DownloadTaskDao
 import me.rerere.awara.data.dao.HistoryDao
@@ -76,7 +77,7 @@ val databaseModule = module {
 
 @Database(
     entities = [HistoryItem::class, DownloadItem::class, DownloadTask::class],
-    version = 14,
+    version = 15,
     exportSchema = true,
     autoMigrations =
         [
@@ -93,12 +94,29 @@ val databaseModule = module {
             AutoMigration(from = 11, to = 12),
             AutoMigration(from = 12, to = 13),
             AutoMigration(from = 13, to = 14),
+            AutoMigration(from = 14, to = 15, spec = AppDatabase.Migration14To15::class),
         ],
 )
 @TypeConverters(DownloadTaskStatusConverter::class, DownloadTaskTypeConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     @RenameColumn(tableName = "downloaded_items", fromColumnName = "path", toColumnName = "uri")
     class Migration2To3 : AutoMigrationSpec
+
+    /** 升级前没有顺序，原来的任务按创建时间排，先加入的在前面 */
+    class Migration14To15 : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                UPDATE download_tasks SET position = (
+                    SELECT COUNT(*) FROM download_tasks AS earlier
+                    WHERE earlier.createdAt < download_tasks.createdAt
+                        OR (earlier.createdAt = download_tasks.createdAt
+                            AND earlier.taskId < download_tasks.taskId)
+                )
+                """
+            )
+        }
+    }
 
     abstract fun historyDao(): HistoryDao
 

@@ -37,6 +37,7 @@ class MultiCdnDownloadTest {
     private val block = 16 * 1024L
     private val client = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
     private lateinit var url: String
+    private val budget = DownloadCdnBudget()
     private val active = AtomicInteger()
     private val maximum = AtomicInteger()
     private val mirrorChunks = AtomicInteger()
@@ -124,8 +125,9 @@ class MultiCdnDownloadTest {
             CdnDirectory(
                 client = client,
                 directoryUrl = catalog.loopbackUrl("/distribution"),
-                withNetworkPermit = { block -> DownloadCdnBudget.withPermit(block) },
+                withNetworkPermit = { block -> budget.withPermit(block) },
             ),
+            budget,
             onBind = ::bound,
             onUnbind = ::unbound,
             resolve = { original, host ->
@@ -161,6 +163,7 @@ class MultiCdnDownloadTest {
                 RangeDownloader(
                         okHttpClient = client,
                         blockSizeBytes = block,
+                        budget = budget,
                         sourcePoolOverride = sourcePool,
                         connectionTracker = tracker,
                     )
@@ -199,6 +202,7 @@ class MultiCdnDownloadTest {
                 RangeDownloader(
                         okHttpClient = client,
                         blockSizeBytes = block,
+                        budget = budget,
                         sourcePoolOverride = pool(),
                     )
                     .download(url, file, null, onProgress = { _, _ -> })
@@ -245,6 +249,7 @@ class MultiCdnDownloadTest {
                 RangeDownloader(
                         okHttpClient = client,
                         blockSizeBytes = block,
+                        budget = budget,
                         sourcePoolOverride = sourcePool,
                         connectionTracker = tracker,
                     )
@@ -281,6 +286,7 @@ class MultiCdnDownloadTest {
                         RangeDownloader(
                                 okHttpClient = client,
                                 blockSizeBytes = block,
+                                budget = budget,
                                 sourcePoolOverride = pool(),
                             )
                             .download(

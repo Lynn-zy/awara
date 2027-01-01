@@ -558,18 +558,19 @@ class CdnDirectoryTest {
             server.enqueue(MockResponse().setResponseCode(200).setBody(sampleDistributionHtml))
             server.enqueue(MockResponse().setResponseCode(200).setBody(sampleDistributionHtml))
 
+            val budget = DownloadCdnBudget()
             val heldReady = CompletableDeferred<Unit>()
             val releaseHeld = CompletableDeferred<Unit>()
             var activeHeld = 0
             val holder1 = launch {
-                DownloadCdnBudget.withPermit {
+                budget.withPermit {
                     activeHeld++
                     if (activeHeld == 2) heldReady.complete(Unit)
                     releaseHeld.await()
                 }
             }
             val holder2 = launch {
-                DownloadCdnBudget.withPermit {
+                budget.withPermit {
                     activeHeld++
                     if (activeHeld == 2) heldReady.complete(Unit)
                     releaseHeld.await()
@@ -590,7 +591,7 @@ class CdnDirectoryTest {
                 CdnDirectory(
                     client = okHttpClient,
                     directoryUrl = server.loopbackUrl("/distribution"),
-                    withNetworkPermit = { block -> DownloadCdnBudget.withPermit { block() } },
+                    withNetworkPermit = { block -> budget.withPermit { block() } },
                 )
             val downloadCompleted = AtomicBoolean(false)
             val downloadTask = async {

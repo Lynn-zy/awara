@@ -45,7 +45,7 @@ internal class DownloadReconciler(
             DownloadTaskStatus.CANCELLING -> reconcileCancelling(task)
             DownloadTaskStatus.SAVING -> reconcileSaving(task)
             DownloadTaskStatus.RUNNING,
-            DownloadTaskStatus.QUEUED -> reconcileActiveOrphan(task)
+            DownloadTaskStatus.QUEUED -> reconcileCrashed(task)
             DownloadTaskStatus.COMPLETED -> reconcileCompleted(task)
             DownloadTaskStatus.PAUSED,
             DownloadTaskStatus.FAILED -> Unit
@@ -125,11 +125,9 @@ internal class DownloadReconciler(
         }
     }
 
-    private suspend fun reconcileActiveOrphan(task: DownloadTask) {
-        val workInfo = workCoordinator.getWorkInfo(task.workId)
-        val isWorkActive = workInfo != null && !workInfo.state.isFinished
-        // 启动核对保留活跃任务，不自作主张全局暂停
-        if (isWorkActive) return
+    /** 作业异常退出、没来得及改状态的任务转为失败。没有作业的任务不归这里管，[DownloadQueue] 轮到它时会派新的。 */
+    private suspend fun reconcileCrashed(task: DownloadTask) {
+        if (workCoordinator.getWorkInfo(task.workId)?.state != WorkInfo.State.FAILED) return
 
         registry.getTransferMutex(task.taskId).withLock {}
         val cleanup =
@@ -138,26 +136,16 @@ internal class DownloadReconciler(
                 destinationUri = task.destinationUri,
                 deleteParts = false,
             )
-        DownloadNotifications.cancelTaskNotification(context, task.taskId)
-        val destUriToRetain = if (cleanup.targetDeleted) "" else task.destinationUri
-        val targetStatus =
-            if (workInfo?.state == WorkInfo.State.FAILED) {
-                DownloadTaskStatus.FAILED
-            } else {
-                DownloadTaskStatus.PAUSED
-            }
         val updated =
             database
                 .downloadTaskDao()
-                .updateOrphanState(
+                .failCrashedTask(
                     taskId = task.taskId,
-                    status = targetStatus,
-                    destinationUri = destUriToRetain,
-                    error =
-                        cleanup.errorMessage
-                            ?: if (targetStatus == DownloadTaskStatus.FAILED) "下载异常中断" else null,
+                    workId = task.workId,
+                    destinationUri = if (cleanup.targetDeleted) "" else task.destinationUri,
+                    error = cleanup.errorMessage ?: "下载异常中断",
                 )
-        if (updated > 0 && targetStatus == DownloadTaskStatus.FAILED) {
+        if (updated > 0) {
             DownloadNotifications.showFailureNotification(
                 context = context,
                 taskId = task.taskId,

@@ -29,8 +29,13 @@ internal class DownloadWorkerFailureHandler(
     private val downloadStorage: DownloadStorage,
     private val downloadManager: DownloadManager,
 ) {
-    /** 处理协程取消：清理半成品目标并将系统级中断收敛为 `PAUSED`（保留用户暂停/取消态）。 */
-    suspend fun handleCancellation(
+    /**
+     * 处理传输中断：清理半成品目标。
+     *
+     * 用户暂停、取消或被挤出名额时，任务的状态或代次已经改过，不动它。剩下的是系统中断和断网，任务留在队列里等，
+     * 不能记成已暂停，那样要用户自己来继续。
+     */
+    suspend fun handleInterruption(
         taskId: String,
         workId: String,
         state: DownloadFinalizeState,
@@ -50,21 +55,15 @@ internal class DownloadWorkerFailureHandler(
             ) {
                 return@withContext
             }
-            // 系统取消，仅在仍为当前代且处于运行/保存时转入 PAUSED
-            val (err, retainedDest) =
-                resolveCleanupFailureOutcome(
-                    cleanSuccess = cleanSuccess,
-                    destinationUri = state.destinationUri,
-                    baseError = "任务被系统中断",
-                )
             appDatabase
                 .downloadTaskDao()
                 .updateWorkerTerminalState(
                     taskId = taskId,
                     workId = workId,
-                    newStatus = DownloadTaskStatus.PAUSED,
-                    destinationUri = retainedDest,
-                    error = err,
+                    newStatus = DownloadTaskStatus.QUEUED,
+                    // 没清掉的留着地址，作业重跑时会再清一次
+                    destinationUri = if (cleanSuccess) "" else state.destinationUri.toString(),
+                    error = null,
                 )
         }
     }

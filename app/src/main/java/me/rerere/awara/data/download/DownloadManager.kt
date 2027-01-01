@@ -1,7 +1,7 @@
 package me.rerere.awara.data.download
 
 import android.content.Context
-import androidx.work.BackoffPolicy
+import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -10,6 +10,7 @@ import androidx.work.workDataOf
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -37,11 +38,13 @@ import me.rerere.awara.worker.DownloadRetryWorker
 import me.rerere.compose_setting.preference.mmkvPreference
 import okhttp3.Call
 
+private const val TAG = "DownloadManager"
+
 /**
  * 下载任务全局调度与生命周期协调器。
  *
- * 对上层 UI 与后台 Worker 提供统一的入队、暂停、恢复、换源、取消、批量控制与启动孤儿对账接口；
- * 内部将并发锁/授权注册、WorkManager/产物清理、入队去重与孤儿核对分别委派给高内聚协作者。
+ * 对上层 UI 与后台 Worker 提供统一的入队、暂停、恢复、排序、换源、取消、批量控制与启动孤儿对账接口；
+ * 内部将下载顺序、并发锁/授权注册、WorkManager/产物清理、入队去重与孤儿核对分别委派给高内聚协作者。
  */
 class DownloadManager(
     private val context: Context,
@@ -54,8 +57,9 @@ class DownloadManager(
     private val readAutomaticRetryEnabled: () -> Boolean = {
         mmkvPreference.getBoolean(PREFERENCE_KEY_AUTO_RETRY, DEFAULT_AUTO_RETRY)
     },
+    private val readConcurrentLimit: () -> Int = ::concurrentLimit,
 ) {
-    /** 下载任务持久化列表流。 */
+    /** 全部下载任务，按下载顺序排：排在最前面的几个在下载，其余排队。 */
     val tasks: Flow<List<DownloadTask>> = database.downloadTaskDao().getAllTasks()
 
     /** 分块临时文件与区间日志目录管理器。 */
@@ -69,14 +73,23 @@ class DownloadManager(
             parts = parts,
             mediaRepo = mediaRepo,
         )
+    private val queue =
+        DownloadQueue(
+            context = context,
+            database = database,
+            parts = parts,
+            registry = executionRegistry,
+            workCoordinator = workCoordinator,
+            readAutoResumeEnabled = readAutoResumeEnabled,
+            readConcurrentLimit = readConcurrentLimit,
+        )
     private val enqueuer =
         DownloadEnqueuer(
             context = context,
             database = database,
             storage = storage,
             registry = executionRegistry,
-            workCoordinator = workCoordinator,
-            onResumeExistingTask = { existingId -> resume(existingId) },
+            onResumeExistingTask = { existingId -> startNow(existingId) },
         )
     private val reconciler =
         DownloadReconciler(
@@ -120,26 +133,35 @@ class DownloadManager(
     /** 读取传输失败后是否允许后台静默重试的偏好设置。 */
     fun isAutomaticRetryEnabled(): Boolean = readAutomaticRetryEnabled()
 
-    /** 授予指定任务及工作代次一次性启动执行授权。 */
-    fun grantExecutionAuthorization(taskId: String, workId: String = "*") {
-        executionRegistry.grantExecutionAuthorization(taskId, workId)
+    /** 允许任务在这次运行期间自动开始，不受「自动开始未完成的下载任务」开关影响。 */
+    fun authorizeExecution(taskId: String) {
+        executionRegistry.authorizeExecution(taskId)
     }
 
-    /** 消费指定任务与工作代次的一次性启动授权，防止过期 Worker 误认领。 */
-    fun consumeExecutionAuthorization(taskId: String, workId: String): Boolean =
-        executionRegistry.consumeExecutionAuthorization(taskId, workId)
+    /** 任务这次运行期间是否允许自动开始。 */
+    fun isExecutionAuthorized(taskId: String): Boolean =
+        executionRegistry.isExecutionAuthorized(taskId)
 
-    /** 检查指定任务或工作代次当前是否仍持有执行授权。 */
-    fun hasExecutionAuthorization(taskId: String, workId: String? = null): Boolean =
-        executionRegistry.hasExecutionAuthorization(taskId, workId)
-
-    /** 撤销指定任务尚未消费的执行授权。 */
-    fun revokeExecutionAuthorization(taskId: String) {
-        executionRegistry.revokeExecutionAuthorization(taskId)
+    /** 作业进入了前台服务，或者不会再进了。 */
+    fun markWorkStarted(workId: String) {
+        executionRegistry.markWorkStarted(workId)
     }
 
-    /** 获取指定任务的命令互斥锁。 */
-    fun getCommandMutex(taskId: String): Mutex = executionRegistry.getCommandMutex(taskId)
+    /**
+     * 按顺序和名额重新安排谁在下载。改任务的接口自己会调；作业开始和结束时、改了同时下载任务数之后要另外调。
+     *
+     * @param restartWaiting 没网时先退出、隔一会儿再试的作业要不要马上重来，用户自己改了设置时传 true
+     */
+    suspend fun schedule(restartWaiting: Boolean = false) = queue.schedule(restartWaiting)
+
+    /**
+     * 等刚派出去的作业进入前台服务。
+     *
+     * 应用在后台时不能新开前台服务，只能趁上一个还没退出时接上，所以下载作业要等后面的接上了再结束。
+     */
+    suspend fun awaitForegroundHandover() {
+        executionRegistry.awaitStartingWorks(FOREGROUND_HANDOVER_TIMEOUT)
+    }
 
     /** 获取指定任务的传输互斥锁。 */
     fun getTransferMutex(taskId: String): Mutex = executionRegistry.getTransferMutex(taskId)
@@ -173,196 +195,183 @@ class DownloadManager(
     fun observeVideoStatus(videoId: String): Flow<VideoDownloadStatus> =
         database.downloadDao().observeVideoStatus(videoId).distinctUntilChanged()
 
-    /** 将指定视频与清晰度源加入下载队列。 */
-    suspend fun enqueue(video: Video, source: VideoFile, directoryUri: String) =
-        withContext(Dispatchers.IO) { enqueuer.enqueueVideo(video, source, directoryUri) }
+    /** 做完 [change] 就重新安排下载。[change] 失败或被取消时也安排，它可能已经改了一部分。 */
+    private suspend fun <T> changeQueue(change: suspend () -> T): T =
+        withContext(Dispatchers.IO) {
+            try {
+                change()
+            } finally {
+                queue.schedule(restartWaiting = true)
+            }
+        }
+
+    /** 把视频的指定清晰度加到下载队列末尾。 */
+    suspend fun enqueue(video: Video, source: VideoFile, directoryUri: String) = changeQueue {
+        enqueuer.enqueueVideo(video, source, directoryUri)
+    }
 
     /**
-     * 将应用更新 APK 加入下载管理队列；同版本已在队列中时按状态复用或自动断点恢复。
+     * 把应用更新 APK 排到下载队列最前面，马上开始；同版本已有任务时按状态复用或断点续传。
      *
      * @param updateInfo 已解析的可用更新元数据（必须包含受信任的匹配设备 APK 资产）
      * @return 入队结果（新启动、断点恢复或已在进行中）
      */
-    suspend fun enqueueAppUpdate(updateInfo: AppUpdateInfo): AppUpdateEnqueueOutcome =
-        withContext(Dispatchers.IO) { enqueuer.enqueueAppUpdate(updateInfo) }
+    suspend fun enqueueAppUpdate(updateInfo: AppUpdateInfo): AppUpdateEnqueueOutcome = changeQueue {
+        enqueuer.enqueueAppUpdate(updateInfo)
+    }
 
-    /** 暂停指定排队、下载中或重试等待任务，并等待传输完全退出后同步已提交字节数。 */
-    suspend fun pause(taskId: String) =
-        withContext(Dispatchers.IO) {
-            executionRegistry.getCommandMutex(taskId).withLock {
-                val task = database.downloadTaskDao().getTask(taskId) ?: return@withLock
-                when (task.status) {
-                    DownloadTaskStatus.PAUSED,
-                    DownloadTaskStatus.COMPLETED,
-                    DownloadTaskStatus.CANCELLING -> return@withLock
-                    DownloadTaskStatus.SAVING -> throw IllegalStateException("任务正在保存中，无法暂停")
-                    else -> Unit
+    /**
+     * 按 [orderedTaskIds] 调整下载顺序，给拖动排序用：传界面上松手后的整个顺序。
+     *
+     * 排到前面的排队任务马上开始，被挤出名额的退回排队、进度保留。没列出来的任务位置不动，已经不在的忽略。
+     */
+    suspend fun reorder(orderedTaskIds: List<String>) = changeQueue { queue.reorder(orderedTaskIds) }
+
+    /** 立即开始：把任务排到最前面马上下载，暂停、失败和等待重试的一并继续。 */
+    suspend fun startNow(taskId: String) = changeQueue {
+        returnToQueue(taskId)
+        database.downloadTaskDao().moveToFront(taskId)
+    }
+
+    /** 暂停指定排队、下载中或重试等待任务，并等待传输完全退出后同步已提交字节数。位置不变。 */
+    suspend fun pause(taskId: String) = changeQueue { stopTask(taskId) }
+
+    private suspend fun stopTask(taskId: String) {
+        executionRegistry.getCommandMutex(taskId).withLock {
+            val task = database.downloadTaskDao().getTask(taskId) ?: return@withLock
+            when (task.status) {
+                DownloadTaskStatus.PAUSED,
+                DownloadTaskStatus.COMPLETED,
+                DownloadTaskStatus.CANCELLING -> return@withLock
+                DownloadTaskStatus.SAVING -> throw IllegalStateException("任务正在保存中，无法暂停")
+                else -> Unit
+            }
+
+            val updated =
+                database
+                    .downloadTaskDao()
+                    .updateStatusFromQueuedOrRunning(
+                        taskId = taskId,
+                        newStatus = DownloadTaskStatus.PAUSED,
+                    )
+            if (updated <= 0) {
+                val latest = database.downloadTaskDao().getTask(taskId)
+                if (latest?.status == DownloadTaskStatus.SAVING) {
+                    throw IllegalStateException("任务正在保存中，无法暂停")
                 }
+                return@withLock
+            }
 
-                val updated =
+            withContext(NonCancellable) {
+                // 先取消活跃连接以阻断网络传输，再等待传输锁释放
+                executionRegistry.revokeExecutionAuthorization(taskId)
+                cancelActiveCall(taskId)
+                DownloadNotifications.cancelTaskNotification(context, taskId)
+                workCoordinator.cancelTaskWorks(taskId)
+                executionRegistry.markWorkStarted(task.workId)
+
+                val validTaskId = DownloadTaskId.parse(taskId)
+                executionRegistry.getTransferMutex(taskId).withLock {
                     database
                         .downloadTaskDao()
-                        .updateStatusFromQueuedOrRunning(
-                            taskId = taskId,
-                            newStatus = DownloadTaskStatus.PAUSED,
+                        .updateSettledBytes(
+                            taskId,
+                            task.workId,
+                            parts.completedBytes(validTaskId),
                         )
-                if (updated <= 0) {
-                    val latest = database.downloadTaskDao().getTask(taskId)
-                    if (latest?.status == DownloadTaskStatus.SAVING) {
-                        throw IllegalStateException("任务正在保存中，无法暂停")
-                    }
-                    return@withLock
-                }
-
-                withContext(NonCancellable) {
-                    // 先取消活跃连接以阻断网络传输，再等待传输锁释放
-                    revokeExecutionAuthorization(taskId)
-                    cancelActiveCall(taskId)
-                    DownloadNotifications.cancelTaskNotification(context, taskId)
-                    workCoordinator.cancelTaskWorks(taskId)
-
-                    val validTaskId = DownloadTaskId.parse(taskId)
-                    executionRegistry.getTransferMutex(taskId).withLock {
-                        database
-                            .downloadTaskDao()
-                            .updateSettledBytes(
-                                taskId,
-                                task.workId,
-                                parts.completedBytes(validTaskId),
-                            )
-                    }
                 }
             }
         }
+    }
 
-    /** 刷新签名链接并恢复处于暂停、失败或自动重试等待状态的任务。 */
-    suspend fun resume(taskId: String, expectedRetryWorkId: String? = null) =
-        withContext(Dispatchers.IO) {
+    /**
+     * 让暂停、失败或等待重试的任务回到原位置排队，轮到了才下载。已经在队列里的不变。
+     *
+     * @param expectedRetryWorkId 自动重试时传失败的那一代作业，任务已经换代或不在等待重试就什么也不做
+     */
+    suspend fun resume(taskId: String, expectedRetryWorkId: String? = null) = changeQueue {
+        returnToQueue(taskId, expectedRetryWorkId)
+    }
+
+    private suspend fun returnToQueue(taskId: String, expectedRetryWorkId: String? = null) {
+        executionRegistry.getCommandMutex(taskId).withLock {
             val task =
                 database.downloadTaskDao().getTask(taskId) ?: throw IllegalStateException("任务不存在")
-            if (!isEligibleForResume(task, expectedRetryWorkId)) return@withContext
+            val retryIsStale =
+                expectedRetryWorkId != null &&
+                    (task.status != DownloadTaskStatus.RETRYING ||
+                        task.workId != expectedRetryWorkId)
+            if (retryIsStale) return
+            executionRegistry.authorizeExecution(taskId)
+            if (
+                task.status != DownloadTaskStatus.PAUSED &&
+                    task.status != DownloadTaskStatus.FAILED &&
+                    task.status != DownloadTaskStatus.RETRYING
+            ) {
+                return
+            }
             if (task.quality.isBlank()) {
                 throw IllegalStateException(context.getString(R.string.download_quality_missing))
             }
-
-            // 网络请求不占命令锁，让用户可立即暂停或取消后台重试。
-            val refreshedUrl = resolveRefreshedUrlForResume(task)
-
-            executionRegistry.getCommandMutex(taskId).withLock {
-                val latest = database.downloadTaskDao().getTask(taskId)
-                if (latest?.workId != task.workId || latest.status != task.status) return@withLock
-                commitAndScheduleResumedTask(task, refreshedUrl)
+            if (task.taskType == DownloadTaskType.APP_UPDATE && !isTrustedReleaseAssetUrl(task.url)) {
+                throw IOException(context.getString(R.string.update_no_compatible_apk))
             }
-        }
 
-    private fun isEligibleForResume(task: DownloadTask, expectedRetryWorkId: String?): Boolean {
-        if (
-            expectedRetryWorkId != null &&
-                (task.status != DownloadTaskStatus.RETRYING || task.workId != expectedRetryWorkId)
-        ) {
-            return false
-        }
-        return task.status == DownloadTaskStatus.PAUSED ||
-            task.status == DownloadTaskStatus.FAILED ||
-            task.status == DownloadTaskStatus.RETRYING
-    }
-
-    private suspend fun resolveRefreshedUrlForResume(task: DownloadTask): String =
-        when (task.taskType) {
-            DownloadTaskType.VIDEO -> {
-                try {
-                    workCoordinator.resolveVideoDownloadUrl(task.resourceId, task.quality)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val reason = e.sanitizedDownloadErrorMessage()
-                    database
-                        .downloadTaskDao()
-                        .updateResumeError(
-                            task.taskId,
-                            task.workId,
-                            task.status,
-                            "刷新链接失败: $reason",
-                        )
-                    throw IOException("刷新链接失败: $reason", e)
-                }
-            }
-            DownloadTaskType.APP_UPDATE -> {
-                if (!isTrustedReleaseAssetUrl(task.url)) {
-                    throw IOException(context.getString(R.string.update_no_compatible_apk))
-                }
-                task.url
-            }
-        }
-
-    private suspend fun commitAndScheduleResumedTask(task: DownloadTask, refreshedUrl: String) {
-        val taskId = task.taskId
-        val req = workCoordinator.buildDownloadWorkRequest(taskId, task.resourceId)
-        grantExecutionAuthorization(taskId, req.id.toString())
-
-        withContext(NonCancellable) {
-            val validTaskId = DownloadTaskId.parse(taskId)
-            val resumed =
+            withContext(NonCancellable) {
+                // 上一代作业可能还在收尾，等它交出断点再算已经下了多少
                 executionRegistry.getTransferMutex(taskId).withLock {
-                    val resourceChanged =
-                        task.taskType == DownloadTaskType.VIDEO &&
-                            task.url.videoDownloadResourceKey() !=
-                                refreshedUrl.videoDownloadResourceKey()
-                    if (resourceChanged) parts.delete(validTaskId)
-                    database
-                        .downloadTaskDao()
-                        .updateResumeInfo(
-                            taskId = taskId,
-                            url = refreshedUrl,
-                            status = DownloadTaskStatus.QUEUED,
-                            workId = req.id.toString(),
-                            previousWorkId = task.workId,
-                            expectedStatus = task.status,
-                            downloadedBytes = parts.completedBytes(validTaskId),
-                            totalBytes = if (resourceChanged) -1L else task.totalBytes,
-                            validator = if (resourceChanged) null else task.validator,
-                            retryCount =
-                                if (task.status == DownloadTaskStatus.RETRYING) task.retryCount
-                                else 0,
-                        )
+                    val returned =
+                        database
+                            .downloadTaskDao()
+                            .returnToQueue(
+                                taskId = taskId,
+                                workId = task.workId,
+                                expectedStatus = task.status,
+                                newWorkId = DownloadTaskId.random().value,
+                                downloadedBytes =
+                                    parts.completedBytes(DownloadTaskId.parse(taskId)),
+                                // 用户自己点的重新计数，不然次数用完以后再出一次错就直接失败
+                                retryCount = if (expectedRetryWorkId != null) task.retryCount else 0,
+                            )
+                    check(returned > 0) { "任务状态已变化，请重试" }
                 }
-            check(resumed > 0) { "任务状态已变化，请重试" }
-
-            workCoordinator.enqueueDownloadWork(
-                taskId = taskId,
-                title = task.title,
-                taskType = task.taskType,
-                request = req,
-            ) { error ->
-                if (task.status == DownloadTaskStatus.RETRYING) {
-                    database
-                        .downloadTaskDao()
-                        .restoreRetryScheduling(
-                            taskId,
-                            req.id.toString(),
-                            task.workId,
-                            "恢复调度失败: ${error.javaClass.simpleName}",
-                        )
-                } else {
-                    database
-                        .downloadTaskDao()
-                        .updateStatus(
-                            taskId = taskId,
-                            newStatus = DownloadTaskStatus.FAILED,
-                            error = "恢复调度失败: ${error.sanitizedDownloadErrorMessage()}",
-                        )
-                    DownloadNotifications.showFailureNotification(
-                        context = context,
-                        taskId = taskId,
-                        title = task.title,
-                        taskType = task.taskType,
-                    )
-                }
+                DownloadNotifications.cancelTaskNotification(context, taskId)
             }
         }
     }
 
-    /** 活动任务统一换链，沿用精确清晰度和文件定位；网络阶段不占命令锁。 */
+    /**
+     * 开始传输前换一次签名链接：加入下载后可能排了很久，原来的链接多半过期了。
+     *
+     * 换不到就沿用原来的链接，说不定还没过期。文件已经换过的丢掉旧分块从头下。调用方要拿着传输锁。
+     *
+     * @return 换好链接的任务
+     * @throws CancellationException 任务已经停止或换代
+     */
+    suspend fun renewSource(task: DownloadTask): DownloadTask {
+        if (task.taskType == DownloadTaskType.APP_UPDATE) return task
+        val renewed =
+            try {
+                workCoordinator.resolveVideoDownloadUrl(task.resourceId, task.quality)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "renewSource: 换链失败，沿用原链接 ${e.sanitizedDownloadErrorMessage()}")
+                return task
+            }
+        val dao = database.downloadTaskDao()
+        val isSameFile =
+            task.url.videoDownloadResourceKey() == renewed.videoDownloadResourceKey()
+        val updated =
+            if (isSameFile) dao.updateActiveSource(task.taskId, task.workId, renewed)
+            else dao.replaceActiveSource(task.taskId, task.workId, renewed)
+        if (updated == 0) throw CancellationException("下载任务已停止或换代")
+        // 确认任务还是这一代再删。删之前被杀掉也没关系，校验信息已经清空，下次会从头下
+        if (!isSameFile) parts.delete(DownloadTaskId.parse(task.taskId))
+        return dao.getTask(task.taskId) ?: throw CancellationException("下载任务已删除")
+    }
+
+    /** 活动任务统一换链，沿用精确清晰度和文件定位。调用方拿着传输锁，这里不能再拿命令锁。 */
     suspend fun refreshActiveSource(taskId: String, workId: String): String =
         withContext(Dispatchers.IO) {
             val task =
@@ -373,38 +382,18 @@ class DownloadManager(
             if (task.taskType == DownloadTaskType.APP_UPDATE) {
                 return@withContext task.url
             }
-            val refreshed =
-                DownloadCdnBudget.withPermit {
-                    workCoordinator.resolveVideoDownloadUrl(task.resourceId, task.quality)
-                }
+            val refreshed = workCoordinator.resolveVideoDownloadUrl(task.resourceId, task.quality)
             currentCoroutineContext().ensureActive()
             if (task.url.videoDownloadResourceKey() != refreshed.videoDownloadResourceKey()) {
                 throw IOException("下载资源已变化，需要重新确认任务")
             }
-            getCommandMutex(taskId).withLock {
-                currentCoroutineContext().ensureActive()
-                if (database.downloadTaskDao().updateActiveSource(taskId, workId, refreshed) == 0) {
-                    throw CancellationException("下载任务已停止或换代")
-                }
+            if (database.downloadTaskDao().updateActiveSource(taskId, workId, refreshed) == 0) {
+                throw CancellationException("下载任务已停止或换代")
             }
             refreshed
         }
 
-    /** 先安全暂停仍处于活跃态的旧调度，再发起带新授权的恢复流程。 */
-    suspend fun safeResume(taskId: String) =
-        withContext(Dispatchers.IO) {
-            val task = database.downloadTaskDao().getTask(taskId) ?: return@withContext
-            if (
-                task.status == DownloadTaskStatus.QUEUED ||
-                    task.status == DownloadTaskStatus.RUNNING ||
-                    task.status == DownloadTaskStatus.RETRYING
-            ) {
-                pause(taskId)
-            }
-            resume(taskId)
-        }
-
-    /** 为处于 `RETRYING` 状态的任务安排退避延迟重试作业。 */
+    /** 为处于 `RETRYING` 状态的任务安排延迟重试作业，第一次等 2 秒，之后每次多等 10 秒。 */
     suspend fun scheduleRetry(taskId: String) =
         withContext(Dispatchers.IO) {
             val task = database.downloadTaskDao().getTask(taskId) ?: return@withContext
@@ -417,11 +406,12 @@ class DownloadManager(
                             DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to task.workId,
                         )
                     )
-                    .setInitialDelay(2L, TimeUnit.SECONDS)
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, 10L, TimeUnit.SECONDS)
+                    .setInitialDelay(
+                        2L + 10L * (task.retryCount - 1).coerceAtLeast(0),
+                        TimeUnit.SECONDS,
+                    )
                     .addTag(taskId)
                     .build()
-            grantExecutionAuthorization(taskId, request.id.toString())
             WorkManager.getInstance(context)
                 .enqueueUniqueWork("download_retry_$taskId", ExistingWorkPolicy.REPLACE, request)
                 .result
@@ -429,52 +419,54 @@ class DownloadManager(
         }
 
     /** 取消指定任务并彻底清理其目标文件、分块文件与数据库记录。 */
-    suspend fun cancel(taskId: String) =
-        withContext(Dispatchers.IO) {
-            executionRegistry.getCommandMutex(taskId).withLock {
-                val existingTask = database.downloadTaskDao().getTask(taskId) ?: return@withLock
+    suspend fun cancel(taskId: String) = changeQueue { removeTask(taskId) }
 
-                withContext(NonCancellable) {
-                    database.downloadTaskDao().updateStatus(taskId, DownloadTaskStatus.CANCELLING)
-                    revokeExecutionAuthorization(taskId)
-                    cancelActiveCall(taskId)
-                    DownloadNotifications.cancelTaskNotification(context, taskId)
-                    if (existingTask.taskType == DownloadTaskType.APP_UPDATE) {
-                        DownloadNotifications.cancelSuccessNotification(
-                            context,
-                            existingTask.resourceId,
-                        )
-                    }
-                    workCoordinator.cancelTaskWorks(taskId)
-                    executionRegistry.getTransferMutex(taskId).withLock {}
+    private suspend fun removeTask(taskId: String) {
+        executionRegistry.getCommandMutex(taskId).withLock {
+            val existingTask = database.downloadTaskDao().getTask(taskId) ?: return@withLock
 
-                    val latestTask = database.downloadTaskDao().getTask(taskId)
-                    val cleanup =
-                        workCoordinator.cleanupTaskArtifacts(
+            withContext(NonCancellable) {
+                database.downloadTaskDao().updateStatus(taskId, DownloadTaskStatus.CANCELLING)
+                executionRegistry.revokeExecutionAuthorization(taskId)
+                cancelActiveCall(taskId)
+                DownloadNotifications.cancelTaskNotification(context, taskId)
+                if (existingTask.taskType == DownloadTaskType.APP_UPDATE) {
+                    DownloadNotifications.cancelSuccessNotification(
+                        context,
+                        existingTask.resourceId,
+                    )
+                }
+                workCoordinator.cancelTaskWorks(taskId)
+                executionRegistry.markWorkStarted(existingTask.workId)
+                executionRegistry.getTransferMutex(taskId).withLock {}
+
+                val latestTask = database.downloadTaskDao().getTask(taskId)
+                val cleanup =
+                    workCoordinator.cleanupTaskArtifacts(
+                        taskId = taskId,
+                        destinationUri = latestTask?.destinationUri.orEmpty(),
+                        deleteParts = true,
+                    )
+
+                // 仅在物理文件清理成功后删除库记录；失败时保留状态并抛出异常，通知 UI
+                if (!cleanup.allSucceeded) {
+                    database
+                        .downloadTaskDao()
+                        .updateStatus(
                             taskId = taskId,
-                            destinationUri = latestTask?.destinationUri.orEmpty(),
-                            deleteParts = true,
+                            newStatus = DownloadTaskStatus.CANCELLING,
+                            error = cleanup.errorMessage,
                         )
-
-                    // 仅在物理文件清理成功后删除库记录；失败时保留状态并抛出异常，通知 UI
-                    if (!cleanup.allSucceeded) {
-                        database
-                            .downloadTaskDao()
-                            .updateStatus(
-                                taskId = taskId,
-                                newStatus = DownloadTaskStatus.CANCELLING,
-                                error = cleanup.errorMessage,
-                            )
-                        throw IllegalStateException(cleanup.errorMessage ?: "清理文件失败")
-                    } else {
-                        database.downloadTaskDao().delete(taskId)
-                    }
+                    throw IllegalStateException(cleanup.errorMessage ?: "清理文件失败")
+                } else {
+                    database.downloadTaskDao().delete(taskId)
                 }
             }
         }
+    }
 
-    /** 核对所有挂起任务与 WorkManager 真实状态及磁盘分块，清理孤儿状态与无主分块。 */
-    suspend fun reconcile() = withContext(Dispatchers.IO) { reconciler.reconcile() }
+    /** 核对所有挂起任务与 WorkManager 真实状态及磁盘分块，清理孤儿状态与无主分块，再重新安排下载。 */
+    suspend fun reconcile() = changeQueue { reconciler.reconcile() }
 
     /** 查询启动弹窗需要用户决策的未完成任务清单。 */
     suspend fun getStartupUnfinishedTasks(): List<DownloadTask> =
@@ -482,16 +474,21 @@ class DownloadManager(
             filterStartupUnfinishedTasks(database.downloadTaskDao().getAllTasksList())
         }
 
-    /** 批量恢复给定任务列表并收集逐项执行结果（供启动引导恢复调用）。 */
-    suspend fun resumeTasks(tasks: List<DownloadTask>): BatchResult =
-        withContext(Dispatchers.IO) { executeBatch(tasks) { task -> safeResume(task.taskId) } }
+    /** 批量恢复给定任务列表并收集逐项执行结果，按各自的位置排队。 */
+    suspend fun resumeTasks(tasks: List<DownloadTask>): BatchResult = changeQueue {
+        executeBatch(tasks) { task ->
+            // 名单是启动弹窗出来时拍下的，等用户决定的这段时间里可能已经下完了
+            if (database.downloadTaskDao().getTask(task.taskId) != null) returnToQueue(task.taskId)
+        }
+    }
 
     /** 批量暂停可暂停的进行中/排队/重试任务。 */
     suspend fun pauseAll(tasksToPause: List<DownloadTask>? = null): BatchResult =
         withContext(Dispatchers.IO) {
             val candidateTasks = tasksToPause ?: database.downloadTaskDao().getAllTasksList()
             val targets = filterPausableTasks(candidateTasks)
-            executeBatch(targets) { task -> pause(task.taskId) }
+            // 全部停完再安排，不然停掉一个就会带起后面一个
+            changeQueue { executeBatch(targets) { task -> stopTask(task.taskId) } }
         }
 
     /** 批量取消除已完成更新包外的所有任务。 */
@@ -499,7 +496,7 @@ class DownloadManager(
         withContext(Dispatchers.IO) {
             val candidateTasks = tasksToCancel ?: database.downloadTaskDao().getAllTasksList()
             val targets = filterCancellableTasks(candidateTasks)
-            executeBatch(targets) { task -> cancel(task.taskId) }
+            changeQueue { executeBatch(targets) { task -> removeTask(task.taskId) } }
         }
 
     /** 同一代下载任务的活跃请求集合，保证取消信号与新请求登记原子互斥，阻止迟到请求逃逸。 */
@@ -533,6 +530,16 @@ class DownloadManager(
         const val KEY_MULTI_CDN_ENABLED = "setting.download_multi_cdn_enabled"
         const val DEFAULT_MULTI_CDN_ENABLED = false
         const val MAX_SILENT_DOWNLOAD_RETRIES = 3
+        const val KEY_CONCURRENT_LIMIT = "setting.download_concurrent_limit"
+        const val DEFAULT_CONCURRENT_LIMIT = 2
+        val CONCURRENT_LIMIT_RANGE = 1..5
+        private val FOREGROUND_HANDOVER_TIMEOUT = 10.seconds
+
+        /** 读取同时下载任务数。 */
+        fun concurrentLimit(): Int =
+            mmkvPreference
+                .getInt(KEY_CONCURRENT_LIMIT, DEFAULT_CONCURRENT_LIMIT)
+                .coerceIn(CONCURRENT_LIMIT_RANGE)
 
         /** 读取多 CDN 实验性并行下载开关快照（在任务启动或恢复时固定到当次执行）。 */
         fun isMultiCdnEnabled(): Boolean =
@@ -560,18 +567,6 @@ class DownloadManager(
                 status == DownloadTaskStatus.RUNNING ||
                 status == DownloadTaskStatus.PAUSED ||
                 status == DownloadTaskStatus.RETRYING
-
-        /** 判断任务自动启动（如 WorkManager 重启调度）是否应因未授权且关闭自动恢复而被拦截。 */
-        fun shouldBlockAutomaticStart(
-            status: DownloadTaskStatus,
-            autoResumeEnabled: Boolean,
-            manuallyAuthorized: Boolean,
-        ): Boolean =
-            !autoResumeEnabled &&
-                !manuallyAuthorized &&
-                (status == DownloadTaskStatus.QUEUED ||
-                    status == DownloadTaskStatus.RUNNING ||
-                    status == DownloadTaskStatus.RETRYING)
 
         /** 筛选应用启动阶段需要向用户确认恢复或暂停的未完成任务。 */
         fun filterStartupUnfinishedTasks(tasks: List<DownloadTask>): List<DownloadTask> =

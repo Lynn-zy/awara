@@ -84,7 +84,6 @@ fun DownloadManagerPage(vm: DownloadManagerVM = koinViewModel()) {
                 tasks = vm.state.tasks,
                 isBatchOperating = vm.state.isBatchOperating,
                 hasOperatingTasks = vm.state.operatingIds.isNotEmpty(),
-                hasResumingTasks = vm.state.resumingIds.isNotEmpty(),
                 onPauseAll = vm::pauseAll,
                 onResumeAll = vm::resumeAll,
                 onRequestCancelAll = { showCancelAllDialog = true },
@@ -112,7 +111,6 @@ fun DownloadManagerPage(vm: DownloadManagerVM = koinViewModel()) {
                         task = task,
                         isOperating =
                             vm.state.isBatchOperating || task.taskId in vm.state.operatingIds,
-                        isResuming = task.taskId in vm.state.resumingIds,
                         onPause = { vm.pause(task.taskId) },
                         onResume = { onResumeTask(task) },
                         onCancel = { taskToCancel = task },

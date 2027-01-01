@@ -12,11 +12,17 @@ import me.rerere.awara.data.entity.DownloadTaskType
 
 @Dao
 interface DownloadTaskDao {
-    @Query("SELECT * FROM download_tasks ORDER BY createdAt DESC")
+    @Query("SELECT * FROM download_tasks ORDER BY position")
     fun getAllTasks(): Flow<List<DownloadTask>>
 
-    @Query("SELECT * FROM download_tasks ORDER BY createdAt DESC")
+    @Query("SELECT * FROM download_tasks ORDER BY position")
     suspend fun getAllTasksList(): List<DownloadTask>
+
+    /** 正在下载、正在保存和排队的任务，按下载顺序排 */
+    @Query(
+        "SELECT * FROM download_tasks WHERE status IN ('QUEUED', 'RUNNING', 'SAVING') ORDER BY position"
+    )
+    suspend fun getQueue(): List<DownloadTask>
 
     @Query("SELECT * FROM download_tasks WHERE taskId = :taskId")
     suspend fun getTask(taskId: String): DownloadTask?
@@ -26,9 +32,32 @@ interface DownloadTaskDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(task: DownloadTask)
 
+    @Query("UPDATE download_tasks SET position = :position WHERE taskId = :taskId")
+    suspend fun updatePosition(taskId: String, position: Long)
+
+    @Query(
+        "UPDATE download_tasks SET position = (SELECT MIN(position) FROM download_tasks) - 1 WHERE taskId = :taskId"
+    )
+    suspend fun moveToFront(taskId: String)
+
+    @Query(
+        "UPDATE download_tasks SET position = (SELECT MAX(position) FROM download_tasks) + 1 WHERE taskId = :taskId"
+    )
+    suspend fun moveToEnd(taskId: String)
+
     @Update suspend fun update(task: DownloadTask)
 
     @Query("DELETE FROM download_tasks WHERE taskId = :taskId") suspend fun delete(taskId: String)
+
+    /**
+     * 让任务在队列里换一代 [newWorkId]：派给新的作业，或者从下载中退回排队。旧作业之后的写入都会因为代次不符而作废。
+     *
+     * @return 0 表示任务已经不是 [workId] 这一代，或者已经离开队列
+     */
+    @Query(
+        "UPDATE download_tasks SET status = 'QUEUED', workId = :newWorkId WHERE taskId = :taskId AND workId = :workId AND status IN ('QUEUED', 'RUNNING')"
+    )
+    suspend fun requeue(taskId: String, workId: String, newWorkId: String): Int
 
     // 原子操作：排队、传输或重试等待均可暂停。
     @Query(
@@ -83,7 +112,7 @@ interface DownloadTaskDao {
     ): Int
 
     @Query(
-        "UPDATE download_tasks SET downloadedBytes = :downloadedBytes WHERE taskId = :taskId AND workId = :workId AND status IN ('PAUSED', 'FAILED', 'CANCELLING', 'RETRYING')"
+        "UPDATE download_tasks SET downloadedBytes = :downloadedBytes WHERE taskId = :taskId AND workId = :workId AND status IN ('QUEUED', 'PAUSED', 'FAILED', 'CANCELLING', 'RETRYING')"
     )
     suspend fun updateSettledBytes(taskId: String, workId: String, downloadedBytes: Long): Int
 
@@ -128,58 +157,31 @@ interface DownloadTaskDao {
     ): Int
 
     @Query(
-        "UPDATE download_tasks SET retryCount = :retryCount, error = :error WHERE taskId = :taskId AND workId = :workId AND status = 'RETRYING'"
-    )
-    suspend fun updateRetryCount(
-        taskId: String,
-        workId: String,
-        retryCount: Int,
-        error: String?,
-    ): Int
-
-    @Query(
         "UPDATE download_tasks SET status = 'FAILED', error = :error WHERE taskId = :taskId AND workId = :workId AND status = 'RETRYING'"
     )
     suspend fun failRetryingTask(taskId: String, workId: String, error: String?): Int
 
+    /** 换链时发现文件已经换了，原来下的不能再用，从头开始 */
     @Query(
-        "UPDATE download_tasks SET url = :url, status = :status, workId = :workId, error = null, retryCount = :retryCount, downloadedBytes = :downloadedBytes, totalBytes = :totalBytes, validator = :validator WHERE taskId = :taskId AND workId = :previousWorkId AND status = :expectedStatus"
+        "UPDATE download_tasks SET url = :url, downloadedBytes = 0, totalBytes = -1, validator = null WHERE taskId = :taskId AND workId = :workId AND status = 'RUNNING'"
     )
-    suspend fun updateResumeInfo(
+    suspend fun replaceActiveSource(taskId: String, workId: String, url: String): Int
+
+    /** 暂停、失败或等待重试的任务回到队列，位置不变 */
+    @Query(
+        "UPDATE download_tasks SET status = 'QUEUED', workId = :newWorkId, error = null, retryCount = :retryCount, downloadedBytes = :downloadedBytes WHERE taskId = :taskId AND workId = :workId AND status = :expectedStatus"
+    )
+    suspend fun returnToQueue(
         taskId: String,
-        url: String,
-        status: DownloadTaskStatus,
         workId: String,
-        previousWorkId: String,
         expectedStatus: DownloadTaskStatus,
+        newWorkId: String,
         downloadedBytes: Long,
-        totalBytes: Long,
-        validator: String?,
         retryCount: Int,
     ): Int
 
     @Query("UPDATE download_tasks SET error = :error WHERE taskId = :taskId")
     suspend fun updateError(taskId: String, error: String?): Int
-
-    @Query(
-        "UPDATE download_tasks SET error = :error WHERE taskId = :taskId AND workId = :workId AND status = :status"
-    )
-    suspend fun updateResumeError(
-        taskId: String,
-        workId: String,
-        status: DownloadTaskStatus,
-        error: String,
-    ): Int
-
-    @Query(
-        "UPDATE download_tasks SET status = 'RETRYING', workId = :previousWorkId, error = :error WHERE taskId = :taskId AND workId = :scheduledWorkId AND status = 'QUEUED'"
-    )
-    suspend fun restoreRetryScheduling(
-        taskId: String,
-        scheduledWorkId: String,
-        previousWorkId: String,
-        error: String,
-    ): Int
 
     // 重置保存中断任务为 FAILED，支持更新/保留目标 URI
     @Query(
@@ -187,14 +189,15 @@ interface DownloadTaskDao {
     )
     suspend fun resetSavingToFailed(taskId: String, destinationUri: String, error: String?): Int
 
+    /** 作业异常退出、没来得及改状态的任务转为失败 */
     @Query(
-        "UPDATE download_tasks SET status = :status, destinationUri = :destinationUri, error = :error WHERE taskId = :taskId"
+        "UPDATE download_tasks SET status = 'FAILED', destinationUri = :destinationUri, error = :error WHERE taskId = :taskId AND workId = :workId AND status IN ('QUEUED', 'RUNNING')"
     )
-    suspend fun updateOrphanState(
+    suspend fun failCrashedTask(
         taskId: String,
-        status: DownloadTaskStatus,
+        workId: String,
         destinationUri: String,
-        error: String?,
+        error: String,
     ): Int
 
     // CAS 将保存中的任务标记为已完成（保留应用更新 APK 任务卡片供用户手动安装或删除）

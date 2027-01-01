@@ -29,6 +29,7 @@ import okhttp3.OkHttpClient
 internal class SegmentedRangeDownloader(
     private val dedicatedClient: OkHttpClient,
     private val blockSizeBytes: Long,
+    private val budget: DownloadCdnBudget,
     connectionTracker: CdnConnectionTracker?,
     referer: String?,
     private val probe: RangeProbe,
@@ -36,6 +37,7 @@ internal class SegmentedRangeDownloader(
     private val chunkTransfer =
         SegmentedChunkTransfer(
             dedicatedClient = dedicatedClient,
+            budget = budget,
             connectionTracker = connectionTracker,
             referer = referer,
         )
@@ -278,7 +280,7 @@ internal class SegmentedRangeDownloader(
                 }
             } else {
                 val (_, sampledFingerprint) =
-                    DownloadCdnBudget.withPermit {
+                    budget.withPermit {
                         DownloadSourcePool.sampleFingerprint(
                             client = dedicatedClient,
                             url = activeHttpUrl,

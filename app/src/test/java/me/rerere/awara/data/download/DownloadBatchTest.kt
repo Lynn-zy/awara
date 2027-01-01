@@ -125,52 +125,6 @@ class DownloadBatchTest {
     }
 
     @Test
-    fun shouldBlockAutomaticStartHonorsAuthorizationAndAutoResumePolicy() {
-        assertTrue(
-            DownloadManager.shouldBlockAutomaticStart(
-                status = DownloadTaskStatus.QUEUED,
-                autoResumeEnabled = false,
-                manuallyAuthorized = false,
-            )
-        )
-        assertTrue(
-            DownloadManager.shouldBlockAutomaticStart(
-                status = DownloadTaskStatus.RUNNING,
-                autoResumeEnabled = false,
-                manuallyAuthorized = false,
-            )
-        )
-        assertTrue(
-            DownloadManager.shouldBlockAutomaticStart(
-                status = DownloadTaskStatus.RETRYING,
-                autoResumeEnabled = false,
-                manuallyAuthorized = false,
-            )
-        )
-        assertFalse(
-            DownloadManager.shouldBlockAutomaticStart(
-                status = DownloadTaskStatus.QUEUED,
-                autoResumeEnabled = false,
-                manuallyAuthorized = true,
-            )
-        )
-        assertFalse(
-            DownloadManager.shouldBlockAutomaticStart(
-                status = DownloadTaskStatus.RUNNING,
-                autoResumeEnabled = true,
-                manuallyAuthorized = false,
-            )
-        )
-        assertFalse(
-            DownloadManager.shouldBlockAutomaticStart(
-                status = DownloadTaskStatus.PAUSED,
-                autoResumeEnabled = false,
-                manuallyAuthorized = false,
-            )
-        )
-    }
-
-    @Test
     fun decideRetryEnforcesCapAndResetsProgressStreak() {
         val disabled =
             DownloadManager.decideRetry(

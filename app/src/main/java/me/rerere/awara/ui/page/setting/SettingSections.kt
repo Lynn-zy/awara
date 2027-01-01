@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Downloading
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
@@ -576,6 +577,8 @@ private fun DownloadSection(
     onEditNameTemplate: () -> Unit,
 ) {
     SettingItemCategory(title = { Text(stringResource(R.string.setting_download)) }) {
+        ConcurrentDownloadLimitItem()
+
         SettingBooleanItem(
             state =
                 rememberBooleanPreference(
@@ -623,6 +626,28 @@ private fun DownloadSection(
             onClick = onEditNameTemplate,
         )
     }
+}
+
+/** 同时下载任务数，改了马上按新的数目重新安排下载。 */
+@Composable
+private fun ConcurrentDownloadLimitItem(downloadManager: DownloadManager = koinInject()) {
+    val scope = rememberCoroutineScope()
+    var limit by
+        rememberIntPreference(
+            key = DownloadManager.KEY_CONCURRENT_LIMIT,
+            default = DownloadManager.DEFAULT_CONCURRENT_LIMIT,
+        )
+    SettingPickerItem(
+        selected = limit,
+        onSelect = {
+            limit = it
+            scope.launch { downloadManager.schedule(restartWaiting = true) }
+        },
+        items = DownloadManager.CONCURRENT_LIMIT_RANGE.toList(),
+        itemLabel = { Text(it.toString()) },
+        title = { Text(stringResource(R.string.setting_download_concurrent_limit_title)) },
+        icon = { Icon(Icons.Outlined.Downloading, null) },
+    )
 }
 
 @Composable

@@ -1,21 +1,26 @@
 package me.rerere.awara.data.download
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 
 /**
- * 下载任务并发互斥锁、活跃 HTTP 请求与一次性执行授权注册中心。
+ * 下载任务并发互斥锁、活跃 HTTP 请求与执行授权注册中心。
  *
- * 将命令锁、传输锁、连接跟踪、请求组与防过期 Worker 执行授权集中于同一并发原语仓库，
- * 供入队、恢复/暂停/取消、启动核对与后台 Worker 共享。
+ * 将命令锁、传输锁、连接跟踪、请求组与执行授权集中于同一并发原语仓库，
+ * 供入队、恢复/暂停/取消、调度、启动核对与后台 Worker 共享。内容只在内存里，进程重启后清空。
  */
 internal class DownloadExecutionRegistry {
     private val commandLocks = ConcurrentHashMap<String, Mutex>()
     private val transferLocks = ConcurrentHashMap<String, Mutex>()
     private val activeCalls = ConcurrentHashMap<String, DownloadManager.ActiveCallGroup>()
-    // 记录 taskId -> 授权执行的新代 workId（或 "*" 表示当前任意授权），消费一次后立即撤销
-    private val manualAuthorizations = ConcurrentHashMap<String, String>()
+    private val authorizedTasks = ConcurrentHashMap.newKeySet<String>()
+    private val startingWorks = MutableStateFlow<Set<String>>(emptySet())
 
     /** 内存管理的下载活动连接注册中心（按任务及代次隔离）。 */
     val connectionRegistry = DownloadConnectionRegistry()
@@ -26,31 +31,34 @@ internal class DownloadExecutionRegistry {
     /** 获取指定任务的传输互斥锁（串行化下载数据流读写与断点状态交接）。 */
     fun getTransferMutex(taskId: String): Mutex = transferLocks.computeIfAbsent(taskId) { Mutex() }
 
-    /** 授予指定任务及工作代次一次性启动执行授权。 */
-    fun grantExecutionAuthorization(taskId: String, workId: String = "*") {
-        manualAuthorizations[taskId] = workId
+    /** 允许任务在这次运行期间自动开始。「自动开始未完成的下载任务」关着时，没得到允许的任务轮到了也不会下载。 */
+    fun authorizeExecution(taskId: String) {
+        authorizedTasks.add(taskId)
     }
 
-    /** 消费指定任务与工作代次的一次性启动授权，防止过期 Worker 误认领。 */
-    fun consumeExecutionAuthorization(taskId: String, workId: String): Boolean {
-        val expectedWorkId = manualAuthorizations[taskId] ?: return false
-        if (expectedWorkId == "*" || expectedWorkId == workId) {
-            manualAuthorizations.remove(taskId, expectedWorkId)
-            return true
-        }
-        return false
-    }
+    /** 任务这次运行期间是否允许自动开始。 */
+    fun isExecutionAuthorized(taskId: String): Boolean = taskId in authorizedTasks
 
-    /** 检查指定任务或工作代次当前是否仍持有执行授权。 */
-    fun hasExecutionAuthorization(taskId: String, workId: String? = null): Boolean {
-        val expectedWorkId = manualAuthorizations[taskId] ?: return false
-        if (workId == null || expectedWorkId == "*") return true
-        return expectedWorkId == workId
-    }
-
-    /** 撤销指定任务尚未消费的执行授权。 */
+    /** 收回允许，之后要重新得到允许才会自动开始。 */
     fun revokeExecutionAuthorization(taskId: String) {
-        manualAuthorizations.remove(taskId)
+        authorizedTasks.remove(taskId)
+    }
+
+    /** 作业已经派出去，还没进入前台服务。 */
+    fun markWorkStarting(workId: String) {
+        startingWorks.update { it + workId }
+    }
+
+    /** 作业已经进入前台服务，或者不会再进了。 */
+    fun markWorkStarted(workId: String) {
+        startingWorks.update { it - workId }
+    }
+
+    /** 等派出去的作业都进入前台服务，最多等 [timeout]。等不到的不再等，不然以后每次都要等满。 */
+    suspend fun awaitStartingWorks(timeout: Duration) {
+        val waiting = startingWorks.value
+        val allStarted = withTimeoutOrNull(timeout) { startingWorks.first { it.isEmpty() } }
+        if (allStarted == null) startingWorks.update { it - waiting }
     }
 
     /** 在传输锁内开始新一代请求组，旧 Worker 完全退出后才能替换。 */

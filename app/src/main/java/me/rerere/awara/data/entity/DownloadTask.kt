@@ -29,6 +29,8 @@ data class DownloadTask(
     val destinationUri: String = "",
     val error: String? = null,
     @ColumnInfo(defaultValue = "'VIDEO'") val taskType: DownloadTaskType = DownloadTaskType.VIDEO,
+    /** 在下载列表里的位置，小的在前；列表顺序就是下载顺序。只比大小，不保证连续，也可以是负数 */
+    @ColumnInfo(defaultValue = "0") val position: Long = 0L,
 )
 
 /**
@@ -61,6 +63,7 @@ class DownloadTaskTypeConverter {
  * 通过 [value] 与既有 SQLite `TEXT` 列及 Room SQL 字面量保持 100% 一致，不改动数据库 Schema。
  */
 enum class DownloadTaskStatus(val value: String) {
+    /** 轮到了就自动开始。和 [PAUSED] 不同：那是停着，要人来继续 */
     QUEUED("QUEUED"),
     RUNNING("RUNNING"),
     PAUSED("PAUSED"),

@@ -169,6 +169,7 @@ class IndexNavigationTest {
                             mediaRepo = MediaRepo(OkHttpClient(), api()),
                             readAutoResumeEnabled = { false },
                             readAutomaticRetryEnabled = { false },
+                            readConcurrentLimit = { 2 },
                         )
                     }
                 }

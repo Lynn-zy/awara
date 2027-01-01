@@ -64,6 +64,7 @@ internal constructor(
     private val connectionTracker: CdnConnectionTracker? = null,
     private val sourcePoolOverride: DownloadSourcePool? = null,
     private val referer: String? = "https://www.iwara.tv/",
+    private val budget: DownloadCdnBudget = DownloadCdnBudget(),
 ) {
     /** 专用分块 OkHttpClient：限定 HTTP/1.1 并禁用重定向，与主客户端共享连接池。 */
     private val dedicatedClient: OkHttpClient by lazy {
@@ -77,13 +78,14 @@ internal constructor(
     }
 
     private val rangeProbe: RangeProbe by lazy {
-        RangeProbe(client = dedicatedClient, referer = referer)
+        RangeProbe(client = dedicatedClient, budget = budget, referer = referer)
     }
 
     private val segmentedDownloader: SegmentedRangeDownloader by lazy {
         SegmentedRangeDownloader(
             dedicatedClient = dedicatedClient,
             blockSizeBytes = blockSizeBytes,
+            budget = budget,
             connectionTracker = connectionTracker,
             referer = referer,
             probe = rangeProbe,
@@ -93,6 +95,7 @@ internal constructor(
     private val sequentialDownloader: SequentialRangeDownloader by lazy {
         SequentialRangeDownloader(
             okHttpClient = okHttpClient,
+            budget = budget,
             connectionTracker = connectionTracker,
             referer = referer,
         )
@@ -179,8 +182,9 @@ internal constructor(
                 cdnDirectory
                     ?: CdnDirectory(
                         client = okHttpClient,
-                        withNetworkPermit = { block -> DownloadCdnBudget.withPermit { block() } },
+                        withNetworkPermit = { block -> budget.withPermit { block() } },
                     ),
+            budget = budget,
             refreshLink = refreshLink,
             onBind = onBindCall,
             onUnbind = onUnbindCall,

@@ -10,8 +10,12 @@ internal object DownloadCdnPolicy {
     const val MAX_BLOCK_ATTEMPTS = 3
 }
 
-/** 全部下载任务共用两路预算；目录和探测也占用许可，不产生额外无界连接。 */
-internal object DownloadCdnBudget {
+/**
+ * 一个下载任务的连接名额，最多 [DownloadCdnPolicy.DATA_CONNECTIONS] 路；目录和探测也占名额，不产生额外无界连接。
+ *
+ * 每个任务各用各的。同时下载几个任务由 [DownloadQueue] 管，任务之间再抢名额，排上的任务就会显示在下载却没有在传。
+ */
+internal class DownloadCdnBudget {
     private val permits = Semaphore(DownloadCdnPolicy.DATA_CONNECTIONS)
 
     suspend fun <T> withPermit(block: suspend () -> T): T {

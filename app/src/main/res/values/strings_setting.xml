@@ -6,4 +6,5 @@
     <string name="setting_video_list_layout_title">Work list layout</string>
     <string name="setting_video_list_layout_cards">Two columns</string>
     <string name="setting_video_list_layout_rows">One column</string>
+    <string name="setting_download_concurrent_limit_title">Simultaneous downloads</string>
 </resources>

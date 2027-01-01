@@ -78,7 +78,7 @@ object DownloadNotifications {
         }
 
     /**
-     * 构建排队/下载进度通知构建器；所有下载进度通知均保持静默，仅完成或失败时弹出横幅提醒。
+     * 构建下载进度通知构建器；所有下载进度通知均保持静默，仅完成或失败时弹出横幅提醒。
      */
     fun createProgressNotificationBuilder(
         context: Context,
@@ -171,7 +171,8 @@ object DownloadNotifications {
         return PendingIntent.getActivity(context, resourceId.hashCode(), intent, flags)
     }
 
-    fun showQueuedNotification(
+    /** 任务轮到下载时先挂出来，前台服务启动后接管它。还在排队的任务不发通知，不然列表有多长通知就有多少条。 */
+    fun showStartingNotification(
         context: Context,
         taskId: String,
         title: String,
@@ -187,7 +188,7 @@ object DownloadNotifications {
                         title = title,
                         taskType = taskType,
                     )
-                    .setContentText(context.getString(R.string.download_task_queued))
+                    .setContentText(context.getString(R.string.download_task_connecting))
                     .setProgress(100, 0, true)
                     .build()
             NotificationManagerCompat.from(context)

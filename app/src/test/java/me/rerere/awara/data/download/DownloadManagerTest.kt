@@ -23,7 +23,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.io.FileNotFoundException
 import java.lang.reflect.Proxy
-import java.net.InetAddress
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -45,10 +44,6 @@ import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.di.AppDatabase
 import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,9 +63,9 @@ import org.robolectric.shadows.ShadowContentResolver
 /**
  * [DownloadManager] 核心下载编排器 Robolectric 集成测试。
  *
- * 使用真实内存 Room 数据库、可控内存 WorkManager、本地虚拟 ContentProvider 与绑定 `127.0.0.1` 的
- * `MockWebServer`，覆盖入队去重与画质升级保护、`pause`/`resume`/`cancel`/`scheduleRetry` 状态流转、
- * 启动 `reconcile` 孤儿核对与分块回收，以及 `decideRetry` / 启动恢复列表筛选行为。
+ * 使用真实内存 Room 数据库、可控内存 WorkManager 与本地虚拟 ContentProvider，覆盖入队去重与画质升级保护、
+ * `pause`/`resume`/`cancel`/`scheduleRetry` 状态流转、启动 `reconcile` 孤儿核对与分块回收，以及
+ * `decideRetry` / 启动恢复列表筛选行为。下载顺序见 [DownloadQueueTest]。
  */
 @SuppressLint("RestrictedApi")
 @RunWith(RobolectricTestRunner::class)
@@ -80,14 +75,9 @@ class DownloadManagerTest {
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var storage: DownloadStorage
-    private lateinit var server: MockWebServer
     private lateinit var workerFactory: ControllableWorkerFactory
     private lateinit var destinationProvider: FakeDestinationProvider
     private lateinit var downloadManager: DownloadManager
-
-    private var autoResumeEnabled = false
-    private var automaticRetryEnabled = true
-    private var videoResponse: Video = createVideo("vid_1")
 
     @Before
     fun setUp() {
@@ -122,44 +112,23 @@ class DownloadManagerTest {
             )
         )
 
-        server = MockWebServer()
-        // 显式绑定 127.0.0.1 回环地址，规避双栈 localhost 解析耗时与切源漂移
-        server.start(InetAddress.getByName("127.0.0.1"), 0)
-
         val api =
             Proxy.newProxyInstance(
                 IwaraAPI::class.java.classLoader,
                 arrayOf(IwaraAPI::class.java),
             ) { _, method, _ ->
-                when (method.name) {
-                    "getVideo" -> videoResponse
-                    else -> error("Unexpected API call: ${method.name}")
-                }
+                error("任务操作不该联网：${method.name}")
             } as IwaraAPI
-
-        val client =
-            OkHttpClient.Builder()
-                .addInterceptor { chain ->
-                    val request = chain.request()
-                    val loopbackUrl =
-                        request.url
-                            .newBuilder()
-                            .scheme("http")
-                            .host("127.0.0.1")
-                            .port(server.port)
-                            .build()
-                    chain.proceed(request.newBuilder().url(loopbackUrl).build())
-                }
-                .build()
 
         downloadManager =
             DownloadManager(
                 context = wrapTestResourcesContext(context),
                 database = database,
                 storage = storage,
-                mediaRepo = MediaRepo(client, api),
-                readAutoResumeEnabled = { autoResumeEnabled },
-                readAutomaticRetryEnabled = { automaticRetryEnabled },
+                mediaRepo = MediaRepo(OkHttpClient(), api),
+                readAutoResumeEnabled = { false },
+                readAutomaticRetryEnabled = { true },
+                readConcurrentLimit = { 2 },
             )
     }
 
@@ -208,7 +177,6 @@ class DownloadManagerTest {
     fun tearDown() {
         workerFactory.finishAll()
         WorkManagerImpl.setDelegate(null)
-        server.shutdown()
         database.close()
     }
 
@@ -225,7 +193,7 @@ class DownloadManagerTest {
         assertNotNull(inserted)
         assertEquals(DownloadTaskStatus.QUEUED, inserted!!.status)
         assertEquals("720", inserted.quality)
-        assertTrue(downloadManager.hasExecutionAuthorization(inserted.taskId, inserted.workId))
+        assertTrue(downloadManager.isExecutionAuthorized(inserted.taskId))
 
         val workInfo =
             WorkManager.getInstance(context)
@@ -242,7 +210,7 @@ class DownloadManagerTest {
         assertFalse(duplicateError.message.isNullOrBlank())
 
         // 清理活跃任务并写入 720 已完成记录：同画质或降级被拒绝，更高画质允许入队升级
-        database.downloadTaskDao().delete(inserted.taskId)
+        downloadManager.cancel(inserted.taskId)
         database
             .downloadDao()
             .insertDownloadItem(
@@ -285,7 +253,7 @@ class DownloadManagerTest {
         val paused = database.downloadTaskDao().getTask(task.taskId)!!
         assertEquals(DownloadTaskStatus.PAUSED, paused.status)
         assertEquals(128L, paused.downloadedBytes)
-        assertFalse(downloadManager.hasExecutionAuthorization(task.taskId))
+        assertFalse(downloadManager.isExecutionAuthorized(task.taskId))
 
         val workInfo =
             WorkManager.getInstance(context).getWorkInfoById(UUID.fromString(task.workId)).await()
@@ -300,21 +268,18 @@ class DownloadManagerTest {
     }
 
     @Test
-    fun resumeRefreshesSignedUrlHandlesFingerprintResetAndSanitizesFailure() = runBlocking {
+    fun resumeReturnsTheTaskToTheQueueKeepingWhatIsDownloaded() = runBlocking {
         val taskId = UUID.randomUUID().toString()
         val oldWorkId = UUID.randomUUID().toString()
-        val parsedId = DownloadTaskId.parse(taskId)
-        val partFile = downloadManager.parts.file(parsedId)
+        val partFile = downloadManager.parts.file(DownloadTaskId.parse(taskId))
         partFile.writeBytes(ByteArray(256))
         writeRecordedRange(partFile, totalBytes = 1024L, completedLength = 128L)
-
         database
             .downloadTaskDao()
             .insert(
                 createTask(
                     taskId = taskId,
                     resourceId = "vid_resume",
-                    url = "https://cdn-old.iwara.tv/download?filename=movie.mp4&path=p1&sig=old",
                     status = DownloadTaskStatus.PAUSED,
                     workId = oldWorkId,
                     totalBytes = 1024L,
@@ -323,67 +288,20 @@ class DownloadManagerTest {
                 )
             )
 
-        // 1. 相同资源指纹刷新签名链接：保留已下载分块、totalBytes 与 validator，授予新授权并入队
-        videoResponse = createVideo("vid_resume")
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn-new.iwara.tv/view","download":"https://cdn-new.iwara.tv/download?filename=movie.mp4&path=p1&sig=fresh"}}]"""
-                )
-        )
+        // 自动重试的作业晚到，任务已经被用户暂停：什么也不做
+        downloadManager.resume(taskId, expectedRetryWorkId = oldWorkId)
+        assertEquals(DownloadTaskStatus.PAUSED, database.downloadTaskDao().getTask(taskId)?.status)
 
         downloadManager.resume(taskId)
 
-        val resumedSame = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.QUEUED, resumedSame.status)
-        assertNotEquals(oldWorkId, resumedSame.workId)
-        assertTrue(resumedSame.url.contains("sig=fresh"))
-        assertEquals(128L, resumedSame.downloadedBytes)
-        assertEquals(1024L, resumedSame.totalBytes)
-        assertEquals("\"etag-1\"", resumedSame.validator)
-        assertNull(resumedSame.error)
-        assertTrue(downloadManager.hasExecutionAuthorization(taskId, resumedSame.workId))
-
-        // 2. 资源指纹变化时暂停后再恢复：清理旧分块并重置 totalBytes / validator
-        downloadManager.pause(taskId)
-        val afterPause = database.downloadTaskDao().getTask(taskId)!!
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn-new.iwara.tv/view","download":"https://cdn-new.iwara.tv/download?filename=reencoded.mp4&path=p2&sig=v2"}}]"""
-                )
-        )
-
-        downloadManager.resume(taskId)
-
-        val resumedChanged = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.QUEUED, resumedChanged.status)
-        assertNotEquals(afterPause.workId, resumedChanged.workId)
-        assertFalse(partFile.exists())
-        assertEquals(0L, resumedChanged.downloadedBytes)
-        assertEquals(-1L, resumedChanged.totalBytes)
-        assertNull(resumedChanged.validator)
-
-        // 3. expectedRetryWorkId 不匹配时直接忽略，不发起网络请求
-        val requestsBefore = server.requestCount
-        downloadManager.resume(taskId, expectedRetryWorkId = "mismatch-work-id")
-        assertEquals(requestsBefore, server.requestCount)
-
-        // 4. 刷新链接失败时写入错误并保留原状态与 workId
-        downloadManager.pause(taskId)
-        val pausedWorkId = database.downloadTaskDao().getTask(taskId)!!.workId
-        server.enqueue(MockResponse().setResponseCode(503).setBody("unavailable"))
-        try {
-            downloadManager.resume(taskId)
-        } catch (_: Exception) {
-            // 预期抛出 IOException
-        }
-        val failedRefresh = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.PAUSED, failedRefresh.status)
-        assertEquals(pausedWorkId, failedRefresh.workId)
-        assertTrue(failedRefresh.error.orEmpty().contains("刷新链接失败"))
+        val resumed = database.downloadTaskDao().getTask(taskId)!!
+        assertEquals(DownloadTaskStatus.QUEUED, resumed.status)
+        assertNotEquals(oldWorkId, resumed.workId)
+        assertEquals(128L, resumed.downloadedBytes)
+        assertEquals(1024L, resumed.totalBytes)
+        assertEquals("\"etag-1\"", resumed.validator)
+        assertNull(resumed.error)
+        assertTrue(partFile.exists())
     }
 
     @Test
@@ -422,45 +340,28 @@ class DownloadManagerTest {
     }
 
     @Test
-    fun scheduleRetryAndSafeResumeOrchestrateRetryAndActiveTasks() = runBlocking {
-        val retryTaskId = UUID.randomUUID().toString()
-        val retryWorkId = UUID.randomUUID().toString()
+    fun manualRetryDoesNotWaitForTheScheduledOne() = runBlocking {
+        val taskId = UUID.randomUUID().toString()
         database
             .downloadTaskDao()
             .insert(
                 createTask(
-                    taskId = retryTaskId,
+                    taskId = taskId,
                     resourceId = "vid_retry_sched",
                     status = DownloadTaskStatus.RETRYING,
-                    workId = retryWorkId,
                 )
             )
 
-        downloadManager.scheduleRetry(retryTaskId)
+        downloadManager.scheduleRetry(taskId)
         val retryWorks =
             WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork("download_retry_$retryTaskId")
+                .getWorkInfosForUniqueWork("download_retry_$taskId")
                 .await()
         assertEquals(1, retryWorks.size)
         assertFalse(retryWorks[0].state.isFinished)
-        assertTrue(
-            downloadManager.hasExecutionAuthorization(retryTaskId, retryWorks[0].id.toString())
-        )
 
-        // safeResume 对 RETRYING/RUNNING 任务先安全暂停并撤销旧重试授权，再恢复入队
-        videoResponse = createVideo("vid_retry_sched")
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn.iwara.tv/view","download":"https://cdn.iwara.tv/download?filename=movie.mp4&sig=safe"}}]"""
-                )
-        )
-        downloadManager.safeResume(retryTaskId)
-
-        val resumed = database.downloadTaskDao().getTask(retryTaskId)!!
-        assertEquals(DownloadTaskStatus.QUEUED, resumed.status)
-        assertTrue(resumed.url.contains("sig=safe"))
+        downloadManager.resume(taskId)
+        assertEquals(DownloadTaskStatus.QUEUED, database.downloadTaskDao().getTask(taskId)?.status)
     }
 
     @Test
@@ -509,7 +410,7 @@ class DownloadManagerTest {
                 )
             )
 
-        // 3. 无对应 WorkInfo 的孤儿 QUEUED -> PAUSED，并从分块日志同步 downloadedBytes
+        // 3. 上次运行留下、这次没得到允许的 QUEUED -> PAUSED，并从分块日志同步 downloadedBytes
         val orphanQueuedId = UUID.randomUUID().toString()
         val queuedPart = downloadManager.parts.file(DownloadTaskId.parse(orphanQueuedId))
         queuedPart.writeBytes(ByteArray(512))
@@ -627,14 +528,6 @@ class DownloadManagerTest {
 
         // resumeTasks 批量恢复：对缺 quality 的任务收集失败而不中断另一项恢复
         database.downloadTaskDao().update(database.downloadTaskDao().getTask(failedId)!!.copy(quality = ""))
-        videoResponse = createVideo("r1")
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn.iwara.tv/view","download":"https://cdn.iwara.tv/download?filename=r1.mp4"}}]"""
-                )
-        )
         val resumeBatch =
             downloadManager.resumeTasks(
                 listOf(
@@ -652,7 +545,7 @@ class DownloadManagerTest {
 
         // pauseAll 仅暂停可暂停项，保留 SAVING/FAILED
         val pauseBatch = downloadManager.pauseAll()
-        assertEquals(2, pauseBatch.succeeded)
+        assertEquals(1, pauseBatch.succeeded)
         assertEquals(
             DownloadTaskStatus.PAUSED,
             database.downloadTaskDao().getTask(pausedId)!!.status,

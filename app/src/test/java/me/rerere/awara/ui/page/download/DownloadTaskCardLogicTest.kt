@@ -48,33 +48,22 @@ class DownloadTaskCardLogicTest {
     }
 
     @Test
-    fun resolveDownloadTaskPrimaryActionPreservesResumingPriorityAndTerminalStates() {
+    fun primaryActionFollowsTheStatus() {
+        // 排队的任务可能要等很久，也能暂停
         assertEquals(
-            DownloadTaskPrimaryAction.Resuming,
+            DownloadTaskPrimaryAction.Pause,
             resolveDownloadTaskPrimaryAction(
-                status = DownloadTaskStatus.PAUSED,
+                status = DownloadTaskStatus.QUEUED,
                 taskType = DownloadTaskType.VIDEO,
                 error = null,
-                isResuming = true,
             ),
         )
-        assertEquals(
-            DownloadTaskPrimaryAction.Resuming,
-            resolveDownloadTaskPrimaryAction(
-                status = DownloadTaskStatus.RUNNING,
-                taskType = DownloadTaskType.VIDEO,
-                error = null,
-                isResuming = true,
-            ),
-        )
-        // SAVING / CANCELLING / COMPLETED 不受 isResuming 遮罩
         assertEquals(
             DownloadTaskPrimaryAction.Saving,
             resolveDownloadTaskPrimaryAction(
                 status = DownloadTaskStatus.SAVING,
                 taskType = DownloadTaskType.VIDEO,
                 error = null,
-                isResuming = true,
             ),
         )
         assertEquals(
@@ -83,7 +72,6 @@ class DownloadTaskCardLogicTest {
                 status = DownloadTaskStatus.CANCELLING,
                 taskType = DownloadTaskType.VIDEO,
                 error = "cleanup io error",
-                isResuming = true,
             ),
         )
         assertEquals(
@@ -92,7 +80,6 @@ class DownloadTaskCardLogicTest {
                 status = DownloadTaskStatus.CANCELLING,
                 taskType = DownloadTaskType.VIDEO,
                 error = null,
-                isResuming = false,
             ),
         )
         assertEquals(
@@ -101,7 +88,6 @@ class DownloadTaskCardLogicTest {
                 status = DownloadTaskStatus.COMPLETED,
                 taskType = DownloadTaskType.APP_UPDATE,
                 error = null,
-                isResuming = true,
             ),
         )
         assertEquals(
@@ -110,7 +96,6 @@ class DownloadTaskCardLogicTest {
                 status = DownloadTaskStatus.COMPLETED,
                 taskType = DownloadTaskType.VIDEO,
                 error = null,
-                isResuming = false,
             ),
         )
         assertEquals(
@@ -119,7 +104,6 @@ class DownloadTaskCardLogicTest {
                 status = DownloadTaskStatus.RETRYING,
                 taskType = DownloadTaskType.VIDEO,
                 error = "temporary error",
-                isResuming = false,
             ),
         )
         assertEquals(
@@ -128,7 +112,6 @@ class DownloadTaskCardLogicTest {
                 status = DownloadTaskStatus.FAILED,
                 taskType = DownloadTaskType.VIDEO,
                 error = "network error",
-                isResuming = false,
             ),
         )
     }
@@ -145,6 +128,11 @@ class DownloadTaskCardLogicTest {
         assertEquals(
             DownloadTaskProgressVisual.Indeterminate,
             resolveDownloadTaskProgressVisual(DownloadTaskStatus.RUNNING, unknown),
+        )
+        // 被挤下来的任务保留进度
+        assertEquals(
+            DownloadTaskProgressVisual.Determinate(0.3f),
+            resolveDownloadTaskProgressVisual(DownloadTaskStatus.QUEUED, known),
         )
         assertEquals(
             DownloadTaskProgressVisual.Determinate(0f, isError = true),

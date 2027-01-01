@@ -3,6 +3,7 @@ package me.rerere.awara.data.download
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
@@ -10,7 +11,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
-import me.rerere.awara.data.entity.DownloadTaskType
+import java.util.concurrent.TimeUnit
+import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.fixUrl
 import me.rerere.awara.data.entity.requireDownloadQuality
 import me.rerere.awara.data.repo.MediaRepo
@@ -27,10 +29,9 @@ internal data class ArtifactCleanupOutcome(
 }
 
 /**
- * WorkManager 调度、物理产物清理与视频源链接解析的共享基础设施协作者。
+ * WorkManager 作业收发、物理产物清理与视频源链接解析的共享基础设施协作者。
  *
- * 复用在任务入队、恢复调度、暂停取消与孤儿状态核对之间，避免多处重复构造工作请求、
- * 处理入队回滚与删除成品/分块文件。
+ * 只负责把作业交给系统和撤回来，谁该有作业由 [DownloadQueue] 决定。
  */
 internal class DownloadWorkCoordinator(
     private val context: Context,
@@ -39,35 +40,30 @@ internal class DownloadWorkCoordinator(
     private val mediaRepo: MediaRepo,
 ) {
     /** 构建携带任务 ID 与唯一标签的 [DownloadWorker] 一次性工作请求。 */
-    fun buildDownloadWorkRequest(taskId: String, resourceId: String): OneTimeWorkRequest =
+    fun buildDownloadWorkRequest(task: DownloadTask): OneTimeWorkRequest =
+        // 不加「要联网」的约束：系统要网络通过验证才算联网，国内网络和代理下常常通不过，作业会一直不开始
         OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(DownloadWorker.KEY_TASK_ID to taskId))
-            .addTag(resourceId)
-            .addTag(taskId)
+            .setInputData(workDataOf(DownloadWorker.KEY_TASK_ID to task.taskId))
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 10L, TimeUnit.SECONDS)
+            .addTag(task.resourceId)
+            .addTag(task.taskId)
             .build()
 
-    /** 提交唯一下载任务至 WorkManager 并先挂出排队通知；若入队失败则撤回通知并执行失败回调。 */
-    suspend fun enqueueDownloadWork(
-        taskId: String,
-        title: String,
-        taskType: DownloadTaskType,
-        request: OneTimeWorkRequest,
-        onEnqueueFailed: suspend (Exception) -> Unit,
-    ) {
-        DownloadNotifications.showQueuedNotification(
+    /** 把 [task] 的作业交给 WorkManager，同时挂出准备下载的通知；交不出去时撤回通知并抛出原因。 */
+    suspend fun enqueueDownloadWork(task: DownloadTask, request: OneTimeWorkRequest) {
+        DownloadNotifications.showStartingNotification(
             context = context,
-            taskId = taskId,
-            title = title,
-            taskType = taskType,
+            taskId = task.taskId,
+            title = task.title,
+            taskType = task.taskType,
         )
         try {
             WorkManager.getInstance(context)
-                .enqueueUniqueWork("download_$taskId", ExistingWorkPolicy.REPLACE, request)
+                .enqueueUniqueWork("download_${task.taskId}", ExistingWorkPolicy.REPLACE, request)
                 .result
                 .await()
         } catch (e: Exception) {
-            DownloadNotifications.cancelTaskNotification(context, taskId)
-            onEnqueueFailed(e)
+            DownloadNotifications.cancelTaskNotification(context, task.taskId)
             throw e
         }
     }
@@ -83,6 +79,12 @@ internal class DownloadWorkCoordinator(
     suspend fun isWorkerActive(workId: String): Boolean {
         val info = getWorkInfo(workId) ?: return false
         return !info.state.isFinished
+    }
+
+    /** 作业是不是跑过一次、正等着 WorkManager 隔一会儿再跑。 */
+    suspend fun isWaitingToRerun(workId: String): Boolean {
+        val info = getWorkInfo(workId) ?: return false
+        return info.state == WorkInfo.State.ENQUEUED && info.runAttemptCount > 0
     }
 
     /** 根据 workId 查询 WorkManager 当前执行状态。 */
