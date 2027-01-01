@@ -73,6 +73,7 @@ class OutsideDragState internal constructor(private val list: () -> ScrollableSt
     internal suspend fun stopList() {
         val current = list()
         if (current.isScrollInProgress) current.stopScroll()
+        if (nothingToScroll.isScrollInProgress) nothingToScroll.stopScroll()
     }
 }
 

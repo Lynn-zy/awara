@@ -200,6 +200,7 @@ fun PlaylistDetailPage(
         }
     val finger = remember { FingerSpeed() }
     val headerDrags = remember { NestedScrollDispatcher() }
+    val headerOutsideDrag = rememberOutsideDragState(scroll.list)
     val blockedDisplay = rememberBlockedDisplay()
     val showsList = showsWorkList(feed)
     val hasHeader = state.playlist != null || feed.waitsForFirstBatch
@@ -323,10 +324,11 @@ fun PlaylistDetailPage(
                 Modifier.fillMaxSize()
                     .padding(top = topInset, start = startInset, end = endInset)
                     .clipToBounds()
-                    .pointerInput(headerState) {
+                    .pointerInput(headerState, headerOutsideDrag) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             headerState.cancelExpand()
+                            scope.launch { headerOutsideDrag.stopList() }
                         }
                     }
                     .measures(finger)
@@ -348,7 +350,7 @@ fun PlaylistDetailPage(
                             else Modifier
                         )
                         .dragsList(
-                            rememberOutsideDragState(scroll.list),
+                            headerOutsideDrag,
                             handOverTo = headerDrags,
                         )
             ) {

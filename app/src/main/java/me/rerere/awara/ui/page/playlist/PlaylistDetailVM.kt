@@ -66,8 +66,8 @@ class PlaylistDetailVM(
             onSuccess = { pager ->
                 val resolvedPlaylist = fetchedPlaylists.remove(pager.page + 1) ?: state.playlist
                 fetchedPlaylists.clear()
-                // 仅在加载第 1 页或尚未拿到拼图候选时更新，避免翻到后页时头部拼图跳换
-                val updatesHead = state.feed.loadedPage == 1 || state.headVideos.isEmpty()
+                // 仅在加载第 1 页时更新拼图候选，避免翻到后页或恢复到后页时用后页视频冒充封面拼图
+                val updatesHead = pager.page == 0
                 state =
                     state.copy(
                         playlist = resolvedPlaylist,

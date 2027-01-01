@@ -1,17 +1,30 @@
 package me.rerere.awara.ui.page.playlist
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.lifecycle.SavedStateHandle
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.request.SuccessResult
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import me.rerere.awara.data.SettingKeys
+import me.rerere.awara.data.entity.File
 import me.rerere.awara.data.entity.Playlist
 import me.rerere.awara.data.entity.PlaylistPager
+import me.rerere.awara.data.entity.PlaylistThumbnail
 import me.rerere.awara.data.entity.Video
+import me.rerere.awara.data.entity.coverUrl
 import me.rerere.awara.ui.component.iwara.BrowseMode
 import me.rerere.awara.ui.component.iwara.VideoListLayout
+import me.rerere.awara.ui.component.iwara.listCover
 import me.rerere.awara.ui.page.SitePageTestBase
 import me.rerere.awara.ui.style.ComposeTestScreen
 import me.rerere.awara.ui.style.DefaultSettingsMmkv
@@ -44,6 +57,7 @@ private const val PLAYLIST_TITLE = "精选舞台合集"
 class PlaylistDetailPageTest : SitePageTestBase() {
     private var totalVideos = 70
     private var blockedEverySecond = false
+    private var playlistThumbnail: PlaylistThumbnail? = null
     private val pageRequests = mutableListOf<Int>()
 
     override fun respond(method: String, arguments: Array<Any?>): Any =
@@ -73,6 +87,7 @@ class PlaylistDetailPageTest : SitePageTestBase() {
                 title = PLAYLIST_TITLE,
                 user = user("owner"),
                 added = null,
+                thumbnail = playlistThumbnail,
             )
         return PlaylistPager(
             count = totalVideos,
@@ -114,18 +129,65 @@ class PlaylistDetailPageTest : SitePageTestBase() {
         vm: PlaylistDetailVM = viewModel(),
         saved: Map<String, List<Any?>>? = null,
         reducedMotion: Boolean = true,
+        dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+        coverOf: (Video) -> Any? = Video::listCover,
         block: (ComposeTestScreen, SaveableStateRegistry) -> Unit,
     ) {
         val registry = SaveableStateRegistry(saved) { true }
         runCompose(
             content = {
                 CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
-                    Themed(reducedMotion = reducedMotion) { PlaylistDetailPage(vm) }
+                    Themed(reducedMotion = reducedMotion) {
+                        PlaylistDetailPage(vm = vm, coverOf = coverOf)
+                    }
                 }
-            }
+            },
+            dispatcher = dispatcher,
         ) { screen ->
             block(screen, registry)
         }
+    }
+
+    private fun installColorImageLoader(colorOf: (Any) -> Int?) {
+        Coil.setImageLoader(
+            ImageLoader.Builder(app)
+                .components {
+                    add { chain ->
+                        val color = colorOf(chain.request.data)
+                        if (color != null) {
+                            val bitmap =
+                                Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+                                    eraseColor(color)
+                                }
+                            SuccessResult(
+                                BitmapDrawable(app.resources, bitmap),
+                                chain.request,
+                                DataSource.MEMORY,
+                            )
+                        } else {
+                            chain.proceed(chain.request)
+                        }
+                    }
+                }
+                .build()
+        )
+    }
+
+    private fun ComposeTestScreen.mosaicQuadrantColors(): List<Int> {
+        val bitmap = renderToBitmap()
+        val density = density()
+        val sizePx = 180f * density
+        val bottom = requireNotNull(topOf(PLAYLIST_TITLE)) - 16f * density
+        val top = bottom - sizePx
+        val left = (bitmap.width - sizePx) / 2f
+        val centers =
+            listOf(
+                left + sizePx * 0.25f to top + sizePx * 0.25f,
+                left + sizePx * 0.75f to top + sizePx * 0.25f,
+                left + sizePx * 0.25f to top + sizePx * 0.75f,
+                left + sizePx * 0.75f to top + sizePx * 0.75f,
+            )
+        return centers.map { (x, y) -> bitmap.getPixel(x.toInt(), y.toInt()) }
     }
 
     private fun ComposeTestScreen.topOf(text: String): Float? =
@@ -325,4 +387,123 @@ class PlaylistDetailPageTest : SitePageTestBase() {
             screen.settle()
             assertTrue("半路反向拖动打断展开后头部留在上方", requireNotNull(screen.topOf(PLAYLIST_TITLE)) < 120f)
         }
+
+    @Test
+    fun shortPlaylistHeaderFlingStopsImmediatelyWhenPressed() {
+        for (count in listOf(0, 1)) {
+            totalVideos = count
+            onPage(reducedMotion = false, dispatcher = Dispatchers.Main) { screen, _ ->
+                val titleBefore = requireNotNull(screen.topOf(PLAYLIST_TITLE))
+                val fling = screen.press(400f, titleBefore - 80f)
+                fling.moveTo(400f, titleBefore - 220f, steps = 4)
+                fling.liftAt(400f, titleBefore - 290f)
+                screen.frames(2)
+
+                val midY = requireNotNull(screen.topOf(PLAYLIST_TITLE))
+                val catchFinger = screen.press(400f, (midY - 60f).coerceAtLeast(150f))
+                val caughtY = requireNotNull(screen.topOf(PLAYLIST_TITLE))
+                assertTrue(
+                    "视频数为 $count 时按住瞬间头部应仍在半路（caughtY=$caughtY, before=$titleBefore）",
+                    caughtY in 180f..(titleBefore - 100f),
+                )
+                catchFinger.hold(320)
+                val heldY = requireNotNull(screen.topOf(PLAYLIST_TITLE))
+                catchFinger.lift()
+
+                assertEquals(
+                    "视频数为 $count 时按住甩动中的头部应立即停下",
+                    caughtY,
+                    heldY,
+                    2f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mosaicRendersFirstFourVisibleCoversAndSkipsBlockedAuthors() {
+        val coverColors =
+            mapOf(
+                "cover://pl_video_0" to Color.RED,
+                "cover://pl_video_1" to Color.GREEN,
+                "cover://pl_video_2" to Color.BLUE,
+                "cover://pl_video_3" to Color.YELLOW,
+                "cover://pl_video_4" to Color.MAGENTA,
+                "cover://pl_video_5" to Color.CYAN,
+                "cover://pl_video_6" to Color.DKGRAY,
+                "cover://pl_video_7" to Color.LTGRAY,
+            )
+        installColorImageLoader { coverColors[it] }
+
+        onPage(coverOf = { "cover://${it.id}" }) { screen, _ ->
+            assertEquals(
+                "拼图四格应显示前 4 个视频封面",
+                listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
+                screen.mosaicQuadrantColors(),
+            )
+        }
+
+        blockedEverySecond = true
+        blocklist.block(user("blocked"))
+        blocklist.setHidesContent(false)
+        onPage(coverOf = { "cover://${it.id}" }) { screen, _ ->
+            assertEquals(
+                "拼图应跳过黑名单作者（含折叠模式）并顺延取可见作者封面",
+                listOf(Color.GREEN, Color.YELLOW, Color.CYAN, Color.LTGRAY),
+                screen.mosaicQuadrantColors(),
+            )
+        }
+    }
+
+    @Test
+    fun processDeathRestoreOnLaterPageUsesPlaylistCoverUntilPageOneLoads() {
+        playlistThumbnail =
+            PlaylistThumbnail(
+                file =
+                    File(
+                        id = "playlist_thumb",
+                        mime = "video/mp4",
+                        name = "thumb.mp4",
+                        path = "",
+                        type = "video",
+                        duration = 60,
+                    ),
+                thumbnail = 0,
+            )
+        val playlistCover =
+            requireNotNull(
+                Playlist("pl_1", totalVideos, PLAYLIST_TITLE, user("owner"), null, playlistThumbnail)
+                    .coverUrl()
+            )
+        val coverColors =
+            mapOf(
+                playlistCover to Color.CYAN,
+                "cover://pl_video_0" to Color.RED,
+                "cover://pl_video_1" to Color.GREEN,
+                "cover://pl_video_2" to Color.BLUE,
+                "cover://pl_video_3" to Color.YELLOW,
+                "cover://pl_video_32" to Color.MAGENTA,
+                "cover://pl_video_33" to Color.MAGENTA,
+                "cover://pl_video_34" to Color.MAGENTA,
+                "cover://pl_video_35" to Color.MAGENTA,
+            )
+        installColorImageLoader { coverColors[it] }
+
+        val handle = SavedStateHandle(mapOf("id" to "pl_1", "playlist.page" to 2))
+        onPage(vm = viewModel(handle), coverOf = { "cover://${it.id}" }) { screen, _ ->
+            assertEquals(
+                "进程回收恢复到第 2 页时应先用播单自身封面，不用第 2 页视频凑拼图",
+                List(4) { Color.CYAN },
+                screen.mosaicQuadrantColors(),
+            )
+
+            screen.clickContentDescription("上一页")
+            screen.settle()
+            assertEquals(
+                "翻回第 1 页后切换为前 4 个视频的封面拼图",
+                listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
+                screen.mosaicQuadrantColors(),
+            )
+        }
+    }
 }
