@@ -28,6 +28,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -138,11 +139,14 @@ fun AwaraPullToRefresh(
             Box(Modifier.fillMaxSize().graphicsLayer { translationY = pullOffset() }) {
                 CompositionLocalProvider(LocalPullOffset provides pullOffset, content = content)
             }
-            AwaraPullRefreshIndicator(
-                state = pullState,
-                isRefreshing = refreshing,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorTop),
-            )
+            // 按 indicatorTop 裁切上方，使下拉起手阶段刷新指示从工具行下沿滑出，不压过透明工具行
+            Box(Modifier.fillMaxSize().padding(top = indicatorTop).clipToBounds()) {
+                AwaraPullRefreshIndicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
         }
     }
 }

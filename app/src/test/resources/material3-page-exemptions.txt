@@ -13,7 +13,6 @@ download/LocalVideoImportComponents.kt
 download/LocalVideoImportPage.kt
 download/ScanRuleEditorDialog.kt
 download/UnfinishedDownloadsDialog.kt
-favorites/FavoritesPage.kt
 follow/FollowPage.kt
 friends/FriendsPage.kt
 history/HistoryPage.kt
@@ -24,8 +23,6 @@ message/ConversationsPage.kt
 message/MessagePage.kt
 message/MessageVM.kt
 notification/NotificationsPage.kt
-playlist/PlaylistDetailPage.kt
-playlist/PlaylistsPage.kt
 search/SearchDateRangeSheet.kt
 search/SearchPage.kt
 search/SearchTokenBar.kt

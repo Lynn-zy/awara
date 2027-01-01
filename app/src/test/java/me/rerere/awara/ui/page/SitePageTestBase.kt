@@ -259,6 +259,8 @@ abstract class SitePageTestBase {
                 "search?tag={tag}",
                 "user/{name}",
                 "video/{id}?width={width}&height={height}",
+                "image/{id}",
+                "playlist/{id}",
                 "download/manager",
             )
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -30,14 +31,14 @@ import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.theme.AwaraFonts
 
 // 封面属于始终深色的媒体画面，按设计规范单独保留暗底、渐变遮罩与白色前景
-private val MediaCanvasBackground = Color(0xFF18181B)
+internal val MediaCanvasBackground = Color(0xFF18181B)
 private val MediaStripGradientEnd = Color(0xA8000000) // rgba(0, 0, 0, 0.66)
-private val MediaFallbackIconTint = Color(0x8FFFFFFF)
+internal val MediaFallbackIconTint = Color(0x8FFFFFFF)
 
 /** 封面上喜欢过的心形。比主题里的喜欢色亮，盖在暗底上才看得清 */
 internal val CoverLikedColor = Color(0xFFFF5C8A)
 
-/** 封面底部浮层形态，在类型层面隔离双列渐变信息条与单列右下时长角标。 */
+/** 封面底部浮层形态，在类型层面隔离双列渐变信息条与单列右下角标。 */
 internal sealed interface CoverBottomOverlay {
     data object None : CoverBottomOverlay
 
@@ -48,6 +49,12 @@ internal sealed interface CoverBottomOverlay {
     ) : CoverBottomOverlay
 
     data class DurationBadge(val duration: String) : CoverBottomOverlay
+
+    data class CountBadge(
+        val text: String,
+        val icon: ImageVector,
+        val contentDescription: String? = null,
+    ) : CoverBottomOverlay
 }
 
 private data class MediaCoverStyleSpec(
@@ -90,6 +97,7 @@ private fun currentMediaCoverStyle(): MediaCoverStyleSpec =
  * @param imageCount 图集张数，大于 1 时在右上角显示多图角标
  * @param bottomOverlay 封面底部浮层（双列渐变信息条或单列右下角时长角标）
  * @param isImageMedia 是否为图片类作品（用于缺封面时区分破图与视频占位图标）
+ * @param fallbackIcon 可选覆盖缺图占位图标（如播单封面占位）
  * @param workMode 是否启用工作模式封面遮罩，默认读取 [LocalWorkMode]
  */
 @Composable
@@ -101,6 +109,7 @@ internal fun AwaraMediaCover(
     imageCount: Int = 1,
     bottomOverlay: CoverBottomOverlay = CoverBottomOverlay.None,
     isImageMedia: Boolean = false,
+    fallbackIcon: ImageVector? = null,
     workMode: Boolean = LocalWorkMode.current,
 ) {
     val coverStyle = currentMediaCoverStyle()
@@ -110,7 +119,13 @@ internal fun AwaraMediaCover(
             AwaraAsyncImage(
                 model = coverModel,
                 loadingShape = RoundedCornerShape(0.dp),
-                fallback = { MissingCoverPlaceholder(isImageMedia = isImageMedia) },
+                fallback = {
+                    MissingCoverPlaceholder(
+                        icon =
+                            fallbackIcon
+                                ?: if (isImageMedia) Awara.icons.imageBroken else Awara.icons.video
+                    )
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -151,6 +166,19 @@ internal fun AwaraMediaCover(
                         text = bottomOverlay.duration,
                         pill = false,
                         emphasized = true,
+                        modifier =
+                            Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp),
+                    )
+                }
+            }
+            is CoverBottomOverlay.CountBadge -> {
+                if (bottomOverlay.text.isNotBlank()) {
+                    AwaraCoverBadge(
+                        text = bottomOverlay.text,
+                        icon = bottomOverlay.icon,
+                        pill = false,
+                        emphasized = true,
+                        contentDescription = bottomOverlay.contentDescription,
                         modifier =
                             Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp),
                     )
@@ -225,13 +253,13 @@ private fun CoverInfoStrip(
 }
 
 @Composable
-private fun MissingCoverPlaceholder(isImageMedia: Boolean) {
+private fun MissingCoverPlaceholder(icon: ImageVector) {
     Box(
         modifier = Modifier.fillMaxSize().background(MediaCanvasBackground),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (isImageMedia) Awara.icons.imageBroken else Awara.icons.video,
+            imageVector = icon,
             contentDescription = null,
             tint = MediaFallbackIconTint,
             modifier = Modifier.size(28.dp),

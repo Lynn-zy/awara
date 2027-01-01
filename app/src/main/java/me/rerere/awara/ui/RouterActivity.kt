@@ -55,6 +55,9 @@ import me.rerere.awara.ui.page.lab.ImageDetailLab
 import me.rerere.awara.ui.page.lab.ImageLabPage
 import me.rerere.awara.ui.page.lab.ImageLabScene
 import me.rerere.awara.ui.page.lab.LabPage
+import me.rerere.awara.ui.page.lab.LibraryFeedLabDetail
+import me.rerere.awara.ui.page.lab.LibraryFeedLabScene
+import me.rerere.awara.ui.page.lab.LibraryFeedsLabPage
 import me.rerere.awara.ui.page.lab.PlayerLabPage
 import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
@@ -494,6 +497,24 @@ class RouterActivity : FixedTextSizeActivity() {
                     ) { entry ->
                         ImageDetailLab(
                             ImageLabScene.valueOf(entry.arguments?.getString("scene").orEmpty())
+                        )
+                    }
+
+                    page("lab/library_feeds") {
+                        LibraryFeedsLabPage(
+                            onOpen = { navController.navigate("lab/library_feed/${it.name}") },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    page(
+                        "lab/library_feed/{scene}",
+                        arguments = listOf(navArgument("scene") { type = NavType.StringType }),
+                    ) { entry ->
+                        LibraryFeedLabDetail(
+                            LibraryFeedLabScene.valueOf(
+                                entry.arguments?.getString("scene").orEmpty()
+                            )
                         )
                     }
 

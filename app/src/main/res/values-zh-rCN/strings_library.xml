@@ -8,4 +8,14 @@
     <string name="library_group_collection">收藏</string>
     <string name="library_playlists">播单</string>
     <string name="library_favorites">最爱</string>
+    <string name="playlists_empty">还没有播单</string>
+    <string name="playlist_detail_empty">这个播单里还没有视频</string>
+    <string name="favorites_videos_empty">还没有喜欢的视频</string>
+    <string name="favorites_images_empty">还没有喜欢的图片</string>
+    <plurals name="library_video_count">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <plurals name="library_image_count">
+        <item quantity="other">%1$d 张图片</item>
+    </plurals>
 </resources>

@@ -8,4 +8,14 @@
     <string name="library_group_collection">收藏</string>
     <string name="library_playlists">播放列表</string>
     <string name="library_favorites">收藏夾</string>
+    <string name="playlists_empty">還沒有播放列表</string>
+    <string name="playlist_detail_empty">這個播放列表裡還沒有影片</string>
+    <string name="favorites_videos_empty">還沒有喜歡的影片</string>
+    <string name="favorites_images_empty">還沒有喜歡的圖片</string>
+    <plurals name="library_video_count">
+        <item quantity="other">%1$d 個影片</item>
+    </plurals>
+    <plurals name="library_image_count">
+        <item quantity="other">%1$d 張圖片</item>
+    </plurals>
 </resources>
