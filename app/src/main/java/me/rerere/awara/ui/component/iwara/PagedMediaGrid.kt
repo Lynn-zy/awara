@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
-import me.rerere.awara.data.entity.Media
 import me.rerere.awara.ui.LocalMessageProvider
 import me.rerere.awara.ui.component.common.EmptyStatus
 import me.rerere.awara.ui.component.common.UiState
@@ -29,10 +28,7 @@ import me.rerere.awara.ui.component.common.pullrefresh.RefreshResult
 import me.rerere.awara.ui.component.common.pullrefresh.SwipeRefresh
 import me.rerere.awara.ui.component.common.pullrefresh.rememberSwipeRefreshState
 import me.rerere.awara.ui.component.ext.DynamicStaggeredGridCells
-import me.rerere.awara.ui.hooks.OnlineWorksEmptyStatus
 import me.rerere.awara.ui.hooks.PageScrollEffect
-import me.rerere.awara.ui.hooks.onlineWorksState
-import me.rerere.awara.ui.hooks.rememberListedWorks
 
 /**
  * 通用分页瀑布流网格页面：
@@ -133,53 +129,4 @@ fun <Item> PagedStaggeredGridPage(
             )
         }
     }
-}
-
-/**
- * 接入本地黑名单过滤的在线作品分页网格组件，供首页、搜索、收藏与播单详情页复用；
- * 仅过滤当前页可见作品而不篡改服务端分页总数。
- */
-@Composable
-fun <Item> OnlineMediaPagedGrid(
-    feed: PagedFeedState<Item>,
-    authorId: (Item) -> String?,
-    mediaOf: (Item) -> Media,
-    itemKey: (Item) -> Any,
-    onPageChange: (Int) -> Deferred<RefreshResult>?,
-    onErrorRetry: () -> Unit,
-    onRefresh: (suspend () -> RefreshResult)?,
-    modifier: Modifier = Modifier,
-    listModifier: Modifier = Modifier,
-    gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
-    showPaginationBar: Boolean = true,
-    paginationPadding: PaddingValues = PaddingValues(0.dp),
-    paginationLeading: (@Composable RowScope.() -> Unit)? = null,
-    paginationTrailing: (@Composable RowScope.() -> Unit)? = null,
-) {
-    val visibleItems = rememberListedWorks(feed.items, authorId = authorId)
-    val displayUiState = onlineWorksState(feed.uiState, visibleItems.isNotEmpty())
-    PagedStaggeredGridPage(
-        feed = feed,
-        displayItems = visibleItems,
-        displayUiState = displayUiState,
-        itemKey = itemKey,
-        onPageChange = onPageChange,
-        onErrorRetry = onErrorRetry,
-        onRefresh = onRefresh,
-        modifier = modifier,
-        listModifier = listModifier,
-        gridState = gridState,
-        showPaginationBar = showPaginationBar,
-        paginationPadding = paginationPadding,
-        paginationLeading = paginationLeading,
-        paginationTrailing = paginationTrailing,
-        emptyStatus = {
-            if (feed.items.isNotEmpty()) {
-                OnlineWorksEmptyStatus()
-            } else {
-                EmptyStatus()
-            }
-        },
-        itemContent = { item -> ListedMediaCard(mediaOf(item)) },
-    )
 }

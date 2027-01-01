@@ -223,7 +223,7 @@
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
 | `AwaraPage` | 所有重做页面的根骨架 | `component/awara/AwaraPage.kt` | 传 `topBar`、`bottomBar`、`floatingBar`、`snackbarHost`；列表需消费传入的 `PaddingValues` |
-| `AwaraTopBar` | 普通二级页顶栏 | `component/awara/AwaraTopBar.kt` | 内容滚到顶栏下时传 `elevated = true`；无返回键时 `onBack = null` |
+| `AwaraTopBar` | 普通二级页顶栏 | `component/awara/AwaraTopBar.kt` | 内容滚到顶栏下时传 `elevated = true`；无返回键时 `onBack = null`；头部滚走后淡入标题传 `titleAlpha` |
 | `AwaraLargeTitlePage`、`AwaraLargeTitleTopBar`、`AwaraLargeTitle`、`rememberAwaraLargeTitleState` | 带滚动收拢大标题的一级页（「库」「我的」） | `component/awara/AwaraLargeTitleTopBar.kt` | 优先直接用 `AwaraLargeTitlePage`；使用 `LazyListState` 且 `firstVisibleItemIndex > 0` 时需传不小于 `state.effectiveHeightPx` 的收拢值 |
 | `AwaraFeedTopBar`、`AwaraTitleTabs`、`AwaraFeedToolRow`、`AwaraBrowseModeControl`、`AwaraFeedHeaderState` | 发现页、订阅页两段顶栏与工具行 | `component/awara/AwaraFeedHeader.kt`、`AwaraFeedHeaderState.kt` | 列表顶部按 `AwaraFeedTopBarDefaults.expandedHeight` 留白且收起时不要改，避免列表跳动；两页共用的骨架是 `ui/page/index/pager/IndexFeedPage.kt`，页面只给出两个列表和工具行 |
 | `AwaraBottomBar`、`AwaraBottomBarItem` | 手机竖屏底部主导航 | `component/awara/AwaraBottomBar.kt` | 点已选中的项仍触发 `onSelect`（用于回顶），拖回原处不触发 |
@@ -285,6 +285,9 @@
 | 组件 / 入口 | 什么时候用 | 接口所在文件 | 说明 |
 | --- | --- | --- | --- |
 | `AwaraVideoCard`、`AwaraImageCard`、`AwaraVideoRow`、`AwaraMediaCardDefaults` | 作品双列视频卡、双列图片卡、单列视频行 | `component/awara/AwaraMediaCard.kt` | 双列卡不展示已看变暗或进度条；`AwaraVideoRow` 的 `watchProgress` 与 `metaOverride` 仅限阶段 3 历史页传入；作者那一块单独可点，`onAuthorClick` 为空（账号注销、没有主页）时和点作品一样；`isLiked` 让心形变粉红 |
+| `AwaraPlaylistRow`、`AwaraPlaylistListSkeleton` | 播单列表与作者主页播单标签的单列播单行及骨架屏 | `component/awara/AwaraPlaylistRow.kt` | 与 `AwaraVideoRow` 共用 140×102 封面与双风格按压，右下角标展示视频数 |
+| `AwaraPlaylistHeader`、`AwaraPlaylistHeaderSkeleton` | 播单详情顶部居中封面拼图、播单名与作者/数量头部及骨架屏 | `component/awara/AwaraPlaylistHeader.kt` | 180×180 拼图按 0–4 张图自适应排布并接入工作模式遮罩；`onTitleTopMeasured` 联动顶栏标题淡入 |
+| `WorkCountToolRow` | 作品列表上方的「总数 + 瀑布 \| 分页」工具行（最爱、播单详情） | `component/iwara/WorkCountToolRow.kt` | 向上滚动跟列表滚走，下拉刷新时保持原地不动，从工具行往下拖也能触发刷新 |
 | `VideoFeed`、`ImageFeed`、`FeedInsertion` | 视频/图片作品列表页（发现、订阅、搜索、最爱、播单、作者作品） | `component/iwara/WorkFeed.kt` | 接 `PagedFeedState`，列表状态、黑名单过滤、骨架屏与瀑布续加载均已内置；顶栏高度传给 `topPadding` 且收起时不要改；一部都没有时要说别的，传 `emptyText` |
 | `AwaraLastSeenDivider`、`rememberLastSeenInsertion` | 订阅页及发现页按日期排序时的「上次看到这里」分隔线 | `component/awara/AwaraLastSeenDivider.kt`、`component/iwara/LastSeenInsertion.kt` | 单列传 `inRows = true`；无法区分新旧的排序或筛选把 `list` 传 `null` |
 | `WorkFeedFloatingBar` | 作品列表右下角悬浮控件，放在 `AwaraPage.floatingBar` | `component/iwara/WorkFeedFloatingBar.kt` | 自动在页码条与回顶按钮间切换；列表底部按 `WorkFeedFloatingBarDefaults.clearance` 留白；列表不是作品（评论）时用同一文件里的 `FeedFloatingBar`，位置自己定 |
@@ -351,7 +354,7 @@
 | `Spin`、`Skeleton`、`EmptyStatus`、`ErrorStatus` | `AwaraLoadingIndicator`、`AwaraSkeleton*`、`AwaraEmptyState`、`AwaraErrorState` |
 | `SearchInput` / `LocalSearchInput`、`SwipeRefresh` | `AwaraSearchField`、`AwaraPullToRefresh` |
 | `Avatar`（`common` 与 `iwara`）、`Tag`、`TagChip`、`MediaBadge` | `AwaraAvatar`、`AwaraFilterChip`、`AwaraCoverBadge` |
-| `MediaCard`、`PagedMediaGrid`（`PagedStaggeredGridPage` / `OnlineMediaPagedGrid`）、`PaginationBar` | `VideoFeed` / `ImageFeed`、`WorkFeedFloatingBar` |
+| `MediaCard`、`PagedMediaGrid`（`PagedStaggeredGridPage`）、`PaginationBar` | `VideoFeed` / `ImageFeed`、`WorkFeedFloatingBar` |
 
 以下公共组件与工具没有新替代品，重做页面时继续沿用：
 - `RichText`（`ui/component/iwara/RichText.kt`）：简介、评论、私信的 Markdown 渲染。

@@ -8,4 +8,16 @@
     <string name="library_group_collection">Saved</string>
     <string name="library_playlists">Playlists</string>
     <string name="library_favorites">Favorites</string>
+    <string name="playlists_empty">No playlists yet</string>
+    <string name="playlist_detail_empty">No videos in this playlist yet</string>
+    <string name="favorites_videos_empty">No favorite videos yet</string>
+    <string name="favorites_images_empty">No favorite images yet</string>
+    <plurals name="library_video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="library_image_count">
+        <item quantity="one">%1$d image</item>
+        <item quantity="other">%1$d images</item>
+    </plurals>
 </resources>

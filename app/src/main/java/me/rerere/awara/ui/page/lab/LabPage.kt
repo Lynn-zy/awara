@@ -67,6 +67,7 @@ fun LabPage() {
                         Button(onClick = { router.navigate("lab/video") }) { Text("视频详情页") }
                         Button(onClick = { router.navigate("lab/player") }) { Text("播放器") }
                         Button(onClick = { router.navigate("lab/images") }) { Text("看图与大图预览") }
+                        Button(onClick = { router.navigate("lab/library_feeds") }) { Text("播单与最爱") }
                     }
                 }
             }

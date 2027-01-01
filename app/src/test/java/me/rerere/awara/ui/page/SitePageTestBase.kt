@@ -43,6 +43,7 @@ import me.rerere.awara.ui.stores.UserStore
 import me.rerere.awara.ui.stores.UserStoreState
 import me.rerere.awara.ui.style.AwaraStyle
 import me.rerere.awara.ui.style.AwaraStyleProvider
+import me.rerere.awara.ui.style.DefaultSettingsMmkv
 import me.rerere.awara.ui.style.RecordingHaptics
 import me.rerere.awara.ui.theme.LocalDarkMode
 import okhttp3.MediaType.Companion.toMediaType
@@ -149,6 +150,7 @@ abstract class SitePageTestBase {
 
     @After
     fun tearDown() {
+        DefaultSettingsMmkv.ints.clear()
         Coil.reset()
         stopKoin()
         db.close()
@@ -259,6 +261,8 @@ abstract class SitePageTestBase {
                 "search?tag={tag}",
                 "user/{name}",
                 "video/{id}?width={width}&height={height}",
+                "image/{id}",
+                "playlist/{id}",
                 "download/manager",
             )
     }

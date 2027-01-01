@@ -14,18 +14,24 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
 import me.rerere.awara.ui.style.Awara
 import me.rerere.awara.ui.style.AwaraStyle
 
 private val MATERIAL_TOP_BAR_HEIGHT = 50.dp
+private const val TITLE_SEMANTICS_THRESHOLD = 0.5f
 
 /**
  * 页面顶栏。
@@ -33,6 +39,7 @@ private val MATERIAL_TOP_BAR_HEIGHT = 50.dp
  * @param title 页面标题
  * @param onBack 点返回时调用；传 null 时不显示返回按钮
  * @param elevated 内容滚到顶栏下方时设为 true，Material 3 会以容器色区分层次
+ * @param titleAlpha 标题不透明度（`0f..1f`），在绘制阶段读取，供头部滚走后淡入顶栏标题的页面使用
  * @param actions 右侧按钮，一般放 [AwaraIconButton]
  */
 @Composable
@@ -41,6 +48,7 @@ fun AwaraTopBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     elevated: Boolean = false,
+    titleAlpha: () -> Float = { 1f },
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val navigationIcon: @Composable () -> Unit = {
@@ -49,9 +57,32 @@ fun AwaraTopBar(
         }
     }
     when (Awara.style) {
-        AwaraStyle.Material3 -> MaterialTopBar(title, modifier, navigationIcon, elevated, actions)
-        AwaraStyle.Apple -> AppleTopBar(title, modifier, navigationIcon, elevated, actions)
+        AwaraStyle.Material3 ->
+            MaterialTopBar(title, modifier, navigationIcon, elevated, titleAlpha, actions)
+        AwaraStyle.Apple ->
+            AppleTopBar(title, modifier, navigationIcon, elevated, titleAlpha, actions)
     }
+}
+
+@Composable
+private fun TopBarTitle(
+    title: String,
+    titleAlpha: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val currentAlpha by rememberUpdatedState(titleAlpha)
+    val exposesSemantics by remember {
+        derivedStateOf { currentAlpha() >= TITLE_SEMANTICS_THRESHOLD }
+    }
+    AwaraText(
+        text = title,
+        style = Awara.typography.barTitle,
+        maxLines = 1,
+        modifier =
+            modifier
+                .graphicsLayer { alpha = currentAlpha().coerceIn(0f, 1f) }
+                .then(if (exposesSemantics) Modifier else Modifier.clearAndSetSemantics {}),
+    )
 }
 
 @Composable
@@ -60,6 +91,7 @@ private fun MaterialTopBar(
     modifier: Modifier,
     navigationIcon: @Composable () -> Unit,
     elevated: Boolean,
+    titleAlpha: () -> Float,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val colors = Awara.colors
@@ -70,13 +102,7 @@ private fun MaterialTopBar(
             label = "material_top_bar_container",
         )
     TopAppBar(
-        title = {
-            AwaraText(
-                text = title,
-                style = Awara.typography.barTitle,
-                maxLines = 1,
-            )
-        },
+        title = { TopBarTitle(title = title, titleAlpha = titleAlpha) },
         modifier = modifier,
         navigationIcon = navigationIcon,
         actions = actions,
@@ -97,6 +123,7 @@ private fun AppleTopBar(
     modifier: Modifier,
     navigationIcon: @Composable () -> Unit,
     elevated: Boolean,
+    titleAlpha: () -> Float,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val colors = Awara.colors
@@ -121,11 +148,10 @@ private fun AppleTopBar(
                 .height(48.dp)
     ) {
         Box(Modifier.align(Alignment.CenterStart)) { navigationIcon() }
-        AwaraText(
-            text = title,
+        TopBarTitle(
+            title = title,
+            titleAlpha = titleAlpha,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
-            style = Awara.typography.barTitle,
-            maxLines = 1,
         )
         Row(Modifier.align(Alignment.CenterEnd), content = actions)
     }

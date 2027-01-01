@@ -8,4 +8,14 @@
     <string name="library_group_collection">保存済み</string>
     <string name="library_playlists">プレイリスト</string>
     <string name="library_favorites">お気に入り</string>
+    <string name="playlists_empty">プレイリストがありません</string>
+    <string name="playlist_detail_empty">このプレイリストにはまだ動画がありません</string>
+    <string name="favorites_videos_empty">お気に入りの動画がまだありません</string>
+    <string name="favorites_images_empty">お気に入りの画像がまだありません</string>
+    <plurals name="library_video_count">
+        <item quantity="other">%1$d 本の動画</item>
+    </plurals>
+    <plurals name="library_image_count">
+        <item quantity="other">%1$d 枚の画像</item>
+    </plurals>
 </resources>
