@@ -2,12 +2,10 @@ package me.rerere.awara.ui.component.player
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -27,25 +25,38 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
 import me.rerere.awara.data.diagnostics.CdnConnectionSnapshot
+import me.rerere.awara.ui.style.Awara
 
-/** 播放器控制栏与渐变底衬显隐淡入/淡出时长（毫秒）。 */
-internal const val PLAYER_CONTROL_FADE_IN_MS = 160
-internal const val PLAYER_CONTROL_FADE_OUT_MS = 140
+/** 竖屏全屏时顶栏、底栏各有两行，后面的渐变跟着加高 */
+private val STACKED_TOP_SCRIM_HEIGHT = 160.dp
+private val STACKED_BOTTOM_SCRIM_HEIGHT = 110.dp
+private val TOP_SCRIM_HEIGHT = 74.dp
+private val BOTTOM_SCRIM_HEIGHT = 84.dp
+
+/** 收起控件时贴着底边的细进度条有多粗 */
+private val MINIMAL_PROGRESS_HEIGHT = 2.5.dp
 
 /**
  * 计算全屏播放器控制栏与悬浮提示的安全区内边距：
@@ -69,52 +80,50 @@ internal fun resolveFullscreenControlWindowInsets(
         systemBars
     }
 
-/** 顶底控制栏轻渐变底衬，保证明亮视频场景下的图标与文字清晰可读。 */
+/** 顶栏、底栏后面的渐变，亮的画面上也看得清控件。 */
 @Composable
-internal fun BoxScope.PlayerControlGradientScrims(
+private fun BoxScope.PlayerControlScrims(
     topVisible: Boolean,
     bottomVisible: Boolean,
-    useStackedBottomControls: Boolean,
+    stacked: Boolean,
 ) {
-    AnimatedVisibility(
+    ControlScrim(
         visible = topVisible,
-        enter = fadeIn(tween(PLAYER_CONTROL_FADE_IN_MS)),
-        exit = fadeOut(tween(PLAYER_CONTROL_FADE_OUT_MS)),
-        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-    ) {
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .height(68.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.42f),
-                            1f to Color.Transparent,
-                        )
-                    )
-        )
-    }
-    AnimatedVisibility(
+        height = if (stacked) STACKED_TOP_SCRIM_HEIGHT else TOP_SCRIM_HEIGHT,
+        colors = listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent),
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+    ControlScrim(
         visible = bottomVisible,
-        enter = fadeIn(tween(PLAYER_CONTROL_FADE_IN_MS)),
-        exit = fadeOut(tween(PLAYER_CONTROL_FADE_OUT_MS)),
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+        height = if (stacked) STACKED_BOTTOM_SCRIM_HEIGHT else BOTTOM_SCRIM_HEIGHT,
+        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f)),
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
+}
+
+@Composable
+private fun ControlScrim(
+    visible: Boolean,
+    height: Dp,
+    colors: List<Color>,
+    modifier: Modifier,
+) {
+    val fade = Awara.motion.fade
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier.fillMaxWidth(),
+        enter = fadeIn(fade.spec()),
+        exit = fadeOut(fade.spec()),
     ) {
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .height(if (useStackedBottomControls) 84.dp else 68.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.48f),
-                        )
-                    )
-        )
+        Box(Modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(colors)))
     }
 }
 
-/** 播放器主控制层：在系统安全区与刘海避让区域内装配顶栏、中央反馈舞台、底栏、倍速提示与双击快进浮层。 */
+/**
+ * 播放器的控件层：顶栏、中间的提示、底栏，还有长按倍速和双击的提示。
+ *
+ * @param stacked 竖屏全屏，顶栏、底栏都分两行
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerControlChromeLayer(
@@ -125,7 +134,7 @@ internal fun PlayerControlChromeLayer(
     initialInteraction: PlayerTapInteractionState,
     controlDimensions: PlayerControlDimensions,
     fullscreen: Boolean,
-    useStackedBottomControls: Boolean,
+    stacked: Boolean,
     inputEnabled: Boolean,
     thumbnail: SeekThumbnailState<Bitmap>,
     previewPosition: SeekPreviewPosition,
@@ -149,31 +158,14 @@ internal fun PlayerControlChromeLayer(
     canSwitchAdjacentVideo: Boolean,
 ) {
     val controller = state.controllerState
+    val haptics = LocalHapticFeedback.current
     Box(modifier = Modifier.fillMaxSize()) {
-        PlayerControlGradientScrims(
-            topVisible = controller.topVisible,
-            bottomVisible = controller.bottomVisible,
-            useStackedBottomControls = useStackedBottomControls,
-        )
+        PlayerControlScrims(controller.topVisible, controller.bottomVisible, stacked)
 
         CompositionLocalProvider(LocalPlayerControlDimensions provides controlDimensions) {
             Box(
                 modifier =
-                    Modifier
-                        // 全屏下仅避让可见系统栏，并在竖屏全屏时避开顶部挖孔，横屏保持左右对称贴边。
-                        .then(
-                            if (fullscreen) {
-                                Modifier.windowInsetsPadding(
-                                    resolveFullscreenControlWindowInsets(
-                                        isPortraitFullscreen = useStackedBottomControls,
-                                        systemBars = WindowInsets.systemBars,
-                                        displayCutout = WindowInsets.displayCutout,
-                                    )
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
+                    Modifier.fullscreenControlInsets(fullscreen, isPortrait = stacked)
                         .padding(horizontal = 8.dp)
                         .fillMaxSize()
             ) {
@@ -181,15 +173,23 @@ internal fun PlayerControlChromeLayer(
                     PlayerTopControlBar(
                         state = state,
                         fullscreen = fullscreen,
+                        stacked = stacked,
                         topVisible = controller.topVisible,
-                        controlDimensions = controlDimensions,
-                        initialInteraction = initialInteraction,
-                        abLoop = state.abLoopState,
+                        showsEndBehavior =
+                            shouldShowEndBehaviorButton(
+                                hasMediaItem = state.currentMediaItem != null,
+                                blockLoadingInteraction =
+                                    initialInteraction.blockLoadingInteraction,
+                                playbackError = state.playbackError,
+                            ),
                         loopMenuExpanded = session.loopMenuExpanded,
                         connections = connections,
                         navigationIcon = navigationIcon,
                         actions = actions,
-                        onCycleScaleMode = { session.cycleScaleMode(state) },
+                        onCycleScaleMode = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            session.cycleScaleMode(state)
+                        },
                         onRotateClick =
                             onRotateScreen?.let { rotateScreen ->
                                 {
@@ -202,7 +202,10 @@ internal fun PlayerControlChromeLayer(
                         onSetAbLoopPointA = { session.applyAbLoopPointA(state) },
                         onToggleAbLoopPointB = { session.toggleAbLoopPointB(state) },
                         onClearAbLoop = { session.clearAbLoop(state) },
-                        onCycleEndBehavior = { session.cycleEndBehavior(state) },
+                        onCycleEndBehavior = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            session.cycleEndBehavior(state)
+                        },
                     )
 
                     PlayerMiddleStageOverlay(
@@ -225,10 +228,8 @@ internal fun PlayerControlChromeLayer(
                     PlayerBottomControlBar(
                         state = state,
                         previewState = previewState,
-                        fullscreen = fullscreen,
                         bottomVisible = controller.bottomVisible,
-                        useStackedBottomControls = useStackedBottomControls,
-                        controlDimensions = controlDimensions,
+                        stacked = stacked,
                         displayPosition = displayPosition,
                         progressFraction = progressFraction,
                         bufferedFraction = bufferedFraction,
@@ -265,28 +266,20 @@ internal fun PlayerControlChromeLayer(
                     )
                 }
 
-                // 长按倍速期间顶栏会自动收起，因此直接贴近顶部安全区中上方展示，尽量减少画面遮挡。
+                // 长按倍速时顶栏会收起，提示贴着顶边放，少挡画面
                 controls.feedback
                     ?.takeIf { it.kind == PlayerControlKind.Speed }
-                    ?.let {
-                        PlayerGestureFeedback(
-                            feedback = it,
-                            fullscreen = fullscreen,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
+                    ?.let { PlayerGestureFeedback(it, fullscreen, Modifier.matchParentSize()) }
             }
         }
 
-        session.doubleTapSeekFeedback?.let { feedback ->
-            PlayerDoubleTapSeekFeedback(feedback = feedback, modifier = Modifier.fillMaxSize())
-        }
+        session.doubleTapSeekFeedback?.let { PlayerDoubleTapSeekFeedback(it) }
     }
 }
 
-/** 中央剩余舞台层：承载拖动预览、亮度/音量竖条、缩放提示与播完/A-B 循环反馈浮层。 */
+/** 顶栏和底栏中间的提示：拖动预览、亮度和音量、换了缩放档位或播完行为。 */
 @Composable
-internal fun PlayerMiddleStageOverlay(
+private fun PlayerMiddleStageOverlay(
     previewState: SeekPreviewState,
     thumbnail: SeekThumbnailState<Bitmap>,
     progressFraction: Float,
@@ -302,7 +295,7 @@ internal fun PlayerMiddleStageOverlay(
     loopFeedback: PlayerLoopFeedback?,
     modifier: Modifier = Modifier,
 ) {
-    // 两种预览位置都只使用现有剩余空间，不挤压 Slider 或底部按钮。
+    // 预览只用中间剩下的地方，不挤进度条和按钮
     Box(
         modifier =
             modifier.fillMaxWidth().onGloballyPositioned {
@@ -325,18 +318,18 @@ internal fun PlayerMiddleStageOverlay(
         gestureFeedback
             ?.takeIf { it.kind != PlayerControlKind.Speed }
             ?.let { PlayerGestureFeedback(it, fullscreen) }
-        if (!previewState.isActive && gestureFeedback == null) {
-            if (scaleFeedback != null) {
-                PlayerScaleFeedbackOverlay(scaleFeedback)
-            } else {
-                loopFeedback?.let { PlayerLoopFeedbackOverlay(it) }
-            }
-        }
+        // 手指正在调东西时，中间只留它的提示
+        val showsNotices = !previewState.isActive && gestureFeedback == null
+        val noticeModifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+        PlayerScaleNotice(scaleFeedback.takeIf { showsNotices }, noticeModifier)
+        PlayerLoopNotice(
+            loopFeedback.takeIf { showsNotices && scaleFeedback == null },
+            noticeModifier,
+        )
     }
 }
 
-/** 播放器独立悬浮层：包含底部 2dp 细进度条、首次起播蒙层、续播定位提示、右下角待播角标与中心状态浮层。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 不随控件收起的东西：底边的细进度条、「已定位到」、第一次放的按钮、画面正中的状态。 */
 @Composable
 internal fun BoxScope.PlayerFloatingOverlays(
     state: PlayerState,
@@ -346,14 +339,12 @@ internal fun BoxScope.PlayerFloatingOverlays(
     initialInteraction: PlayerTapInteractionState,
     fullscreen: Boolean,
     minimalProgressEnabled: Boolean,
-    useStackedBottomControls: Boolean,
+    stacked: Boolean,
     controlDimensions: PlayerControlDimensions,
     progressFraction: Float,
     bufferedFraction: Float,
     abLoopStartFraction: Float?,
     abLoopEndFraction: Float?,
-    playerSize: IntSize,
-    coroutineScope: CoroutineScope,
 ) {
     val controller = state.controllerState
     if (
@@ -367,87 +358,81 @@ internal fun BoxScope.PlayerFloatingOverlays(
             bufferedFraction = bufferedFraction,
             abLoopStartFraction = abLoopStartFraction,
             abLoopEndFraction = abLoopEndFraction,
+            isRounded = false,
+            playedColor = Awara.colors.mediaAccent,
             modifier =
                 Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(2.dp)
+                    .height(MINIMAL_PROGRESS_HEIGHT)
                     .testTag("player_minimal_progress")
                     .semantics {
                         progressBarRangeInfo = ProgressBarRangeInfo(progressFraction, 0f..1f)
                     },
-            rounded = false,
         )
     }
 
-    if (session.tapVeilActive) {
-        Canvas(modifier = Modifier.fillMaxSize().testTag("player_initial_play_veil")) {
-            drawInitialPlayTapVeil(
-                progress = session.tapVeilProgress.value,
-                tapCenter = session.tapVeilCenter,
-            )
-        }
+    session.startGlow?.let { glow ->
+        PlayerStartGlowLayer(glow, onFinished = session::clearStartGlow)
     }
 
-    val fullscreenInsetsModifier =
-        if (fullscreen) {
-            Modifier.windowInsetsPadding(
-                resolveFullscreenControlWindowInsets(
-                    isPortraitFullscreen = useStackedBottomControls,
-                    systemBars = WindowInsets.systemBars,
-                    displayCutout = WindowInsets.displayCutout,
-                )
-            )
-        } else {
-            Modifier
-        }
-
-    val resumedNotice = state.resumedPositionNotice
-    AnimatedVisibility(
-        visible = resumedNotice != null,
-        enter = fadeIn(tween(150)),
-        exit = fadeOut(tween(150)),
+    PlayerResumedNotice(
+        notice = state.resumedPositionNotice,
         modifier =
             Modifier.align(Alignment.BottomStart)
-                .then(fullscreenInsetsModifier)
+                .fullscreenControlInsets(fullscreen, isPortrait = stacked)
                 .padding(
                     start = 12.dp,
                     bottom =
                         when {
                             !controller.bottomVisible -> 14.dp
-                            useStackedBottomControls ->
+                            stacked ->
                                 controlDimensions.slotSize + PLAYER_STACKED_SLIDER_ROW_HEIGHT + 6.dp
                             else -> controlDimensions.slotSize + 10.dp
                         },
                 ),
-    ) {
-        resumedNotice?.let { notice -> PlayerResumedPositionNotice(notice = notice) }
-    }
+    )
 
+    val isAdjusting = previewState.isActive || controls.feedback != null
+    var startButtonCenter by remember { mutableStateOf(Offset.Unspecified) }
+    val popup = Awara.motion.popup
+    val fade = Awara.motion.fade
     AnimatedVisibility(
-        visible =
-            initialInteraction.showPlayPrompt &&
-                !controller.bottomVisible &&
-                !previewState.isActive &&
-                controls.feedback == null,
-        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
-        exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.9f, animationSpec = tween(130)),
+        visible = initialInteraction.showPlayPrompt && !controller.bottomVisible && !isAdjusting,
+        enter = fadeIn(fade.spec()) + scaleIn(popup.spec(), initialScale = 0.9f),
+        exit = fadeOut(fade.spec()) + scaleOut(Awara.motion.popupOut.spec(), targetScale = 0.9f),
         modifier =
             Modifier.align(Alignment.BottomEnd)
-                .then(fullscreenInsetsModifier)
-                .padding(end = 18.dp, bottom = 16.dp),
+                .fullscreenControlInsets(fullscreen, isPortrait = stacked)
+                .padding(
+                    end = if (fullscreen) 24.dp else 16.dp,
+                    bottom = if (fullscreen) 24.dp else 14.dp,
+                )
+                .onGloballyPositioned { startButtonCenter = it.boundsInParent().center },
     ) {
-        PlayerInitialPlayBadge(
-            onTriggerPlay = {
-                session.triggerInitialPlayFromBadge(state, coroutineScope, playerSize)
-            }
-        )
+        PlayerStartButton(onStart = { session.start(state, startButtonCenter) })
     }
 
-    PlayerCenterStatusOverlay(
+    PlayerCenterStatus(
         state = state,
-        delayedLoading = session.delayedLoading,
-        suppressCenterStatus = previewState.isActive || controls.feedback != null,
-        onReplay = { session.triggerReplayFromCenterOverlay(state, coroutineScope, playerSize) },
+        showsLoading = session.delayedLoading,
+        isSuppressed = isAdjusting,
+        onReplay = { session.replay(state, glowCenter = Offset.Unspecified) },
         modifier = Modifier.align(Alignment.Center),
     )
 }
+
+/** 全屏时躲开系统栏和竖屏顶上的挖孔，半屏不用。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Modifier.fullscreenControlInsets(fullscreen: Boolean, isPortrait: Boolean): Modifier =
+    if (fullscreen) {
+        windowInsetsPadding(
+            resolveFullscreenControlWindowInsets(
+                isPortraitFullscreen = isPortrait,
+                systemBars = WindowInsets.systemBars,
+                displayCutout = WindowInsets.displayCutout,
+            )
+        )
+    } else {
+        this
+    }

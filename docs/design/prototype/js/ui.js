@@ -1698,7 +1698,7 @@
    * @param {HTMLElement} anchor 触发元素
    * @param {Array<{label, icon, checked, destructive, disabled, handler, separator}>} items 菜单项
    */
-  UI.menu = (anchor, items, { title = '' } = {}) => {
+  UI.menu = (anchor, items, { title = '', dark = false } = {}) => {
     const container = layer();
     const screenRect = container.getBoundingClientRect();
     const boundsW = container.offsetWidth;
@@ -1726,6 +1726,8 @@
         </button>`;
       }).join('')}
     </div>`);
+    // 播放器上的菜单压在画面上，浅色主题也用深色的
+    if (dark) element.classList.add('theme-dark', ...(AW.S.wallpaperColor ? ['wallpaper-color'] : []));
     const menu = element.querySelector('.menu');
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;

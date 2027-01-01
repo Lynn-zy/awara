@@ -22,6 +22,30 @@ internal data class PlayerTapInteractionState(
     val enableDoubleTapGesture: Boolean,
 )
 
+/** 点一下画面会做什么。手指点和读屏点都照它来。 */
+internal enum class PlayerTapAction {
+    /** 第一次缓冲还没好，点了没反应 */
+    None,
+
+    /** 第一次放 */
+    Start,
+
+    /** 播完以后从头放 */
+    Replay,
+
+    /** 显示或收起控件 */
+    ToggleControls,
+}
+
+internal val PlayerTapInteractionState.tapAction: PlayerTapAction
+    get() =
+        when {
+            blockLoadingInteraction -> PlayerTapAction.None
+            showPlayPrompt -> PlayerTapAction.Start
+            replayOnSingleTap -> PlayerTapAction.Replay
+            else -> PlayerTapAction.ToggleControls
+        }
+
 /** 手势安全区边界（合并边缘防误触与系统栏/手势栏安全内边距）。 */
 internal data class PlayerGestureSafeBounds(
     val edgeMargin: Float,
@@ -235,8 +259,15 @@ internal fun shouldAutoPauseOnLifecycleEvent(
     }
 }
 
-/** 全屏竖屏时采用双行堆叠底栏（进度条在上、控制按钮在下），避免窄屏挤压按钮与时间文本。 */
-internal fun shouldUseStackedBottomControls(
+/** 播完行为的按钮什么时候显示：有视频、已经能播、没有出错。第一次缓冲时不提前露出来。 */
+internal fun shouldShowEndBehaviorButton(
+    hasMediaItem: Boolean,
+    blockLoadingInteraction: Boolean,
+    playbackError: PlayerState.PlaybackError?,
+): Boolean = hasMediaItem && !blockLoadingInteraction && playbackError == null
+
+/** 竖屏全屏时顶栏、底栏都分两行，一行放不下标题和全部按钮。 */
+internal fun shouldUseStackedControls(
     fullscreen: Boolean,
     playerSize: IntSize,
     orientation: Int,

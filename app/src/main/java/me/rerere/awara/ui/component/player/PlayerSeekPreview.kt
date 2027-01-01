@@ -3,21 +3,17 @@ package me.rerere.awara.ui.component.player
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ImageNotSupported
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,15 +34,19 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.AwaraLoadingIndicator
+import me.rerere.awara.ui.component.awara.AwaraOnMediaDefaults
+import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.style.Awara
 
-/** 圆球保持紧凑，独立于 Material3 为滑块保留的最小布局尺寸。 */
-internal val PlayerSeekThumbDiameter = 12.dp
+/** 进度条上的圆点有多大 */
+internal val PlayerSeekThumbDiameter = 14.dp
 
 /** 与当前 Material3 的最小滑块布局一致，供槽内居中和预览轨道内缩共同使用。 */
 internal val PlayerSeekThumbLayoutSize = 20.dp
@@ -68,6 +68,9 @@ internal enum class SeekPreviewPosition(val key: String) {
 
 /** 缩略图加载圈延迟显示门控（毫秒），避免快速本地取帧期间出现转圈闪烁。 */
 internal const val SEEK_THUMBNAIL_LOADING_DELAY_MS = 150L
+
+/** 画面四周留的边，露出深色底 */
+private val FRAME_PADDING = 4.dp
 
 /** 预览框长边最大尺寸（dp）。 */
 internal const val SEEK_PREVIEW_MAX_LONG_SIDE_DP = 160f
@@ -236,88 +239,56 @@ internal fun PlayerSeekPreview(
     Layout(
         modifier = modifier.fillMaxSize().padding(bottom = 4.dp),
         content = {
+            val showsFrame =
+                thumbnail.request != null &&
+                    (!thumbnail.request.isNetwork || thumbnail.loading || thumbnail.frame != null)
             Column(
-                modifier = Modifier.wrapContentWidth().testTag("player_seek_preview_bubble"),
+                modifier =
+                    Modifier.wrapContentWidth()
+                        .testTag("player_seek_preview_bubble")
+                        .background(
+                            AwaraOnMediaDefaults.PanelColor,
+                            if (showsFrame) RoundedCornerShape(Awara.shapes.medium) else CircleShape,
+                        )
+                        .padding(
+                            if (showsFrame) PaddingValues(FRAME_PADDING)
+                            else PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                        ),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val showFrame =
-                    thumbnail.request != null &&
-                        (!thumbnail.request.isNetwork ||
-                            thumbnail.loading ||
-                            thumbnail.frame != null)
-                if (showFrame) {
-                    // 先测量非加权的时间文字，再把真正剩余的高度分配给自适应比例的预览画面
+                if (showsFrame) {
+                    // 先排时间，剩下的高度都给画面
                     BoxWithConstraints(
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).padding(bottom = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val frameSizeDp =
-                            calculateSeekPreviewFrameSize(
+                        calculateSeekPreviewFrameSize(
                                 aspectRatio = aspectRatio,
                                 maxWidthDp = maxWidth.value,
                                 maxHeightDp = maxHeight.value,
                             )
-                        if (frameSizeDp != null) {
-                            Box(
-                                modifier =
-                                    Modifier.size(frameSizeDp.first.dp, frameSizeDp.second.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.Black.copy(alpha = 0.8f))
-                                        .testTag("player_seek_thumbnail"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val frame = thumbnail.frame
-                                when {
-                                    frame != null ->
-                                        Image(
-                                            bitmap = frame.asImageBitmap(),
-                                            contentDescription =
-                                                stringResource(R.string.player_seek_keyframe),
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    thumbnail.loading -> {
-                                        if (showDelayedLoading) {
-                                            CircularProgressIndicator(
-                                                modifier =
-                                                    Modifier.size(16.dp)
-                                                        .testTag("player_seek_thumbnail_loading"),
-                                                color = Color.White,
-                                                strokeWidth = 2.dp,
-                                            )
-                                        }
-                                    }
-                                    else ->
-                                        Icon(
-                                            imageVector = Icons.Outlined.ImageNotSupported,
-                                            contentDescription =
-                                                stringResource(
-                                                    R.string.player_seek_thumbnail_unavailable
-                                                ),
-                                            tint = Color.White,
-                                            modifier =
-                                                Modifier.size(20.dp)
-                                                    .testTag("player_seek_thumbnail_unavailable"),
-                                        )
-                                }
+                            ?.let { (width, height) ->
+                                SeekPreviewFrame(
+                                    thumbnail,
+                                    showsLoading = showDelayedLoading,
+                                    Modifier.size(width.dp, height.dp),
+                                )
                             }
-                        }
                     }
                 }
-                Text(
-                    text = "$targetTime ($deltaTime)",
-                    modifier =
-                        Modifier.background(
-                                PLAYER_OVERLAY_BACKGROUND,
-                                RoundedCornerShape(PLAYER_OVERLAY_CORNER_RADIUS),
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                            .testTag("player_seek_preview_time"),
-                    color = PLAYER_OVERLAY_FOREGROUND,
-                    style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
+                AwaraText(
+                    text = targetTime,
+                    modifier = Modifier.testTag("player_seek_preview_time"),
+                    style = AwaraOnMediaDefaults.labelStyle.copy(fontWeight = FontWeight.Bold),
+                    color = AwaraOnMediaDefaults.ContentColor,
+                    maxLines = 1,
+                )
+                AwaraText(
+                    text = deltaTime,
+                    modifier = Modifier.testTag("player_seek_preview_delta"),
+                    style = Awara.typography.caption2.copy(fontFeatureSettings = "tnum"),
+                    color = AwaraOnMediaDefaults.SecondaryContentColor,
+                    maxLines = 1,
                 )
             }
         },
@@ -329,7 +300,11 @@ internal fun PlayerSeekPreview(
                     constraints.copy(
                         minWidth = 0,
                         minHeight = 0,
-                        maxWidth = minOf(constraints.maxWidth, 160.dp.roundToPx()),
+                        maxWidth =
+                            minOf(
+                                constraints.maxWidth,
+                                (SEEK_PREVIEW_MAX_LONG_SIDE_DP.dp + FRAME_PADDING * 2).roundToPx(),
+                            ),
                     )
                 )
         val left =
@@ -349,6 +324,49 @@ internal fun PlayerSeekPreview(
         layout(constraints.maxWidth, constraints.maxHeight) {
             // left 已是物理坐标，使用 place 而非 placeRelative，避免 RTL 再次镜像。
             bubble.place(left, top)
+        }
+    }
+}
+
+/** 预览的画面。取到之前先黑着，等久了才转圈；取不到时放一个断开的图片图标。 */
+@Composable
+private fun SeekPreviewFrame(
+    thumbnail: SeekThumbnailState<Bitmap>,
+    showsLoading: Boolean,
+    modifier: Modifier,
+) {
+    val frame = thumbnail.frame
+    Box(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(Awara.shapes.small))
+                .background(Color.Black)
+                .testTag("player_seek_thumbnail"),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            frame != null ->
+                Image(
+                    bitmap = frame.asImageBitmap(),
+                    contentDescription = stringResource(R.string.player_seek_keyframe),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            thumbnail.loading ->
+                if (showsLoading) {
+                    AwaraLoadingIndicator(
+                        modifier = Modifier.testTag("player_seek_thumbnail_loading"),
+                        prominent = false,
+                        color = AwaraOnMediaDefaults.ContentColor,
+                    )
+                }
+            else ->
+                Icon(
+                    imageVector = Awara.icons.imageBroken,
+                    contentDescription = stringResource(R.string.player_seek_thumbnail_unavailable),
+                    modifier = Modifier.size(20.dp).testTag("player_seek_thumbnail_unavailable"),
+                    tint = AwaraOnMediaDefaults.ContentColor,
+                )
         }
     }
 }

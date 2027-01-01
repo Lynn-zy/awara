@@ -2,7 +2,6 @@ package me.rerere.awara.ui.component.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,11 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.rerere.awara.R
+import me.rerere.awara.ui.component.awara.AwaraOnMediaDefaults
+import me.rerere.awara.ui.component.awara.AwaraText
+import me.rerere.awara.ui.style.Awara
 
 internal const val PLAYER_WORK_MODE_MASK_TEST_TAG = "player_work_mode_mask"
 internal const val PLAYER_WORK_MODE_MASK_HINT_TEST_TAG = "player_work_mode_mask_hint"
@@ -62,7 +60,7 @@ internal fun PlayerWorkModeMask(
     AnimatedVisibility(
         visible = visible,
         enter = EnterTransition.None,
-        exit = fadeOut(tween(durationMillis = 150)),
+        exit = fadeOut(Awara.motion.fade.spec()),
         modifier = modifier,
     ) {
         Box(
@@ -81,16 +79,15 @@ internal fun PlayerWorkModeMask(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.VisibilityOff,
+                        imageVector = Awara.icons.visibilityOff,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier.size(32.dp),
+                        tint = AwaraOnMediaDefaults.ContentColor,
+                        modifier = Modifier.size(30.dp),
                     )
-                    Text(
+                    AwaraText(
                         text = stringResource(R.string.work_mode_player_mask_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.65f),
-                        textAlign = TextAlign.Center,
+                        style = Awara.typography.subhead.copy(textAlign = TextAlign.Center),
+                        color = AwaraOnMediaDefaults.ContentColor,
                     )
                 }
             }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_end_behavior_loop">Loop</string>
+    <string name="player_end_behavior_action">When video ends</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_replay">Replay</string>
+    <string name="player_enter_fullscreen">Full screen</string>
+    <string name="player_exit_fullscreen">Exit full screen</string>
+    <string name="player_progress">Playback position</string>
+    <string name="player_progress_state">%1$s of %2$s</string>
+    <string name="player_surface">Video</string>
+    <string name="player_show_controls">Show controls</string>
+    <string name="player_hide_controls">Hide controls</string>
+    <string name="player_rewind_seconds">Rewind %1$d seconds</string>
+    <string name="player_forward_seconds">Fast forward %1$d seconds</string>
+    <string name="video_quality_local_option">%1$s (%2$s)</string>
+    <string name="player_ab_not_set">Not set</string>
+</resources>

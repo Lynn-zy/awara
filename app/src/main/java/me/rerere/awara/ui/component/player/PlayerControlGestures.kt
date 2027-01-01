@@ -310,6 +310,7 @@ internal fun Modifier.playerControlGestures(
     onSeekCommit: (Long) -> Unit,
     onGestureActiveChanged: (Boolean) -> Unit,
     onSuppressTap: () -> Unit,
+    onBoosted: () -> Unit,
 ): Modifier =
     pointerInput(previewState, controls, gestureKey) {
         val touchSlop = viewConfiguration.touchSlop
@@ -344,7 +345,7 @@ internal fun Modifier.playerControlGestures(
                     if (event == null) {
                         onSuppressTap()
                         if (!canInteract() || !canBoost()) break
-                        controls.startTemporarySpeed()
+                        if (controls.startTemporarySpeed()) onBoosted()
                         speedHeld = true
                         controlStarted = true
                         lastPointer.consume()

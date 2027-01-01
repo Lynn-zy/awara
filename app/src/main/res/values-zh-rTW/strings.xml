@@ -121,8 +121,7 @@
     <string name="download_link_author_search_clear">清除篩選</string>
     <string name="player_ab_loop_action">A-B 循環</string>
     <string name="player_end_behavior_pause">播完暫停</string>
-    <string name="player_auto_replay">自動重播</string>
-    <string name="player_end_behavior_play_next">播放下一個</string>
+    <string name="player_end_behavior_play_next">自動連播</string>
     <string name="player_previous_video">上一個影片</string>
     <string name="player_next_video">下一個影片</string>
     <string name="player_resumed_position">已定位到 %1$s</string>

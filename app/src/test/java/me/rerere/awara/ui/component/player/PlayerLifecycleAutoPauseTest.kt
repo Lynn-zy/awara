@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
@@ -25,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import me.rerere.awara.ui.style.AwaraStyle
+import me.rerere.awara.ui.style.AwaraStyleProvider
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -201,7 +202,7 @@ class PlayerLifecycleAutoPauseTest {
         composeView.setParentCompositionContext(recomposer)
         composeView.setContent {
             CompositionLocalProvider(LocalContext provides wrappedContext) {
-                MaterialTheme {
+                AwaraStyleProvider(AwaraStyle.Material3, darkTheme = true, reducedMotion = false) {
                     PlayerController(
                         modifier = Modifier.fillMaxSize(),
                         state = state,

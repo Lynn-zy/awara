@@ -55,6 +55,7 @@ import me.rerere.awara.ui.page.lab.ImageDetailLab
 import me.rerere.awara.ui.page.lab.ImageLabPage
 import me.rerere.awara.ui.page.lab.ImageLabScene
 import me.rerere.awara.ui.page.lab.LabPage
+import me.rerere.awara.ui.page.lab.PlayerLabPage
 import me.rerere.awara.ui.page.lab.ListLabPage
 import me.rerere.awara.ui.page.lab.StyleLabPage
 import me.rerere.awara.ui.page.lab.VideoLabPage
@@ -474,6 +475,10 @@ class RouterActivity : FixedTextSizeActivity() {
                         VideoPage(
                             viewModel { videoLabViewModel(context, scene, browseMode, userBlocker) }
                         )
+                    }
+
+                    page("lab/player") {
+                        PlayerLabPage(onLeave = { navController.popBackStack() })
                     }
 
                     page("lab/images") {

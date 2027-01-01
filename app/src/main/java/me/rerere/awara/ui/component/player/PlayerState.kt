@@ -738,6 +738,8 @@ class PlayerState(
     }
 
     private fun handlePlaybackEnded() {
+        // 清空播放列表时内核也会报一次「播完」，那时视频只是被换下来
+        if (player.mediaItemCount == 0) return
         if (abLoopState.isActive) {
             // 当 B 点紧贴片尾触发 STATE_ENDED 时，主动回跳 A 点并继续播放。
             abLoopState.startMs?.let { startPos ->

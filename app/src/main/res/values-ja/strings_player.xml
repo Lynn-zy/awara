@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_end_behavior_loop">ループ再生</string>
+    <string name="player_end_behavior_action">再生終了時の動作</string>
+    <string name="player_play">再生</string>
+    <string name="player_pause">一時停止</string>
+    <string name="player_replay">もう一度再生</string>
+    <string name="player_enter_fullscreen">全画面</string>
+    <string name="player_exit_fullscreen">全画面を終了</string>
+    <string name="player_progress">再生位置</string>
+    <string name="player_progress_state">%1$s / %2$s</string>
+    <string name="player_surface">動画</string>
+    <string name="player_show_controls">コントロールを表示</string>
+    <string name="player_hide_controls">コントロールを隠す</string>
+    <string name="player_rewind_seconds">%1$d 秒戻る</string>
+    <string name="player_forward_seconds">%1$d 秒進む</string>
+    <string name="video_quality_local_option">%1$s（%2$s）</string>
+    <string name="player_ab_not_set">未設定</string>
+</resources>

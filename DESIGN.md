@@ -110,7 +110,7 @@
 补充规则：
 - **禁用透明度**：共享组件统一使用 `AwaraControlDefaults.kt` 中的 `DISABLED_CONTENT_ALPHA = 0.38f` 与 `DISABLED_CONTAINER_ALPHA = 0.12f`。
 - **壁纸取色**：Android 12+ 通过 `readWallpaperPalette()` 读取系统色板，再由 `wallpaperMaterial3Colors()` 映射到全部语义角色。成对色保持 HCT 明度差 ≥ 50，浅色 `accentSoft` 混入 25% `accent1_200`，避免偏灰壁纸下选中胶囊与底槽糊成一片。Android 12 以下及预览回退 `Material3Tokens.kt` 内的鼠尾草青与暖琥珀参考色板。
-- **视频画面与封面**：播放器与大图黑底保持纯黑；封面暗底、渐变条、角标前景与喜欢过的心形（`#FF5C8A`）固定在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`，不随深浅主题变。
+- **视频画面与封面**：播放器与大图黑底保持纯黑；压在播放器画面上的提示、菜单和按钮一律用深色取值，底色见 `AwaraOnMediaDefaults`；封面暗底、渐变条、角标前景与喜欢过的心形（`#FF5C8A`）固定在 `AwaraMediaCover.kt` 与 `AwaraCoverBadge.kt`，不随深浅主题变。
 
 ### 字阶与字体（`Awara.typography`）
 
@@ -320,7 +320,9 @@
 | `PreviewGallery` | 一组图点开后能左右翻（图片详情） | `component/image/ImagePreviewState.kt` | 传给 `LocalImagePreview` 的 `open(gallery, page)`；`onTurn` 里让页面跟着翻到同一张，关闭时才缩得回去；`thumbnail` 传已经加载过的图，原图下载好以前先顶着 |
 | `Modifier.staysAboveImagePreview` | 压在小图上面的悬浮条、输入栏 | `component/image/ImagePreviewSource.kt` | 图从它下面飞出、飞回它下面 |
 | `Modifier.slidesOutForImagePreview` | 看大图时要让出位置的抽屉（图片详情的信息抽屉） | `component/image/ImagePreviewSource.kt` | 跟着图片放大往下滑出屏幕，往下拖着关闭时跟着回来；页面上别的东西要跟着变，读 `LocalImagePreview.current.openness` |
-| `OnBlackBackdrop`、`rememberFullImagePainter`、`FullImageStatus` | 黑底看大图：固定深色配色、解码到放大也清楚的大小、加载圈和单张重试 | `component/image/FullImage.kt` | 大图预览用。`FullImageStatus` 自带深色底，图片详情的浅色背景上也用它 |
+| `OnBlackBackdrop` | 压在视频画面、全屏图片上的一整块内容，里面的共享组件一律用深色取值 | `component/awara/AwaraOnMedia.kt` | 浅色主题下菜单、按钮也是深色；播放器控件层、大图预览、播放器加载封面都套它 |
+| `AwaraOnMediaPill`、`AwaraOnMediaText`、`AwaraOnMediaIcon`、`AwaraOnMediaIconButton`、`AwaraOnMediaLoading`、`Modifier.onMediaPress` | 播放器画面上的提示胶囊、一行小字、配字的小图标、图标按钮、加载圈和按压反馈 | `component/awara/AwaraOnMedia.kt` | 颜色取 `AwaraOnMediaDefaults`。视频画在单独一层，模糊不到，Apple 风格用更深的底色代替毛玻璃；普通页面上的按钮用 `AwaraIconButton` |
+| `rememberFullImagePainter`、`FullImageStatus` | 黑底看大图：解码到放大也清楚的大小、加载圈和单张重试 | `component/image/FullImage.kt` | 大图预览用。`FullImageStatus` 自带深色底，图片详情的浅色背景上也用它 |
 | `rememberImageSaver` | 把一张或一批图片存进相册 | `component/image/ImageSaver.kt` | 自带旧系统的权限申请、进度和结果提示，保存中 `isSaving` 为真；一批里有没存成的，提示条上能只重试那几张 |
 
 ### 共用手势、动效与排版辅助

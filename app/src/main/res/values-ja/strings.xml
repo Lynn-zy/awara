@@ -121,8 +121,7 @@
     <string name="download_link_author_search_clear">絞り込みをクリア</string>
     <string name="player_ab_loop_action">A-B リピート</string>
     <string name="player_end_behavior_pause">再生後に一時停止</string>
-    <string name="player_auto_replay">自動リピート</string>
-    <string name="player_end_behavior_play_next">次の動画を再生</string>
+    <string name="player_end_behavior_play_next">連続再生</string>
     <string name="player_previous_video">前の動画</string>
     <string name="player_next_video">次の動画</string>
     <string name="player_resumed_position">%1$s から再開しました</string>

@@ -1482,7 +1482,7 @@
    * @param {HTMLElement} anchor 触发元素
    * @param {Array<{label, icon, checked, destructive, handler, separator}>} items 菜单项
    */
-  UI.menu = (anchor, items, { title = '' } = {}) => {
+  UI.menu = (anchor, items, { title = '', dark = false } = {}) => {
     // 以浮层容器为参照：横屏全屏时容器随画面一起转正，坐标依然成立
     const container = layer();
     const screenRect = container.getBoundingClientRect();
@@ -1506,6 +1506,8 @@
           ${item.icon ? `<span class="mi-icon">${icon(item.icon)}</span>` : ''}
         </button>`)).join('')}
     </div>`);
+    // 播放器上的菜单压在画面上，浅色主题也用深色的
+    if (dark) element.classList.add('theme-dark', ...(AW.S.wallpaperColor ? ['wallpaper-color'] : []));
     const menu = element.querySelector('.menu');
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;

@@ -7,26 +7,24 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
@@ -38,6 +36,7 @@ import androidx.media3.common.util.UnstableApi
 import me.rerere.awara.data.SettingKeys
 import me.rerere.awara.data.diagnostics.PREFERENCE_KEY_CDN_CONNECTION_DEBUG
 import me.rerere.awara.data.playback.PlayerCache
+import me.rerere.awara.ui.component.awara.OnBlackBackdrop
 import me.rerere.awara.ui.component.common.LocalWorkMode
 import me.rerere.awara.util.findActivityOrNull
 import me.rerere.compose_setting.preference.rememberBooleanPreference
@@ -90,25 +89,23 @@ fun Player(
             workMode = workMode,
             modifier = Modifier.matchParentSize(),
         )
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
-            PlayerController(
-                state = state,
-                fullscreen = fullscreen,
-                modifier = Modifier.matchParentSize(),
-                navigationIcon = navigationIcon,
-                actions = actions,
-                controllerTrail = controllerTrail,
-                onRotateScreen = onRotateScreen,
-                onPreviousVideo = onPreviousVideo,
-                onNextVideo = onNextVideo,
-                canSwitchAdjacentVideo = canSwitchAdjacentVideo,
-                thumbnailEnabled = thumbnailEnabled,
-                minimalProgressEnabled = minimalProgressEnabled,
-                doubleTapSeekEnabled = doubleTapSeekEnabled,
-                previewPosition = SeekPreviewPosition.fromKey(previewPosition),
-                cdnDebugEnabled = cdnDebugEnabled,
-            )
-        }
+        PlayerController(
+            state = state,
+            fullscreen = fullscreen,
+            modifier = Modifier.matchParentSize(),
+            navigationIcon = navigationIcon,
+            actions = actions,
+            controllerTrail = controllerTrail,
+            onRotateScreen = onRotateScreen,
+            onPreviousVideo = onPreviousVideo,
+            onNextVideo = onNextVideo,
+            canSwitchAdjacentVideo = canSwitchAdjacentVideo,
+            thumbnailEnabled = thumbnailEnabled,
+            minimalProgressEnabled = minimalProgressEnabled,
+            doubleTapSeekEnabled = doubleTapSeekEnabled,
+            previewPosition = SeekPreviewPosition.fromKey(previewPosition),
+            cdnDebugEnabled = cdnDebugEnabled,
+        )
     }
 }
 
@@ -141,7 +138,7 @@ internal fun PlayerController(
     val view = LocalView.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val coroutineScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val session = rememberPlayerFeedbackSessionState(state, lifecycleOwner)
 
     var playerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -233,8 +230,8 @@ internal fun PlayerController(
         remember(state) { derivedStateOf { resolvePlayerTapInteractionState(state) } }
     val initialInteraction = initialInteractionState.value
     val controlDimensions = resolvePlayerControlDimensions(fullscreen)
-    val useStackedBottomControls =
-        shouldUseStackedBottomControls(fullscreen, playerSize, LocalConfiguration.current.orientation)
+    val stacked =
+        shouldUseStackedControls(fullscreen, playerSize, LocalConfiguration.current.orientation)
 
     val systemBars = WindowInsets.systemBarsIgnoringVisibility
     val systemGestures = WindowInsets.systemGestures
@@ -250,82 +247,84 @@ internal fun PlayerController(
     val sliderInteractionKey =
         listOf(mediaItem, session.mediaGeneration, fullscreen, playerSize, inputEnabled)
 
-    Box(
-        modifier =
-            modifier
-                .testTag("player_seek_surface")
-                .onSizeChanged { playerSize = it }
-                .onGloballyPositioned { originInWindow = it.positionInWindow() }
-                .playerControllerSurfaceGestures(
-                    state = state,
-                    session = session,
-                    previewState = previewState,
-                    controls = controls,
-                    initialInteractionState = initialInteractionState,
-                    fullscreen = fullscreen,
-                    inputEnabled = inputEnabled,
-                    doubleTapSeekEnabled = doubleTapSeekEnabled,
-                    windowInfo = windowInfo,
-                    mediaItem = mediaItem,
-                    renderedGeneration = renderedGeneration,
-                    playerSize = playerSize,
-                    originInWindow = originInWindow,
-                    rootWidth = view.rootView.width.toFloat(),
-                    rootHeight = view.rootView.height.toFloat(),
-                    safeBounds = safeBounds,
-                    sliderInteractionKey = sliderInteractionKey,
-                    coroutineScope = coroutineScope,
-                )
-                .fillMaxSize()
-    ) {
-        PlayerControlChromeLayer(
-            state = state,
-            session = session,
-            previewState = previewState,
-            controls = controls,
-            initialInteraction = initialInteraction,
-            controlDimensions = controlDimensions,
-            fullscreen = fullscreen,
-            useStackedBottomControls = useStackedBottomControls,
-            inputEnabled = inputEnabled,
-            thumbnail = thumbnail,
-            previewPosition = previewPosition,
-            connections = connections,
-            displayPosition = displayPosition,
-            progressFraction = progressFraction,
-            bufferedFraction = bufferedFraction,
-            abLoopStartFraction = abLoopStartFraction,
-            abLoopEndFraction = abLoopEndFraction,
-            sliderBoundsInWindow = sliderBoundsInWindow,
-            previewOriginInWindowX = previewOriginInWindowX,
-            sliderInteractionKey = sliderInteractionKey,
-            onPreviewOriginXChanged = { previewOriginInWindowX = it },
-            onSliderBoundsChanged = { sliderBoundsInWindow = it },
-            navigationIcon = navigationIcon,
-            actions = actions,
-            controllerTrail = controllerTrail,
-            onRotateScreen = onRotateScreen,
-            onPreviousVideo = onPreviousVideo,
-            onNextVideo = onNextVideo,
-            canSwitchAdjacentVideo = canSwitchAdjacentVideo,
-        )
+    // 画面总是深色底，浅色主题下按钮和菜单也用深色的
+    OnBlackBackdrop {
+        Box(
+            modifier =
+                modifier
+                    .testTag("player_seek_surface")
+                    .onSizeChanged { playerSize = it }
+                    .onGloballyPositioned { originInWindow = it.positionInWindow() }
+                    .playerControllerSurfaceGestures(
+                        state = state,
+                        session = session,
+                        previewState = previewState,
+                        controls = controls,
+                        initialInteractionState = initialInteractionState,
+                        fullscreen = fullscreen,
+                        inputEnabled = inputEnabled,
+                        doubleTapSeekEnabled = doubleTapSeekEnabled,
+                        windowInfo = windowInfo,
+                        mediaItem = mediaItem,
+                        renderedGeneration = renderedGeneration,
+                        playerSize = playerSize,
+                        originInWindow = originInWindow,
+                        rootWidth = view.rootView.width.toFloat(),
+                        rootHeight = view.rootView.height.toFloat(),
+                        safeBounds = safeBounds,
+                        sliderInteractionKey = sliderInteractionKey,
+                        onBoosted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    )
+                    .playerSurfaceSemantics(state, session, initialInteraction)
+                    .fillMaxSize()
+        ) {
+            PlayerControlChromeLayer(
+                state = state,
+                session = session,
+                previewState = previewState,
+                controls = controls,
+                initialInteraction = initialInteraction,
+                controlDimensions = controlDimensions,
+                fullscreen = fullscreen,
+                stacked = stacked,
+                inputEnabled = inputEnabled,
+                thumbnail = thumbnail,
+                previewPosition = previewPosition,
+                connections = connections,
+                displayPosition = displayPosition,
+                progressFraction = progressFraction,
+                bufferedFraction = bufferedFraction,
+                abLoopStartFraction = abLoopStartFraction,
+                abLoopEndFraction = abLoopEndFraction,
+                sliderBoundsInWindow = sliderBoundsInWindow,
+                previewOriginInWindowX = previewOriginInWindowX,
+                sliderInteractionKey = sliderInteractionKey,
+                onPreviewOriginXChanged = { previewOriginInWindowX = it },
+                onSliderBoundsChanged = { sliderBoundsInWindow = it },
+                navigationIcon = navigationIcon,
+                actions = actions,
+                controllerTrail = controllerTrail,
+                onRotateScreen = onRotateScreen,
+                onPreviousVideo = onPreviousVideo,
+                onNextVideo = onNextVideo,
+                canSwitchAdjacentVideo = canSwitchAdjacentVideo,
+            )
 
-        PlayerFloatingOverlays(
-            state = state,
-            session = session,
-            previewState = previewState,
-            controls = controls,
-            initialInteraction = initialInteraction,
-            fullscreen = fullscreen,
-            minimalProgressEnabled = minimalProgressEnabled,
-            useStackedBottomControls = useStackedBottomControls,
-            controlDimensions = controlDimensions,
-            progressFraction = progressFraction,
-            bufferedFraction = bufferedFraction,
-            abLoopStartFraction = abLoopStartFraction,
-            abLoopEndFraction = abLoopEndFraction,
-            playerSize = playerSize,
-            coroutineScope = coroutineScope,
-        )
+            PlayerFloatingOverlays(
+                state = state,
+                session = session,
+                previewState = previewState,
+                controls = controls,
+                initialInteraction = initialInteraction,
+                fullscreen = fullscreen,
+                minimalProgressEnabled = minimalProgressEnabled,
+                stacked = stacked,
+                controlDimensions = controlDimensions,
+                progressFraction = progressFraction,
+                bufferedFraction = bufferedFraction,
+                abLoopStartFraction = abLoopStartFraction,
+                abLoopEndFraction = abLoopEndFraction,
+            )
+        }
     }
 }
