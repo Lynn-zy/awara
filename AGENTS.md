@@ -37,6 +37,13 @@
 - **缓存清理安全边界**：`AppCacheManager` 与 `PlayerCache`（基于读者租约延迟清理）仅清理 `cacheDir/image_cache`、`cacheDir/player_cache` 及 `cacheDir`/`externalCacheDir` 下的临时文件；绝不清理 `filesDir/download_parts`（下载分块与断点日志）、已下载成品文件、Room 数据库（`awara.db`，Schema 导出于 `app/schemas/`）及 MMKV 偏好设置。
 - **分块断点、自定义命名与本地导入扫描**：分块下载（`SegmentedDownloader`）以原子刷盘的区间日志（`DownloadRangeStore`）校验恢复进度，绝不以稀疏临时文件长度判定下载完成。下载成品默认采用与官网一致的命名模板 `Iwara - {title} [{id}] [{quality}]`（自动附加 `.mp4`，原画为 `[Source]`，转码档位如 `[540]`、`[360]`），并支持在设置页自定义模板（必含 `{title}` 与 `{id}`、占位符间需有分隔符、超长仅截断标题/作者不截断 ID）。本地导入扫描（`DownloadFolderScanner` + 独立页面 `LocalVideoImportPage`）支持选择任意文件夹（不改动默认下载目录）与可选有界递归子目录，按「自定义规则（模板/正则双模式）→ 当前下载模板自动规则 → 官网默认规则」依次匹配 `.mp4`/`.mkv`/`.webm`（兼容系统 `(1)` 重名序号，并强制校验 `isValidIwaraResourceId`），在本地提取第 6 秒封面并后台限流（并发上限 3）补全作者与元数据。
 
+### 下载队列（`data/download/DownloadQueue.kt`）
+
+- **谁在下载只由 `DownloadQueue.schedule` 决定**：列表顺序就是下载顺序，排在最前面的「同时下载任务数」个在下载，其余停在 `QUEUED`。改了任务的状态、位置或名额之后调它，不在别处判断该不该派作业。拿着任务的命令锁或传输锁时不能调，会互相等死。
+- **下一个由下载作业自己接上**：`DownloadWorker` 在返回之前重新安排，并等后面的作业进入前台服务再退出。Android 12 起应用在后台时不能新开前台服务，只能这样接力；接不上时按普通后台作业分段下载。
+- **`QUEUED` 和 `PAUSED` 不能混用**：被挤下来、被系统中断的都是 `QUEUED`，会自己接着下；`PAUSED` 要用户来继续。
+- **签名链接在开始传输时才换**（`DownloadManager.renewSource`），排队可能很久，提前换了也会过期。
+
 ### 本地用户黑名单（`data/user/UserBlocklist.kt`）
 
 - **过滤范围与主页豁免**：本地黑名单跨账号及未登录态共用，不调用服务端拉黑接口。作用于在线列表（首页视频/图片、订阅、搜索、收藏、播单详情、视频相关推荐）和评论、留言，按用户 ID 精确匹配，不改动服务端分页总数、不自动翻页补满；主动访问被拉黑用户主页（包括他自己写的留言）、历史记录、已下载列表与通知均保持完整展示与正常播放。

@@ -65,8 +65,6 @@ internal sealed interface DownloadTaskProgressVisual {
 
 /** 任务卡片主操作按钮的语义状态。 */
 internal sealed interface DownloadTaskPrimaryAction {
-    data object Resuming : DownloadTaskPrimaryAction
-
     data object Pause : DownloadTaskPrimaryAction
 
     data object Resume : DownloadTaskPrimaryAction
@@ -107,9 +105,9 @@ internal fun resolveDownloadTaskProgressVisual(
             } else {
                 DownloadTaskProgressVisual.Indeterminate
             }
+        DownloadTaskStatus.QUEUED,
         DownloadTaskStatus.PAUSED ->
             DownloadTaskProgressVisual.Determinate(if (metrics.hasKnownTotal) metrics.fraction else 0f)
-        DownloadTaskStatus.QUEUED,
         DownloadTaskStatus.SAVING,
         DownloadTaskStatus.RETRYING,
         DownloadTaskStatus.CANCELLING -> DownloadTaskProgressVisual.Indeterminate
@@ -121,27 +119,14 @@ internal fun resolveDownloadTaskProgressVisual(
         DownloadTaskStatus.COMPLETED -> DownloadTaskProgressVisual.Determinate(1f)
     }
 
-/**
- * 解析任务卡片底部主操作区应呈现的交互形态。
- *
- * `isResuming` 需优先拦截 PAUSED/FAILED/RUNNING 等过渡态，直到实际字节前进才撤下加载态。
- */
+/** 解析任务卡片底部主操作区应呈现的交互形态。 */
 internal fun resolveDownloadTaskPrimaryAction(
     status: DownloadTaskStatus,
     taskType: DownloadTaskType,
     error: String?,
-    isResuming: Boolean,
-): DownloadTaskPrimaryAction {
-    if (
-        isResuming &&
-            status != DownloadTaskStatus.SAVING &&
-            status != DownloadTaskStatus.CANCELLING &&
-            status != DownloadTaskStatus.COMPLETED
-    ) {
-        return DownloadTaskPrimaryAction.Resuming
-    }
-    return when (status) {
-        DownloadTaskStatus.QUEUED -> DownloadTaskPrimaryAction.Resuming
+): DownloadTaskPrimaryAction =
+    when (status) {
+        DownloadTaskStatus.QUEUED,
         DownloadTaskStatus.RUNNING,
         DownloadTaskStatus.RETRYING -> DownloadTaskPrimaryAction.Pause
         DownloadTaskStatus.PAUSED,
@@ -156,7 +141,6 @@ internal fun resolveDownloadTaskPrimaryAction(
         DownloadTaskStatus.COMPLETED ->
             DownloadTaskPrimaryAction.Completed(canInstall = taskType == DownloadTaskType.APP_UPDATE)
     }
-}
 
 internal fun canCancelDownloadTask(status: DownloadTaskStatus): Boolean =
     status != DownloadTaskStatus.CANCELLING && status != DownloadTaskStatus.COMPLETED
@@ -168,7 +152,6 @@ internal fun canCancelDownloadTask(status: DownloadTaskStatus): Boolean =
 internal fun DownloadTaskCard(
     task: DownloadTask,
     isOperating: Boolean,
-    isResuming: Boolean = false,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -200,7 +183,6 @@ internal fun DownloadTaskCard(
                             status = task.status,
                             taskType = task.taskType,
                             error = task.error,
-                            isResuming = isResuming,
                         ),
                     showCancel = canCancelDownloadTask(task.status),
                     isOperating = isOperating,
@@ -410,8 +392,6 @@ private fun DownloadTaskActionRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
     ) {
         when (primaryAction) {
-            DownloadTaskPrimaryAction.Resuming ->
-                SpinnerActionTextButton(R.string.download_task_resuming)
             DownloadTaskPrimaryAction.Pause -> {
                 TextButton(
                     onClick = onPause,

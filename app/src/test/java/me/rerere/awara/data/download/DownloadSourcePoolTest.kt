@@ -69,6 +69,7 @@ class DownloadSourcePoolTest {
 
     /** CDN 目录管理器实例 */
     private lateinit var cdnDirectory: CdnDirectory
+    private val budget = DownloadCdnBudget()
 
     /** 64KiB 大小的测试源数据样本，足以满足三点抽样算法 (0..16383, 24576..40959, 49152..65535) */
     private val fixturePayload = ByteArray(64 * 1024) { index -> ((index % 251) + 1).toByte() }
@@ -158,7 +159,7 @@ class DownloadSourcePoolTest {
                 client = okHttpClient,
                 cacheFile = null,
                 directoryUrl = directoryServer.loopbackUrl("/?page=distribution"),
-                withNetworkPermit = { block -> DownloadCdnBudget.withPermit(block) },
+                withNetworkPermit = { block -> budget.withPermit(block) },
             )
     }
 
@@ -195,6 +196,7 @@ class DownloadSourcePoolTest {
                         originalUrl = initialUrl,
                         client = okHttpClient,
                         directory = cdnDirectory,
+                        budget = budget,
                         resolve = candidateResolver,
                         connectionTracker = tracker,
                     )
@@ -264,6 +266,7 @@ class DownloadSourcePoolTest {
                                 .toString(),
                         client = okHttpClient,
                         directory = cdnDirectory,
+                        budget = budget,
                         resolve = candidateResolver,
                         connectionTracker = tracker,
                     )
@@ -277,7 +280,7 @@ class DownloadSourcePoolTest {
                     repeat(2) {
                         bodies +=
                             launch(start = CoroutineStart.UNDISPATCHED) {
-                                DownloadCdnBudget.withPermit { releaseBodies.await() }
+                                budget.withPermit { releaseBodies.await() }
                             }
                     }
                     releaseFirstSample.countDown()
@@ -318,6 +321,7 @@ class DownloadSourcePoolTest {
                         originalUrl = initialUrl,
                         client = okHttpClient,
                         directory = cdnDirectory,
+                        budget = budget,
                         resolve = candidateResolver,
                         connectionTracker = tracker,
                     )
@@ -364,6 +368,7 @@ class DownloadSourcePoolTest {
                         originalUrl = initialUrl,
                         client = okHttpClient,
                         directory = cdnDirectory,
+                        budget = budget,
                         resolve = candidateResolver,
                         connectionTracker = tracker,
                     )
@@ -430,6 +435,7 @@ class DownloadSourcePoolTest {
                         originalUrl = initialUrl,
                         client = okHttpClient,
                         directory = cdnDirectory,
+                        budget = budget,
                         refreshLink = refreshLinkCallback,
                         resolve = candidateResolver,
                     )
@@ -565,7 +571,7 @@ class DownloadSourcePoolTest {
                             client = okHttpClient,
                             cacheFile = null,
                             directoryUrl = multiMirrorDirectoryServer.loopbackUrl("/?page=distribution"),
-                            withNetworkPermit = { block -> DownloadCdnBudget.withPermit(block) },
+                            withNetworkPermit = { block -> budget.withPermit(block) },
                         )
 
                     var currentNetwork = "WIFI"
@@ -582,6 +588,7 @@ class DownloadSourcePoolTest {
                             originalUrl = initialUrl,
                             client = okHttpClient,
                             directory = customDirectory,
+                            budget = budget,
                             networkIdentity = { currentNetwork },
                             resolve = multiCandidateResolver,
                             now = { currentTime },

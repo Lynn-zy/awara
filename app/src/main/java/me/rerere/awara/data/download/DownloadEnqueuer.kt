@@ -30,13 +30,13 @@ import me.rerere.awara.di.AppDatabase
  * 视频下载与应用内更新 APK 入队协作者。
  *
  * 负责同资源去重、低画质升级拦截、已存在更新包复用/断点恢复分流，以及持有等待宿主拉起安装器的更新状态。
+ * 只把任务放进列表，什么时候开始由 [DownloadQueue] 决定。
  */
 internal class DownloadEnqueuer(
     private val context: Context,
     private val database: AppDatabase,
     private val storage: DownloadStorage,
     private val registry: DownloadExecutionRegistry,
-    private val workCoordinator: DownloadWorkCoordinator,
     private val onResumeExistingTask: suspend (String) -> Unit,
 ) {
     private val enqueueMutex = Mutex()
@@ -46,7 +46,7 @@ internal class DownloadEnqueuer(
         _pendingAppUpdateInstall.asStateFlow()
 
     private sealed interface AppUpdatePreparation {
-        data class NewTask(val task: DownloadTask) : AppUpdatePreparation
+        data object NewTask : AppUpdatePreparation
 
         data class ExistingTaskToResume(val taskId: String) : AppUpdatePreparation
 
@@ -94,14 +94,11 @@ internal class DownloadEnqueuer(
         }
     }
 
-    /** 将视频下载任务加入持久化队列并调度执行。 */
+    /** 把视频下载任务加到列表末尾。 */
     suspend fun enqueueVideo(video: Video, source: VideoFile, directoryUri: String) {
         val selectedSource = listOf(source).requireDownloadQuality(source.qualityKey)
         val url = selectedSource.src.download.fixUrl()
         val taskId = DownloadTaskId.random().value
-        val req = workCoordinator.buildDownloadWorkRequest(taskId, video.id)
-        registry.grantExecutionAuthorization(taskId, req.id.toString())
-
         val task =
             DownloadTask(
                 taskId = taskId,
@@ -120,61 +117,45 @@ internal class DownloadEnqueuer(
                 downloadedBytes = 0,
                 totalBytes = -1,
                 validator = null,
-                workId = req.id.toString(),
+                workId = DownloadTaskId.random().value,
                 destinationUri = "",
                 error = null,
             )
 
-        // 入库后任务立即对外可见，必须与暂停、取消共用命令锁直至完成调度。
-        registry.getCommandMutex(taskId).withLock {
-            withContext(NonCancellable) {
-                enqueueMutex.withLock {
-                    database.withTransaction {
-                        val existingItem = database.downloadDao().getDownloadItem(video.id)
-                        val hasActiveTask =
-                            database.downloadTaskDao().findByResourceId(video.id) != null
-                        when (
-                            evaluateDownloadEnqueue(
-                                hasActiveTask = hasActiveTask,
-                                hasCompletedItem = existingItem != null,
-                                existingQuality = existingItem?.quality,
-                                newQuality = selectedSource.qualityKey,
-                            )
-                        ) {
-                            DownloadEnqueueAction.REJECT_ALREADY_DOWNLOADING ->
-                                throw IllegalStateException(
-                                    context.getString(R.string.already_downloading)
-                                )
-                            DownloadEnqueueAction.REJECT_ALREADY_DOWNLOADED ->
-                                throw IllegalStateException(
-                                    context.getString(R.string.already_downloaded)
-                                )
-                            DownloadEnqueueAction.ALLOW -> Unit
-                        }
-                        database.downloadTaskDao().insert(task)
-                    }
-                }
-
-                workCoordinator.enqueueDownloadWork(
-                    taskId = taskId,
-                    title = task.title,
-                    taskType = DownloadTaskType.VIDEO,
-                    request = req,
-                ) { error ->
-                    database
-                        .downloadTaskDao()
-                        .updateStatus(
-                            taskId = taskId,
-                            newStatus = DownloadTaskStatus.FAILED,
-                            error = "入队失败: ${error.sanitizedDownloadErrorMessage()}",
+        withContext(NonCancellable) {
+            enqueueMutex.withLock {
+                database.withTransaction {
+                    val existingItem = database.downloadDao().getDownloadItem(video.id)
+                    val hasActiveTask =
+                        database.downloadTaskDao().findByResourceId(video.id) != null
+                    when (
+                        evaluateDownloadEnqueue(
+                            hasActiveTask = hasActiveTask,
+                            hasCompletedItem = existingItem != null,
+                            existingQuality = existingItem?.quality,
+                            newQuality = selectedSource.qualityKey,
                         )
-                    DownloadNotifications.showFailureNotification(context, taskId, task.title)
+                    ) {
+                        DownloadEnqueueAction.REJECT_ALREADY_DOWNLOADING ->
+                            throw IllegalStateException(
+                                context.getString(R.string.already_downloading)
+                            )
+                        DownloadEnqueueAction.REJECT_ALREADY_DOWNLOADED ->
+                            throw IllegalStateException(
+                                context.getString(R.string.already_downloaded)
+                            )
+                        DownloadEnqueueAction.ALLOW -> Unit
+                    }
+                    // 先得到允许再入库：入库后随时可能被别处的重新安排看到
+                    registry.authorizeExecution(taskId)
+                    database.downloadTaskDao().insert(task)
+                    database.downloadTaskDao().moveToEnd(taskId)
                 }
             }
         }
     }
 
-    /** 将应用更新 APK 加入下载管理队列；同版本已在队列中时按状态复用或自动断点恢复。 */
+    /** 把应用更新 APK 排到列表最前面；同版本已在列表里时按状态复用或自动断点恢复。 */
     suspend fun enqueueAppUpdate(updateInfo: AppUpdateInfo): AppUpdateEnqueueOutcome {
         val apkAsset =
             updateInfo.apkAsset
@@ -194,89 +175,67 @@ internal class DownloadEnqueuer(
             } else {
                 context.getString(R.string.update_task_subtitle_generic)
             }
-        val req = workCoordinator.buildDownloadWorkRequest(taskId, resourceId)
 
         var preparation: AppUpdatePreparation = AppUpdatePreparation.AlreadyActive
 
-        registry.getCommandMutex(taskId).withLock {
-            withContext(NonCancellable) {
-                var staleCompletedResourceId: String? = null
-                enqueueMutex.withLock {
-                    database.withTransaction {
-                        val existing = database.downloadTaskDao().findByResourceId(resourceId)
-                        if (existing != null) {
-                            when (existing.status) {
-                                DownloadTaskStatus.QUEUED,
-                                DownloadTaskStatus.RUNNING,
-                                DownloadTaskStatus.SAVING,
-                                DownloadTaskStatus.RETRYING -> {
-                                    preparation = AppUpdatePreparation.AlreadyActive
+        withContext(NonCancellable) {
+            var staleCompletedResourceId: String? = null
+            enqueueMutex.withLock {
+                database.withTransaction {
+                    val existing = database.downloadTaskDao().findByResourceId(resourceId)
+                    if (existing != null) {
+                        when (existing.status) {
+                            DownloadTaskStatus.QUEUED -> {
+                                registry.authorizeExecution(existing.taskId)
+                                database.downloadTaskDao().moveToFront(existing.taskId)
+                                preparation = AppUpdatePreparation.AlreadyActive
+                                return@withTransaction
+                            }
+                            DownloadTaskStatus.RUNNING,
+                            DownloadTaskStatus.SAVING,
+                            DownloadTaskStatus.RETRYING -> {
+                                preparation = AppUpdatePreparation.AlreadyActive
+                                return@withTransaction
+                            }
+                            DownloadTaskStatus.PAUSED,
+                            DownloadTaskStatus.FAILED -> {
+                                preparation = AppUpdatePreparation.ExistingTaskToResume(existing.taskId)
+                                return@withTransaction
+                            }
+                            DownloadTaskStatus.CANCELLING ->
+                                throw IllegalStateException(
+                                    context.getString(R.string.download_task_cancelling)
+                                )
+                            DownloadTaskStatus.COMPLETED -> {
+                                val readyUpdate = findValidCompletedUpdate(existing, updateInfo)
+                                if (readyUpdate != null) {
+                                    preparation = AppUpdatePreparation.ReadyToInstall(readyUpdate)
                                     return@withTransaction
                                 }
-                                DownloadTaskStatus.PAUSED,
-                                DownloadTaskStatus.FAILED -> {
-                                    preparation = AppUpdatePreparation.ExistingTaskToResume(existing.taskId)
-                                    return@withTransaction
-                                }
-                                DownloadTaskStatus.CANCELLING ->
-                                    throw IllegalStateException(
-                                        context.getString(R.string.download_task_cancelling)
-                                    )
-                                DownloadTaskStatus.COMPLETED -> {
-                                    val readyUpdate = findValidCompletedUpdate(existing, updateInfo)
-                                    if (readyUpdate != null) {
-                                        preparation = AppUpdatePreparation.ReadyToInstall(readyUpdate)
-                                        return@withTransaction
-                                    }
-                                    // 缓存已清理或安装包被系统回收时先删除失效记录再重新入队
-                                    database.downloadTaskDao().delete(existing.taskId)
-                                    staleCompletedResourceId = existing.resourceId
-                                }
+                                // 缓存已清理或安装包被系统回收时先删除失效记录再重新入队
+                                database.downloadTaskDao().delete(existing.taskId)
+                                staleCompletedResourceId = existing.resourceId
                             }
                         }
-
-                        registry.grantExecutionAuthorization(taskId, req.id.toString())
-                        val newTask =
-                            buildAppUpdateTask(
-                                taskId = taskId,
-                                resourceId = resourceId,
-                                title = title,
-                                subtitle = subtitle,
-                                workId = req.id.toString(),
-                                apkAsset = apkAsset,
-                            )
-                        database.downloadTaskDao().insert(newTask)
-                        preparation = AppUpdatePreparation.NewTask(newTask)
                     }
-                }
 
-                staleCompletedResourceId?.let { staleResourceId ->
-                    DownloadNotifications.cancelSuccessNotification(context, staleResourceId)
-                }
-
-                if (preparation is AppUpdatePreparation.NewTask) {
-                    workCoordinator.enqueueDownloadWork(
-                        taskId = taskId,
-                        title = title,
-                        taskType = DownloadTaskType.APP_UPDATE,
-                        request = req,
-                    ) { error ->
-                        registry.revokeExecutionAuthorization(taskId)
-                        database
-                            .downloadTaskDao()
-                            .updateStatus(
-                                taskId = taskId,
-                                newStatus = DownloadTaskStatus.FAILED,
-                                error = "入队失败: ${error.sanitizedDownloadErrorMessage()}",
-                            )
-                        DownloadNotifications.showFailureNotification(
-                            context = context,
+                    registry.authorizeExecution(taskId)
+                    val newTask =
+                        buildAppUpdateTask(
                             taskId = taskId,
+                            resourceId = resourceId,
                             title = title,
-                            taskType = DownloadTaskType.APP_UPDATE,
+                            subtitle = subtitle,
+                            apkAsset = apkAsset,
                         )
-                    }
+                    database.downloadTaskDao().insert(newTask)
+                    database.downloadTaskDao().moveToFront(taskId)
+                    preparation = AppUpdatePreparation.NewTask
                 }
+            }
+
+            staleCompletedResourceId?.let { staleResourceId ->
+                DownloadNotifications.cancelSuccessNotification(context, staleResourceId)
             }
         }
 
@@ -290,7 +249,7 @@ internal class DownloadEnqueuer(
                 onResumeExistingTask(outcome.taskId)
                 AppUpdateEnqueueOutcome.RESUMED
             }
-            is AppUpdatePreparation.NewTask -> AppUpdateEnqueueOutcome.STARTED
+            AppUpdatePreparation.NewTask -> AppUpdateEnqueueOutcome.STARTED
         }
     }
 
@@ -315,7 +274,6 @@ internal class DownloadEnqueuer(
         resourceId: String,
         title: String,
         subtitle: String,
-        workId: String,
         apkAsset: AppUpdateApkAsset,
     ): DownloadTask =
         DownloadTask(
@@ -335,7 +293,7 @@ internal class DownloadEnqueuer(
             downloadedBytes = 0L,
             totalBytes = apkAsset.sizeBytes,
             validator = null,
-            workId = workId,
+            workId = DownloadTaskId.random().value,
             destinationUri = "",
             error = null,
             taskType = DownloadTaskType.APP_UPDATE,

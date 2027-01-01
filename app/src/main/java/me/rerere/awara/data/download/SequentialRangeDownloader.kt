@@ -128,6 +128,7 @@ internal fun planSequentialRequest(
  */
 internal class SequentialRangeDownloader(
     private val okHttpClient: OkHttpClient,
+    private val budget: DownloadCdnBudget,
     private val connectionTracker: CdnConnectionTracker?,
     private val referer: String?,
 ) {
@@ -143,7 +144,7 @@ internal class SequentialRangeDownloader(
         onBytesDownloaded: (Long) -> Unit,
         onProgress: suspend (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ) =
-        DownloadCdnBudget.withPermit {
+        budget.withPermit {
             var currentOffset = if (targetFile.exists()) targetFile.length() else 0L
             var retriedFromZero = false
 

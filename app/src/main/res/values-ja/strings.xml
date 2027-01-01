@@ -194,6 +194,7 @@
     <string name="download_completed">ダウンロード済み動画</string>
     <string name="download_manager_empty">ダウンロードタスクはありません</string>
     <string name="download_task_queued">待機中</string>
+    <string name="download_task_connecting">接続中</string>
     <string name="download_task_running">ダウンロード中</string>
     <string name="download_task_paused">一時停止中</string>
     <string name="download_task_saving">保存中</string>
@@ -204,7 +205,6 @@
     <string name="download_task_unknown_progress">%1$s ダウンロード済み</string>
     <string name="download_task_pause">一時停止</string>
     <string name="download_task_resume">再開</string>
-    <string name="download_task_resuming">接続中</string>
     <string name="download_task_cancel">キャンセル</string>
     <string name="download_task_install">インストール</string>
     <string name="download_task_delete">削除</string>

@@ -29,6 +29,7 @@ import okhttp3.Response
  */
 internal class SegmentedChunkTransfer(
     private val dedicatedClient: OkHttpClient,
+    private val budget: DownloadCdnBudget,
     private val connectionTracker: CdnConnectionTracker?,
     private val referer: String?,
 ) {
@@ -50,7 +51,7 @@ internal class SegmentedChunkTransfer(
         onProgressUpdate: suspend (Long) -> Unit,
         onChunkCompleted: suspend (Long, String) -> Unit,
     ) =
-        DownloadCdnBudget.withPermit {
+        budget.withPermit {
             val req =
                 buildDownloadRequestBuilder(url = url, referer = referer)
                     .header("Range", "bytes=$chunkStart-$chunkEnd")

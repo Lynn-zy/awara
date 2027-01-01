@@ -12,7 +12,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import me.rerere.awara.R
-import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.download.DownloadTaskId
@@ -23,7 +22,7 @@ import me.rerere.awara.di.AppDatabase
 private const val PREFLIGHT_TAG = "DownloadWorkerPreflight"
 
 internal sealed interface WorkerStartupCheck {
-    data class Proceed(val taskId: DownloadTaskId) : WorkerStartupCheck
+    data class Proceed(val taskId: DownloadTaskId, val task: DownloadTask) : WorkerStartupCheck
 
     data object Stop : WorkerStartupCheck
 }
@@ -68,39 +67,21 @@ internal suspend fun cleanupPartialDownloadDestination(
 /**
  * 下载 Worker 启动前检查与传输准备协作者。
  *
- * 负责验证工作代次与手动启动授权、Android 13+ 通知权限校验、传输锁内的状态认领（CAS 转入 `RUNNING`）
+ * 负责验证工作代次、Android 13+ 通知权限校验、传输锁内的状态认领（CAS 转入 `RUNNING`）
  * 以及历史残留目标文件的安全清理。
  */
 internal class DownloadWorkerPreflight(
     private val appContext: Context,
     private val appDatabase: AppDatabase,
-    private val downloadManager: DownloadManager,
     private val downloadStorage: DownloadStorage,
 ) {
-    /** 在获取传输锁之前校验任务 ID、自动恢复授权与通知运行时权限。 */
-    suspend fun checkStartupAuthorization(rawTaskId: String?, workId: String): WorkerStartupCheck {
+    /** 在获取传输锁之前校验任务 ID、代次、状态与通知运行时权限。 */
+    suspend fun checkStartup(rawTaskId: String?, workId: String): WorkerStartupCheck {
         val parsedTaskId = DownloadTaskId.parseOrNull(rawTaskId) ?: return WorkerStartupCheck.Stop
         val taskId = parsedTaskId.value
         val startupTask = appDatabase.downloadTaskDao().getTask(taskId)
-        if (startupTask == null || startupTask.workId != workId) {
+        if (startupTask == null || startupTask.workId != workId || !isRunnable(startupTask)) {
             return WorkerStartupCheck.Stop
-        }
-        if (
-            startupTask.status == DownloadTaskStatus.QUEUED ||
-                startupTask.status == DownloadTaskStatus.RUNNING
-        ) {
-            val manuallyAuthorized = downloadManager.consumeExecutionAuthorization(taskId, workId)
-            if (
-                DownloadManager.shouldBlockAutomaticStart(
-                    status = startupTask.status,
-                    autoResumeEnabled = downloadManager.isAutoResumeEnabled(),
-                    manuallyAuthorized = manuallyAuthorized,
-                )
-            ) {
-                appDatabase.downloadTaskDao().pauseQueuedOrRunningTask(taskId, workId)
-                DownloadNotifications.cancelProgressNotification(appContext, taskId)
-                return WorkerStartupCheck.Stop
-            }
         }
         // 仅在 Android 13+ 校验通知运行时权限
         if (
@@ -113,7 +94,7 @@ internal class DownloadWorkerPreflight(
             failMissingNotificationPermission(taskId, workId)
             return WorkerStartupCheck.Stop
         }
-        return WorkerStartupCheck.Proceed(parsedTaskId)
+        return WorkerStartupCheck.Proceed(parsedTaskId, startupTask)
     }
 
     /** 在传输锁内校验代次与状态，将任务原子认领为 `RUNNING` 并清理历史残留目标文件。 */
@@ -123,13 +104,7 @@ internal class DownloadWorkerPreflight(
         // 仅当前代 WorkRequest ID 拥有执行权，防范过期任务覆盖
         if (task.workId != workId) return TransferPreparation.Stop
 
-        if (
-            task.status != DownloadTaskStatus.QUEUED &&
-                task.status != DownloadTaskStatus.RUNNING &&
-                task.status != DownloadTaskStatus.SAVING
-        ) {
-            return TransferPreparation.Stop
-        }
+        if (!isRunnable(task)) return TransferPreparation.Stop
 
         if (task.quality.isBlank()) {
             failTask(task, workId, R.string.download_quality_missing)
@@ -180,6 +155,11 @@ internal class DownloadWorkerPreflight(
             appDatabase.downloadTaskDao().getTask(taskId) ?: return TransferPreparation.Stop
         return TransferPreparation.Ready(currentTask)
     }
+
+    private fun isRunnable(task: DownloadTask): Boolean =
+        task.status == DownloadTaskStatus.QUEUED ||
+            task.status == DownloadTaskStatus.RUNNING ||
+            task.status == DownloadTaskStatus.SAVING
 
     private suspend fun failMissingNotificationPermission(taskId: String, workId: String) {
         val task = appDatabase.downloadTaskDao().getTask(taskId) ?: return

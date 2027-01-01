@@ -1,18 +1,33 @@
 package me.rerere.awara.worker
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.util.Log
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.awara.data.cdn.CdnDirectory
 import me.rerere.awara.data.diagnostics.CdnConnectionTracker
 import me.rerere.awara.data.download.DownloadCdnBudget
 import me.rerere.awara.data.download.DownloadManager
+import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.download.RangeDownloader
 import me.rerere.awara.data.entity.DownloadTask
@@ -33,6 +48,7 @@ internal constructor(
     private val appContext: Context,
     params: WorkerParameters,
     private val readMultiCdnEnabled: () -> Boolean,
+    private val backgroundRunLimit: Duration = BACKGROUND_RUN_LIMIT,
 ) : CoroutineWorker(appContext, params), KoinComponent {
     constructor(appContext: Context, params: WorkerParameters) : this(
         appContext = appContext,
@@ -41,6 +57,7 @@ internal constructor(
     )
 
     private val okHttpClient = OkHttpClient.Builder().build()
+    private val cdnBudget = DownloadCdnBudget()
     private val appDatabase by inject<AppDatabase>()
     private val downloadStorage by inject<DownloadStorage>()
     private val downloadManager by inject<DownloadManager>()
@@ -48,7 +65,7 @@ internal constructor(
         CdnDirectory(
             client = okHttpClient,
             cacheFile = File(appContext.cacheDir, "download_cdn_directory.json"),
-            withNetworkPermit = { block -> DownloadCdnBudget.withPermit { block() } },
+            withNetworkPermit = { block -> cdnBudget.withPermit { block() } },
         )
     }
 
@@ -56,7 +73,6 @@ internal constructor(
         DownloadWorkerPreflight(
             appContext = appContext,
             appDatabase = appDatabase,
-            downloadManager = downloadManager,
             downloadStorage = downloadStorage,
         )
     }
@@ -79,20 +95,53 @@ internal constructor(
         )
     }
 
-    /** 执行视频或更新包分块下载、有效性校验、目标写入及数据库与通知状态收口。 */
+    /** 下载一个任务，做完由作业自己接上队列里的下一个，不依赖界面还开着。 */
     override suspend fun doWork(): Result {
         val workId = id.toString()
+        val result =
+            try {
+                // 旧版本留下的、系统重新拉起的作业可能比名额多，先重新安排一遍，轮不到的会被撤掉
+                downloadManager.schedule()
+                runTask(workId)
+            } finally {
+                downloadManager.markWorkStarted(workId)
+            }
+        // 要在返回之前接上：这时进程被杀，系统会重跑这个作业，再接一次；返回之后被杀，队列就没人管了
+        downloadManager.schedule()
+        downloadManager.awaitForegroundHandover()
+        return result
+    }
+
+    /** 执行视频或更新包分块下载、有效性校验、目标写入及数据库与通知状态收口。 */
+    private suspend fun runTask(workId: String): Result {
         val startup =
-            preflight.checkStartupAuthorization(
+            preflight.checkStartup(
                 rawTaskId = inputData.getString(KEY_TASK_ID),
                 workId = workId,
             )
-        val parsedTaskId =
+        val (parsedTaskId, startupTask) =
             when (startup) {
-                is WorkerStartupCheck.Proceed -> startup.taskId
+                is WorkerStartupCheck.Proceed -> startup
                 WorkerStartupCheck.Stop -> return Result.failure()
             }
         val taskId = parsedTaskId.value
+        val progressReporter =
+            DownloadProgressReporter(
+                appContext = appContext,
+                appDatabase = appDatabase,
+                taskId = taskId,
+                workId = workId,
+                title = startupTask.title,
+                taskType = startupTask.taskType,
+            )
+        val inForeground = enterForeground(progressReporter.createInitialForegroundInfo())
+        downloadManager.markWorkStarted(workId)
+        // 没网就不开始，任务留在队列里等；开始了也是失败，还会让位给下一个，断一次网整个队列都变成失败
+        if (!awaitNetwork()) {
+            DownloadNotifications.cancelProgressNotification(appContext, taskId)
+            return Result.retry()
+        }
+
         val transferMutex = downloadManager.getTransferMutex(taskId)
         val finalizeState = DownloadFinalizeState()
         var receivedNewData = false
@@ -109,28 +158,27 @@ internal constructor(
                             TransferPreparation.Stop -> return@withLock Result.failure()
                         }
 
-                    val progressReporter =
-                        DownloadProgressReporter(
-                            appContext = appContext,
-                            appDatabase = appDatabase,
-                            taskId = taskId,
-                            workId = workId,
-                            title = prepared.title,
-                            taskType = prepared.taskType,
-                        )
-                    setForeground(progressReporter.createInitialForegroundInfo())
-
                     val partFile = downloadManager.parts.file(parsedTaskId)
                     transferInProgress = true
-                    executeTransfer(
-                        task = prepared,
-                        workId = workId,
-                        partFile = partFile,
-                        connectionTracker = connectionTracker,
-                        progressReporter = progressReporter,
-                        onNewData = { receivedNewData = true },
-                    )
+                    val transferred =
+                        withTimeoutOrNull(
+                            if (inForeground) Duration.INFINITE else backgroundRunLimit
+                        ) {
+                            executeTransfer(
+                                task = downloadManager.renewSource(prepared),
+                                workId = workId,
+                                partFile = partFile,
+                                connectionTracker = connectionTracker,
+                                progressReporter = progressReporter,
+                                onNewData = { receivedNewData = true },
+                            )
+                            true
+                        } ?: false
                     transferInProgress = false
+                    if (!transferred) {
+                        failureHandler.handleInterruption(taskId, workId, finalizeState)
+                        return@withLock Result.retry()
+                    }
 
                     finalizer.finalize(
                         task = prepared,
@@ -140,7 +188,7 @@ internal constructor(
                         state = finalizeState,
                     )
                 } catch (e: CancellationException) {
-                    failureHandler.handleCancellation(taskId, workId, finalizeState)
+                    failureHandler.handleInterruption(taskId, workId, finalizeState)
                     throw e
                 } catch (e: Exception) {
                     failureHandler.handleFailure(
@@ -157,6 +205,56 @@ internal constructor(
                 }
             }
         }
+    }
+
+    /**
+     * 进入前台服务，下载才不受时长限制。
+     *
+     * @return Android 12 起应用在后台时系统可能不让新开，这时为 false，按普通后台作业继续
+     */
+    private suspend fun enterForeground(info: ForegroundInfo): Boolean {
+        // 打开应用时，没下完的作业会比界面先跑起来，等界面露面再申请。被拒之后不能再申请：
+        // WorkManager 2.8.1 第二次总是报成功，不管有没有真的进去
+        withTimeoutOrNull(APP_OPENING_WAIT_LIMIT) {
+            while (!canStartForegroundService()) delay(200.milliseconds)
+        }
+        return try {
+            setForeground(info)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "enterForeground: 应用在后台，不能新开前台服务", e)
+            false
+        }
+    }
+
+    /** 界面正露着，或者前一个下载的前台服务还在，就可以开 */
+    private fun canStartForegroundService(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val process = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(process)
+        return process.importance <=
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+    }
+
+    /** @return 是否有网；没有时先等一会儿，短暂断网不用退出重来 */
+    private suspend fun awaitNetwork(): Boolean {
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+        if (connectivity.activeNetwork != null) return true
+        return withTimeoutOrNull(NETWORK_WAIT_LIMIT) {
+            callbackFlow {
+                    val callback =
+                        object : ConnectivityManager.NetworkCallback() {
+                            override fun onAvailable(network: Network) {
+                                trySend(true)
+                            }
+                        }
+                    connectivity.registerDefaultNetworkCallback(callback)
+                    awaitClose { connectivity.unregisterNetworkCallback(callback) }
+                }
+                .first()
+        } ?: false
     }
 
     private suspend fun executeTransfer(
@@ -185,12 +283,13 @@ internal constructor(
                 networkIdentity = {
                     appContext
                         .getSystemService(ConnectivityManager::class.java)
-                        ?.activeNetwork
+                        .activeNetwork
                         ?.toString()
                         .orEmpty()
                 },
                 connectionTracker = connectionTracker,
                 referer = if (isVideoTask) "https://www.iwara.tv/" else null,
+                budget = cdnBudget,
             )
 
         downloader.download(
@@ -212,5 +311,14 @@ internal constructor(
 
     companion object {
         const val KEY_TASK_ID = "task_id"
+        private const val TAG = "DownloadWorker"
+
+        // 普通后台作业满 10 分钟会被系统停掉，WorkManager 2.8.1 又收不到这个通知，只能自己提前收工、分段下载
+        private val BACKGROUND_RUN_LIMIT = 8.minutes
+
+        private val APP_OPENING_WAIT_LIMIT = 3.seconds
+
+        // 前台服务会一直不让手机休眠，断网久了就先退出，由 WorkManager 隔一会儿再来看
+        private val NETWORK_WAIT_LIMIT = 1.minutes
     }
 }

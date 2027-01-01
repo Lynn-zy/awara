@@ -12,39 +12,30 @@ import androidx.work.ProgressUpdater
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import androidx.work.impl.WorkManagerImpl
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
 import com.google.common.util.concurrent.ListenableFuture
 import java.lang.reflect.Proxy
-import java.net.InetAddress
-import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
 import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.DownloadTaskStatus
-import me.rerere.awara.data.entity.User
-import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.di.AppDatabase
 import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -56,12 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * [DownloadRetryWorker] 退避重试、上限转失败、策略守卫与协程取消传播测试。
- *
- * 构造真实 [WorkerParameters]，接入内存 Room 数据库、可控内存 [WorkManager] 与绑定 `127.0.0.1` 的
- * `MockWebServer`，直接驱动 [DownloadRetryWorker.doWork] 验证编排行为。
- */
+/** [DownloadRetryWorker] 到时间后的去向：回到队列、停下或失败。下载作业只占着不运行。 */
 @SuppressLint("RestrictedApi")
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -69,13 +55,11 @@ class DownloadRetryWorkerTest {
 
     private lateinit var context: Context
     private lateinit var database: AppDatabase
-    private lateinit var server: MockWebServer
     private lateinit var workerFactory: HoldWorkerFactory
     private lateinit var downloadManager: DownloadManager
 
     private var autoResumeEnabled = true
     private var automaticRetryEnabled = true
-    private var getVideoHandler: (String) -> Video = { id -> createVideo(id) }
 
     @Before
     fun setUp() {
@@ -103,44 +87,23 @@ class DownloadRetryWorkerTest {
             )
         )
 
-        server = MockWebServer()
-        // 显式绑定 127.0.0.1 回环地址，避免双栈环境 localhost 解析开销
-        server.start(InetAddress.getByName("127.0.0.1"), 0)
-
         val api =
             Proxy.newProxyInstance(
                 IwaraAPI::class.java.classLoader,
                 arrayOf(IwaraAPI::class.java),
-            ) { _, method, args ->
-                when (method.name) {
-                    "getVideo" -> getVideoHandler(args!![0] as String)
-                    else -> error("Unexpected API call: ${method.name}")
-                }
+            ) { _, method, _ ->
+                error("回到队列不该联网：${method.name}")
             } as IwaraAPI
-
-        val client =
-            OkHttpClient.Builder()
-                .addInterceptor { chain ->
-                    val request = chain.request()
-                    val loopbackUrl =
-                        request.url
-                            .newBuilder()
-                            .scheme("http")
-                            .host("127.0.0.1")
-                            .port(server.port)
-                            .build()
-                    chain.proceed(request.newBuilder().url(loopbackUrl).build())
-                }
-                .build()
 
         downloadManager =
             DownloadManager(
                 context = context,
                 database = database,
                 storage = DownloadStorage(context),
-                mediaRepo = MediaRepo(client, api),
+                mediaRepo = MediaRepo(OkHttpClient(), api),
                 readAutoResumeEnabled = { autoResumeEnabled },
                 readAutomaticRetryEnabled = { automaticRetryEnabled },
+                readConcurrentLimit = { 1 },
             )
 
         startKoin {
@@ -158,7 +121,6 @@ class DownloadRetryWorkerTest {
         stopKoin()
         workerFactory.finishAll()
         WorkManagerImpl.setDelegate(null)
-        server.shutdown()
         database.close()
     }
 
@@ -254,7 +216,7 @@ class DownloadRetryWorkerTest {
             val taskB = UUID.randomUUID().toString()
             val workB = UUID.randomUUID().toString()
             val retryWorkerId = UUID.randomUUID()
-            downloadManager.grantExecutionAuthorization(taskB, retryWorkerId.toString())
+            downloadManager.authorizeExecution(taskB)
             database
                 .downloadTaskDao()
                 .insert(createTask(taskId = taskB, resourceId = "r_b", workId = workB))
@@ -275,208 +237,56 @@ class DownloadRetryWorkerTest {
         }
 
     @Test
-    fun doWorkReEnqueuesDownloadWhenRefreshSucceeds() = runBlocking {
-        val taskId = UUID.randomUUID().toString()
-        val oldWorkId = UUID.randomUUID().toString()
-        val retryWorkerId = UUID.randomUUID()
-        database
-            .downloadTaskDao()
-            .insert(
-                createTask(
-                    taskId = taskId,
-                    resourceId = "vid_ok",
-                    url = "https://cdn-old.iwara.tv/download?filename=movie.mp4&sig=expired",
-                    workId = oldWorkId,
-                    retryCount = 1,
-                )
+    fun doWorkReturnsTheTaskToItsOwnPlaceAndDispatchesItWhenItsTurnComes() = runBlocking {
+        val retrying = createTask(UUID.randomUUID().toString(), "vid_first", retryCount = 2)
+        val running =
+            createTask(
+                UUID.randomUUID().toString(),
+                "vid_second",
+                status = DownloadTaskStatus.QUEUED,
             )
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn-new.iwara.tv/view","download":"https://cdn-new.iwara.tv/download?filename=movie.mp4&sig=refreshed"}}]"""
-                )
-        )
+        for (task in listOf(retrying, running)) {
+            database.downloadTaskDao().insert(task)
+            database.downloadTaskDao().moveToEnd(task.taskId)
+        }
+        // 等待重试的不占名额，后面的先下
+        downloadManager.schedule()
+        assertTrue(hasActiveWork(running))
 
-        val result =
-            createWorker(
-                    retryWorkerId,
-                    workDataOf(
-                        DownloadRetryWorker.KEY_TASK_ID to taskId,
-                        DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to oldWorkId,
-                    ),
-                )
-                .doWork()
+        assertEquals(ListenableWorker.Result.success(), createWorker(retrying).doWork())
 
-        assertEquals(ListenableWorker.Result.success(), result)
-        val updated = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.QUEUED, updated.status)
-        assertNotEquals(oldWorkId, updated.workId)
-        assertTrue(updated.url.contains("sig=refreshed"))
-        assertEquals(1, updated.retryCount)
-        assertTrue(downloadManager.hasExecutionAuthorization(taskId, updated.workId))
+        val returned = database.downloadTaskDao().getTask(retrying.taskId)!!
+        assertEquals(DownloadTaskStatus.QUEUED, returned.status)
+        assertEquals(2, returned.retryCount)
+        assertTrue(hasActiveWork(retrying))
+        assertFalse(hasActiveWork(running))
     }
 
+    /** 上一次已经把任务放回队列，还没派出去进程就被杀了。 */
     @Test
-    fun doWorkReturnsRetryBelowCapAndFailsWhenRetryCapExceeded() = runBlocking {
-        val taskId = UUID.randomUUID().toString()
-        val workId = UUID.randomUUID().toString()
-        val retryWorkerId = UUID.randomUUID()
-        autoResumeEnabled = false
-        automaticRetryEnabled = true
-        downloadManager.grantExecutionAuthorization(taskId, retryWorkerId.toString())
+    fun rerunDispatchesTheTaskThatWasAlreadyReturned() = runBlocking {
+        val task = createTask(UUID.randomUUID().toString(), status = DownloadTaskStatus.QUEUED)
+        database.downloadTaskDao().insert(task)
 
-        database
-            .downloadTaskDao()
-            .insert(
-                createTask(
-                    taskId = taskId,
-                    resourceId = "vid_retry_cap",
-                    workId = workId,
-                    retryCount = 2,
-                )
-            )
+        createWorker(task).doWork()
 
-        // 1. retryCount = 2 (< MAX_SILENT_DOWNLOAD_RETRIES = 3) 时刷新失败 -> 递增到 3 并返回 Result.retry()，同时重新授予下轮执行授权
-        server.enqueue(MockResponse().setResponseCode(503).setBody("busy"))
-        val firstAttempt =
-            createWorker(
-                    retryWorkerId,
-                    workDataOf(
-                        DownloadRetryWorker.KEY_TASK_ID to taskId,
-                        DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to workId,
-                    ),
-                )
-                .doWork()
-
-        assertEquals(ListenableWorker.Result.retry(), firstAttempt)
-        val retrying = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.RETRYING, retrying.status)
-        assertEquals(3, retrying.retryCount)
-        assertTrue(retrying.error.orEmpty().contains("刷新链接失败"))
-        assertTrue(downloadManager.hasExecutionAuthorization(taskId, retryWorkerId.toString()))
-
-        // 2. retryCount 已达上限 3，再次失败 -> 超过上限转 FAILED 并返回 Result.success()
-        server.enqueue(MockResponse().setResponseCode(503).setBody("still busy"))
-        val secondAttempt =
-            createWorker(
-                    retryWorkerId,
-                    workDataOf(
-                        DownloadRetryWorker.KEY_TASK_ID to taskId,
-                        DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to workId,
-                    ),
-                )
-                .doWork()
-
-        assertEquals(ListenableWorker.Result.success(), secondAttempt)
-        val terminal = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.FAILED, terminal.status)
-        assertTrue(terminal.error.orEmpty().contains("刷新链接失败"))
+        assertTrue(hasActiveWork(task))
     }
 
-    @Test
-    fun doWorkPropagatesCancellationExceptionWithoutFailingOrRetrying() = runBlocking {
-        val taskId = UUID.randomUUID().toString()
-        val workId = UUID.randomUUID().toString()
-        val retryWorkerId = UUID.randomUUID()
-        database
-            .downloadTaskDao()
-            .insert(
-                createTask(
-                    taskId = taskId,
-                    resourceId = "vid_cancel",
-                    workId = workId,
-                    retryCount = 1,
-                )
-            )
+    private suspend fun hasActiveWork(task: DownloadTask): Boolean =
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork("download_${task.taskId}")
+            .await()
+            .any { !it.state.isFinished }
 
-        val enteredNetwork = CountDownLatch(1)
-        val releaseNetwork = CountDownLatch(1)
-        val blockingClient =
-            OkHttpClient.Builder()
-                .addInterceptor {
-                    enteredNetwork.countDown()
-                    releaseNetwork.await(5, TimeUnit.SECONDS)
-                    throw java.io.IOException("should be cancelled first")
-                }
-                .build()
-        val blockingApi =
-            Proxy.newProxyInstance(
-                IwaraAPI::class.java.classLoader,
-                arrayOf(IwaraAPI::class.java),
-            ) { _, method, args ->
-                if (method.name == "getVideo") createVideo(args!![0] as String)
-                else error("Unexpected API call: ${method.name}")
-            } as IwaraAPI
-        val cancellingManager =
-            DownloadManager(
-                context = context,
-                database = database,
-                storage = DownloadStorage(context),
-                mediaRepo = MediaRepo(blockingClient, blockingApi),
-                readAutoResumeEnabled = { true },
-                readAutomaticRetryEnabled = { true },
-            )
-        stopKoin()
-        startKoin {
-            modules(
-                module {
-                    single { database }
-                    single { cancellingManager }
-                }
-            )
-        }
-
-        val worker =
-            createWorker(
-                retryWorkerId,
-                workDataOf(
-                    DownloadRetryWorker.KEY_TASK_ID to taskId,
-                    DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to workId,
-                ),
-            )
-
-        val job = launch(Dispatchers.Default) { worker.doWork() }
-        assertTrue(enteredNetwork.await(5, TimeUnit.SECONDS))
-        job.cancel()
-        releaseNetwork.countDown()
-        job.join()
-
-        assertTrue(job.isCancelled)
-        val persisted = database.downloadTaskDao().getTask(taskId)!!
-        assertEquals(DownloadTaskStatus.RETRYING, persisted.status)
-        assertEquals(1, persisted.retryCount)
-
-        // 显式 CancellationException 抛出同样不得被吞为 Result.retry() 或 FAILED
-        getVideoHandler = { throw CancellationException("explicit cancel") }
-        stopKoin()
-        startKoin {
-            modules(
-                module {
-                    single { database }
-                    single { downloadManager }
-                }
-            )
-        }
-        var caughtCancellation = false
-        try {
-            createWorker(
-                    retryWorkerId,
-                    workDataOf(
-                        DownloadRetryWorker.KEY_TASK_ID to taskId,
-                        DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to workId,
-                    ),
-                )
-                .doWork()
-        } catch (_: CancellationException) {
-            caughtCancellation = true
-        }
-        assertTrue(caughtCancellation)
-        assertEquals(
-            DownloadTaskStatus.RETRYING,
-            database.downloadTaskDao().getTask(taskId)!!.status,
+    private fun createWorker(task: DownloadTask): DownloadRetryWorker =
+        createWorker(
+            UUID.randomUUID(),
+            workDataOf(
+                DownloadRetryWorker.KEY_TASK_ID to task.taskId,
+                DownloadRetryWorker.KEY_DOWNLOAD_WORK_ID to task.workId,
+            ),
         )
-    }
 
     private fun createWorker(workerId: UUID, inputData: Data): DownloadRetryWorker {
         val executor = SynchronousExecutor()
@@ -517,45 +327,6 @@ class DownloadRetryWorkerTest {
             createdAt = 1000L,
             status = status,
             workId = workId,
-        )
-
-    private fun createVideo(id: String): Video =
-        Video(
-            id = id,
-            title = "Title $id",
-            liked = false,
-            numComments = 0,
-            numLikes = 0,
-            numViews = 0,
-            body = null,
-            createdAt = Instant.ofEpochSecond(1_700_000_000L),
-            updatedAt = Instant.ofEpochSecond(1_700_000_000L),
-            deletedAt = null,
-            slug = null,
-            user =
-                User(
-                    id = "author_$id",
-                    username = "user_$id",
-                    name = "Author $id",
-                    createdAt = Instant.EPOCH,
-                    updatedAt = Instant.EPOCH,
-                    deletedAt = null,
-                    followedBy = false,
-                    following = false,
-                    friend = false,
-                    premium = false,
-                    role = "user",
-                    seenAt = null,
-                    avatar = null,
-                ),
-            tags = emptyList(),
-            private = false,
-            rating = "general",
-            status = "complete",
-            embedUrl = null,
-            file = null,
-            fileUrl = "https://filesq.iwara.tv/file/$id?expires=1799999999",
-            thumbnail = 1,
         )
 
     private fun completedVoidFuture(): ListenableFuture<Void> {

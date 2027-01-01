@@ -55,6 +55,7 @@ internal class DownloadSourcePool(
     originalUrl: String,
     private val client: OkHttpClient,
     private val directory: CdnDirectory,
+    private val budget: DownloadCdnBudget,
     private val refreshLink: (suspend () -> String)? = null,
     private val onBind: ((Call) -> Unit)? = null,
     private val onUnbind: ((Call) -> Unit)? = null,
@@ -166,7 +167,7 @@ internal class DownloadSourcePool(
 
     /** 正在恢复的文件若更换了主节点，应先比对上次保存的内容抽样而不是全局比较 ETag。 */
     suspend fun matchesFingerprint(expected: String): Boolean {
-        val sampled = DownloadCdnBudget.withPermit { samples(primaryUrl, anchorValidator) }
+        val sampled = budget.withPermit { samples(primaryUrl, anchorValidator) }
         fingerprint = sampled.second
         val matches = sampled.second == expected
         if (!matches) {
@@ -188,7 +189,7 @@ internal class DownloadSourcePool(
                 val networkAtStart = network
                 try {
                     val candidates = directory.candidates(primaryUrl.host, onBind, onUnbind)
-                    DownloadCdnBudget.withPermit {
+                    budget.withPermit {
                         val primarySamples = samples(primaryUrl, anchorValidator)
                         synchronized(this@DownloadSourcePool) {
                             if (fingerprint != null && fingerprint != primarySamples.second) {
@@ -343,7 +344,7 @@ internal class DownloadSourcePool(
             val anchorUrl = resolve(updated, primaryUrl.host)
             val sampled =
                 try {
-                    DownloadCdnBudget.withPermit { samples(anchorUrl, anchorValidator) }
+                    budget.withPermit { samples(anchorUrl, anchorValidator) }
                 } catch (e: Exception) {
                     if (e is DownloadCdnIntegrityException) {
                         synchronized(this) { identityFailed = true }

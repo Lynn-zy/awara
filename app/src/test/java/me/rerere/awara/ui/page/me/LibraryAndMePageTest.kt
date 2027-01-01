@@ -144,6 +144,7 @@ class LibraryAndMePageTest {
                             mediaRepo = MediaRepo(OkHttpClient(), stubApi),
                             readAutoResumeEnabled = { false },
                             readAutomaticRetryEnabled = { false },
+                            readConcurrentLimit = { 2 },
                         )
                     }
                 }

@@ -118,6 +118,9 @@ class AppUpdateDownloadTest {
                 database = database,
                 storage = DownloadStorage(context),
                 mediaRepo = MediaRepo(OkHttpClient(), api),
+                readAutoResumeEnabled = { false },
+                readAutomaticRetryEnabled = { false },
+                readConcurrentLimit = { 2 },
             )
     }
 

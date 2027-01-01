@@ -277,6 +277,7 @@
     <string name="download_completed">Downloaded videos</string>
     <string name="download_manager_empty">No active downloads</string>
     <string name="download_task_queued">Queued</string>
+    <string name="download_task_connecting">Connecting</string>
     <string name="download_task_running">Downloading</string>
     <string name="download_task_paused">Paused</string>
     <string name="download_task_saving">Saving</string>
@@ -288,7 +289,6 @@
     <string name="download_task_unknown_progress">%1$s downloaded</string>
     <string name="download_task_pause">Pause</string>
     <string name="download_task_resume">Resume</string>
-    <string name="download_task_resuming">Connecting</string>
     <string name="download_task_cancel">Cancel</string>
     <string name="download_task_install">Install</string>
     <string name="download_task_delete">Delete</string>

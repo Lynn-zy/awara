@@ -234,6 +234,7 @@
     <string name="download_completed">已下载视频</string>
     <string name="download_manager_empty">暂无下载任务</string>
     <string name="download_task_queued">排队中</string>
+    <string name="download_task_connecting">连接中</string>
     <string name="download_task_running">下载中</string>
     <string name="download_task_paused">已暂停</string>
     <string name="download_task_saving">保存中</string>
@@ -244,7 +245,6 @@
     <string name="download_task_unknown_progress">已下载 %1$s</string>
     <string name="download_task_pause">暂停</string>
     <string name="download_task_resume">继续</string>
-    <string name="download_task_resuming">连接中</string>
     <string name="download_task_cancel">取消</string>
     <string name="download_task_install">安装</string>
     <string name="download_task_delete">删除</string>

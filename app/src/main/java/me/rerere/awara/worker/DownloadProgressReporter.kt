@@ -32,12 +32,12 @@ internal class DownloadProgressReporter(
             taskType = taskType,
         )
 
-    /** 构造任务开始执行时挂载前台服务所需的初始排队通知信息。 */
+    /** 构造任务开始执行时挂载前台服务所需的初始通知信息。 */
     fun createInitialForegroundInfo(): ForegroundInfo =
         ForegroundInfo(
             notificationId,
             notificationBuilder
-                .setContentText(appContext.getString(R.string.download_task_queued))
+                .setContentText(appContext.getString(R.string.download_task_connecting))
                 .setProgress(100, 0, true)
                 .build(),
         )

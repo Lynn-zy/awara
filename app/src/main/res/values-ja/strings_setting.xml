@@ -6,4 +6,5 @@
     <string name="setting_video_list_layout_title">作品リストの表示</string>
     <string name="setting_video_list_layout_cards">2列のカード</string>
     <string name="setting_video_list_layout_rows">1列のリスト</string>
+    <string name="setting_download_concurrent_limit_title">同時にダウンロードする数</string>
 </resources>

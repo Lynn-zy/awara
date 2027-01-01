@@ -123,7 +123,6 @@ internal fun DownloadManagerTopBar(
     tasks: List<DownloadTask>,
     isBatchOperating: Boolean,
     hasOperatingTasks: Boolean,
-    hasResumingTasks: Boolean,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
     onRequestCancelAll: () -> Unit,
@@ -169,7 +168,6 @@ internal fun DownloadManagerTopBar(
                         },
                         enabled =
                             canMutateBatch &&
-                                !hasResumingTasks &&
                                 (counts.pausableCount > 0 || counts.resumableCount > 0),
                     )
                     DropdownMenuItem(

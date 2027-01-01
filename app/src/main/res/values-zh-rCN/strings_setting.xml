@@ -6,4 +6,5 @@
     <string name="setting_video_list_layout_title">作品列表布局</string>
     <string name="setting_video_list_layout_cards">双列卡片</string>
     <string name="setting_video_list_layout_rows">单列列表</string>
+    <string name="setting_download_concurrent_limit_title">同时下载任务数</string>
 </resources>

@@ -25,31 +25,24 @@ import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.io.FileNotFoundException
 import java.lang.reflect.Proxy
-import java.net.InetAddress
-import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import me.rerere.awara.R
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadStorage
+import me.rerere.awara.data.download.DownloadTaskId
 import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.DownloadTaskStatus
 import me.rerere.awara.data.entity.DownloadTaskType
-import me.rerere.awara.data.entity.User
-import me.rerere.awara.data.entity.Video
 import me.rerere.awara.data.repo.MediaRepo
 import me.rerere.awara.data.source.IwaraAPI
 import me.rerere.awara.di.AppDatabase
 import me.rerere.awara.ui.component.common.UiState
 import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,8 +63,8 @@ import org.robolectric.shadows.ShadowContentResolver
 /**
  * [DownloadManagerVM] 下载任务管理 ViewModel Robolectric 测试。
  *
- * 验证页面初始化的 `reconcile` 对账收敛、列表空/成功状态切换、单任务 `resume`/`pause`/`cancel` 与
- * `resumingIds` 进度基准消退、批量操作的错误聚合清除，以及公开 `connectionSnapshots` 状态流更新。
+ * 验证页面初始化的 `reconcile` 对账收敛、列表空/成功状态切换、单任务 `resume`/`pause`/`cancel`、
+ * 批量操作的错误聚合清除，以及公开 `connectionSnapshots` 状态流更新。
  */
 @SuppressLint("RestrictedApi")
 @RunWith(RobolectricTestRunner::class)
@@ -81,20 +74,10 @@ class DownloadManagerVMTest {
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var storage: DownloadStorage
-    private lateinit var server: MockWebServer
     private lateinit var workerFactory: HoldWorkerFactory
     private lateinit var provider: LocalTestProvider
     private lateinit var downloadManager: DownloadManager
     private lateinit var viewModelStore: ViewModelStore
-
-    private var videoProvider: (String) -> Video = { id -> createVideo(id) }
-    private var dispatcherHandler: (RecordedRequest) -> MockResponse = {
-        MockResponse()
-            .setResponseCode(200)
-            .setBody(
-                """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn.iwara.tv/v.mp4","download":"https://cdn.iwara.tv/download?filename=v.mp4"}}]"""
-            )
-    }
 
     @Before
     fun setUp() {
@@ -131,52 +114,23 @@ class DownloadManagerVMTest {
             )
         )
 
-        server = MockWebServer()
-        // 显式绑定 127.0.0.1 回环地址，避免双栈环境解析耗时与异常
-        server.start(InetAddress.getByName("127.0.0.1"), 0)
-        server.dispatcher =
-            object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse =
-                    dispatcherHandler(request)
-            }
-
         val api =
             Proxy.newProxyInstance(
                 IwaraAPI::class.java.classLoader,
                 arrayOf(IwaraAPI::class.java),
-            ) { _, method, args ->
-                when (method.name) {
-                    "getVideo" -> {
-                        val id = args?.firstOrNull() as? String ?: "vid"
-                        videoProvider(id)
-                    }
-                    else -> error("Unexpected API call: ${method.name}")
-                }
+            ) { _, method, _ ->
+                error("列表操作不该联网：${method.name}")
             } as IwaraAPI
-
-        val client =
-            OkHttpClient.Builder()
-                .addInterceptor { chain ->
-                    val request = chain.request()
-                    val loopback =
-                        request.url
-                            .newBuilder()
-                            .scheme("http")
-                            .host("127.0.0.1")
-                            .port(server.port)
-                            .build()
-                    chain.proceed(request.newBuilder().url(loopback).build())
-                }
-                .build()
 
         downloadManager =
             DownloadManager(
                 context = context,
                 database = database,
                 storage = storage,
-                mediaRepo = MediaRepo(client, api),
+                mediaRepo = MediaRepo(OkHttpClient(), api),
                 readAutoResumeEnabled = { false },
                 readAutomaticRetryEnabled = { true },
+                readConcurrentLimit = { 2 },
             )
         viewModelStore = ViewModelStore()
     }
@@ -186,7 +140,6 @@ class DownloadManagerVMTest {
         viewModelStore.clear()
         workerFactory.finishAll()
         WorkManagerImpl.setDelegate(null)
-        server.shutdown()
         database.close()
         stopKoin()
     }
@@ -216,39 +169,26 @@ class DownloadManagerVMTest {
     }
 
     @Test
-    fun resumeTracksResumingIdsUntilBytesAdvanceAndClearsOnProgress() = runBlocking {
-        val destUri = provider.createFile("resume_vm.mp4")
-        val resTaskId = UUID.randomUUID().toString()
+    fun resumeReturnsTheTaskToTheQueueWithItsProgress() = runBlocking {
         val task =
-            createPausedTask(resTaskId, "vid_res", destUri.toString())
-                .copy(downloadedBytes = 1_000L, totalBytes = 10_000L)
+            createPausedTask(UUID.randomUUID().toString(), "vid_res").copy(totalBytes = 10_000L)
         database.downloadTaskDao().insert(task)
-
+        downloadManager.parts.file(DownloadTaskId.parse(task.taskId)).writeBytes(ByteArray(1_000))
         val vm = createViewModel()
         waitUntil { vm.state.uiState == UiState.Success }
 
         vm.resume(task.taskId)
-        waitUntil(
-            message = {
-                "resume did not enter QUEUED: opError=${vm.state.operationError}, tasks=${vm.state.tasks}"
-            }
-        ) {
-            vm.state.tasks.firstOrNull()?.status == DownloadTaskStatus.QUEUED &&
-                task.taskId in vm.state.resumingIds &&
-                task.taskId !in vm.state.operatingIds
+        waitUntil {
+            vm.state.tasks.single().status == DownloadTaskStatus.QUEUED &&
+                vm.state.operatingIds.isEmpty()
         }
 
-        // 模拟 Worker 进入 RUNNING 且推进实际下载字节数超越基线，验证 resumingIds 自动消退
-        val updated = database.downloadTaskDao().getTask(task.taskId)!!
-        database
-            .downloadTaskDao()
-            .update(updated.copy(status = DownloadTaskStatus.RUNNING, downloadedBytes = 2_048L))
-        waitUntil { task.taskId !in vm.state.resumingIds }
+        assertEquals(1_000L, vm.state.tasks.single().downloadedBytes)
         assertNull(vm.state.operationError)
     }
 
     @Test
-    fun pauseRejectsSavingTaskWithErrorAndCancelInterruptsInFlightResume() = runBlocking {
+    fun pauseRejectsSavingTaskWithError() = runBlocking {
         // 先创建 VM 完成初始 reconcile，避免没有真实 Work 的 SAVING 样本被初始对账收敛为 FAILED
         val vm = createViewModel()
         waitUntil { vm.state.uiState == UiState.Empty }
@@ -264,39 +204,6 @@ class DownloadManagerVMTest {
 
         vm.clearOperationError()
         assertNull(vm.state.operationError)
-
-        // 准备一条阻塞在解析播放源 HTTP 请求上的 PAUSED 任务，验证 cancel 会立即打断挂起中的 resume
-        val parseRequestStarted = CountDownLatch(1)
-        val allowParseFinish = CountDownLatch(1)
-        val targetUri = provider.createFile("cancel_inflight.mp4")
-        val pausedTask =
-            createPausedTask(UUID.randomUUID().toString(), "vid_inflight", targetUri.toString())
-        database.downloadTaskDao().insert(pausedTask)
-        waitUntil { vm.state.tasks.any { it.taskId == pausedTask.taskId } }
-        dispatcherHandler = {
-            parseRequestStarted.countDown()
-            allowParseFinish.await(5, TimeUnit.SECONDS)
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """[{"id":"src","name":"Source","type":"video/mp4","src":{"view":"https://cdn.iwara.tv/v.mp4","download":"https://cdn.iwara.tv/download?filename=v.mp4"}}]"""
-                )
-        }
-
-        try {
-            vm.resume(pausedTask.taskId)
-            assertTrue(parseRequestStarted.await(5, TimeUnit.SECONDS))
-
-            vm.cancel(pausedTask.taskId)
-            waitUntil {
-                runBlocking { database.downloadTaskDao().getTask(pausedTask.taskId) } == null &&
-                    pausedTask.taskId !in vm.state.operatingIds
-            }
-            shadowOf(Looper.getMainLooper()).idle()
-            assertNull(vm.state.operationError)
-        } finally {
-            allowParseFinish.countDown()
-        }
     }
 
     @Test
@@ -310,14 +217,10 @@ class DownloadManagerVMTest {
             .insert(createPausedTask(batchOkId, "vid_ok", uriOk.toString()))
         database
             .downloadTaskDao()
-            .insert(createPausedTask(batchFailId, "vid_fail", uriFail.toString()))
-
-        videoProvider = { id ->
-            if (id == "vid_fail") {
-                throw IllegalStateException("metadata fetch boom")
-            }
-            createVideo(id)
-        }
+            .insert(
+                // 很早以前的任务没有记清晰度，没法继续
+                createPausedTask(batchFailId, "vid_fail", uriFail.toString()).copy(quality = "")
+            )
 
         val vm = createViewModel()
         waitUntil { vm.state.tasks.size == 2 }
@@ -325,12 +228,11 @@ class DownloadManagerVMTest {
         vm.resumeAll()
         waitUntil { !vm.state.isBatchOperating && vm.state.batchError != null }
 
+        assertEquals(1, vm.state.batchError?.failedCount)
         assertEquals(
-            "unexpected batchError sample=${vm.state.batchError?.sampleError}",
-            1,
-            vm.state.batchError?.failedCount,
+            context.getString(R.string.download_quality_missing),
+            vm.state.batchError?.sampleError,
         )
-        assertTrue(vm.state.batchError!!.sampleError.contains("metadata fetch boom"))
         assertEquals(
             DownloadTaskStatus.QUEUED,
             vm.state.tasks.first { it.taskId == batchOkId }.status,
@@ -466,47 +368,6 @@ class DownloadManagerVMTest {
             totalBytes = 10_000L,
             workId = UUID.randomUUID().toString(),
             destinationUri = destinationUri,
-        )
-    }
-
-    private fun createVideo(id: String): Video {
-        return Video(
-            id = id,
-            title = "Video $id",
-            liked = false,
-            numComments = 0,
-            numLikes = 0,
-            numViews = 0,
-            body = null,
-            createdAt = Instant.EPOCH,
-            updatedAt = Instant.EPOCH,
-            deletedAt = null,
-            slug = null,
-            user =
-                User(
-                    id = "author_1",
-                    username = "author_user",
-                    name = "Author",
-                    createdAt = Instant.EPOCH,
-                    updatedAt = Instant.EPOCH,
-                    deletedAt = null,
-                    followedBy = false,
-                    following = false,
-                    friend = false,
-                    premium = false,
-                    role = "user",
-                    seenAt = null,
-                    status = "active",
-                    avatar = null,
-                ),
-            tags = emptyList(),
-            private = false,
-            rating = "general",
-            status = "complete",
-            embedUrl = null,
-            file = null,
-            fileUrl = "https://filesq.iwara.tv/file/$id?expires=1799999999",
-            thumbnail = 1,
         )
     }
 
