@@ -455,21 +455,23 @@ class PlaylistDetailPageTest : SitePageTestBase() {
         }
     }
 
+    private fun defaultPlaylistThumbnail() =
+        PlaylistThumbnail(
+            file =
+                File(
+                    id = "playlist_thumb",
+                    mime = "video/mp4",
+                    name = "thumb.mp4",
+                    path = "",
+                    type = "video",
+                    duration = 60,
+                ),
+            thumbnail = 0,
+        )
+
     @Test
     fun processDeathRestoreOnLaterPageUsesPlaylistCoverUntilPageOneLoads() {
-        playlistThumbnail =
-            PlaylistThumbnail(
-                file =
-                    File(
-                        id = "playlist_thumb",
-                        mime = "video/mp4",
-                        name = "thumb.mp4",
-                        path = "",
-                        type = "video",
-                        duration = 60,
-                    ),
-                thumbnail = 0,
-            )
+        playlistThumbnail = defaultPlaylistThumbnail()
         val playlistCover =
             requireNotNull(
                 Playlist("pl_1", totalVideos, PLAYLIST_TITLE, user("owner"), null, playlistThumbnail)
@@ -501,6 +503,52 @@ class PlaylistDetailPageTest : SitePageTestBase() {
             screen.settle()
             assertEquals(
                 "翻回第 1 页后切换为前 4 个视频的封面拼图",
+                listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
+                screen.mosaicQuadrantColors(),
+            )
+        }
+    }
+
+    @Test
+    fun waterfallProcessDeathRestoreShowsFirstPageMosaicAndKeepsItWhenLoadingMore() {
+        playlistThumbnail = defaultPlaylistThumbnail()
+        val playlistCover =
+            requireNotNull(
+                Playlist("pl_1", totalVideos, PLAYLIST_TITLE, user("owner"), null, playlistThumbnail)
+                    .coverUrl()
+            )
+        val coverColors =
+            mapOf(
+                playlistCover to Color.CYAN,
+                "cover://pl_video_0" to Color.RED,
+                "cover://pl_video_1" to Color.GREEN,
+                "cover://pl_video_2" to Color.BLUE,
+                "cover://pl_video_3" to Color.YELLOW,
+                "cover://pl_video_32" to Color.MAGENTA,
+                "cover://pl_video_64" to Color.DKGRAY,
+            )
+        installColorImageLoader { coverColors[it] }
+        browseMode.select(BrowseMode.Waterfall)
+
+        val handle = SavedStateHandle(mapOf("id" to "pl_1", "playlist.page" to 2))
+        onPage(vm = viewModel(handle), coverOf = { "cover://${it.id}" }) { screen, _ ->
+            assertEquals(listOf(1, 2), pageRequests.sorted())
+            assertEquals(
+                "瀑布模式恢复到第 2 页时应直接显示第 1 页前 4 个视频的封面拼图",
+                listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
+                screen.mosaicQuadrantColors(),
+            )
+
+            repeat(20) {
+                if (3 in pageRequests) return@repeat
+                screen.dragVertically(1400f, 150f)
+                screen.settle()
+            }
+            assertTrue("瀑布模式续载第 3 页", 3 in pageRequests)
+            screen.clickContentDescription("回到顶部")
+            screen.settle()
+            assertEquals(
+                "续载第 3 页后头部拼图仍保持第 1 页前 4 个视频",
                 listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
                 screen.mosaicQuadrantColors(),
             )
