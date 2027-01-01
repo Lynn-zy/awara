@@ -4,6 +4,7 @@ import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.net.ProtocolException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
@@ -25,7 +26,7 @@ import okhttp3.Response
  * 单区间分块 HTTP 传输与落盘校验器。
  *
  * 负责发起单个 `Range: bytes=start-end` 请求、校验响应头与强 ETag、流式写入 [FileChannel] 并计算 SHA-256；
- * 在完成提交前强制 `channel.force(true)`，并在协程/请求取消时保留已验证的连续前缀字节。
+ * 在完成提交前强制 `channel.force(true)`，取消或连接断开时保留已经收到的连续前缀字节。
  */
 internal class SegmentedChunkTransfer(
     private val dedicatedClient: OkHttpClient,
@@ -106,12 +107,17 @@ internal class SegmentedChunkTransfer(
                         onProgressUpdate(transfer.finalReadBytes)
                     }
                 } catch (e: Exception) {
+                    // 服务器少发了数据就收尾的不算断开，不可信。多节点时这一块会马上换个节点整块重下，留了就重复了
+                    val connectionLost =
+                        readingNetwork && e !is ProtocolException && !hasSourcePool
                     if (
                         !committed &&
                             chunkWritten > 0L &&
-                            (call.isCanceled() || !currentCoroutineContext().isActive)
+                            (connectionLost ||
+                                call.isCanceled() ||
+                                !currentCoroutineContext().isActive)
                     ) {
-                        retainCancelledChunkPrefix(
+                        retainChunkPrefix(
                             targetFile = targetFile,
                             channel = channel,
                             chunkStart = chunkStart,
@@ -230,7 +236,7 @@ internal class SegmentedChunkTransfer(
         return ChunkTransferOutcome(sha256Hex = sha256Hex, finalReadBytes = finalReadBytes)
     }
 
-    private suspend fun retainCancelledChunkPrefix(
+    private suspend fun retainChunkPrefix(
         targetFile: File,
         channel: FileChannel,
         chunkStart: Long,

@@ -42,6 +42,11 @@ internal class DownloadProgressReporter(
                 .build(),
         )
 
+    /** 断网停下来以后，把通知换回准备下载的样子。 */
+    fun showConnecting() {
+        notificationCompat.notify(notificationId, createInitialForegroundInfo().notification)
+    }
+
     /** 同步更新任务已下载字节与总长度至数据库，并刷新系统静默进度通知。 */
     suspend fun reportProgress(downloadedBytes: Long, totalBytes: Long) {
         appDatabase

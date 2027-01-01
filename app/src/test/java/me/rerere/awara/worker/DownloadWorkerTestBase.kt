@@ -34,12 +34,16 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.lang.reflect.Proxy
 import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import javax.net.ServerSocketFactory
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.R
@@ -80,6 +84,7 @@ abstract class DownloadWorkerTestBase {
     protected val videos = VideoServer()
     private lateinit var context: Context
     private lateinit var server: MockWebServer
+    private val connections = CopyOnWriteArrayList<Socket>()
 
     protected var autoResumeEnabled = true
     protected var automaticRetryEnabled = true
@@ -89,6 +94,8 @@ abstract class DownloadWorkerTestBase {
     /** 进入前台服务前要等它，给测试卡住某个任务用；参数是任务编号 */
     protected var beforeForeground: (String) -> ListenableFuture<Void>? = { null }
     protected var backgroundRunLimit: Duration = 1.minutes
+    /** 断过网以后要稳住多久才接着下 */
+    protected var networkSettleTime: Duration = 250.milliseconds
     /** WorkManager 派出的下载作业只占着不运行，测试自己用 [createWorker] 跑同一个作业 */
     protected var holdDownloads = false
 
@@ -131,6 +138,7 @@ abstract class DownloadWorkerTestBase {
 
         server = MockWebServer()
         server.dispatcher = videos
+        server.serverSocketFactory = RecordingServerSocketFactory()
         server.start(InetAddress.getByName("127.0.0.1"), 0)
 
         val api =
@@ -291,6 +299,7 @@ abstract class DownloadWorkerTestBase {
                 ),
             readMultiCdnEnabled = { false },
             backgroundRunLimit = backgroundRunLimit,
+            network = DownloadNetwork(context, networkSettleTime),
         )
 
     private fun enterForeground(): ListenableFuture<Void> =
@@ -302,16 +311,39 @@ abstract class DownloadWorkerTestBase {
 
     /** 断网和来网 */
     protected fun setOnline(online: Boolean) {
-        val connectivity = application.getSystemService(ConnectivityManager::class.java)
-        val shadow = shadowOf(connectivity)
-        shadow.setDefaultNetworkActive(online)
-        if (online) {
-            shadow.networkCallbacks.forEach { it.onAvailable(connectivity.activeNetwork!!) }
-        }
+        shadowOf(application.getSystemService(ConnectivityManager::class.java))
+            .setDefaultNetworkActive(online)
     }
+
+    /** 把正在传的连接硬断开，和断网时一样；服务器正常收尾的是另一回事。 */
+    protected fun breakConnections() {
+        connections.forEach {
+            runCatching { it.setSoLinger(true, 0) }
+            it.close()
+        }
+        connections.clear()
+    }
+
+    protected fun isOnline(): Boolean =
+        application.getSystemService(ConnectivityManager::class.java).activeNetwork != null
 
     private fun doneFuture(): ListenableFuture<Void> =
         SettableFuture.create<Void>().apply { set(null) }
+
+    private inner class RecordingServerSocketFactory : ServerSocketFactory() {
+        override fun createServerSocket(): ServerSocket =
+            object : ServerSocket() {
+                override fun accept(): Socket = super.accept().also(connections::add)
+            }
+
+        override fun createServerSocket(port: Int) = throw UnsupportedOperationException()
+
+        override fun createServerSocket(port: Int, backlog: Int) =
+            throw UnsupportedOperationException()
+
+        override fun createServerSocket(port: Int, backlog: Int, ifAddress: InetAddress?) =
+            throw UnsupportedOperationException()
+    }
 
     private inner class TestWorkerFactory : WorkerFactory() {
         override fun createWorker(
@@ -349,7 +381,7 @@ abstract class DownloadWorkerTestBase {
         val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
         /** 换链接口给的新链接，没有就返回 404 */
         val renewedLinks = ConcurrentHashMap<String, String>()
-        /** 收到正文请求时调用，可以在里面等 */
+        /** 收到正文请求时调用，返回 500 的也算，可以在里面等 */
         @Volatile var onBodyRequest: (String) -> Unit = {}
 
         fun payload(file: String): ByteArray =
@@ -365,7 +397,10 @@ abstract class DownloadWorkerTestBase {
                     )
             }
             val file = url.queryParameter("filename")!!.removeSuffix(".mp4")
-            if (file in broken) return MockResponse().setResponseCode(500)
+            if (file in broken) {
+                onBodyRequest(file)
+                return MockResponse().setResponseCode(500)
+            }
             if (url.queryParameter("sig") == "expired") return MockResponse().setResponseCode(403)
             val bytes = payload(file)
             val range = Regex("bytes=(\\d+)-(\\d*)").matchEntire(request.getHeader("Range").orEmpty())!!

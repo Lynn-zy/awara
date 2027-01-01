@@ -7,9 +7,11 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadRangeStore
@@ -18,6 +20,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +102,65 @@ class DownloadWorkerTest : DownloadWorkerTestBase() {
 
         waitUntil("下完入库") { currentTask(task) == null }
         assertArrayEquals(videos.payload("reuploaded"), downloadedBytes("video"))
+    }
+
+    /** 有网但连接断了仍然算失败。已经收到的留着，重试时接着下，不用把这一块从头来过。 */
+    @Test
+    fun aDroppedConnectionFailsButKeepsWhatHasArrived() = runBlocking {
+        automaticRetryEnabled = false
+        videos.slow += "video"
+        val task = addTask("video")
+
+        downloadManager.schedule()
+        waitUntil("传了一部分") { partFile(task).length() > 0 }
+        breakConnections()
+        waitUntil("失败") { currentTask(task)?.status == DownloadTaskStatus.FAILED }
+
+        videos.slow.clear()
+        downloadManager.resume(task.taskId)
+        waitUntil("下完入库") { currentTask(task) == null }
+        assertTrue(videos.bodyRequests.last().start > 0)
+        assertArrayEquals(videos.payload("video"), downloadedBytes("video"))
+    }
+
+    /** 普通后台作业时长有限，断网后不在里面干等，退出去让系统重跑。系统报告断网比连接断开晚一点。 */
+    @Test
+    fun anOutageWithoutAForegroundServiceLeavesTheTaskQueuedForTheRerun() = runBlocking {
+        holdDownloads = true
+        foregroundAllowed = false
+        videos.slow += "video"
+        addTask("video")
+        downloadManager.schedule()
+        val task = database.downloadTaskDao().findByResourceId("video")!!
+
+        val running = async(Dispatchers.Default) { createWorker(task).doWork() }
+        waitUntil("传了一部分") { partFile(task).length() > 0 }
+        breakConnections()
+        delay(500)
+        setOnline(false)
+        assertEquals(ListenableWorker.Result.retry(), running.await())
+        assertEquals(DownloadTaskStatus.QUEUED, currentTask(task)?.status)
+
+        videos.slow.clear()
+        setOnline(true)
+        assertEquals(ListenableWorker.Result.success(), createWorker(task).doWork())
+        assertTrue(videos.bodyRequests.last().start > 0)
+        assertArrayEquals(videos.payload("video"), downloadedBytes("video"))
+    }
+
+    /** 换链接要联网，这期间任务可能被暂停或挤下来，分块不能跟着没了。 */
+    @Test
+    fun aTaskStoppedWhileRenewingItsLinkKeepsItsParts() = runBlocking {
+        videos.renewedLinks["video"] = downloadLink("video", file = "reuploaded")
+        val task = addTask("video")
+        partFile(task).writeBytes(ByteArray(1024))
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking { downloadManager.renewSource(task) }
+        }
+
+        assertEquals(1024L, partFile(task).length())
+        assertEquals(task.url, currentTask(task)?.url)
     }
 
     /** 系统停掉作业后会自己重跑，任务要留在队列里，不能变成要用户来继续的「已暂停」。 */

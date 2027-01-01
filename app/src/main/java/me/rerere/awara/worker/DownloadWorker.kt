@@ -3,7 +3,6 @@ package me.rerere.awara.worker
 import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Build
 import android.util.Log
 import androidx.work.CoroutineWorker
@@ -16,10 +15,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,6 +25,7 @@ import me.rerere.awara.data.download.DownloadCdnBudget
 import me.rerere.awara.data.download.DownloadManager
 import me.rerere.awara.data.download.DownloadNotifications
 import me.rerere.awara.data.download.DownloadStorage
+import me.rerere.awara.data.download.DownloadTaskId
 import me.rerere.awara.data.download.RangeDownloader
 import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.DownloadTaskType
@@ -49,6 +46,7 @@ internal constructor(
     params: WorkerParameters,
     private val readMultiCdnEnabled: () -> Boolean,
     private val backgroundRunLimit: Duration = BACKGROUND_RUN_LIMIT,
+    private val network: DownloadNetwork = DownloadNetwork(appContext),
 ) : CoroutineWorker(appContext, params), KoinComponent {
     constructor(appContext: Context, params: WorkerParameters) : this(
         appContext = appContext,
@@ -136,14 +134,31 @@ internal constructor(
             )
         val inForeground = enterForeground(progressReporter.createInitialForegroundInfo())
         downloadManager.markWorkStarted(workId)
-        // 没网就不开始，任务留在队列里等；开始了也是失败，还会让位给下一个，断一次网整个队列都变成失败
-        if (!awaitNetwork()) {
-            DownloadNotifications.cancelProgressNotification(appContext, taskId)
-            return Result.retry()
+        // 没网时任务留在队列里等，不算失败，不然断一次网整个队列都变成失败
+        var lostNetwork = false
+        while (network.awaitOnline(justLost = lostNetwork)) {
+            val result = transfer(parsedTaskId, workId, progressReporter, inForeground)
+            if (result != null) return result
+            // 普通后台作业有时长限制，剩下的时间不一定够再下一段，退出去让系统重跑
+            if (!inForeground) break
+            lostNetwork = true
+            progressReporter.showConnecting()
         }
+        DownloadNotifications.cancelProgressNotification(appContext, taskId)
+        return Result.retry()
+    }
 
+    /** @return 作业的结果；中途断了网、任务已经退回排队时为 null */
+    private suspend fun transfer(
+        parsedTaskId: DownloadTaskId,
+        workId: String,
+        progressReporter: DownloadProgressReporter,
+        inForeground: Boolean,
+    ): Result? {
+        val taskId = parsedTaskId.value
         val transferMutex = downloadManager.getTransferMutex(taskId)
         val finalizeState = DownloadFinalizeState()
+        val networkAtStart = network.current
         var receivedNewData = false
         var transferInProgress = false
 
@@ -191,6 +206,12 @@ internal constructor(
                     failureHandler.handleInterruption(taskId, workId, finalizeState)
                     throw e
                 } catch (e: Exception) {
+                    // 别的错误碰巧赶上断网也没关系，有网后重来还会再出一次
+                    if (transferInProgress && network.wasLostSince(networkAtStart)) {
+                        Log.w(TAG, "transfer: 断网了，留在队列里等 taskId=$taskId")
+                        failureHandler.handleInterruption(taskId, workId, finalizeState)
+                        return@withLock null
+                    }
                     failureHandler.handleFailure(
                         taskId = taskId,
                         workId = workId,
@@ -236,25 +257,6 @@ internal constructor(
         ActivityManager.getMyMemoryState(process)
         return process.importance <=
             ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
-    }
-
-    /** @return 是否有网；没有时先等一会儿，短暂断网不用退出重来 */
-    private suspend fun awaitNetwork(): Boolean {
-        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
-        if (connectivity.activeNetwork != null) return true
-        return withTimeoutOrNull(NETWORK_WAIT_LIMIT) {
-            callbackFlow {
-                    val callback =
-                        object : ConnectivityManager.NetworkCallback() {
-                            override fun onAvailable(network: Network) {
-                                trySend(true)
-                            }
-                        }
-                    connectivity.registerDefaultNetworkCallback(callback)
-                    awaitClose { connectivity.unregisterNetworkCallback(callback) }
-                }
-                .first()
-        } ?: false
     }
 
     private suspend fun executeTransfer(
@@ -317,8 +319,5 @@ internal constructor(
         private val BACKGROUND_RUN_LIMIT = 8.minutes
 
         private val APP_OPENING_WAIT_LIMIT = 3.seconds
-
-        // 前台服务会一直不让手机休眠，断网久了就先退出，由 WorkManager 隔一会儿再来看
-        private val NETWORK_WAIT_LIMIT = 1.minutes
     }
 }

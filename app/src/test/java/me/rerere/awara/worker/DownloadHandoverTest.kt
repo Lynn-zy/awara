@@ -9,11 +9,13 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.DownloadTaskStatus
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,5 +144,83 @@ class DownloadHandoverTest : DownloadWorkerTestBase() {
         setOnline(true)
         waitUntil("全部下完") { database.downloadTaskDao().getAllTasksList().isEmpty() }
         assertEquals(listOf("a", "b"), videos.bodyRequests.map { it.file })
+    }
+
+    /** 传到一半断网：回到原位置排队，不算失败也不算重试，网回来接着下，后面的不会趁机插队。 */
+    @Test
+    fun aTaskCutOffByAnOutageWaitsInPlaceAndContinues() = runBlocking {
+        concurrentLimit = 1
+        val first = addTask("a")
+        addTask("b")
+        loseNetworkDuringTransfer(first)
+
+        val waiting = currentTask(first)!!
+        assertEquals(DownloadTaskStatus.QUEUED, waiting.status)
+        assertEquals(0, waiting.retryCount)
+        assertNull(waiting.error)
+        assertTrue(waiting.downloadedBytes > 0)
+
+        setOnline(true)
+        waitUntil("全部下完") { database.downloadTaskDao().getAllTasksList().isEmpty() }
+        assertEquals(listOf("a", "a", "b"), videos.bodyRequests.map { it.file })
+        assertEquals(waiting.downloadedBytes, videos.bodyRequests[1].start.toLong())
+        assertArrayEquals(videos.payload("a"), downloadedBytes("a"))
+    }
+
+    /** 服务器真的出错，只是碰巧赶上断网：有网后再试还是错，照样记成失败。 */
+    @Test
+    fun aRealErrorDuringAnOutageStillFailsOnceTheNetworkIsBack() = runBlocking {
+        automaticRetryEnabled = false
+        videos.broken += "a"
+        val task = addTask("a")
+        videos.onBodyRequest = { setOnline(false) }
+
+        downloadManager.schedule()
+        waitUntil("断网") { !isOnline() }
+        waitUntil("退回排队") { !isTransferring(task) }
+        assertEquals(DownloadTaskStatus.QUEUED, currentTask(task)?.status)
+
+        videos.onBodyRequest = {}
+        setOnline(true)
+        waitUntil("失败") { currentTask(task)?.status == DownloadTaskStatus.FAILED }
+    }
+
+    /** 电梯、地铁里网络一会儿有一会儿没有，不能每次一有网就重来。 */
+    @Test
+    fun aFlickeringNetworkDoesNotRestartTheTaskOverAndOver() = runBlocking {
+        networkSettleTime = 2.seconds
+        loseNetworkDuringTransfer(addTask("a"))
+
+        repeat(4) {
+            setOnline(true)
+            pause(600)
+            setOnline(false)
+            pause(300)
+        }
+        assertEquals(1, videos.bodyRequests.size)
+
+        setOnline(true)
+        waitUntil("下完") { downloadedBytes("a") != null }
+        assertEquals(2, videos.bodyRequests.size)
+    }
+
+    /** 开始下载，[task] 传了一部分时断网，等它停下来。 */
+    private suspend fun loseNetworkDuringTransfer(task: DownloadTask) {
+        videos.slow += task.resourceId
+        downloadManager.schedule()
+        waitUntil("传了一部分") { partFile(task).length() > 0 }
+        setOnline(false)
+        breakConnections()
+        waitUntil("停下来") { !isTransferring(task) }
+        videos.slow.clear()
+    }
+
+    /** 传输锁还拿在作业手里，进度也还没写完 */
+    private fun isTransferring(task: DownloadTask): Boolean =
+        downloadManager.getTransferMutex(task.taskId).isLocked
+
+    private suspend fun pause(millis: Long) {
+        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
+        waitUntil("过 $millis 毫秒") { System.nanoTime() > until }
     }
 }
