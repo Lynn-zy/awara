@@ -14,7 +14,6 @@
     <string name="player_hide_controls">Hide controls</string>
     <string name="player_rewind_seconds">Rewind %1$d seconds</string>
     <string name="player_forward_seconds">Fast forward %1$d seconds</string>
-    <string name="player_seconds">%1$ds</string>
     <string name="video_quality_local_option">%1$s (%2$s)</string>
     <string name="player_ab_not_set">Not set</string>
 </resources>

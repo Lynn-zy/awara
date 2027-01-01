@@ -210,9 +210,9 @@ internal fun Modifier.playerTapGestures(
     isSuppressed: () -> Boolean,
     onPressStart: () -> Unit,
     activeRapidSeekZone: () -> PlayerDoubleTapZone?,
-    onTap: () -> Unit,
+    onTap: (Offset) -> Unit,
     onDoubleTap: (Offset) -> Unit,
-    onRapidSeekTap: (PlayerDoubleTapZone) -> Unit,
+    onRapidSeekTap: (PlayerDoubleTapZone, Offset) -> Unit,
 ): Modifier =
     pointerInput(enabled, enableDoubleTap, gestureKey) {
         if (!enabled) return@pointerInput
@@ -225,7 +225,7 @@ internal fun Modifier.playerTapGestures(
             if (isSuppressed()) return@awaitEachGesture
 
             if (!enableDoubleTap) {
-                onTap()
+                onTap(firstUp.position)
                 return@awaitEachGesture
             }
 
@@ -234,7 +234,7 @@ internal fun Modifier.playerTapGestures(
             if (rapidZone != null && rapidZone != PlayerDoubleTapZone.CENTER) {
                 val tapZone = resolveDoubleTapZone(firstUp.position.x, size.width.toFloat())
                 if (tapZone == rapidZone) {
-                    onRapidSeekTap(rapidZone)
+                    onRapidSeekTap(rapidZone, firstUp.position)
                     return@awaitEachGesture
                 }
             }
@@ -242,7 +242,7 @@ internal fun Modifier.playerTapGestures(
             val secondDown = awaitSecondDown(firstUp)
             if (secondDown == null) {
                 if (!isSuppressed()) {
-                    onTap()
+                    onTap(firstUp.position)
                 }
                 return@awaitEachGesture
             }
@@ -257,7 +257,7 @@ internal fun Modifier.playerTapGestures(
             if (firstZone == secondZone && distance <= maxDoubleTapDistance) {
                 onDoubleTap(secondUp.position)
             } else {
-                onTap()
+                onTap(secondUp.position)
             }
         }
     }

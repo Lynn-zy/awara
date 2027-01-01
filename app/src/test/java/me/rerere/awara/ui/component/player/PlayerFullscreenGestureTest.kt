@@ -903,10 +903,10 @@ class PlayerFullscreenGestureTest {
 
     /**
      * 验证播放完毕暂停后，单击播放器画面任意空白处（0ms 响应，不等待双击超时）可直接从头重播、
-     * 并收起控制栏；同时验证中心重播按钮与底栏播放按钮均可从头重播。
+     * 触发柔白蒙层反馈并收起控制栏；同时验证中心重播按钮与底栏播放按钮均可从头重播。
      */
     @Test
-    fun singleTapAfterPlaybackEndedReplaysImmediatelyAndHidesControls() {
+    fun singleTapAfterPlaybackEndedReplaysImmediatelyWithVeilAndHidesControls() {
         val (player, handler) = createSeekableMockPlayer()
         val playerState =
             PlayerState(
@@ -969,6 +969,10 @@ class PlayerFullscreenGestureTest {
             assertTrue("底层播放器应收到 play 指令", handler.playWhenReadyValue)
             assertFalse("播完单击重播后应收起顶栏", playerState.controllerState.topVisible)
             assertFalse("播完单击重播后应收起底栏", playerState.controllerState.bottomVisible)
+            assertNotNull(
+                "播完单击重播应触发柔白蒙层反馈",
+                findSemanticsNodeByTag(rootSemantics(), "player_initial_play_veil"),
+            )
 
             // 2. 再次回到播完态，点击中心重播按钮同样回到片头并收起控制栏
             handler.lastSeekPositionMs = null

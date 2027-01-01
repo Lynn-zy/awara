@@ -14,7 +14,6 @@
     <string name="player_hide_controls">隐藏控件</string>
     <string name="player_rewind_seconds">快退 %1$d 秒</string>
     <string name="player_forward_seconds">快进 %1$d 秒</string>
-    <string name="player_seconds">%1$d 秒</string>
     <string name="video_quality_local_option">%1$s（%2$s）</string>
     <string name="player_ab_not_set">未设置</string>
 </resources>

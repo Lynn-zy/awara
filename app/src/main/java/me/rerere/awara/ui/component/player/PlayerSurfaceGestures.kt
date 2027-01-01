@@ -67,8 +67,8 @@ internal fun Modifier.playerControllerSurfaceGestures(
             activeRapidSeekZone = {
                 if (doubleTapSeekEnabled) session.doubleTapSeekFeedback?.zone else null
             },
-            onRapidSeekTap = { zone ->
-                if (doubleTapSeekEnabled) session.triggerSideDoubleTapSeek(state, zone)
+            onRapidSeekTap = { zone, tapOffset ->
+                if (doubleTapSeekEnabled) session.triggerSideDoubleTapSeek(state, zone, tapOffset)
             },
             onDoubleTap = { tapOffset ->
                 session.handleDoubleTap(
@@ -78,7 +78,9 @@ internal fun Modifier.playerControllerSurfaceGestures(
                     tapOffset = tapOffset,
                 )
             },
-            onTap = { session.handleSingleTap(state, initialInteractionState.value) },
+            onTap = { tapOffset ->
+                session.handleSingleTap(state, initialInteractionState.value, tapOffset)
+            },
         )
         .playerControlGestures(
             previewState = previewState,

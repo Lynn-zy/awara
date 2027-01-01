@@ -322,8 +322,9 @@
       <div class="pl-spinner">${AW.UI.loadingIndicatorHtml({ contained: true, size: 48, label: '缓冲中' })}</div>
       <div class="pl-mask">${icon('eye-slash')}<span>工作模式已隐藏画面，点击播放</span></div>
       <div class="pl-gesture"></div>
-      <div class="pl-fx left"><div class="pl-fx-bubble">${icon('rewind', 'fill')}<span>10 秒</span></div><em class="num"></em></div>
-      <div class="pl-fx right"><div class="pl-fx-bubble"><span>10 秒</span>${icon('fast-forward', 'fill')}</div><em class="num"></em></div>
+      <i class="pl-glow"></i>
+      ${seekFxHtml('left')}
+      ${seekFxHtml('right')}
       <div class="pl-toast"></div>
       <div class="pl-boost"><span class="pl-chevrons"><i></i><i></i><i></i></span><span class="num"></span></div>
       <div class="pl-level"><span class="pl-level-icon"></span><span class="pl-level-bar"><i></i></span><span class="pl-level-text num"></span></div>
@@ -361,6 +362,16 @@
   };
   // 当前时间是主信息，总时长降一级
   const timeHtml = '<span class="pl-time num"><span class="pl-cur"></span><span class="pl-total"></span></span>';
+  const seekFxHtml = (side) => {
+    const tip = side === 'left' ? -3.5 : 3.5;
+    const chevrons = [0, 1, 2].map((index) => {
+      const order = side === 'left' ? 2 - index : index;
+      const x = 11 + index * 11;
+      return `<path d="M${x - tip} 4.5 ${x + tip} 10 ${x - tip} 15.5" style="animation-delay:${order * 119 - 660}ms"/>`;
+    });
+    return `<div class="pl-fx ${side}"><div class="pl-fx-clip"><i class="pl-glow"></i></div><svg class="pl-fx-chevrons" viewBox="0 0 44 20">${chevrons.join('')}</svg><span class="num"></span><em class="num"></em></div>`;
+  };
+
   const progressHtml = () => '<div class="pl-progress" data-drag><div class="pl-track"><i class="pl-buffer"></i><i class="pl-played"></i><i class="pl-ab"></i></div><span class="pl-ab-mark" data-mark="A"></span><span class="pl-ab-mark" data-mark="B"></span><span class="pl-knob"></span></div>';
 
   /**
@@ -403,7 +414,27 @@
     };
     const poke = () => { if (chromeShown) showChrome(true); };
     /** 第一次放、播完重放：控件一起收起来 */
-    const start = () => { P.play(); showChrome(false); };
+    const restart = (element, duration) => {
+      element.classList.remove('show');
+      void element.offsetWidth;
+      element.classList.add('show');
+      clearTimeout(element._timer);
+      element._timer = setTimeout(() => element.classList.remove('show'), duration);
+    };
+    // 从点的地方漾开一圈白光，半径按播放器的对角线算
+    const glow = (element, point, peak, spread) => {
+      const box = container.getBoundingClientRect();
+      const offset = element.parentElement === container ? 0 : element.parentElement.getBoundingClientRect().left - box.left;
+      const size = Math.hypot(box.width, box.height) * spread * 2;
+      element.style.cssText = `left:${point.x - offset}px;top:${point.y}px;width:${size}px;height:${size}px;--peak:${peak}`;
+      restart(element, 300);
+    };
+    /** 开始播放，point 是点的位置 */
+    const start = (point) => {
+      glow(q('.pl-glow'), point, 0.05, 0.3);
+      P.play();
+      showChrome(false);
+    };
 
     const view = {
       mode,
@@ -516,28 +547,27 @@
     const gesture = q('.pl-gesture');
     let lastTap = null;
     let streak = null;
-    const fx = (side, seconds) => {
+    const fx = (side, seconds, point) => {
       const element = q(`.pl-fx.${side}`);
-      element.querySelector('span').textContent = `${seconds} 秒`;
+      element.querySelector('span').textContent = `${side === 'left' ? '-' : '+'}${seconds}s`;
       element.querySelector('em').textContent = AW.formatTime(P.time);
-      element.classList.remove('show');
-      void element.offsetWidth;
-      element.classList.add('show');
-      clearTimeout(element._timer);
-      element._timer = setTimeout(() => element.classList.remove('show'), 650);
+      element.style.setProperty('--fx-from', element.classList.contains('show') ? 1 : 0.45);
+      restart(element, 600);
+      glow(element.querySelector('.pl-glow'), point, 0.2, 0.26);
     };
-    const handleTap = (clientX, rect) => {
+    const handleTap = (clientX, clientY, rect) => {
+      const point = { x: clientX - rect.left, y: clientY - rect.top };
       const fraction = (clientX - rect.left) / rect.width;
       const side = fraction < 0.38 ? 'left' : fraction > 0.62 ? 'right' : 'center';
       const now = performance.now();
-      if (container.classList.contains('masked')) { P.revealed = true; start(); return; }
+      if (container.classList.contains('masked')) { P.revealed = true; start(point); return; }
       if (P.failed) { showChrome(!chromeShown); return; }
-      if (!P.started || isEnded()) { start(); return; }
+      if (!P.started || isEnded()) { start(point); return; }
       if (streak && now < streak.until && side === streak.side && AW.S.doubleTapSeek) {
         streak.total += 10;
         streak.until = now + 700;
         P.seek(P.time + (side === 'left' ? -10 : 10));
-        fx(side, streak.total);
+        fx(side, streak.total, point);
         return;
       }
       if (lastTap && now - lastTap.time < 300) {
@@ -546,7 +576,7 @@
         if (AW.S.doubleTapSeek && side !== 'center') {
           P.seek(P.time + (side === 'left' ? -10 : 10));
           streak = { side, total: 10, until: now + 700 };
-          fx(side, 10);
+          fx(side, 10, point);
           M.haptic();
         } else {
           P.toggle();
@@ -744,7 +774,7 @@
       if (pinch) { if (pointers.size < 2) pinch = null; return; }
       if (!touch || event.pointerId !== touch.id) return;
       const finished = finishTouch(event.type === 'pointerup');
-      if (finished.kind === 'pending' && event.type === 'pointerup') handleTap(event.clientX, finished.rect);
+      if (finished.kind === 'pending' && event.type === 'pointerup') handleTap(event.clientX, event.clientY, finished.rect);
     };
     gesture.addEventListener('pointerup', onRelease);
     gesture.addEventListener('pointercancel', onRelease);
@@ -807,7 +837,11 @@
       const handlers = {
         back: () => (mode === 'inline' ? AW.Nav.back() : P.exitFullscreen()),
         play: () => P.toggle(),
-        start,
+        start: () => {
+          const box = container.getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          start({ x: bounds.left + bounds.width / 2 - box.left, y: bounds.top + bounds.height / 2 - box.top });
+        },
         retry: () => P.retry(),
         prev: () => P.step(-1),
         next: () => P.step(1),

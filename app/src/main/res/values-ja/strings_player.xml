@@ -14,7 +14,6 @@
     <string name="player_hide_controls">コントロールを隠す</string>
     <string name="player_rewind_seconds">%1$d 秒戻る</string>
     <string name="player_forward_seconds">%1$d 秒進む</string>
-    <string name="player_seconds">%1$d 秒</string>
     <string name="video_quality_local_option">%1$s（%2$s）</string>
     <string name="player_ab_not_set">未設定</string>
 </resources>

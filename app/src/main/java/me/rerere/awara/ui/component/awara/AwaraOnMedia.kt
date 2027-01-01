@@ -103,18 +103,13 @@ object AwaraOnMediaDefaults {
         Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 2f), blurRadius = 6f)
 }
 
-/**
- * 画面上的一行小字：提示、倍速、清晰度。
- *
- * @param hasShadow 字后面没有底色时要带阴影，亮的画面上才看得清
- */
+/** 画面上的一行小字：提示、倍速、清晰度。 */
 @Composable
-fun AwaraOnMediaText(text: String, modifier: Modifier = Modifier, hasShadow: Boolean = false) {
-    val style = AwaraOnMediaDefaults.labelStyle
+fun AwaraOnMediaText(text: String, modifier: Modifier = Modifier) {
     AwaraText(
         text = text,
         modifier = modifier,
-        style = if (hasShadow) style.copy(shadow = AwaraOnMediaDefaults.TextShadow) else style,
+        style = AwaraOnMediaDefaults.labelStyle,
         color = AwaraOnMediaDefaults.ContentColor,
         maxLines = 1,
     )

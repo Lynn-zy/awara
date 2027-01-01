@@ -26,7 +26,7 @@
 }
 .reduce-transparency .float-glass { box-shadow: inset 0 0 0 1px var(--sep), var(--shadow-float); }
 /* 压在画面上的小件和胶囊（封面角标、播放器提示、作者页和图片页的圆形按钮）：换成近不透明的深色底 */
-.reduce-transparency :is(.private-tag, .icount, .pl-fx-bubble, .pl-toast, .pl-preview, .pl-boost, .pl-level) {
+.reduce-transparency :is(.private-tag, .icount, .pl-toast, .pl-preview, .pl-boost, .pl-level) {
   background: rgba(28, 28, 30, 0.94) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

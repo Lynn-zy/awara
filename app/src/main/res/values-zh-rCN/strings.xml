@@ -10,6 +10,8 @@
     <string name="player_scale_mode_original">100%</string>
     <string name="player_scale_mode_action">画面缩放模式</string>
     <string name="player_rotate_screen">旋转屏幕</string>
+    <string name="player_double_tap_rewind">-%1$ds</string>
+    <string name="player_double_tap_forward">+%1$ds</string>
     <string name="player_gesture_zoom">%1$.1fx</string>
     <string name="setting_player_sensor_rotation_title">启用重力感应旋屏</string>
     <string name="setting_player_sensor_rotation_text">全屏横屏播放时根据设备方向自动切换正反横屏</string>

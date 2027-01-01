@@ -14,7 +14,7 @@ import androidx.lifecycle.LifecycleOwner
 /**
  * 播放器控制层会话级瞬态 UI 状态与交互调度器。
  *
- * 集中托管菜单展开状态、双击快进/缩放/循环反馈浮层与手势防误触门控，
+ * 集中托管菜单展开状态、双击快进/缩放/循环反馈浮层、起播白光与手势防误触门控，
  * 使视觉层与手势层通过统一入口协同更新并记录交互时间戳。
  */
 @Stable
@@ -30,6 +30,8 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
     var scaleFeedback by mutableStateOf<PlayerScaleFeedback?>(null)
         private set
     var loopFeedback by mutableStateOf<PlayerLoopFeedback?>(null)
+        private set
+    var startGlow by mutableStateOf<PlayerStartGlow?>(null)
         private set
     var delayedLoading by mutableStateOf(false)
     var suppressTap by mutableStateOf(false)
@@ -50,6 +52,11 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         scaleFeedback = null
         loopFeedback = null
         loopMenuExpanded = false
+        startGlow = null
+    }
+
+    fun clearStartGlow() {
+        startGlow = null
     }
 
     fun clearDoubleTapSeekFeedback() {
@@ -120,7 +127,8 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         markInteraction()
     }
 
-    fun triggerSideDoubleTapSeek(state: PlayerState, zone: PlayerDoubleTapZone) {
+    /** @param tapOffset 点在画面哪里；读屏没有落点，传 [Offset.Unspecified] */
+    fun triggerSideDoubleTapSeek(state: PlayerState, zone: PlayerDoubleTapZone, tapOffset: Offset) {
         if (!state.player.isCurrentMediaItemSeekable) return
         val previous = doubleTapSeekFeedback?.takeIf { it.zone == zone }
         val result =
@@ -138,6 +146,7 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
                 anchorPositionMs = result.anchorPositionMs,
                 effectiveDeltaSeconds = result.effectiveDeltaSeconds,
                 targetPositionMs = result.targetPositionMs,
+                tapOffset = tapOffset,
                 pulseVersion = doubleTapPulseSeq,
             )
         scaleFeedback = null
@@ -158,9 +167,9 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         val zone = resolveDoubleTapZone(tapOffset.x, playerWidth)
         when (resolveDoubleTapAction(zone, doubleTapSeekEnabled)) {
             PlayerDoubleTapAction.SEEK_BACKWARD ->
-                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.LEFT)
+                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.LEFT, tapOffset)
             PlayerDoubleTapAction.SEEK_FORWARD ->
-                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.RIGHT)
+                triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.RIGHT, tapOffset)
             PlayerDoubleTapAction.TOGGLE_PLAY_PAUSE -> {
                 doubleTapSeekFeedback = null
                 markInteraction()
@@ -169,15 +178,20 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         }
     }
 
-    fun handleSingleTap(state: PlayerState, interaction: PlayerTapInteractionState) {
+    /** @param tapOffset 点在画面哪里；读屏没有落点，传 [Offset.Unspecified] */
+    fun handleSingleTap(
+        state: PlayerState,
+        interaction: PlayerTapInteractionState,
+        tapOffset: Offset,
+    ) {
         if (suppressTap) {
             suppressTap = false
             return
         }
         when (interaction.tapAction) {
             PlayerTapAction.None -> Unit
-            PlayerTapAction.Start -> start(state)
-            PlayerTapAction.Replay -> replay(state)
+            PlayerTapAction.Start -> start(state, tapOffset)
+            PlayerTapAction.Replay -> replay(state, tapOffset)
             PlayerTapAction.ToggleControls -> {
                 doubleTapSeekFeedback = null
                 markInteraction()
@@ -186,16 +200,18 @@ internal class PlayerFeedbackSessionState(initialForeground: Boolean) {
         }
     }
 
-    /** 第一次放，控件一起收起来。 */
-    fun start(state: PlayerState) {
+    /** 第一次放，控件一起收起来，[glowCenter] 漾开一圈白光。 */
+    fun start(state: PlayerState, glowCenter: Offset) {
+        startGlow = PlayerStartGlow(glowCenter)
         doubleTapSeekFeedback = null
         markInteraction()
         state.play()
         state.controllerState.hide()
     }
 
-    /** 播完以后从头放，控件一起收起来。 */
-    fun replay(state: PlayerState) {
+    /** 播完以后从头放，控件一起收起来，[glowCenter] 漾开一圈白光。 */
+    fun replay(state: PlayerState, glowCenter: Offset) {
+        startGlow = PlayerStartGlow(glowCenter)
         doubleTapSeekFeedback = null
         markInteraction()
         state.replay()

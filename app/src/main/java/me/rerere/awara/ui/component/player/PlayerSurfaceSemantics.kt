@@ -2,6 +2,7 @@ package me.rerere.awara.ui.component.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +41,7 @@ internal fun Modifier.playerSurfaceSemantics(
         contentDescription = surface
         if (tapLabel != null) {
             onClick(tapLabel) {
-                session.handleSingleTap(state, interaction)
+                session.handleSingleTap(state, interaction, Offset.Unspecified)
                 true
             }
         }
@@ -48,11 +49,19 @@ internal fun Modifier.playerSurfaceSemantics(
             customActions =
                 listOf(
                     CustomAccessibilityAction(rewind) {
-                        session.triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.LEFT)
+                        session.triggerSideDoubleTapSeek(
+                            state,
+                            PlayerDoubleTapZone.LEFT,
+                            Offset.Unspecified,
+                        )
                         true
                     },
                     CustomAccessibilityAction(forward) {
-                        session.triggerSideDoubleTapSeek(state, PlayerDoubleTapZone.RIGHT)
+                        session.triggerSideDoubleTapSeek(
+                            state,
+                            PlayerDoubleTapZone.RIGHT,
+                            Offset.Unspecified,
+                        )
                         true
                     },
                 )

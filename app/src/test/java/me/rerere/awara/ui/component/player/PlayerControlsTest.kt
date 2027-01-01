@@ -465,7 +465,7 @@ class PlayerControlsTest {
             }
             screen.frames(8)
             assertEquals("跳了 10 秒", 82_000L, handler.lastSeekPositionMs)
-            assertNotNull(screen.findText("10 秒"))
+            assertNotNull(screen.findText("+10s"))
             assertNotNull("写跳到哪里", screen.findText("01:22"))
             assertTrue("双击不震", haptics.vibrations.isEmpty())
         }
@@ -498,9 +498,13 @@ class PlayerControlsTest {
             screen.settle()
             assertNotNull("右下角有播放按钮", screen.findTag("player_start_button"))
             assertNull("还没有进度条", screen.button("播放进度"))
-            screen.tap(PHONE_WIDTH / 2f, HALF_HEIGHT / 2f)
+            screen.press(PHONE_WIDTH / 2f, HALF_HEIGHT / 2f).lift()
+            screen.frames(3)
             assertTrue("点画面任何地方都是开始放", handler.playWhenReadyValue)
             assertFalse("控件一起收起", state.controllerState.anyVisible)
+            assertNotNull("漾开一圈白光", screen.findTag("player_initial_play_veil"))
+            screen.settle()
+            assertNull("白光自己消失", screen.findTag("player_initial_play_veil"))
         }
     }
 

@@ -25,12 +25,18 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -365,6 +371,10 @@ internal fun BoxScope.PlayerFloatingOverlays(
         )
     }
 
+    session.startGlow?.let { glow ->
+        PlayerStartGlowLayer(glow, onFinished = session::clearStartGlow)
+    }
+
     PlayerResumedNotice(
         notice = state.resumedPositionNotice,
         modifier =
@@ -383,6 +393,7 @@ internal fun BoxScope.PlayerFloatingOverlays(
     )
 
     val isAdjusting = previewState.isActive || controls.feedback != null
+    var startButtonCenter by remember { mutableStateOf(Offset.Unspecified) }
     val popup = Awara.motion.popup
     val fade = Awara.motion.fade
     AnimatedVisibility(
@@ -395,16 +406,17 @@ internal fun BoxScope.PlayerFloatingOverlays(
                 .padding(
                     end = if (fullscreen) 24.dp else 16.dp,
                     bottom = if (fullscreen) 24.dp else 14.dp,
-                ),
+                )
+                .onGloballyPositioned { startButtonCenter = it.boundsInParent().center },
     ) {
-        PlayerStartButton(onStart = { session.start(state) })
+        PlayerStartButton(onStart = { session.start(state, startButtonCenter) })
     }
 
     PlayerCenterStatus(
         state = state,
         showsLoading = session.delayedLoading,
         isSuppressed = isAdjusting,
-        onReplay = { session.replay(state) },
+        onReplay = { session.replay(state, glowCenter = Offset.Unspecified) },
         modifier = Modifier.align(Alignment.Center),
     )
 }
