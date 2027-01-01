@@ -148,7 +148,7 @@ class DownloadManager(
     }
 
     /** 按顺序和名额重新安排谁在下载。改任务的接口自己会调；作业开始和结束时、改了同时下载任务数之后要另外调。 */
-    suspend fun schedule() = queue.schedule()
+    suspend fun schedule() = queue.schedule(restartWaiting = false)
 
     /**
      * 等刚派出去的作业进入前台服务。
@@ -200,7 +200,7 @@ class DownloadManager(
             try {
                 change()
             } finally {
-                queue.schedule()
+                queue.schedule(restartWaiting = true)
             }
         }
 

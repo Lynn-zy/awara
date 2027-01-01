@@ -2,6 +2,7 @@ package me.rerere.awara.data.download
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import androidx.room.Room
 import androidx.work.Configuration
@@ -19,6 +20,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import java.lang.reflect.Proxy
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import me.rerere.awara.data.entity.DownloadTask
@@ -34,12 +36,14 @@ import me.rerere.awara.di.AppDatabase
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -54,6 +58,7 @@ class DownloadQueueTest {
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var manager: DownloadManager
+    private val workers = HoldingWorkerFactory()
     private var limit = 2
     private var autoResumeEnabled = false
 
@@ -71,7 +76,7 @@ class DownloadQueueTest {
                     .setMinimumLoggingLevel(Log.ERROR)
                     .setExecutor(SynchronousExecutor())
                     .setTaskExecutor(SynchronousExecutor())
-                    .setWorkerFactory(HoldingWorkerFactory())
+                    .setWorkerFactory(workers)
                     .build(),
                 WorkManagerTaskExecutor(SynchronousExecutor()),
                 true,
@@ -300,6 +305,53 @@ class DownloadQueueTest {
         assertEquals(listOf("b", "a"), dispatched())
     }
 
+    /** 存到一半作业没了的任务要等启动核对来收拾，这期间后面的照常下。 */
+    @Test
+    fun savingTaskThatLostItsWorkDoesNotBlockTheQueue() = runBlocking {
+        limit = 1
+        enqueueAll("a", "b")
+        val stuck = task("a")
+        database.downloadTaskDao().updateStatus(stuck.taskId, DownloadTaskStatus.SAVING)
+        WorkManager.getInstance(context)
+            .cancelUniqueWork("download_${stuck.taskId}")
+            .result
+            .await()
+
+        manager.schedule()
+
+        assertEquals(listOf("b"), dispatched())
+    }
+
+    /** 断网久了，作业两次尝试之间会隔好几分钟；网回来后用户一动列表就该马上开始。 */
+    @Test
+    fun userActionsRestartAWorkThatIsWaitingToRunAgain() = runBlocking {
+        limit = 1
+        enqueueAll("a", "b")
+        val first = task("a")
+        workers.running.getValue(first.workId).set(ListenableWorker.Result.retry())
+        waitUntil { workInfo(first.workId)?.state == WorkInfo.State.ENQUEUED }
+
+        // 别的作业结束时不叫醒它，不然断网时会互相叫个不停
+        manager.schedule()
+        assertEquals(first.workId, task("a").workId)
+
+        manager.startNow(first.taskId)
+        assertNotEquals(first.workId, task("a").workId)
+        assertEquals(WorkInfo.State.RUNNING, workInfo(task("a").workId)?.state)
+    }
+
+    private suspend fun workInfo(workId: String): WorkInfo? =
+        WorkManager.getInstance(context).getWorkInfoById(UUID.fromString(workId)).await()
+
+    private suspend fun waitUntil(condition: suspend () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (!condition()) {
+            assertTrue("等了 5 秒还没等到", System.nanoTime() < deadline)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
     private fun createManager() =
         DownloadManager(
             context = context,
@@ -404,13 +456,16 @@ class DownloadQueueTest {
 
     /** 作业占着不动，被停下才结束。 */
     private class HoldingWorkerFactory : WorkerFactory() {
+        val running = ConcurrentHashMap<String, SettableFuture<ListenableWorker.Result>>()
+
         override fun createWorker(
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
         ): ListenableWorker =
             object : ListenableWorker(appContext, workerParameters) {
-                private val future = SettableFuture.create<Result>()
+                private val future =
+                    SettableFuture.create<Result>().also { running[id.toString()] = it }
 
                 override fun startWork(): ListenableFuture<Result> = future
 

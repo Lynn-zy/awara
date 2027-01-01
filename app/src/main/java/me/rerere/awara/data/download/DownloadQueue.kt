@@ -36,18 +36,27 @@ internal class DownloadQueue(
     private val dao
         get() = database.downloadTaskDao()
 
-    /** 按现在的顺序和名额重新安排一遍。调用方的协程被取消也会做完，免得停在只停不启的半路上。 */
-    suspend fun schedule() =
+    /**
+     * 按现在的顺序和名额重新安排一遍。调用方的协程被取消也会做完，免得停在只停不启的半路上。
+     *
+     * @param restartWaiting 没网时先退出、隔一会儿再试的作业要不要马上重来。用户动了列表时传 true，不让人干等；
+     *   作业自己调时传 false，不然断网时几个作业会互相叫醒，一直耗电
+     */
+    suspend fun schedule(restartWaiting: Boolean) =
         withContext(NonCancellable + Dispatchers.IO) {
             scheduleMutex.withLock {
                 // 派不出去的任务会转为失败并让出名额，再安排一遍让后面的补上
-                while (!arrange()) Unit
+                while (!arrange(restartWaiting)) Unit
             }
         }
 
     /** @return 是否都安排好了；有任务派不出去时为 false */
-    private suspend fun arrange(): Boolean {
-        val queue = pauseUnauthorized(dao.getQueue())
+    private suspend fun arrange(restartWaiting: Boolean): Boolean {
+        val queue =
+            pauseUnauthorized(dao.getQueue()).filter {
+                // 保存到一半作业没了的不占名额，留给启动核对收拾
+                it.status != DownloadTaskStatus.SAVING || hasActiveWork(it)
+            }
         val limit = readConcurrentLimit()
         // 先停后启，同时传输的始终不超过名额
         for (task in queue.drop(limit)) {
@@ -55,7 +64,9 @@ internal class DownloadQueue(
         }
         var allDispatched = true
         for (task in queue.take(limit)) {
-            if (task.status != DownloadTaskStatus.SAVING && !hasActiveWork(task)) {
+            if (task.status == DownloadTaskStatus.SAVING) continue
+            val waiting = restartWaiting && workCoordinator.isWaitingToRerun(task.workId)
+            if (waiting || !hasActiveWork(task)) {
                 allDispatched = dispatch(task) && allDispatched
             }
         }

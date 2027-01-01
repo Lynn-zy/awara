@@ -81,6 +81,12 @@ internal class DownloadWorkCoordinator(
         return !info.state.isFinished
     }
 
+    /** 作业是不是跑过一次、正等着 WorkManager 隔一会儿再跑。 */
+    suspend fun isWaitingToRerun(workId: String): Boolean {
+        val info = getWorkInfo(workId) ?: return false
+        return info.state == WorkInfo.State.ENQUEUED && info.runAttemptCount > 0
+    }
+
     /** 根据 workId 查询 WorkManager 当前执行状态。 */
     suspend fun getWorkInfo(workId: String): WorkInfo? {
         val uuid = DownloadTaskId.parseOrNull(workId)?.toUuid() ?: return null
