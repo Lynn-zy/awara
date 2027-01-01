@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
+import me.rerere.awara.data.playback.PlaybackPositionStorage
 
 /**
  * 供 [PlayerState] 相关单测复用的轻量 [Player] 动态代理处理器。
@@ -96,8 +97,14 @@ internal class MockPlayerInvocationHandler(
             name == "clearMediaItems" && argCount == 0 -> {
                 clearMediaItemsCount++
                 lastSetMediaItem = null
+                // ExoPlayer 准备好以后清空列表，会在这次调用里报一次「播完」
+                if (playbackStateValue != Player.STATE_IDLE) {
+                    playbackStateValue = Player.STATE_ENDED
+                    listeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_ENDED) }
+                }
                 return null
             }
+            name == "getMediaItemCount" && argCount == 0 -> return if (lastSetMediaItem == null) 0 else 1
             name == "release" && argCount == 0 -> {
                 releaseCount++
                 return null
@@ -159,4 +166,19 @@ internal fun createMockPlayer(
             handler,
         ) as Player
     return player to handler
+}
+
+/** 播放位置只记在内存里。 */
+internal class InMemoryPlaybackPositionStorage : PlaybackPositionStorage {
+    private val map = mutableMapOf<String, String>()
+
+    override fun getString(key: String): String? = map[key]
+
+    override fun putString(key: String, value: String) {
+        map[key] = value
+    }
+
+    override fun remove(key: String) {
+        map.remove(key)
+    }
 }

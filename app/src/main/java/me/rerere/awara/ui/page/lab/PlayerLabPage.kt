@@ -112,6 +112,8 @@ private fun PlayerLab(
                 .setUri(Uri.fromFile(file))
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(clip.title).build())
                 .build()
+        // 和「已下载」一样先清空再换
+        if (isDownloaded) state.updatePlayerItems(emptyList())
         state.updatePlayerItems(
             listOf(PlayerState.PlayerItem("Source", media)),
             targetPlayWhenReady = autoPlay,
