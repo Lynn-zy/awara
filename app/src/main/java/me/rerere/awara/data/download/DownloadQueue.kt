@@ -106,6 +106,7 @@ internal class DownloadQueue(
             if (dao.requeue(taskId, task.workId, waitingId) == 0) return
             registry.cancelActiveCall(taskId)
             workCoordinator.cancelTaskWorks(taskId)
+            registry.markWorkStarted(task.workId)
             registry.getTransferMutex(taskId).withLock {
                 DownloadNotifications.cancelProgressNotification(context, taskId)
                 dao.updateSettledBytes(

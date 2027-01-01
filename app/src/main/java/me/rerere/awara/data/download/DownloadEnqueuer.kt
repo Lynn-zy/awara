@@ -192,13 +192,13 @@ internal class DownloadEnqueuer(
                                 return@withTransaction
                             }
                             DownloadTaskStatus.RUNNING,
-                            DownloadTaskStatus.SAVING,
-                            DownloadTaskStatus.RETRYING -> {
+                            DownloadTaskStatus.SAVING -> {
                                 preparation = AppUpdatePreparation.AlreadyActive
                                 return@withTransaction
                             }
                             DownloadTaskStatus.PAUSED,
-                            DownloadTaskStatus.FAILED -> {
+                            DownloadTaskStatus.FAILED,
+                            DownloadTaskStatus.RETRYING -> {
                                 preparation = AppUpdatePreparation.ExistingTaskToResume(existing.taskId)
                                 return@withTransaction
                             }

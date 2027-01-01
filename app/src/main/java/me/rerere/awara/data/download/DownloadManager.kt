@@ -147,8 +147,12 @@ class DownloadManager(
         executionRegistry.markWorkStarted(workId)
     }
 
-    /** 按顺序和名额重新安排谁在下载。改任务的接口自己会调；作业开始和结束时、改了同时下载任务数之后要另外调。 */
-    suspend fun schedule() = queue.schedule(restartWaiting = false)
+    /**
+     * 按顺序和名额重新安排谁在下载。改任务的接口自己会调；作业开始和结束时、改了同时下载任务数之后要另外调。
+     *
+     * @param restartWaiting 没网时先退出、隔一会儿再试的作业要不要马上重来，用户自己改了设置时传 true
+     */
+    suspend fun schedule(restartWaiting: Boolean = false) = queue.schedule(restartWaiting)
 
     /**
      * 等刚派出去的作业进入前台服务。
@@ -158,9 +162,6 @@ class DownloadManager(
     suspend fun awaitForegroundHandover() {
         executionRegistry.awaitStartingWorks(FOREGROUND_HANDOVER_TIMEOUT)
     }
-
-    /** 获取指定任务的命令互斥锁。 */
-    fun getCommandMutex(taskId: String): Mutex = executionRegistry.getCommandMutex(taskId)
 
     /** 获取指定任务的传输互斥锁。 */
     fun getTransferMutex(taskId: String): Mutex = executionRegistry.getTransferMutex(taskId)
@@ -267,6 +268,7 @@ class DownloadManager(
                 cancelActiveCall(taskId)
                 DownloadNotifications.cancelTaskNotification(context, taskId)
                 workCoordinator.cancelTaskWorks(taskId)
+                executionRegistry.markWorkStarted(task.workId)
 
                 val validTaskId = DownloadTaskId.parse(taskId)
                 executionRegistry.getTransferMutex(taskId).withLock {
@@ -328,9 +330,8 @@ class DownloadManager(
                                 newWorkId = DownloadTaskId.random().value,
                                 downloadedBytes =
                                     parts.completedBytes(DownloadTaskId.parse(taskId)),
-                                retryCount =
-                                    if (task.status == DownloadTaskStatus.RETRYING) task.retryCount
-                                    else 0,
+                                // 用户自己点的重新计数，不然次数用完以后再出一次错就直接失败
+                                retryCount = if (expectedRetryWorkId != null) task.retryCount else 0,
                             )
                     check(returned > 0) { "任务状态已变化，请重试" }
                 }
@@ -359,20 +360,18 @@ class DownloadManager(
                 return task
             }
         val dao = database.downloadTaskDao()
+        val isSameFile =
+            task.url.videoDownloadResourceKey() == renewed.videoDownloadResourceKey()
         val updated =
-            getCommandMutex(task.taskId).withLock {
-                if (task.url.videoDownloadResourceKey() == renewed.videoDownloadResourceKey()) {
-                    dao.updateActiveSource(task.taskId, task.workId, renewed)
-                } else {
-                    parts.delete(DownloadTaskId.parse(task.taskId))
-                    dao.replaceActiveSource(task.taskId, task.workId, renewed)
-                }
-            }
+            if (isSameFile) dao.updateActiveSource(task.taskId, task.workId, renewed)
+            else dao.replaceActiveSource(task.taskId, task.workId, renewed)
         if (updated == 0) throw CancellationException("下载任务已停止或换代")
+        // 确认任务还是这一代再删。删之前被杀掉也没关系，校验信息已经清空，下次会从头下
+        if (!isSameFile) parts.delete(DownloadTaskId.parse(task.taskId))
         return dao.getTask(task.taskId) ?: throw CancellationException("下载任务已删除")
     }
 
-    /** 活动任务统一换链，沿用精确清晰度和文件定位；网络阶段不占命令锁。 */
+    /** 活动任务统一换链，沿用精确清晰度和文件定位。调用方拿着传输锁，这里不能再拿命令锁。 */
     suspend fun refreshActiveSource(taskId: String, workId: String): String =
         withContext(Dispatchers.IO) {
             val task =
@@ -388,11 +387,8 @@ class DownloadManager(
             if (task.url.videoDownloadResourceKey() != refreshed.videoDownloadResourceKey()) {
                 throw IOException("下载资源已变化，需要重新确认任务")
             }
-            getCommandMutex(taskId).withLock {
-                currentCoroutineContext().ensureActive()
-                if (database.downloadTaskDao().updateActiveSource(taskId, workId, refreshed) == 0) {
-                    throw CancellationException("下载任务已停止或换代")
-                }
+            if (database.downloadTaskDao().updateActiveSource(taskId, workId, refreshed) == 0) {
+                throw CancellationException("下载任务已停止或换代")
             }
             refreshed
         }
@@ -441,6 +437,7 @@ class DownloadManager(
                     )
                 }
                 workCoordinator.cancelTaskWorks(taskId)
+                executionRegistry.markWorkStarted(existingTask.workId)
                 executionRegistry.getTransferMutex(taskId).withLock {}
 
                 val latestTask = database.downloadTaskDao().getTask(taskId)

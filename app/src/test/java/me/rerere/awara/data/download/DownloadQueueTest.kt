@@ -23,6 +23,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.rerere.awara.data.entity.DownloadTask
 import me.rerere.awara.data.entity.DownloadTaskStatus
 import me.rerere.awara.data.entity.Video
@@ -222,6 +223,52 @@ class DownloadQueueTest {
         manager.pause(task(UPDATE_ID).taskId)
         manager.enqueueAppUpdate(appUpdate)
         assertEquals(listOf(UPDATE_ID, "a"), dispatched())
+    }
+
+    @Test
+    fun askingForTheUpdateAgainDoesNotWaitForItsRetry() = runBlocking {
+        enqueueAll("a", "b", "c")
+        manager.enqueueAppUpdate(appUpdate)
+        manager.reorder(ids("a", "b", "c", UPDATE_ID))
+        database.downloadTaskDao().updateStatus(task(UPDATE_ID).taskId, DownloadTaskStatus.RETRYING)
+
+        assertEquals(AppUpdateEnqueueOutcome.RESUMED, manager.enqueueAppUpdate(appUpdate))
+
+        assertEquals(DownloadTaskStatus.QUEUED, task(UPDATE_ID).status)
+        assertEquals(listOf(UPDATE_ID, "a", "b", "c"), order())
+        assertEquals(listOf(UPDATE_ID, "a"), dispatched())
+    }
+
+    /** 自动重试的次数用完以后，用户自己点的要重新计数，不然再出一次错就直接失败。 */
+    @Test
+    fun retryingByHandStartsCountingAgain() = runBlocking {
+        enqueueAll("a")
+        val exhausted =
+            task("a").copy(
+                status = DownloadTaskStatus.RETRYING,
+                retryCount = DownloadManager.MAX_SILENT_DOWNLOAD_RETRIES,
+            )
+        database.downloadTaskDao().update(exhausted)
+
+        manager.startNow(exhausted.taskId)
+
+        assertEquals(DownloadTaskStatus.QUEUED, task("a").status)
+        assertEquals(0, task("a").retryCount)
+    }
+
+    /** 作业要等后面的进了前台服务再退出，已经撤掉的不会再来，不能等它。 */
+    @Test
+    fun withdrawnWorksAreNotWaitedFor() = runBlocking {
+        limit = 3
+        enqueueAll("paused", "cancelled", "displaced")
+
+        manager.pause(task("paused").taskId)
+        manager.cancel(task("cancelled").taskId)
+        limit = 0
+        manager.schedule()
+
+        assertEquals(emptyList<String>(), dispatched())
+        withTimeout(1_000) { manager.awaitForegroundHandover() }
     }
 
     @Test

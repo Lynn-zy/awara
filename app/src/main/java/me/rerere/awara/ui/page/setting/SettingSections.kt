@@ -641,7 +641,7 @@ private fun ConcurrentDownloadLimitItem(downloadManager: DownloadManager = koinI
         selected = limit,
         onSelect = {
             limit = it
-            scope.launch { downloadManager.schedule() }
+            scope.launch { downloadManager.schedule(restartWaiting = true) }
         },
         items = DownloadManager.CONCURRENT_LIMIT_RANGE.toList(),
         itemLabel = { Text(it.toString()) },

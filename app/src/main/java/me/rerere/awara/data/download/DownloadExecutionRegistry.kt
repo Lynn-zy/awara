@@ -54,11 +54,11 @@ internal class DownloadExecutionRegistry {
         startingWorks.update { it - workId }
     }
 
-    /** 等派出去的作业都进入前台服务，最多等 [timeout]。 */
+    /** 等派出去的作业都进入前台服务，最多等 [timeout]。等不到的不再等，不然以后每次都要等满。 */
     suspend fun awaitStartingWorks(timeout: Duration) {
+        val waiting = startingWorks.value
         val allStarted = withTimeoutOrNull(timeout) { startingWorks.first { it.isEmpty() } }
-        // 派出去后马上被暂停的作业不会运行，也就不会来报到；不清掉的话以后每次都要等满
-        if (allStarted == null) startingWorks.value = emptySet()
+        if (allStarted == null) startingWorks.update { it - waiting }
     }
 
     /** 在传输锁内开始新一代请求组，旧 Worker 完全退出后才能替换。 */
